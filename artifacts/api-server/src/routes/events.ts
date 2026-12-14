@@ -366,7 +366,7 @@ router.patch("/events/:eventId", async (req, res) => {
   const id = Number(req.params.eventId);
 
   // Capture previous status before update; also check club ownership for staff.
-  const [before] = await db.select({ status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
+  const [before] = await db.select({ status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
   const previousStatus = before?.status;
   const staffCId = getStaffClubId(res);
   if (staffCId !== null) {
@@ -487,14 +487,22 @@ router.patch("/events/:eventId", async (req, res) => {
   // A new track brings its course map (unless this event's course is custom).
   if (trackChanged && event.trackId) await copyTrackCourseToEvent(event.id);
 
-  // Recompute status from the updated registration window (bidirectional).
-  // A new date also reopens a completed event, unless the organizer changed the
-  // status themselves (the edit form always sends the current one back).
+  // Recompute status from the updated registration window (bidirectional),
+  // unless the organizer changed the status themselves (the edit form always
+  // sends the current one back). A new date also reopens a completed event.
   const day10 = (v: unknown) => (v ? String(v).substring(0, 10) : null);
   const statusPicked = req.body.status !== undefined && req.body.status !== previousStatus;
   const rescheduled = !statusPicked && !!before
     && (day10(event.date) !== day10(before.date) || day10(event.endDate) !== day10(before.endDate));
-  const nextStatus = computeCorrectStatus({
+  // Only a new date or registration window moves the status; other edits keep it
+  // (an early Race Day stays on when the organizer fixes a typo).
+  const stamp = (v: unknown) => (v ? new Date(v as string).getTime() : null);
+  const windowChanged = !before || rescheduled
+    || stamp(event.registrationOpen) !== stamp(before.registrationOpen)
+    || stamp(event.registrationClose) !== stamp(before.registrationClose);
+  // A status the organizer picked is kept: dates only decide the status when
+  // nobody chose one (e.g. starting Race Day before the event date).
+  const nextStatus = statusPicked || !windowChanged ? null : computeCorrectStatus({
     id: event.id,
     date: event.date,
     endDate: event.endDate,
