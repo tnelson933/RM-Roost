@@ -207,7 +207,12 @@ function RfidInput({ riderId, eventId, onDone, isActiveTransponder, currentTag, 
         ref={inputRef}
         value={value}
         onChange={e => setValue(e.target.value)}
-        onKeyDown={e => { if (e.key === "Enter") submit(); if (e.key === "Escape") onDone(); }}
+        onKeyDown={e => {
+          if (e.key === "Enter") submit();
+          // Handheld scanners set to end each tag with Tab instead of Enter.
+          if (e.key === "Tab" && value.trim()) { e.preventDefault(); submit(); }
+          if (e.key === "Escape") onDone();
+        }}
         placeholder={isActiveTransponder ? "Enter transponder number…" : "Scan or type RFID tag…"}
         className="h-9 text-sm font-mono flex-1"
         disabled={assignMutation.isPending}
