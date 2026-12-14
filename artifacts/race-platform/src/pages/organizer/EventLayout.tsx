@@ -1,5 +1,6 @@
 import { Switch, Route, Redirect, useRoute, useLocation } from "wouter";
 import { StatusPanel } from "@/components/StatusPanel";
+import { useAuth } from "@/contexts/AuthContext";
 import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
 import { Component, useLayoutEffect, useRef, useState, type ReactNode } from "react";
@@ -74,6 +75,7 @@ export default function EventLayout() {
   const unverifiedCount = cancellationsData?.unverifiedCount ?? 0;
   const tabRow = useRef<HTMLDivElement>(null);
   const tabBar = useSlidingTabBar(tabRow, location, !!event);
+  const { user } = useAuth();
 
   if (isLoading) return <PageSkeleton />;
   if (!event) {
@@ -90,6 +92,24 @@ export default function EventLayout() {
         </>}
       >
         {missing ? "It may have been deleted, or it belongs to another club." : "Check your connection and try again."}
+      </StatusPanel>
+    );
+  }
+
+  // The public event record loads for anyone; the organizer pages are only for
+  // the club that runs the event (the server refuses other clubs' changes too).
+  const otherClub = user?.role !== "super_admin" && user?.clubId != null && event.clubId != null && event.clubId !== user.clubId;
+  if (otherClub) {
+    return (
+      <StatusPanel
+        role="alert"
+        title="This event belongs to another club"
+        actions={<>
+          <Link href={`/results/${eventId}`}><Button variant="outline" className="w-full sm:w-auto">See its public page</Button></Link>
+          <Link href="/events"><Button className="w-full sm:w-auto">Your events</Button></Link>
+        </>}
+      >
+        Only that club's organizers and staff can manage it.
       </StatusPanel>
     );
   }

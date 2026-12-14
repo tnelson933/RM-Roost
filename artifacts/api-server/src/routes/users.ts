@@ -6,6 +6,7 @@ import { usersTable, clubsTable, passwordSetupTokensTable } from "@workspace/db"
 import { eq } from "drizzle-orm";
 import { sendSetupEmail } from "../lib/email";
 import { getAppUrl } from "../lib/appUrl";
+import { isEmailAddress, INVALID_EMAIL_MESSAGE } from "../lib/emailAddress";
 
 const router = Router();
 
@@ -61,6 +62,7 @@ router.post("/users", async (req, res) => {
   if (!email || !name || !role) {
     return res.status(400).json({ error: "Enter a name and email address, and choose a role." });
   }
+  if (!isEmailAddress(email)) return res.status(400).json({ error: INVALID_EMAIL_MESSAGE });
   // Only the roles this page offers (audit S-21); club organizers are made from the Clubs page.
   if (!["staff", "super_admin", "club_organizer"].includes(String(role))) {
     return res.status(400).json({ error: "Choose a role from the list." });

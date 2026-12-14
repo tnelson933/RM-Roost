@@ -8,6 +8,7 @@ import { ConfirmHost } from "@/components/ConfirmHost";
 import { ScrollToTop } from "@/components/ScrollToTop";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
+import { StatusPanel } from "@/components/StatusPanel";
 import { RiderAuthProvider, useRiderAuth } from "@/contexts/RiderAuthContext";
 import { BroadcastProvider } from "@/contexts/BroadcastContext";
 import { PublicLayout } from "@/components/layout/PublicLayout";
@@ -264,6 +265,25 @@ function OrganizerOnlyRoute({ children }: { children: React.ReactNode }) {
 }
 
 
+/** RM Roost's own admin pages: super admins only. Organizers and staff get a plain refusal. */
+function SuperAdminRoute({ children }: { children: React.ReactNode }) {
+  const { isAuthenticated, isLoading, user } = useAuth();
+  useOrganizerPreload(isAuthenticated);
+  if (isLoading) return <Loading />;
+  if (!isAuthenticated) return <Redirect to={loginWithNext()} />;
+  if (user?.role === "staff") return <Redirect to="/no-access" />;
+  if (user?.role !== "super_admin") {
+    return (
+      <OrganizerLayout>
+        <StatusPanel role="alert" title="Only RM Roost admins can open this page">
+          Your club's details are on the Dashboard, and your people are on the Team page.
+        </StatusPanel>
+      </OrganizerLayout>
+    );
+  }
+  return <OrganizerLayout>{children}</OrganizerLayout>;
+}
+
 /** RM TrackR registry: organizers' layout; staff only with registry access (given by a super admin). */
 function RegistryRoute({ children }: { children: React.ReactNode }) {
   const { isAuthenticated, isLoading, user } = useAuth();
@@ -488,28 +508,28 @@ function Router() {
         <OrganizerOnlyRoute><StaffPage /></OrganizerOnlyRoute>
       </Route>
       <Route path="/admin/clubs">
-        <OrganizerOnlyRoute><ClubsAdmin /></OrganizerOnlyRoute>
+        <SuperAdminRoute><ClubsAdmin /></SuperAdminRoute>
       </Route>
       <Route path="/admin/users">
-        <OrganizerOnlyRoute><UsersAdmin /></OrganizerOnlyRoute>
+        <SuperAdminRoute><UsersAdmin /></SuperAdminRoute>
       </Route>
       <Route path="/admin/notifications">
-        <OrganizerOnlyRoute><AdminNotifications /></OrganizerOnlyRoute>
+        <SuperAdminRoute><AdminNotifications /></SuperAdminRoute>
       </Route>
       <Route path="/admin/support">
-        <OrganizerOnlyRoute><SupportTickets /></OrganizerOnlyRoute>
+        <SuperAdminRoute><SupportTickets /></SuperAdminRoute>
       </Route>
       <Route path="/admin/trackr-registry">
         <RegistryRoute><TrackrRegistryAdmin /></RegistryRoute>
       </Route>
       <Route path="/admin/content-reports">
-        <OrganizerOnlyRoute><ContentReportsAdmin /></OrganizerOnlyRoute>
+        <SuperAdminRoute><ContentReportsAdmin /></SuperAdminRoute>
       </Route>
       <Route path="/admin/organizer-inquiries">
-        <OrganizerOnlyRoute><OrganizerInquiriesAdmin /></OrganizerOnlyRoute>
+        <SuperAdminRoute><OrganizerInquiriesAdmin /></SuperAdminRoute>
       </Route>
       <Route path="/admin/race-gas">
-        <OrganizerOnlyRoute><RaceGasAdmin /></OrganizerOnlyRoute>
+        <SuperAdminRoute><RaceGasAdmin /></SuperAdminRoute>
       </Route>
 
       <Route component={NotFound} />
