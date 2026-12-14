@@ -1458,7 +1458,12 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
 
   const invalidDob = checkBirthDate(req.body?.dateOfBirth);
   if (invalidDob) return res.status(400).json({ error: invalidDob });
-  const invalidPhone = checkPhone(req.body?.phone) ?? checkPhone(req.body?.emergencyPhone, "emergency contact phone");
+  // Checked only when changed: the app resends every field, and an old value
+  // mustn't block an unrelated edit.
+  const changed = (key: "phone" | "emergencyPhone") =>
+    req.body?.[key] !== undefined && String(req.body[key] ?? "").trim() !== String(rider[key] ?? "").trim();
+  const invalidPhone = (changed("phone") ? checkPhone(req.body?.phone) : null)
+    ?? (changed("emergencyPhone") ? checkPhone(req.body?.emergencyPhone, "emergency contact phone") : null);
   if (invalidPhone) return res.status(400).json({ error: invalidPhone });
 
   const allowed = [
