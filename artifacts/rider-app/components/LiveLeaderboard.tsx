@@ -153,7 +153,10 @@ const LeaderRow = React.memo(function LeaderRow({
     entry.riderName,
     entry.bibNumber ? `number ${entry.bibNumber}` : null,
     lapsLabel,
-    top && top !== "Leader" ? `${top} behind` : leader ? "leading" : null,
+    // Finished, the top value is the total time, not a gap (QA APP-X06).
+    isLive
+      ? (top && top !== "Leader" ? `${top} behind` : leader ? "leading" : null)
+      : [top ? `total time ${top}` : null, leader ? "winner" : bottom ? `${bottom} behind` : null].filter(Boolean).join(", ") || null,
     fastest && entry.bestLap ? `fastest lap ${entry.bestLap}` : null,
   ].filter(Boolean).join(", ");
 

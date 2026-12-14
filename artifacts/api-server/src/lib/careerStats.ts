@@ -85,7 +85,9 @@ export function computeCareerStats(
   let bestLap: CareerStats["bestLap"] = null;
 
   for (const m of starts) {
-    const timedLaps = m.raceStyle === "motocross" ? (m.lapTimes ?? []).slice(1) : (m.lapTimes ?? []);
+    // Motocross lap 1 includes the start, so it isn't a best lap, unless it's the only lap (QA APP-PRO-X21).
+    const allLaps = m.lapTimes ?? [];
+    const timedLaps = m.raceStyle === "motocross" && allLaps.length > 1 ? allLaps.slice(1) : allLaps;
     for (const lt of timedLaps) {
       const ms = parseLapMs(lt);
       if (ms != null && (!bestLap || ms < bestLap.ms)) bestLap = { ms, eventId: m.eventId, eventName: m.eventName, motoName: m.motoName };

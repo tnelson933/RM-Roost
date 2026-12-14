@@ -64,6 +64,11 @@ test("motocross best lap ignores lap 1 (gate start)", () => {
   assert.equal(s.bestLap?.ms, 60_000);
 });
 
+test("a one-lap motocross race still has a best lap", () => {
+  const s = computeCareerStats([moto({ raceStyle: "motocross", lapTimes: [95_000] })], new Map());
+  assert.equal(s.bestLap?.ms, 95_000);
+});
+
 test("no races gives empty stats", () => {
   const s = computeCareerStats([], new Map());
   assert.equal(s.starts, 0);

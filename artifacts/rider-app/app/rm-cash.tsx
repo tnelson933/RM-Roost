@@ -160,7 +160,7 @@ export default function RmCashScreen() {
         <View style={s.emptyCard}>
           <Feather name="inbox" size={32} color={colors.mutedForeground} style={{ opacity: 0.4 }} />
           <Text style={s.emptyText}>
-            Each credit you earn or spend will be listed here.
+            History isn't available yet. Your current balance is shown above.
           </Text>
         </View>
       </ScrollView>

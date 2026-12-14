@@ -4,7 +4,7 @@ import { BrandButton, BrandSheet, SheetActions } from "@/components/BrandSheet";
 import { localDateString } from "@/lib/format";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -127,9 +127,10 @@ export default function MaintenanceScreen() {
     }
   }, [riderFetch, riderId]);
 
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
+  // Reload on every visit, so edits made in History show here (QA APP-PRO-X24).
+  useFocusEffect(useCallback(() => {
+    void load().finally(() => setLoading(false));
+  }, [load]));
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -205,7 +206,10 @@ export default function MaintenanceScreen() {
   }
 
   function handleShop(item: MaintenanceItem) {
-    const url = `https://www.rockymountainatvmc.com/search#q=${encodeURIComponent(item.itemName)}`;
+    // The store's current search address, with the bike so results fit it (QA APP-PRO-X26).
+    const part = item.itemName.replace(/\b(change|replace(ment)?|service|inspect(ion)?|check|adjust(ment)?|clean(ing)?)\b/gi, "").replace(/\s+/g, " ").trim();
+    const q = `${part || item.itemName} ${bikeStr ?? ""}`.trim();
+    const url = `https://www.rockymountainatvmc.com/search/go?w=${encodeURIComponent(q)}`;
     void openInApp(url);
   }
 
@@ -356,7 +360,14 @@ export default function MaintenanceScreen() {
           </PressableScale>
           <Pressable
             style={({ pressed }) => [s.genBtn, { opacity: generating || !bikeStr ? 0.5 : pressed ? 0.85 : 1 }]}
-            onPress={handleGenerate}
+            onPress={() => {
+              if (items.length === 0) { void handleGenerate(); return; }
+              // Refresh rebuilds the schedule, so ask first (QA APP-PRO-X25).
+              Alert.alert("Refresh schedule?", "Rocky rebuilds the service intervals and tips for your bike. Your service dates are kept.", [
+                { text: "Cancel", style: "cancel" },
+                { text: "Refresh", onPress: () => void handleGenerate() },
+              ]);
+            }}
             disabled={generating || !bikeStr}
             accessibilityRole="button"
             accessibilityLabel={items.length > 0 ? "Refresh maintenance schedule" : "Generate a maintenance schedule"}

@@ -159,7 +159,8 @@ export async function searchPublicRiders(q: string, limit = 20) {
       id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName,
       dateOfBirth: ridersTable.dateOfBirth, profileVisibility: ridersTable.profileVisibility,
       avatarUrl: ridersTable.avatarUrl,
-      lastRaced: sql<string>`max(${eventsTable.date})`,
+      // The day the race ran, not a later scheduled event date (QA APP-X19).
+      lastRaced: sql<string>`max(least(${eventsTable.date}, (${motosTable.completedAt} at time zone 'UTC')::date::text))`,
       clubName: sql<string>`max(${clubsTable.name})`,
     })
     .from(ridersTable)

@@ -121,7 +121,7 @@ export function RiderTransponders({
           <Text style={muted}>Couldn't load your transponders. Check your signal. <Text style={{ color: colors.primaryText, fontFamily: fonts.semibold }}>Try again</Text></Text>
         </PressableDim>
       )}
-      {list?.length === 0 && <Text style={muted}>None on file yet. Add the number printed on your RM TrackR.</Text>}
+      {list?.length === 0 && <Text style={muted}>{`None on file yet. Add the number printed on your ${kind === "rfid" ? "RFID sticker" : "RM TrackR"}.`}</Text>}
       {list?.map(t => (
         <View key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
           <Feather name="radio" size={16} color={colors.mutedForeground} />
