@@ -185,6 +185,9 @@ router.post("/events/:eventId/results", (req, res) => {
   if (!motoId || !Array.isArray(raw)) {
     return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
   }
+  // A typed total time must look like a time (QA WEB-RD-06), same rule as the cloud.
+  const badTime = (raw as any[]).find((r) => typeof r?.totalTime === "string" && r.totalTime.trim() !== "" && !/^\d+(:\d{2}){0,2}(\.\d{1,3})?$/.test(r.totalTime.trim()));
+  if (badTime) return res.status(400).json({ error: `"${String(badTime.totalTime).slice(0, 20)}" isn't a time. Enter it like 15:42.300, or leave it blank.` });
 
   const moto = db
     .prepare("SELECT id, event_id, name, type, race_class, lap_count, time_limit_ms, status FROM motos WHERE id = ?")

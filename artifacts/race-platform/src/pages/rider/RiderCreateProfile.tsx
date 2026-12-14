@@ -69,7 +69,7 @@ export default function RiderCreateProfile() {
     amaNumber: "",
     bikeManufacturer: "",
     sponsors: "",
-    hometown: "",
+    city: "",
     homeState: "",
     myLapsTransponderNumber: "",
   });
@@ -191,7 +191,7 @@ export default function RiderCreateProfile() {
             </CardTitle>
           </CardHeader>
           <CardContent className="p-6 grid grid-cols-2 gap-4">
-            {field("Hometown", "hometown", "City")}
+            {field("Hometown", "city", "City")}
             <div className="space-y-1.5">
               <Label className="font-medium text-white">Home State</Label>
               <select

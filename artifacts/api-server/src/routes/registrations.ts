@@ -480,6 +480,20 @@ router.patch("/registrations/:registrationId", async (req, res) => {
     status: registrationsTable.status, paymentStatus: registrationsTable.paymentStatus, compCode: registrationsTable.compCode,
   })
     .from(registrationsTable).where(eq(registrationsTable.id, id));
+
+  // "No duplicate bibs": a bib edit can't take another rider's number (QA WEB-CHK-05).
+  if (before && bibNumber !== undefined && bibNumber !== null && String(bibNumber).trim() !== "") {
+    const [evt] = await db.select({ noDuplicateBibs: eventsTable.noDuplicateBibs }).from(eventsTable).where(eq(eventsTable.id, before.eventId));
+    if (evt?.noDuplicateBibs) {
+      const bib = String(bibNumber).trim();
+      const riderForBib = newRiderId !== undefined ? Number(newRiderId) : before.riderId;
+      const [taken] = await db.select({ id: registrationsTable.id }).from(registrationsTable)
+        .where(and(eq(registrationsTable.eventId, before.eventId), eq(registrationsTable.bibNumber, bib), ne(registrationsTable.status, "void"),
+          riderForBib != null ? ne(registrationsTable.riderId, riderForBib) : ne(registrationsTable.id, id)))
+        .limit(1);
+      if (taken) return res.status(409).json({ error: `Bib #${bib} is already taken at this event. Choose another number.`, code: "bib_taken" });
+    }
+  }
   const oldRiderId = before?.riderId;
   const oldRaceClass = before?.raceClass;
 

@@ -437,6 +437,9 @@ export default function Checkin() {
         queryClient.invalidateQueries({ queryKey: getListRegistrationsQueryKey(eventId) });
         queryClient.invalidateQueries({ queryKey: getListCheckinsQueryKey(eventId) });
       },
+      onError: (err) => {
+        toast({ title: "Bib not saved", description: err.message, variant: "destructive" });
+      },
     });
   };
 

@@ -144,7 +144,7 @@ interface PendingCard extends CardStarted {
 }
 
 interface PaymentDone {
-  method: "cash" | "card";
+  method: "cash" | "card" | "waived";
   amount: number;
   /** Cash only: what the rider handed over and the change given back. */
   tendered?: number;
@@ -714,6 +714,29 @@ export default function Registrations() {
       setStep("pay-done");
     } catch (e: any) {
       setPaymentError(e.message || "Could not record cash payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Waived (comped walk-up): confirmed and paid at $0, recorded as "waived" so it isn't counted as cash.
+  const handleWaiveFee = async () => {
+    if (!regSuccess) return;
+    setSubmitting(true);
+    setPaymentError(null);
+    try {
+      const res = await fetch(`/api/registrations/${regSuccess.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentStatus: "paid", amountPaid: 0, paymentMethod: "waived" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Couldn't waive the fee");
+      await queryClient.invalidateQueries({ queryKey: getListRegistrationsQueryKey(eventId) });
+      setPaymentDone({ method: "waived", amount: 0 });
+      setStep("pay-done");
+    } catch (e: any) {
+      setPaymentError(e.message || "Couldn't waive the fee.");
     } finally {
       setSubmitting(false);
     }
@@ -1456,6 +1479,14 @@ export default function Registrations() {
             )}
           </div>
 
+          {!isDesktop && (
+            <div className="text-center">
+              <Button variant="ghost" size="sm" onClick={handleWaiveFee} disabled={submitting} className="text-muted-foreground">
+                Waive the fee (no payment)
+              </Button>
+            </div>
+          )}
+
           {paymentError && (
             <div className="bg-destructive/10 border border-destructive/30 text-destructive rounded-md px-3 py-2.5 text-sm flex items-center gap-2">
               <AlertCircle size={15} className="shrink-0" />{paymentError}
@@ -1589,7 +1620,7 @@ export default function Registrations() {
           </div>
           <div>
             <h3 className="text-xl font-heading font-bold uppercase">Payment Recorded!</h3>
-            <p className="text-muted-foreground mt-1">Rider is fully registered and paid.</p>
+            <p className="text-muted-foreground mt-1">{paymentDone.method === "waived" ? "Rider is fully registered. The fee was waived." : "Rider is fully registered and paid."}</p>
           </div>
           <div className="bg-muted rounded-lg p-4 space-y-3 text-left">
             <div className="flex justify-between">

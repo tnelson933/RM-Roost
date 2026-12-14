@@ -180,7 +180,7 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
     amaNumber: rider.amaNumber ?? "",
     bikeManufacturer: rider.bikeManufacturer ?? "",
     sponsors: rider.sponsors ?? "",
-    hometown: rider.hometown ?? "",
+    city: rider.city ?? "",
     homeState: rider.homeState ?? "",
   });
 
@@ -196,7 +196,7 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
       amaNumber: rider.amaNumber ?? "",
       bikeManufacturer: rider.bikeManufacturer ?? "",
       sponsors: rider.sponsors ?? "",
-      hometown: rider.hometown ?? "",
+      city: rider.city ?? "",
       homeState: rider.homeState ?? "",
     });
     setError(null);
@@ -297,7 +297,7 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
           {field("Last Name", "lastName", "Last name")}
           {field("Phone", "phone", "e.g. 555-867-5309")}
           {field("Date of Birth", "dateOfBirth", "YYYY-MM-DD")}
-          {field("Hometown", "hometown", "City")}
+          {field("Hometown", "city", "City")}
           {field("Home State", "homeState", "e.g. AZ")}
         </CardContent>
       </Card>

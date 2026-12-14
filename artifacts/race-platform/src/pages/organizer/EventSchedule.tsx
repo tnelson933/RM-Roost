@@ -1456,9 +1456,10 @@ export default function EventSchedule() {
     if (!arrivalPanelCheckId || !arrivalRiderId.trim() || !arrivalTime.trim()) return;
     setArrivalSaving(true);
     try {
-      // Build a full ISO timestamp: use today's date + the entered HH:MM time
+      // Today's date + the entered HH:MM, read as this device's clock time and sent
+      // as UTC. Without the zone the hosted server read it as UTC (7 h off in MST).
       const today = localDateString();
-      const iso = `${today}T${arrivalTime}:00`;
+      const iso = new Date(`${today}T${arrivalTime}:00`).toISOString();
       await recordArrivalMutation.mutateAsync({
         eventId,
         checkId: arrivalPanelCheckId,
