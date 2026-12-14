@@ -445,6 +445,7 @@ router.patch("/events/:eventId", (req, res) => {
   const id = Number(req.params.eventId);
   const invalid = validateEventInput(req.body ?? {});
   if (invalid) return res.status(400).json({ error: invalid });
+  const previousStatus = (db.prepare("SELECT status FROM events WHERE id = ?").get(id) as { status?: string } | undefined)?.status;
 
   const fieldMap: Record<string, string> = {
     name: "name",
@@ -569,7 +570,9 @@ router.patch("/events/:eventId", (req, res) => {
   if (!event) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   // A different Scoring Format: the races already finished are scored again with it.
   if (styleChanged) rescoreEvents([id]);
-  const nextStatus = computeAutoStatus(event);
+  // A status the organizer picked is kept (same rule as the cloud API).
+  const statusPicked = req.body?.status !== undefined && req.body.status !== previousStatus;
+  const nextStatus = statusPicked ? null : computeAutoStatus(event);
   if (nextStatus) {
     db.prepare("UPDATE events SET status = ? WHERE id = ?").run(nextStatus, id);
     event.status = nextStatus;

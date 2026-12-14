@@ -1,4 +1,6 @@
 import { NativeModules, Platform, TurboModuleRegistry } from "react-native";
+import { reportCaught } from "./errorReport";
+import { SETUP_FAILED, mentionsStripeIds, scrubStripeIds } from "./stripeErrors";
 
 // Card payments inside the app: Stripe's native payment sheet (cards, Google
 // Pay; Apple Pay once a merchant ID is set up), in builds from 1.0.23. Older
@@ -49,12 +51,22 @@ export async function payWithSheet(p: SheetParams): Promise<SheetResult> {
     googlePay: { merchantCountryCode: "US", currencyCode: "USD", testEnv: p.publishableKey.startsWith("pk_test") },
     appearance: p.primaryColor ? { colors: { primary: p.primaryColor } } : undefined,
   });
-  if (init.error) return { status: "failed", message: init.error.message || "Couldn't open the payment form." };
+  if (init.error) {
+    // A setup problem (keys, the club's account), never the rider's card: tell
+    // them plainly and send the details to RM Roost, not to the screen.
+    reportCaught("payment-sheet-init", new Error(scrubStripeIds(`${init.error.code}: ${init.error.message}`)));
+    return { status: "failed", message: SETUP_FAILED };
+  }
   const res = await stripe.presentPaymentSheet();
   if (res.error) {
-    return res.error.code === "Canceled"
-      ? { status: "canceled" }
-      : { status: "failed", message: res.error.message || "The payment didn't go through." };
+    if (res.error.code === "Canceled") return { status: "canceled" };
+    const message = res.error.message || "The payment didn't go through.";
+    // Card problems ("Your card was declined.") are for the rider; account problems aren't.
+    if (mentionsStripeIds(message)) {
+      reportCaught("payment-sheet-present", new Error(scrubStripeIds(`${res.error.code}: ${message}`)));
+      return { status: "failed", message: SETUP_FAILED };
+    }
+    return { status: "failed", message };
   }
   return { status: "paid" };
 }
