@@ -14,6 +14,7 @@ import {
   TRANSPONDER_KIND_NAMES,
   type TransponderKind,
 } from "../lib/rider-transponders";
+import { checkRiderFields } from "../lib/rider-fields";
 
 const router = Router();
 
@@ -167,6 +168,7 @@ router.get("/riders/:riderId", (req, res) => {
 router.post("/riders", (req, res) => {
   const session = req.session as any;
   if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
 
   const db = getDb();
   const {
@@ -230,6 +232,13 @@ router.patch("/riders/:riderId", (req, res) => {
 
   const db = getDb();
   const id = Number(req.params.riderId);
+  {
+    const stored = db.prepare(`SELECT first_name AS firstName, last_name AS lastName, phone, emergency_phone AS emergencyPhone,
+      date_of_birth AS dateOfBirth, zip, bike_manufacturer AS bikeManufacturer, bike_model AS bikeModel, bike_year AS bikeYear
+      FROM riders WHERE id = ?`).get(id) as Record<string, unknown> | undefined;
+    const badField = checkRiderFields(req.body ?? {}, stored ?? null);
+    if (badField) return res.status(400).json({ error: badField });
+  }
 
   const fieldMap: Record<string, string> = {
     firstName: "first_name",

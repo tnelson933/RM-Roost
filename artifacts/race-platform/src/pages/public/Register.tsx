@@ -291,6 +291,8 @@ const registerSchema = z.object({
 type RegisterForm = z.infer<typeof registerSchema>;
 
 interface EventInfo {
+  /** Classes already at their rider limit (QA WEB-REGS-07). */
+  fullClasses?: string[];
   id: number;
   name: string;
   date: string;
@@ -2106,15 +2108,16 @@ export default function Register() {
                               <div className="space-y-2 mt-1">
                                 {event.raceClasses.map(cls => {
                                   const alreadyIn = alreadyRegisteredClasses.has(cls);
+                                  const isFull = !alreadyIn && (event.fullClasses ?? []).includes(cls) && !(field.value ?? []).includes(cls);
                                   return (
-                                  <div key={cls} className={`flex items-center gap-3 rounded-[14px] border-2 px-4 min-h-[56px] transition-colors ${alreadyIn ? "bg-muted/60 border-[#ECECEC] opacity-60 cursor-not-allowed" : (field.value ?? []).includes(cls) ? "bg-background border-primary" : "bg-background border-[#ECECEC] hover:border-[#8C8C8C]"}`}>
+                                  <div key={cls} className={`flex items-center gap-3 rounded-[14px] border-2 px-4 min-h-[56px] transition-colors ${alreadyIn || isFull ? "bg-muted/60 border-[#ECECEC] opacity-60 cursor-not-allowed" : (field.value ?? []).includes(cls) ? "bg-background border-primary" : "bg-background border-[#ECECEC] hover:border-[#8C8C8C]"}`}>
                                     <FormControl>
                                       <Checkbox
                                         id={`class-${cls}`}
                                         checked={alreadyIn || (field.value ?? []).includes(cls)}
-                                        disabled={alreadyIn}
+                                        disabled={alreadyIn || isFull}
                                         onCheckedChange={checked => {
-                                          if (alreadyIn) return;
+                                          if (alreadyIn || isFull) return;
                                           const current = field.value ?? [];
                                           if (checked) {
                                             field.onChange([...current, cls]);
@@ -2125,7 +2128,7 @@ export default function Register() {
                                         className="mt-0.5"
                                       />
                                     </FormControl>
-                                    <label htmlFor={`class-${cls}`} className={`py-3.5 font-bold text-[#242424] flex items-center justify-between flex-1 ${alreadyIn ? "cursor-not-allowed" : "cursor-pointer"}`}>
+                                    <label htmlFor={`class-${cls}`} className={`py-3.5 font-bold text-[#242424] flex items-center justify-between flex-1 ${alreadyIn || isFull ? "cursor-not-allowed" : "cursor-pointer"}`}>
                                       <span className="flex items-center gap-1.5">
                                         {cls}
                                         {event.classDetails?.[cls] && (
@@ -2145,6 +2148,8 @@ export default function Register() {
                                       </span>
                                       {alreadyIn ? (
                                         <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Already registered</span>
+                                      ) : isFull ? (
+                                        <span className="text-xs font-bold text-muted-foreground uppercase tracking-wider">Full</span>
                                       ) : event.paymentEnabled && effectiveEntryFee ? (
                                         <span className="flex items-center gap-1.5">
                                           {earlyBirdActive && event.entryFee && (

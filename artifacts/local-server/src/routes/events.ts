@@ -13,6 +13,7 @@ import { registrationJson, resolvePurchaseOptions } from "../lib/registration-js
 import { SCORING_STYLE_MISMATCH, eventMismatchesSeries, seriesIdsInMap, seriesOfEvent } from "../lib/scoringStyle";
 import { rescoreEvents } from "./results";
 import { addRiderTransponderIfFree } from "../lib/rider-transponders";
+import { checkRiderFields } from "../lib/rider-fields";
 
 const router = Router();
 
@@ -66,6 +67,10 @@ function validateEventInput(body: Record<string, unknown>): string | null {
     const n = Number(body[f]);
     if (!Number.isFinite(n) || n < 0) return `${f} must be a dollar amount of 0 or more`;
     if (n > 100_000) return `${f} is too large`;
+  }
+  // Same rules as the cloud (QA batch 4).
+  if (body.minLapMs != null && body.minLapMs !== "" && (!Number.isInteger(Number(body.minLapMs)) || Number(body.minLapMs) < 1 || Number(body.minLapMs) > 3_600_000)) {
+    return "Enter a minimum lap time like 1:00 (under an hour), or leave it blank.";
   }
   if (body.status !== undefined && !EVENT_STATUSES.includes(String(body.status))) {
     return `status must be one of: ${EVENT_STATUSES.join(", ")}`;
@@ -315,6 +320,9 @@ router.post("/events", (req, res) => {
     return res.status(403).json({ error: "Your account isn't linked to a club yet. Ask your club's owner to add you on the Team page." });
   }
 
+  if (typeof req.body?.name === "string" && req.body.name.trim().length > 120) {
+    return res.status(400).json({ error: "Keep the event name to 120 characters or fewer." });
+  }
   const invalid = validateEventInput(req.body ?? {});
   if (invalid) return res.status(400).json({ error: invalid });
   // A race only counts toward a series scored the same way.
@@ -445,7 +453,11 @@ router.patch("/events/:eventId", (req, res) => {
   const id = Number(req.params.eventId);
   const invalid = validateEventInput(req.body ?? {});
   if (invalid) return res.status(400).json({ error: invalid });
-  const previousStatus = (db.prepare("SELECT status FROM events WHERE id = ?").get(id) as { status?: string } | undefined)?.status;
+  const previous = db.prepare("SELECT status, name FROM events WHERE id = ?").get(id) as { status?: string; name?: string } | undefined;
+  const previousStatus = previous?.status;
+  if (typeof req.body?.name === "string" && req.body.name !== previous?.name && req.body.name.trim().length > 120) {
+    return res.status(400).json({ error: "Keep the event name to 120 characters or fewer." });
+  }
 
   const fieldMap: Record<string, string> = {
     name: "name",
@@ -621,6 +633,7 @@ router.delete("/events/:eventId", (req, res) => {
 router.post("/events/:eventId/registrations", (req, res) => {
   const session = req.session as any;
   if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
   const db = getDb();
   const eventId = Number(req.params.eventId);
 

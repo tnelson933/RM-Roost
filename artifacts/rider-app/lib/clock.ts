@@ -16,8 +16,9 @@ export function birthDateProblem(v: string | null | undefined): string | null {
   if (!t) return null;
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(t);
   const d = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])) : null;
-  if (!m || !d || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3]) || d > new Date() || Number(m[1]) < 1900) {
+  if (!m || !d || d.getMonth() !== Number(m[2]) - 1 || d.getDate() !== Number(m[3]) || Number(m[1]) < 1900) {
     return "Enter the birth date as YYYY-MM-DD, for example 2012-04-30.";
   }
+  if (d > new Date()) return "Date of birth can't be in the future.";
   return null;
 }

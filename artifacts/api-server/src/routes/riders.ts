@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
+import { checkRiderFields } from "../lib/validateInput";
 import { db } from "@workspace/db";
 import { ridersTable, raceResultsTable, motosTable, eventsTable, registrationsTable } from "@workspace/db";
 import { eq, ilike, or, desc, and, inArray, sql } from "drizzle-orm";
@@ -115,6 +116,7 @@ async function profileNumberTaken(riderId: number | null, number: string | null 
 router.post("/riders", async (req, res) => {
   const { firstName, lastName, email, phone, bibNumber, dateOfBirth, emergencyContact, emergencyPhone, rfidNumber, bikeManufacturer, bikeModel, bikeYear, sponsors, amaNumber, mylapsTransponderId, streetAddress, city, homeState, zip } = req.body;
   if (!firstName || !lastName) return res.status(400).json({ error: "Enter the rider's first and last name." });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
   { const registryProblem = await trackrFieldProblem(mylapsTransponderId); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
   const normalizedTransponderId =
     normalizeActiveTransponderIdentifier(mylapsTransponderId);
@@ -248,6 +250,12 @@ router.patch("/riders/:riderId", async (req, res) => {
         error: "This rider's email can't be changed here: it links the rider's own app account, and your club didn't add this rider. To give another email access, the rider adds it in the app under Profile → My Profiles → Stats & managers. To move the profile to a new email, send a support request through Rocky.",
       });
     }
+  }
+
+  {
+    const [stored] = await db.select().from(ridersTable).where(eq(ridersTable.id, id));
+    const badField = checkRiderFields(req.body ?? {}, stored as Record<string, unknown> | undefined ?? null);
+    if (badField) return res.status(400).json({ error: badField });
   }
 
   const fields = ["firstName", "lastName", "email", "phone", "bibNumber", "dateOfBirth", "emergencyContact", "emergencyPhone", "rfidNumber", "bikeManufacturer", "bikeModel", "bikeYear", "sponsors", "amaNumber", "mylapsTransponderId", "streetAddress", "city", "homeState", "zip"];

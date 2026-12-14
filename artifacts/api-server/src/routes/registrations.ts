@@ -3,7 +3,7 @@ import { publicRegistrationLimit } from "../lib/routeLimits";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
 import { rentalsOut } from "../services/rentals/rentalsOut";
 import { releaseRentalLink, rentalExpiry } from "../lib/rentalTransponders";
-import { checkMoney, checkOneOf } from "../lib/validateInput";
+import { checkMoney, checkOneOf, checkRiderFields } from "../lib/validateInput";
 import { registrationOpenNow } from "../lib/eventStatus";
 import { Router } from "express";
 import { db } from "@workspace/db";
@@ -260,6 +260,7 @@ router.post("/events/:eventId/registrations", async (req, res) => {
   } = req.body;
 
   if (!raceClass) return res.status(400).json({ error: "Choose a class." });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
 
   const [eventData] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
   const normalizedTransponderNumber =
@@ -1252,6 +1253,7 @@ router.get("/public/events/:eventId/register-info", async (req, res) => {
     trackName: eventsTable.trackName,
     raceClasses: eventsTable.raceClasses,
     raceClassDetails: eventsTable.raceClassDetails,
+    raceClassLimits: eventsTable.raceClassLimits,
     status: eventsTable.status,
     entryFee: eventsTable.entryFee,
     paymentEnabled: eventsTable.paymentEnabled,
@@ -1332,8 +1334,21 @@ router.get("/public/events/:eventId/register-info", async (req, res) => {
   // RM Roost's service fee per paid entry, shown at checkout when the event takes card payments.
   const serviceFeeCents = e.paymentEnabled ? (await clubRegistrationFeeCents(e.clubId)).cents : 0;
 
+  // Classes already at their limit, so the form can mark them Full before submit
+  // (QA WEB-REGS-07). Registration still checks at submit.
+  const limits = (e.raceClassLimits ?? {}) as Record<string, number | null>;
+  const limitedClasses = Object.keys(limits).filter(c => (limits[c] ?? 0) > 0);
+  const fullClasses: string[] = [];
+  if (limitedClasses.length > 0) {
+    const perClass = await db.select({ raceClass: registrationsTable.raceClass, n: count() }).from(registrationsTable)
+      .where(and(eq(registrationsTable.eventId, eventId), ne(registrationsTable.status, "void"), inArray(registrationsTable.raceClass, limitedClasses)))
+      .groupBy(registrationsTable.raceClass);
+    for (const row of perClass) if (row.raceClass && row.n >= (limits[row.raceClass] ?? Infinity)) fullClasses.push(row.raceClass);
+  }
+
   return res.json({
     ...e,
+    fullClasses,
     // Through 11:59 PM on the last event day, unless closed earlier (lib/eventStatus.ts).
     registrationOpenNow: registrationOpenNow(e),
     earlyBirdActive,

@@ -53,6 +53,13 @@ import { PageSkeleton } from "@/components/PageSkeleton";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
 
+/** Typed text that isn't blank but isn't a usable minimum lap time (under an hour). */
+function badMinLapTime(str: string): boolean {
+  if (!str.trim()) return false;
+  const ms = parseMinLapTime(str);
+  return ms == null || ms >= 3_600_000;
+}
+
 function parseMinLapTime(str: string): number | null {
   const s = str.trim();
   if (!s) return null;
@@ -1607,6 +1614,9 @@ export default function EventSchedule() {
   // ── Always-current save function stored in a ref ──
   const saveMinLapRef = useRef<(input: string) => void>(() => {});
   saveMinLapRef.current = (input: string): void => {
+    // Bad text ("abc", "-1:00", "99:99") is shown as an error and not saved,
+    // instead of silently clearing the minimum.
+    if (badMinLapTime(input)) return;
     const newMs = parseMinLapTime(input) ?? null;
     if (newMs === lastCommittedRef.current) return;
     if (isSavingRef.current) {
@@ -1692,6 +1702,7 @@ export default function EventSchedule() {
       const raw = minLapInputRef.current;
       const eid = currentEventIdRef.current;
       if (!eid) return;
+      if (badMinLapTime(raw)) return;
       const newMs = parseMinLapTime(raw) ?? null;
       if (newMs === lastCommittedRef.current) return;
       fetch(`/api/events/${eid}`, {
@@ -2194,7 +2205,11 @@ export default function EventSchedule() {
 
   // ── Generate enduro tests ──
   async function handleGenerateTests() {
-    const count = Math.max(1, Math.min(50, parseInt(genTestCount, 10) || 1));
+    const count = Number(genTestCount.trim());
+    if (!Number.isInteger(count) || count < 1 || count > 50) {
+      toast({ title: "Enter a number of tests from 1 to 50", variant: "destructive" });
+      return;
+    }
     const prefix = genTestPrefix.trim() || "Test";
     const laps = genTestLaps.trim() ? parseInt(genTestLaps, 10) : undefined;
     const allClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
@@ -2769,7 +2784,9 @@ export default function EventSchedule() {
                       onBlur={() => handleMinLapBlur()}
                       onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                       placeholder="m:ss"
-                      className="h-7 text-xs font-mono w-20 pr-6 rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      aria-invalid={badMinLapTime(minLapInput)}
+                      aria-describedby="min-lap-help"
+                      className={`h-7 text-xs font-mono w-20 pr-6 rounded-md border bg-background px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 ${badMinLapTime(minLapInput) ? "border-destructive focus-visible:ring-destructive" : "border-input focus-visible:ring-ring"}`}
                     />
                     <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
                       {minLapSaveStatus === 'saved' ? (
@@ -2779,9 +2796,15 @@ export default function EventSchedule() {
                       ) : null}
                     </div>
                   </div>
-                  <p className="text-[10px] text-muted-foreground leading-tight">
-                    Applies to all classes.<br />Leave blank to disable.
-                  </p>
+                  {badMinLapTime(minLapInput) ? (
+                    <p id="min-lap-help" role="alert" className="text-[10px] text-destructive leading-tight">
+                      Enter a time like 1:00 (under an hour).<br />Not saved.
+                    </p>
+                  ) : (
+                    <p id="min-lap-help" className="text-[10px] text-muted-foreground leading-tight">
+                      Applies to all classes.<br />Leave blank to disable.
+                    </p>
+                  )}
                 </div>
               </div>
               )}

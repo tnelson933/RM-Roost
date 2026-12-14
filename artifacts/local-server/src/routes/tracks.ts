@@ -16,6 +16,8 @@ const LIMITS = { name: 120, address: 200, city: 80, state: 40, zip: 20 } as cons
 function field(value: unknown, key: keyof typeof LIMITS): { value: string | null } | { error: string } {
   const text = typeof value === "string" ? value.trim().replace(/\s+/g, " ") : "";
   if (text.length > LIMITS[key]) return { error: `Keep the ${key === "zip" ? "ZIP" : key} to ${LIMITS[key]} characters or fewer.` };
+  // ZIP or postal code: letters, digits, spaces or hyphens with at least one digit ("abcde" is refused).
+  if (key === "zip" && text && !(/^[A-Za-z0-9 -]{3,10}$/.test(text) && /\d/.test(text))) return { error: "Enter a valid ZIP code, like 84101." };
   return { value: text || null };
 }
 
