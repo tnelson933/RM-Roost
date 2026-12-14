@@ -7,6 +7,7 @@ import { markRiderFieldsDirty } from "../rider-profile-dirty";
 import { registrationJson } from "../lib/registration-json";
 import { maskDateOfBirth, maskName, maskPhone, maskStreet, maskZip } from "@workspace/race-day-engine/privacy-mask";
 import { addRiderTransponderIfFree } from "../lib/rider-transponders";
+import { checkRiderFields } from "../lib/rider-fields";
 
 const router = Router();
 
@@ -85,6 +86,7 @@ router.get("/events/:eventId/registrations", (req, res) => {
 router.post("/events/:eventId/registrations", (req, res) => {
   const userId = (req.session as any).userId;
   if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
 
   const eventId = Number(req.params.eventId);
   const {

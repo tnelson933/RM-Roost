@@ -59,6 +59,8 @@ export function validateEventInput(body: Record<string, unknown>): string | null
     checkDates(body, ["date", "endDate"], ["registrationOpen", "registrationClose", "earlyBirdEndsAt"]) ??
     checkMoney(body, ["entryFee", "earlyBirdFee", "transponderRentalFee", "rfidStickerFee"]) ??
     checkOneOf(body, "status", EVENT_STATUSES) ??
+    (body.minLapMs != null && body.minLapMs !== "" && (!Number.isInteger(Number(body.minLapMs)) || Number(body.minLapMs) < 1 || Number(body.minLapMs) > 3_600_000)
+      ? "Enter a minimum lap time like 1:00 (under an hour), or leave it blank." : null) ??
     (!isBlank(body.maxRiders) && (!Number.isInteger(Number(body.maxRiders)) || Number(body.maxRiders) < 1)
       ? "maxRiders must be a whole number of 1 or more" : null) ??
     checkEventDateOrder(body) ??
@@ -81,6 +83,13 @@ const LAST_DAY_SLACK_MS = 14 * 60 * 60 * 1000;
  * Ordering between event dates that are present in the body (a partial update
  * only checks the pairs it sends). Run after checkDates, so values are well formed.
  */
+/** Event names: 120 characters at most (QA WEB-EVT-X03). */
+export const EVENT_NAME_MAX = 120;
+export function checkEventName(name: unknown): string | null {
+  return typeof name === "string" && name.trim().length > EVENT_NAME_MAX
+    ? `Keep the event name to ${EVENT_NAME_MAX} characters or fewer.` : null;
+}
+
 export function checkEventDateOrder(body: Record<string, unknown>): string | null {
   const day = (v: unknown) => (isBlank(v) ? null : String(v).substring(0, 10));
   const opens = isBlank(body.registrationOpen) ? null : new Date(String(body.registrationOpen)).getTime();
@@ -150,6 +159,59 @@ export function checkBirthDate(value: unknown): string | null {
   const iso = us ? `${us[3]}-${us[1].padStart(2, "0")}-${us[2].padStart(2, "0")}` : text;
   if (!isCalendarDate(iso)) return "Date of birth must be a date like 2008-05-21";
   const day = iso.substring(0, 10);
-  if (day < "1900-01-01" || day > new Date().toISOString().substring(0, 10)) return "Date of birth isn't a valid birthdate";
+  if (day > new Date().toISOString().substring(0, 10)) return "Date of birth can't be in the future.";
+  if (day < "1900-01-01") return "Date of birth isn't a valid birthdate";
   return null;
+}
+
+/** Masked values from a public rider lookup (***-***-0100) come back unchanged. */
+const isMaskedValue = (v: unknown) => typeof v === "string" && v.includes("*");
+
+/**
+ * Rider and bike fields typed on the website, the app and the organizer pages
+ * (QA batch 4). Absent or blank values pass. With `stored`, a field is only
+ * checked when it differs from what's saved, so an old value can't block an
+ * unrelated edit.
+ */
+export function checkRiderFields(body: Record<string, unknown>, stored?: Record<string, unknown> | null): string | null {
+  const changed = (key: string) => {
+    const v = body[key];
+    if (isBlank(v) || isMaskedValue(v)) return false;
+    return !stored || String(v).trim() !== String(stored[key] ?? "").trim();
+  };
+  const text = (key: string) => String(body[key]).trim();
+  const tooLong = (key: string, label: string, max: number) =>
+    changed(key) && text(key).length > max ? `${label} can be at most ${max} characters.` : null;
+  return (
+    tooLong("firstName", "First name", 60) ??
+    tooLong("lastName", "Last name", 60) ??
+    (changed("phone") ? checkPhone(body.phone) : null) ??
+    (changed("emergencyPhone") ? checkPhone(body.emergencyPhone, "emergency contact phone") : null) ??
+    (changed("dateOfBirth") ? checkBirthDate(body.dateOfBirth) : null) ??
+    (changed("zip") ? checkPostalCode(body.zip) : null) ??
+    tooLong("bikeManufacturer", "Bike make", 60) ??
+    tooLong("bikeBrand", "Bike make", 60) ??
+    tooLong("bikeModel", "Bike model", 60) ??
+    (changed("bikeYear") ? checkBikeYear(body.bikeYear) : null) ??
+    // A bike saved on its own (make/model/year keys of the garage routes).
+    tooLong("make", "Bike make", 60) ??
+    tooLong("model", "Bike model", 60) ??
+    (changed("year") ? checkBikeYear(body.year) : null)
+  );
+}
+
+/** ZIP or postal code: 3-10 letters, digits, spaces or hyphens with at least one digit ("abcde" is refused). */
+export function checkPostalCode(value: unknown): string | null {
+  if (isBlank(value)) return null;
+  const t = String(value).trim();
+  return /^[A-Za-z0-9 -]{3,10}$/.test(t) && /\d/.test(t) ? null : "Enter a valid ZIP code, like 84101.";
+}
+
+/** A model year: four digits from 1900 to next year. */
+export function checkBikeYear(value: unknown): string | null {
+  if (isBlank(value)) return null;
+  const t = String(value).trim();
+  const y = Number(t);
+  const max = new Date().getFullYear() + 1;
+  return /^\d{4}$/.test(t) && y >= 1900 && y <= max ? null : `Bike year must be a year like ${max - 1}.`;
 }

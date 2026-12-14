@@ -380,8 +380,8 @@ function GarageCard({ riderId }: { riderId: number }) {
       queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
       setShowAdd(false);
       setAddForm({ manufacturer: "", model: "", year: "" });
-    } catch {
-      setAddError("Couldn't add bike. Please try again.");
+    } catch (e) {
+      setAddError(e instanceof Error && e.message ? e.message : "Couldn't add bike. Please try again.");
     } finally {
       setAddSaving(false);
     }

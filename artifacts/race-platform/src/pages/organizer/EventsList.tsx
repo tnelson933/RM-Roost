@@ -88,10 +88,19 @@ function DateTimePicker({ value, onChange }: { value: string; onChange: (v: stri
   );
 }
 
+/** YYYY-MM-DD for today on this device. */
+const todayLocal = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+/** A dollar amount of 0 or more, or blank. */
+const feeField = z.string().optional().refine(v => v == null || v.trim() === "" || (Number.isFinite(Number(v)) && Number(v) >= 0), "Enter an amount of $0 or more");
+
 const createEventSchema = z.object({
   raceStyle: z.enum(["motocross", "enduro", "cross_country"]).default("motocross"),
-  name: z.string().min(1, "Name is required"),
-  date: z.string().min(1, "Date is required"),
+  name: z.string().min(1, "Name is required").max(120, "Keep the event name to 120 characters or fewer"),
+  // A new event can't start in the past (motos can't be generated for a past date).
+  date: z.string().min(1, "Date is required").refine(d => d >= todayLocal(), "The race date can't be in the past"),
   multiDay: z.boolean().default(false),
   endDate: z.string().optional(),
   state: z.string().min(1, "State is required"),
@@ -123,13 +132,13 @@ const createEventSchema = z.object({
     paid: z.boolean(), timing: z.boolean(), waiver: z.boolean(), pickup: z.boolean(), atTrack: z.boolean(),
   }).default(DEFAULT_QUICK_CHECKIN_REQUIREMENTS),
   scoringTableId: z.number().optional(),
-  entryFee: z.string().optional(),
+  entryFee: feeField,
   earlyBirdEnabled: z.boolean().default(false),
-  earlyBirdFee: z.string().optional(),
+  earlyBirdFee: feeField,
   earlyBirdEndsAt: z.string().optional(),
   transponderRentalEnabled: z.boolean().default(false),
-  transponderRentalFee: z.string().optional(),
-  rfidStickerFee: z.string().optional(),
+  transponderRentalFee: feeField,
+  rfidStickerFee: feeField,
   purchaseOptions: z.array(z.object({
     optionId: z.string().optional(),
     name: z.string().min(1, "Name required"),

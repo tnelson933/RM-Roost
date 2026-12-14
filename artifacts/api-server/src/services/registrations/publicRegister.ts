@@ -3,6 +3,7 @@
 // except that a refusal throws RegistrationRefused (the route answers with it) and the
 // checkout stage returns its reply instead of sending it.
 import type { Request } from "express";
+import { checkRiderFields } from "../../lib/validateInput";
 import { eventToday } from "@workspace/api-zod";
 import { trackrFieldProblem } from "../../lib/trackrRegistry";
 import { registrationOpenNow } from "../../lib/eventStatus";
@@ -55,6 +56,7 @@ export async function validatePublicRegistration(req: Request) {
   if (!firstName || !lastName || !email || raceClassList.length === 0) {
     return refuse(400, { error: "Enter the rider's first name, last name and email, and choose at least one class." });
   }
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return refuse(400, { error: badField }); }
   if (raceClassList.length !== new Set(raceClassList).size) {
     return refuse(400, { error: "The same class is picked twice. Remove the duplicate and try again." });
   }

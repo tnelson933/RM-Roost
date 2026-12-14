@@ -2,7 +2,7 @@ import { teamsForRiders, teamMotoBreakdown, teamRegistrationId } from "../lib/te
 import { riderSignupLimit } from "../lib/routeLimits";
 import { clientAddress } from "../lib/clientAddress";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
-import { checkBirthDate, checkPhone, isCalendarDate, isEmail } from "../lib/validateInput";
+import { checkBirthDate, checkPhone, checkRiderFields, isCalendarDate, isEmail } from "../lib/validateInput";
 import { releaseCompCodeIfCheckoutInactive } from "../services/registrations/entries";
 import { computeSeriesStandings } from "../lib/seriesStandings";
 import { riderSeriesEntries, sortRiderSeries, type RiderSeriesEntry } from "../lib/riderSeriesCore";
@@ -1460,11 +1460,7 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
   if (invalidDob) return res.status(400).json({ error: invalidDob });
   // Checked only when changed: the app resends every field, and an old value
   // mustn't block an unrelated edit.
-  const changed = (key: "phone" | "emergencyPhone") =>
-    req.body?.[key] !== undefined && String(req.body[key] ?? "").trim() !== String(rider[key] ?? "").trim();
-  const invalidPhone = (changed("phone") ? checkPhone(req.body?.phone) : null)
-    ?? (changed("emergencyPhone") ? checkPhone(req.body?.emergencyPhone, "emergency contact phone") : null);
-  if (invalidPhone) return res.status(400).json({ error: invalidPhone });
+  { const badField = checkRiderFields(req.body ?? {}, rider as Record<string, unknown>); if (badField) return res.status(400).json({ error: badField }); }
 
   const allowed = [
     "firstName", "lastName", "phone", "dateOfBirth",
@@ -1625,6 +1621,9 @@ router.post("/rider/profiles/:riderId/bikes", requireRiderAuth, async (req, res)
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
   if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   const { bikeManufacturer, bikeModel, bikeYear } = req.body;
+  const blank = (v: unknown) => typeof v !== "string" || !v.trim();
+  if (blank(bikeManufacturer) && blank(bikeModel)) return res.status(400).json({ error: "Enter the bike's make or model." });
+  { const badField = checkRiderFields({ bikeManufacturer, bikeModel, bikeYear }); if (badField) return res.status(400).json({ error: badField }); }
   const existing = await db.select({ id: riderBikesTable.id }).from(riderBikesTable).where(eq(riderBikesTable.riderId, riderId));
   const isFirst = existing.length === 0;
   const [newBike] = await db.insert(riderBikesTable).values({
@@ -1650,6 +1649,14 @@ router.patch("/rider/profiles/:riderId/bikes/:bikeId", requireRiderAuth, async (
   if ("bikeModel" in req.body) patch.bikeModel = typeof req.body.bikeModel === "string" ? req.body.bikeModel.trim() || null : null;
   if ("bikeYear" in req.body) patch.bikeYear = typeof req.body.bikeYear === "string" ? req.body.bikeYear.trim() || null : null;
   if (Object.keys(patch).length === 0) return res.status(400).json({ error: "Nothing was changed. Edit a field, then save." });
+  {
+    const [stored] = await db.select().from(riderBikesTable).where(and(eq(riderBikesTable.id, bikeId), eq(riderBikesTable.riderId, riderId)));
+    const badField = checkRiderFields(req.body ?? {}, stored as Record<string, unknown> | undefined ?? null);
+    if (badField) return res.status(400).json({ error: badField });
+    const make = "bikeManufacturer" in patch ? patch.bikeManufacturer : stored?.bikeManufacturer;
+    const model = "bikeModel" in patch ? patch.bikeModel : stored?.bikeModel;
+    if (stored && !make && !model) return res.status(400).json({ error: "Enter the bike's make or model." });
+  }
   const [updated] = await db.update(riderBikesTable).set(patch)
     .where(and(eq(riderBikesTable.id, bikeId), eq(riderBikesTable.riderId, riderId)))
     .returning();
@@ -1787,8 +1794,7 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
   const text = (v: unknown) => (typeof v === "string" ? v.trim() || null : null);
   const invalidNewDob = checkBirthDate(dateOfBirth);
   if (invalidNewDob) return res.status(400).json({ error: invalidNewDob });
-  const invalidNewPhone = checkPhone(phone) ?? checkPhone(req.body?.emergencyPhone, "emergency contact phone");
-  if (invalidNewPhone) return res.status(400).json({ error: invalidNewPhone });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
 
   if (!firstName?.trim() || !lastName?.trim()) {
     return res.status(400).json({ error: "Enter the rider's first and last name." });

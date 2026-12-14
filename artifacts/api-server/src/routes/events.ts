@@ -1,7 +1,7 @@
 import { geocodeTrack } from "../lib/geocodeTrack";
 import { copyTrackCourseToEvent, resolveTrackId } from "../lib/trackCourse";
 import { scoringTableUsable } from "../lib/scoringTables";
-import { validateEventInput } from "../lib/validateInput";
+import { checkEventName, validateEventInput } from "../lib/validateInput";
 import { normalizeRidersPerGroup } from "../lib/teams";
 import { advanceEventStatuses } from "../lib/eventStatus";
 import { eventToday } from "@workspace/api-zod";
@@ -154,7 +154,7 @@ router.get("/events", async (req, res) => {
 });
 
 router.post("/events", async (req, res) => {
-  const invalid = validateEventInput(req.body ?? {});
+  const invalid = validateEventInput(req.body ?? {}) ?? checkEventName(req.body?.name);
   if (invalid) return res.status(400).json({ error: invalid });
   const { name, date, state, location, trackName, raceClasses, raceClassLimits, raceClassSeriesMap, registrationOpen, registrationClose, paymentEnabled, requireAma, entryFee, earlyBirdFee, earlyBirdEndsAt, maxRiders, timingTechnology, transponderRentalEnabled, transponderRentalFee, rfidStickerFee, purchaseOptions, scoringTableId, endDate, requireWaiver, requireLiabilityWaiver, requireTransponder, groupRace, ridersPerGroup, raceStyle, quickCheckinEnabled, streetAddress, zip, requireClubId, noDuplicateBibs, raceClassDetails, contingencyBrands, isTest } = req.body;
   // Staff are always scoped to their own club; ignore any caller-supplied clubId.
@@ -366,8 +366,13 @@ router.patch("/events/:eventId", async (req, res) => {
   const id = Number(req.params.eventId);
 
   // Capture previous status before update; also check club ownership for staff.
-  const [before] = await db.select({ status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
+  const [before] = await db.select({ name: eventsTable.name, status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
   const previousStatus = before?.status;
+  // Name length only when the name changes, so an older long name doesn't block other edits.
+  if (req.body?.name !== undefined && req.body.name !== before?.name) {
+    const badName = checkEventName(req.body.name);
+    if (badName) return res.status(400).json({ error: badName });
+  }
   const staffCId = getStaffClubId(res);
   if (staffCId !== null) {
     if (!before || before.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
