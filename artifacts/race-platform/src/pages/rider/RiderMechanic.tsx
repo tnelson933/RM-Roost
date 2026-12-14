@@ -137,7 +137,17 @@ function buildGreeting(firstName: string | null, bike: string, experience: strin
 
 // ─── Pieces ──────────────────────────────────────────────────────────────────
 
-const URL_SPLIT = /(https?:\/\/[^\s]+)/g;
+// A link stops before closing punctuation, so "…/shop." opens /shop (as in the app).
+const URL_SPLIT = /(https?:\/\/[^\s<>()"']*[^\s<>()"'.,;:!?])/g;
+
+/** Rocky is asked for plain text; this strips any Markdown that slips through (QA WEB-RID-10). */
+function plainText(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s*[-*]\s+/gm, "• ");
+}
 
 function LinkedText({ text, onRed }: { text: string; onRed: boolean }) {
   return (
@@ -155,7 +165,7 @@ function Bubble({ msg }: { msg: ChatMessage }) {
     <div className={`flex items-end gap-2 ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser && <RockyAvatar size={30} online={false} />}
       <div className={`rounded-2xl px-3.5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? "bg-[#B30000] text-white max-w-[78%] rounded-br-md" : "bg-[#242424] border border-[#3A3A3A] text-[#FAFAFA] max-w-[82%] rounded-bl-md"}`}>
-        <LinkedText text={msg.content} onRed={isUser} />
+        <LinkedText text={isUser ? msg.content : plainText(msg.content)} onRed={isUser} />
       </div>
     </div>
   );

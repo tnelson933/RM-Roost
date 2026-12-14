@@ -415,6 +415,18 @@ const selectIfHidden = (e: React.FocusEvent<HTMLInputElement>) => {
 
 const DESKTOP_CLOUD_URL = import.meta.env.VITE_CLOUD_URL as string | undefined;
 
+/** Age on the given YYYY-MM-DD day, from a birth date typed MM/DD/YYYY or saved YYYY-MM-DD; null if unreadable. */
+function ageOnDate(dob: string | null | undefined, onDay: string | null | undefined): number | null {
+  const t = (dob ?? "").trim();
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(t);
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(t);
+  const [y, m, d] = us ? [+us[3], +us[1], +us[2]] : iso ? [+iso[1], +iso[2], +iso[3]] : [NaN, NaN, NaN];
+  const day = /^(\d{4})-(\d{2})-(\d{2})/.exec(onDay ?? "");
+  if (!Number.isFinite(y) || !day) return null;
+  const [ry, rm, rd] = [+day[1], +day[2], +day[3]];
+  return ry - y - (rm < m || (rm === m && rd < d) ? 1 : 0);
+}
+
 export default function Register() {
   const [, params] = useRoute("/register/:eventId");
   const eventId = params?.eventId;
@@ -443,6 +455,7 @@ export default function Register() {
   const [imageLightboxOpen, setImageLightboxOpen] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [pendingPayment, setPendingPayment] = useState<PendingPayment | null>(null);
+  const [cancellingPayment, setCancellingPayment] = useState(false);
   const [verifying, setVerifying] = useState(false);
   const [paymentCancelled, setPaymentCancelled] = useState(false);
   // "new_rider": a different rider (e.g. a second child) on an email that already has a profile.
@@ -474,6 +487,27 @@ export default function Register() {
 
   // Wizard state
   const [step, setStep] = useState<StepId>("rider");
+  // Each wizard step is a browser history entry, so Back goes to the previous step
+  // instead of leaving the page and losing what was typed (QA ERR-04). The URL doesn't change.
+  const stepFromHistory = useRef(false);
+  useEffect(() => {
+    if (stepFromHistory.current) { stepFromHistory.current = false; return; }
+    const state = window.history.state ?? {};
+    if (state.regStep === step) return;
+    if (state.regStep == null) window.history.replaceState({ ...state, regStep: step }, "");
+    else window.history.pushState({ ...state, regStep: step }, "");
+  }, [step]);
+  useEffect(() => {
+    const onPop = (e: PopStateEvent) => {
+      const s = e.state?.regStep as StepId | undefined;
+      if (!s) return;
+      stepFromHistory.current = true;
+      setStep(s);
+      window.scrollTo({ top: 0 });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
   // Group race: the team name and every member besides the captain (the rider on this form).
   const [teamName, setTeamName] = useState("");
   const [teamMembers, setTeamMembers] = useState<TeamMemberEntry[]>([]);
@@ -1352,6 +1386,15 @@ export default function Register() {
             </CardContent>
           </Card>
           <div className="rise-in space-y-6" style={{ animationDelay: "290ms" }}>
+            {/* The waiver signed on this page, rebuilt here as on the waiver step (QA WEB-REG-06).
+                Only in the same visit: nothing is fetched from the server by id. */}
+            {liabilityWaiverSignatureId != null && liabilityWaiverSignerName && event?.liabilityWaiverPdfUrl && (
+              <Button variant="outline" className="w-full" onClick={downloadSignedPdf} disabled={liabilityWaiverDownloading}>
+                {liabilityWaiverDownloading
+                  ? <><Loader2 size={14} className="mr-2 animate-spin" /> Preparing…</>
+                  : <><FileText size={14} className="mr-2" /> Download signed waiver</>}
+              </Button>
+            )}
             <GetTheAppCard />
             <Link href="/"><Button variant="outline" className="w-full font-heading uppercase">Back to Home</Button></Link>
           </div>
@@ -1457,6 +1500,41 @@ export default function Register() {
               ) : (
                 "Check now"
               )}
+            </Button>
+            {/* A way out of the embedded checkout (QA WEB-REG-11): the unpaid entry is
+                cleared so the rider can register again, and the form keeps their details. */}
+            <Button
+              variant="outline"
+              size="sm"
+              className="w-full"
+              disabled={verifying || cancellingPayment}
+              onClick={async () => {
+                setCancellingPayment(true);
+                setSubmitError(null);
+                try {
+                  if (pendingPayment.sessionId) {
+                    const r = await fetch(`/api/public/registrations/${pendingPayment.registrationId}/abandon-checkout`, {
+                      method: "POST", headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({ sessionId: pendingPayment.sessionId }),
+                    });
+                    if (r.status === 409) {
+                      // It was paid after all: show the confirmation instead.
+                      await verifyPayment(pendingPayment.registrationId, pendingPayment.sessionId);
+                      return;
+                    }
+                  }
+                  setPendingPayment(null);
+                  setPaymentCancelled(true);
+                  setStep("review");
+                  window.scrollTo({ top: 0 });
+                } catch {
+                  setSubmitError("Couldn't cancel the payment. Check your connection and try again.");
+                } finally {
+                  setCancellingPayment(false);
+                }
+              }}
+            >
+              {cancellingPayment ? <><Loader2 size={14} className="mr-1.5 animate-spin" /> Cancelling…</> : "Cancel payment"}
             </Button>
           </div>
         </div>
@@ -1682,7 +1760,7 @@ export default function Register() {
             {paymentCancelled && (
               <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 rounded-md px-4 py-3 text-sm flex items-center gap-2">
                 <AlertCircle size={16} className="shrink-0" />
-                Payment was cancelled. Your registration was not confirmed. Fill out the form again to try again.
+                Payment was cancelled, so you're not registered yet. Your details are still here: check them and submit again when you're ready.
               </div>
             )}
 
@@ -2540,10 +2618,14 @@ export default function Register() {
                               setLiabilityWaiverScrolledToBottom(false);
                               setLiabilityWaiverConsentChecked(false);
                               setLiabilityWaiverConsentGiven(false);
-                              setLiabilityWaiverSignerName(`${form.getValues("firstName")} ${form.getValues("lastName")}`.trim());
+                              const riderName = `${form.getValues("firstName")} ${form.getValues("lastName")}`.trim();
+                              // Under 18 on race day: a parent or guardian signs (QA WEB-REG-09).
+                              const age = ageOnDate(form.getValues("dateOfBirth"), event.date);
+                              const minor = age != null && age < 18;
+                              setLiabilityWaiverSignerName(minor ? "" : riderName);
                               setLiabilityWaiverSignError(null);
-                              setLiabilityWaiverSignerType("self");
-                              setLiabilityWaiverMinorRiderName("");
+                              setLiabilityWaiverSignerType(minor ? "guardian" : "self");
+                              setLiabilityWaiverMinorRiderName(minor ? riderName : "");
                               setLiabilityWaiverModalOpen(true);
                             }}
                           >

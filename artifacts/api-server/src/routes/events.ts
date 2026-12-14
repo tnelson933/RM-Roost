@@ -18,7 +18,11 @@ import { callerOwnsClub } from "../middleware/accessControl";
 import { defaultTimingTechnology, eventTimingTags, eventsTimingTags, normalizeTimingTechnology } from "../lib/eventTimingTags";
 import { cardPaymentsBlocked } from "../lib/stripePayments";
 import { scoringFormatChanged } from "@workspace/race-day-engine/points";
-import { SCORING_STYLE_MISMATCH, eventMismatchesSeries, seriesIdsInMap, seriesOfEvent } from "../lib/seriesScoringMatch";
+import { eventMismatchesSeries, seriesIdsInMap, seriesOfEvent } from "../lib/seriesScoringMatch";
+
+// Named after the event form's own fields, so the organizer knows what to change (QA WEB-SER-02).
+const EVENT_SCORING_MISMATCH =
+  "This event's Scoring Format doesn't match a series its classes count toward. Set Scoring Format to the one the series uses, or untick that series on the classes, then save again.";
 import { getStaffClubId } from "../middleware/staffClub";
 
 const router = Router();
@@ -164,7 +168,7 @@ router.post("/events", async (req, res) => {
   if (!clubId || !name) return res.status(400).json({ error: "Enter an event name." });
   if (!(await scoringTableUsable(scoringTableId, clubId))) return res.status(400).json({ error: "That scoring table isn't available to this club." });
   // A race only counts toward a series scored the same way.
-  if (await eventMismatchesSeries(scoringTableId, seriesIdsInMap(raceClassSeriesMap))) return res.status(400).json({ error: SCORING_STYLE_MISMATCH });
+  if (await eventMismatchesSeries(scoringTableId, seriesIdsInMap(raceClassSeriesMap))) return res.status(400).json({ error: EVENT_SCORING_MISMATCH, field: "scoringTableId" });
   const waiverSetupProblem = await missingWaiverSetup(clubId, { requireWaiver, requireLiabilityWaiver });
   if (waiverSetupProblem) return res.status(400).json({ error: waiverSetupProblem });
   if (paymentEnabled) {
@@ -391,7 +395,7 @@ router.patch("/events/:eventId", async (req, res) => {
       const nextTable = req.body.scoringTableId !== undefined ? req.body.scoringTableId : before.scoringTableId;
       const nextMap = req.body.raceClassSeriesMap !== undefined ? req.body.raceClassSeriesMap : before.raceClassSeriesMap;
       if (await eventMismatchesSeries(nextTable, await seriesOfEvent(id, before.clubId, nextMap))) {
-        return res.status(400).json({ error: SCORING_STYLE_MISMATCH });
+        return res.status(400).json({ error: EVENT_SCORING_MISMATCH, field: "scoringTableId" });
       }
     }
   }

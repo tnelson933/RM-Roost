@@ -23,7 +23,7 @@ import { format, parseISO } from "date-fns";
 import { formatEventDatesFull } from "@/lib/eventDates";
 import { useUserLocation } from "@/hooks/useUserLocation";
 import { haversineDistance } from "@/lib/haversine";
-import { STATE_CENTROIDS, normalizeState } from "@/lib/stateCentroids";
+import { STATE_CENTROIDS, STATE_NAME_TO_CODE, normalizeState } from "@/lib/stateCentroids";
 import { markMorphSource } from "@/lib/viewTransition";
 import { HeroRoost } from "@/components/public/HeroRoost";
 
@@ -374,10 +374,12 @@ export default function Home() {
   const pastStates = states?.map(s => s.state) ?? [];
 
   // Search helper — matches name, location, trackName, state, clubName
+  // A full state name finds that state's races too: "Utah" matches state "UT" (QA PUB-01).
   const matchesSearch = (fields: (string | null | undefined)[], q: string) => {
     if (!q.trim()) return true;
-    const lower = q.toLowerCase();
-    return fields.some(f => f?.toLowerCase().includes(lower));
+    const lower = q.toLowerCase().trim();
+    const stateCode = STATE_NAME_TO_CODE[lower];
+    return fields.some(f => f?.toLowerCase().includes(lower) || (!!stateCode && f?.trim().toUpperCase() === stateCode));
   };
 
   // Attach distances to future events using state centroids

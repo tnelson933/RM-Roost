@@ -335,7 +335,14 @@ function CourseMapEditor({ eventId, track, onSaved }: { eventId: number; track?:
     else if (overId.startsWith("slot:tc:")) update(s => ({ ...s, timeChecks: { ...s.timeChecks, [Number(overId.slice(8))]: readerId } }));
   };
 
+  // Splits time segments against the finish line, so a map with splits and no finish
+  // reader isn't saved (QA WEB-MAP-02).
+  const missingFinish = !isEnduro && state.splits.length > 0 && !state.finish;
   async function save() {
+    if (missingFinish) {
+      toast({ title: "Add the finish-line reader first", description: "Splits need a finish line to time segments. Drag a reader onto the flag, or remove the splits.", variant: "destructive" });
+      return;
+    }
     const sent = state;
     if (trackMode) {
       try {
@@ -441,7 +448,7 @@ function CourseMapEditor({ eventId, track, onSaved }: { eventId: number; track?:
                 : "Drag your finish-line reader onto the flag. Add split readers around the track for segment times; drag splits to put them in course order. Only the finish line decides laps and placings."}
             </p>
           </div>
-          <Button onClick={save} disabled={!dirty || saveMutation.isPending} className="gap-2">
+          <Button onClick={save} disabled={!dirty || saveMutation.isPending || missingFinish} title={missingFinish ? "Add the finish-line reader first" : undefined} className="gap-2">
             {saveMutation.isPending ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
             {dirty ? "Save course map" : "Saved"}
           </Button>

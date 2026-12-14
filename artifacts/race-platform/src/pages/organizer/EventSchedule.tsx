@@ -554,7 +554,9 @@ function StaggerDropZone({ motoId }: { motoId: number }) {
   return (
     <div
       ref={setNodeRef}
-      className={`absolute inset-x-3 top-[18%] bottom-[18%] z-20 flex items-center justify-center rounded-lg border-2 border-dashed pointer-events-auto transition-all ${
+      // A small target on the right, not most of the card: dropping on the card itself
+      // reorders; only this box links a staggered start (QA WEB-SCH-01).
+      className={`absolute right-3 inset-y-2 w-40 z-20 flex items-center justify-center rounded-lg border-2 border-dashed pointer-events-auto transition-all ${
         isOver ? "border-primary bg-primary/20" : "border-primary/50 bg-primary/5"
       }`}
     >

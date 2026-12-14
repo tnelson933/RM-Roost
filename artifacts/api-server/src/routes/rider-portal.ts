@@ -2228,7 +2228,9 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
   if (!familyRiderMap.has(riderId)) familyRiderMap.set(riderId, `${rider.firstName} ${rider.lastName}`);
   // Every rider on the account: the app asks with its first selected profile and shows
   // the whole family's races (each registration carries the rider's name).
-  const scheduleRiderIds = [...new Set([riderId, ...familyRiderIds])];
+  // The website's profile page asks for one profile only (?profileOnly=1, QA WEB-RID-X04).
+  const profileOnly = req.query.profileOnly === "1";
+  const scheduleRiderIds = profileOnly ? [riderId] : [...new Set([riderId, ...familyRiderIds])];
   // Group races the account's riders ride on as team members: the team's entry
   // (under its captain) is theirs too, and its motos are theirs.
   const scheduleTeams = await teamsForRiders(scheduleRiderIds);

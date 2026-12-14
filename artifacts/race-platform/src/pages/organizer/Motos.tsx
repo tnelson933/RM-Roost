@@ -3777,7 +3777,7 @@ export default function Motos() {
                         <ExternalLink size={11} />
                       </Button>
                     </a>
-                    <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)}>
+                    <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)} aria-label={`Copy live timing link for ${moto.name ?? "this moto"}`} title="Copy live timing link">
                       {copiedId === moto.id ? <Check size={13} className="text-green-500" /> : <Copy size={13} />}
                     </Button>
                     {(moto as any).staggeredGroupId && (
@@ -4219,7 +4219,7 @@ export default function Motos() {
                       <Radio size={13} /> Live <ExternalLink size={11} />
                     </Button>
                   </a>
-                  <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)}>
+                  <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)} aria-label={`Copy live timing link for ${moto.name ?? "this moto"}`} title="Copy live timing link">
                     {copiedId === moto.id ? <Check size={13} className="text-green-500" /> : <Copy size={13} />}
                   </Button>
                   <MotoMoreMenu className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"

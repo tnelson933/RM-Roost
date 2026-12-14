@@ -814,10 +814,12 @@ export default function EventsList() {
     queryClient.invalidateQueries({ queryKey: getListEventsQueryKey() });
     setIsCreateOpen(false);
     resetCreateForm();
-    toast(draft
-      ? { title: "Draft saved", description: `"${data.name.trim()}" saved as a draft. Finish it anytime.` }
-      : { title: "Event created successfully" });
     setLocation(`/events/${newEvent.id}`);
+    // After the page change, so closing the dialog and navigating can't swallow it (QA WEB-EVT-08).
+    const saved = draft
+      ? { title: "Draft saved", description: `"${data.name.trim()}" saved as a draft. Finish it anytime.` }
+      : { title: "Event created successfully" };
+    setTimeout(() => toast(saved), 150);
   };
 
   const onSubmit = async (data: CreateEventValues) => {

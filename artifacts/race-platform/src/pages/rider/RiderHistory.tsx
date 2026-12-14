@@ -2398,8 +2398,9 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
   } as any);
 
   const { data: scheduleData, isLoading: scheduleLoading } = useQuery<RiderScheduleResponse>({
-    queryKey: ["rider-schedule", riderId],
-    queryFn: () => riderApi.schedule(riderId),
+    // This profile's races only, not the whole account's (QA WEB-RID-X04).
+    queryKey: ["rider-schedule", riderId, "profile"],
+    queryFn: () => riderApi.schedule(riderId, { profileOnly: true }),
     enabled: !!riderId,
     refetchInterval: 15_000,
   } as any);

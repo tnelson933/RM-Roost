@@ -23,11 +23,16 @@ function stateName(code: string) {
   return US_STATE_NAMES[code.toUpperCase()] ?? code;
 }
 
-function PositionBadge({ pos }: { pos: number }) {
-  if (pos === 1) return <div className="flex justify-center"><Medal className="text-yellow-500 fill-yellow-500/20" size={26} /></div>;
-  if (pos === 2) return <div className="flex justify-center"><Medal className="text-gray-400 fill-gray-400/20" size={26} /></div>;
-  if (pos === 3) return <div className="flex justify-center"><Medal className="text-amber-700 fill-amber-700/20" size={26} /></div>;
-  return <span className="font-heading font-bold text-lg">{pos}</span>;
+// The place is always written out; top three also get a medal (QA WEB-SER-X02: medal-only
+// cells read as an empty Pos column, and 4th+ was dark text on the dark mobile card).
+function PositionBadge({ pos, dark }: { pos: number; dark?: boolean }) {
+  const medal = pos === 1 ? "text-yellow-500 fill-yellow-500/20" : pos === 2 ? "text-gray-400 fill-gray-400/20" : pos === 3 ? "text-amber-700 fill-amber-700/20" : null;
+  return (
+    <div className="flex items-center justify-center gap-1" aria-label={`Position ${pos}`}>
+      {medal && <Medal aria-hidden className={medal} size={20} />}
+      <span className={`font-heading font-bold text-lg ${dark ? "text-white" : ""}`}>{pos}</span>
+    </div>
+  );
 }
 
 export default function Leaderboard() {
@@ -203,7 +208,7 @@ export default function Leaderboard() {
                         <Card key={`${standing.riderId}-${standing.raceClass}`} className="overflow-hidden">
                           <CardContent className="p-0 flex items-center">
                             <div className="bg-[#242424] w-14 shrink-0 self-stretch flex items-center justify-center">
-                              <PositionBadge pos={standing.position} />
+                              <PositionBadge pos={standing.position} dark />
                             </div>
                             <div className="px-4 py-3 flex-1 min-w-0">
                               <div className="font-bold text-base leading-tight truncate">{standing.riderName}</div>
