@@ -2,7 +2,7 @@
   "expo": {
     "name": "RM Roost",
     "slug": "rider-app",
-    "version": "1.0.26",
+    "version": "1.0.27",
     "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "rider-app",
@@ -22,11 +22,11 @@
         "ITSAppUsesNonExemptEncryption": false,
         "NSFaceIDUsageDescription": "Use Face ID to sign in to RM Roost quickly and securely."
       },
-      "buildNumber": "16"
+      "buildNumber": "17"
     },
     "android": {
       "package": "com.rockymountain.riderapp",
-      "versionCode": 31,
+      "versionCode": 32,
       "googleServicesFile": "./google-services.json",
       "blockedPermissions": [
         "android.permission.ACCESS_BACKGROUND_LOCATION"
