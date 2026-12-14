@@ -223,6 +223,9 @@ export default function EventDetailScreen() {
 
   // ── Schedule helpers ─────────────────────────────────────────────────────
   const raceMotos      = motos.filter(m => m.type !== "practice");
+  // Races are numbered among races only, so practice doesn't take #1 (QA APP-X05).
+  const raceNo = new Map(raceMotos.map((m, i) => [m.id, i + 1]));
+  const raceNum = (m: Moto) => raceNo.get(m.id) ?? m.motoNumber;
   const inProgressMoto = raceMotos.find(m => m.status === "in_progress") ?? null;
   const scheduledMotos = raceMotos.filter(m => m.status === "scheduled");
 
@@ -242,7 +245,7 @@ export default function EventDetailScreen() {
     return isAuthenticated && moto.lineup.some(e => familyRiderIds.includes(e.riderId));
   }
   function raceLabel(moto: Moto) {
-    return `Race #${moto.motoNumber}`;
+    return `Race #${raceNum(moto)}`;
   }
 
   // ── Styles ───────────────────────────────────────────────────────────────
@@ -634,7 +637,7 @@ export default function EventDetailScreen() {
                       {/* Race # badge */}
                       <View style={[s.raceNumBadge, { backgroundColor: badgeBg }]}>
                         <Text style={[s.raceNumText, { color: badgeFg }]}>RACE</Text>
-                        <Text style={[s.raceNumValue, { color: badgeFg }]}>#{moto.motoNumber}</Text>
+                        <Text style={[s.raceNumValue, { color: badgeFg }]}>#{raceNum(moto)}</Text>
                       </View>
 
                       {/* Moto info */}
@@ -683,6 +686,39 @@ export default function EventDetailScreen() {
           </>
         )}
 
+        {/* ── My registrations: shown whenever the rider has entries; Change class only while open (QA APP-RACES-03) ── */}
+        {isAuthenticated && myRegistrations.length > 0 && (
+          <View style={{ marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: "#16a34a10", borderWidth: 1, borderColor: "#16a34a30" }}>
+            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.success, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+              {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
+            </Text>
+            {myRegistrations.map(reg => (
+              <View key={reg.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                    {reg.raceClass}
+                  </Text>
+                  {myRegistrations.length > 1 && (
+                    <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                      {reg.riderName}
+                    </Text>
+                  )}
+                </View>
+                {isRegOpen && (
+                  <Pressable
+                    onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted })}
+                  >
+                    <Text style={{ fontSize: 12, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Change class ›</Text>
+                  </Pressable>
+                )}
+              </View>
+            ))}
+          </View>
+        )}
+
         {/* ── REGISTRATION view ── */}
         {isRegOpen && (
           <View style={s.registerCard}>
@@ -716,37 +752,6 @@ export default function EventDetailScreen() {
                 </View>
               </>
             )}
-            {/* ── My registrations (view + change class) ── */}
-            {isAuthenticated && myRegistrations.length > 0 && (
-              <View style={{ marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: "#16a34a10", borderWidth: 1, borderColor: "#16a34a30" }}>
-                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.success, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
-                  {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
-                </Text>
-                {myRegistrations.map(reg => (
-                  <View key={reg.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                        {reg.raceClass}
-                      </Text>
-                      {myRegistrations.length > 1 && (
-                        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                          {reg.riderName}
-                        </Text>
-                      )}
-                    </View>
-                    <Pressable
-                      onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
-                      hitSlop={8}
-                      accessibilityRole="button"
-                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted })}
-                    >
-                      <Text style={{ fontSize: 12, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Change class ›</Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-
             {isAuthenticated ? (
               <PressableScale style={s.primaryBtn} onPress={() => startRegistration(router, event.id)} accessibilityRole="button">
                 <Text style={s.btnText}>{myRegistrations.length > 0 ? "Add another class" : "Register now"}</Text>
@@ -787,8 +792,10 @@ export default function EventDetailScreen() {
           <EmptyState
             variant="card"
             icon="clock"
-            title="Registration isn't open"
-            message="Entries for this race aren't open right now. We'll show the Register button here as soon as they are."
+            title={myRegistrations.length > 0 ? "Registration is closed" : "Registration isn't open"}
+            message={myRegistrations.length > 0
+              ? "You're entered (above). To change classes now, contact the event organizer."
+              : "Entries for this race aren't open right now. We'll show the Register button here as soon as they are."}
             secondary={{ label: "Find another race", onPress: () => router.push("/(tabs)/my-races?filter=near_me" as any) }}
           />
         )}

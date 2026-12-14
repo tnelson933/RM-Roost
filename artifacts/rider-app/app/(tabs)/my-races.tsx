@@ -5,11 +5,13 @@ import { PressableScale } from "@/components/PressableScale";
 import { localDateString } from "@/lib/format";
 import { toStateCode } from "@/lib/usStates";
 import { Feather } from "@expo/vector-icons";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -136,11 +138,14 @@ function ScheduleMotoCard({
   colors,
   isEnduro,
   raceStyle,
+  number,
 }: {
   moto: ScheduleMoto;
   colors: ReturnType<typeof useColors>;
   isEnduro?: boolean;
   raceStyle?: string | null;
+  /** Its number among races (or among practices), not the overall running order (QA APP-X05). */
+  number?: number;
 }) {
   const mine   = moto.isAnyFamilyMemberInMoto;
   const live   = moto.status === "in_progress";
@@ -174,7 +179,7 @@ function ScheduleMotoCard({
           {isPrac ? "PRAC" : isEnduro ? "TEST" : "RACE"}
         </Text>
         <Text style={{ fontSize: 16, fontWeight: "800", color: badgeFg, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
-          #{moto.motoNumber}
+          #{number ?? moto.motoNumber}
         </Text>
       </View>
       <View style={{ flex: 1 }}>
@@ -237,6 +242,11 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
   const nextMyMoto = scheduled.find(m => m.isAnyFamilyMemberInMoto) ?? null;
   const racesAway  = nextMyMoto ? scheduled.findIndex(m => m.motoId === nextMyMoto.motoId) : -1;
   const inProgress = raceMotos.find(m => m.status === "in_progress") ?? null;
+  // Races numbered among races, practices among practices (QA APP-X05).
+  const numberOf = new Map<number, number>();
+  raceMotos.forEach((m, i) => numberOf.set(m.motoId, i + 1));
+  event.motos.filter(m => m.type === "practice").forEach((m, i) => numberOf.set(m.motoId, i + 1));
+  const num = (m: ScheduleMoto) => numberOf.get(m.motoId) ?? m.motoNumber;
 
   // Enduro: per-class start times for registered classes that have a configured time
   const enduroStartTimes = isEnduro
@@ -278,7 +288,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.primaryTint, borderTopWidth: 1, borderTopColor: colors.primary + "66" }}>
             <Feather name="radio" size={13} color={colors.primaryText} />
             <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold", flex: 1 }}>
-              NOW: Race #{inProgress.motoNumber} · {inProgress.name}
+              NOW: Race #{num(inProgress)} · {inProgress.name}
             </Text>
           </View>
         )}
@@ -287,7 +297,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
             <Feather name="alert-circle" size={13} color={colors.primaryText} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>
-                {racesAway === 0 ? `YOU'RE ON DECK — Race #${nextMyMoto.motoNumber}` : `UP NEXT — Race #${nextMyMoto.motoNumber}`}
+                {racesAway === 0 ? `YOU'RE ON DECK — Race #${num(nextMyMoto)}` : `UP NEXT — Race #${num(nextMyMoto)}`}
                 {nextMyMoto.familyGates.length > 0 ? `  ·  Gate #${nextMyMoto.familyGates.map(g => g.gate).join(", #")}` : ""}
               </Text>
               {racesAway > 0 && (
@@ -339,6 +349,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
             colors={colors}
             isEnduro={isEnduro}
             raceStyle={event.raceStyle}
+            number={num(moto)}
           />
         ))
       )}
@@ -426,6 +437,9 @@ export default function MyRacesScreen() {
   const [nearMeState, setNearMeState]       = useState<string | null>(null);
   const [showAllOpen, setShowAllOpen]       = useState(false);
   const [locationLoading, setLocationLoading] = useState(false);
+  // Location permission was refused: say so, with a way to turn it back on (QA APP-RACES-02).
+  const [locDenied, setLocDenied] = useState<null | { canAskAgain: boolean }>(null);
+  const [locRetry, setLocRetry] = useState(0);
 
   // View stack for stat-box drill-down
   const [viewStack, setViewStack] = useState<ViewState[]>([]);
@@ -538,6 +552,14 @@ export default function MyRacesScreen() {
     if (isAuthenticated && primaryProfile) void loadAll();
   }, [isAuthenticated, activeProfileKey]);
 
+  // Coming back to this tab refreshes it, so an event that finished or closed
+  // meanwhile isn't still listed as open (QA APP-X03). The first focus is the load above.
+  const focusedOnce = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!focusedOnce.current) { focusedOnce.current = true; return; }
+    if (isAuthenticated && primaryProfile) void loadAll();
+  }, [loadAll, isAuthenticated, primaryProfile]));
+
   // Poll schedule every 15 s while there are live race-day events
   const hasLiveRaceDay = (schedule?.events ?? []).some(e => e.status === "race_day");
   useVisibleInterval(loadScheduleOnly, 15_000, hasLiveRaceDay && !!primaryProfile);
@@ -547,8 +569,9 @@ export default function MyRacesScreen() {
     (async () => {
       setLocationLoading(true);
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") { setLocationLoading(false); return; }
+        const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") { setLocDenied({ canAskAgain }); setLocationLoading(false); return; }
+        setLocDenied(null);
         // A GPS fix can take forever indoors; fall back to every open race instead of spinning.
         const withTimeout = <T,>(p: Promise<T>, ms: number) =>
           Promise.race([p, new Promise<null>(resolve => setTimeout(() => resolve(null), ms))]);
@@ -562,7 +585,7 @@ export default function MyRacesScreen() {
       } catch { /* fall back to all open races */ }
       finally { setLocationLoading(false); }
     })();
-  }, [activeFilter]);
+  }, [activeFilter, locRetry]);
 
   const onRefresh = useCallback(async () => {
     haptics.selection();
@@ -788,6 +811,26 @@ export default function MyRacesScreen() {
                 {!showAllOpen && nearMeState ? `Open in ${nearMeState}` : "All open races"}
               </Text>
             </View>
+            {locDenied && !nearMeState ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  if (locDenied.canAskAgain) {
+                    const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+                    if (status === "granted") { setLocDenied(null); setLocRetry(n => n + 1); }
+                    else setLocDenied({ canAskAgain });
+                  } else {
+                    void Linking.openSettings();
+                  }
+                }}
+                style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 10, backgroundColor: colors.muted, opacity: pressed ? 0.8 : 1 })}
+              >
+                <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: "Roboto_400Regular" }}>
+                  Location is off, so this is every open race.{" "}
+                  <Text style={{ color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>{locDenied.canAskAgain ? "Use my location" : "Turn on in Settings"}</Text>
+                </Text>
+              </Pressable>
+            ) : null}
             {nearMeEvents.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
           </>
         ) : (

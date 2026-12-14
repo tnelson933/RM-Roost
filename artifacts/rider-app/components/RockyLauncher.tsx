@@ -3,7 +3,7 @@ import { PressableDim } from "@/components/PressableDim";
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter, useSegments } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Platform, Pressable, Text, View } from "react-native";
+import { Animated, Easing, Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RockyAvatar } from "@/components/RockyAvatar";
@@ -30,6 +30,13 @@ export function RockyLauncher() {
   const insets = useSafeAreaInsets();
   const { isTyping, messages } = useRockyChat();
   const [hint, setHint] = useState(false);
+  // Out of the way while typing: it sat over ADD buttons right above the keyboard (QA APP-X14).
+  const [keyboardUp, setKeyboardUp] = useState(false);
+  useEffect(() => {
+    const show = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow", () => setKeyboardUp(true));
+    const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardUp(false));
+    return () => { show.remove(); hide.remove(); };
+  }, []);
   const pulse = useRef(new Animated.Value(0)).current;
 
   // Registration has its own pay button where the launcher would sit; live
@@ -76,7 +83,7 @@ export function RockyLauncher() {
     return () => loop.stop();
   }, [pulse]);
 
-  if (hidden) return null;
+  if (hidden || keyboardUp) return null;
 
   const hasReply = messages.some(m => m.role === "user");
 

@@ -79,7 +79,7 @@ function buildGreeting(
   if (hasBike) {
     return `Hey ${firstName}! I'm Rocky — your AI mechanic and riding coach.\n\nI see you're on a ${bikeStr}${expStr ? ` at the ${expStr} level` : ""}. Whether you've got a bike issue, want to go faster through a corner, or just need to dial in your setup — I'm here. What are we working on?`;
   }
-  return `Hey ${firstName}! I'm Rocky — your AI mechanic and riding coach.\n\nI don't see your bike info yet — you can add it in the Profile tab, or just tell me what you're riding and we'll go from there. What can I help you with today?`;
+  return `Hey ${firstName}! I'm Rocky — your AI mechanic and riding coach.\n\nWhat are you riding these days? Tell me, or add your bike in the Profile tab, and I'll tailor my advice. What can I help you with today?`;
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
@@ -209,7 +209,8 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
           try {
             const saved: ChatMessage[] = JSON.parse(raw);
             if (Array.isArray(saved) && saved.length > 0) {
-              baseMessages = saved;
+              // The greeting follows the current bike, not the one saved with the chat (QA APP-X10).
+              baseMessages = saved.map(m => (m.id === "init" ? { ...m, content: greetingText } : m));
             } else {
               baseMessages = [{ id: "init", role: "assistant", content: greetingText }];
             }

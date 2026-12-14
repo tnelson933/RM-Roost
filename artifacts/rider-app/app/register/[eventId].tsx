@@ -90,7 +90,7 @@ function formFromPrefill(info: RegisterInfo, base: Form, p: RiderPrefill): Form 
     emergencyContact: p.emergencyContact, emergencyPhone: p.emergencyPhone,
     bikeBrand: p.bikeBrand, bikeModel: p.bikeModel, bikeYear: p.bikeYear, sponsors: p.sponsors,
     transponder: tx, trackrChoice: tx ? "own" : "",
-    classes: p.usualClasses.filter(c => offered.has(c) && !p.registeredClasses.includes(c)),
+    classes: p.usualClasses.filter(c => offered.has(c) && !p.registeredClasses.includes(c) && !(info.fullClasses ?? []).includes(c)),
   };
   if (next.gear.length > 0) next.gear = [{ ...EMPTY_GEAR, trackrChoice: tx ? "own" : "", trackrNumber: tx, rfidNumber: p.rfidNumber }, ...next.gear.slice(1)];
   return next;
@@ -831,11 +831,11 @@ export default function RegisterScreen() {
             )}
             <Card colors={colors} title={isNewRider ? "New rider" : "Rider"} action={switchRider}>
               <View style={{ flexDirection: "row", gap: 10 }}>
-                {field("firstName", "First name", { required: true, half: true })}
-                {field("lastName", "Last name", { required: true, half: true })}
+                {field("firstName", "First name", { required: true, half: true, maxLength: 60 })}
+                {field("lastName", "Last name", { required: true, half: true, maxLength: 60 })}
               </View>
               {field("email", "Email", { required: true, keyboardType: "email-address", autoCapitalize: "none", editable: isNewRider, hint: isNewRider ? "Use your account email so this rider shows up in your app." : undefined })}
-              {field("phone", "Phone", { keyboardType: "phone-pad" })}
+              {field("phone", "Phone", { keyboardType: "phone-pad", maxLength: 30 })}
               {field("dateOfBirth", "Birth date", { placeholder: "MM/DD/YYYY", keyboardType: "numbers-and-punctuation" })}
               <View style={{ flexDirection: "row", gap: 10 }}>
                 {field("bibNumber", "Preferred number", {
@@ -854,8 +854,8 @@ export default function RegisterScreen() {
                 <View style={{ width: 70 }}>{field("homeState", "State", { autoCapitalize: "characters", maxLength: 2 })}</View>
                 <View style={{ width: 90 }}>{field("zip", "ZIP", { keyboardType: "number-pad", maxLength: 10 })}</View>
               </View>
-              {field("emergencyContact", "Emergency contact")}
-              {field("emergencyPhone", "Emergency phone", { keyboardType: "phone-pad" })}
+              {field("emergencyContact", "Emergency contact", { maxLength: 60 })}
+              {field("emergencyPhone", "Emergency phone", { keyboardType: "phone-pad", maxLength: 30 })}
             </Card>
           </>
         )}
@@ -891,10 +891,12 @@ export default function RegisterScreen() {
         {all.map(cls => {
           const already = registeredClasses.includes(cls);
           const on = f.classes.includes(cls);
+          // Marked before submit instead of failing at payment (QA WEB-REGS-07).
+          const isFull = !already && !on && (info.fullClasses ?? []).includes(cls);
           return (
-            <Check key={cls} colors={colors} disabled={already} checked={on || already}
+            <Check key={cls} colors={colors} disabled={already || isFull} checked={on || already}
               onPress={() => set("classes", on ? f.classes.filter(c => c !== cls) : [...f.classes, cls])}
-              label={cls} sub={already ? "Already registered" : (info.classDetails?.[cls] ?? undefined)} />
+              label={cls} sub={already ? "Already registered" : isFull ? "Full" : (info.classDetails?.[cls] ?? undefined)} />
           );
         })}
       </Card>
@@ -967,6 +969,12 @@ export default function RegisterScreen() {
         {!info.groupRace && rfidFee > 0 ? (
           <Card colors={colors} title="RFID sticker">
             <Check colors={colors} checked={f.rfidSticker} onPress={() => set("rfidSticker", !f.rfidSticker)} label="Buy an RFID sticker" sub={`${dollars(Math.round(rfidFee * 100))}, pick it up at check-in`} />
+            <Text style={[s.note, { marginTop: 6 }]}>Already have one? Leave this off and bring it to check-in.</Text>
+          </Card>
+        ) : !info.groupRace && info.timingTags?.rfid ? (
+          // This event times with RFID stickers but doesn't sell them here (QA APP-REG-04).
+          <Card colors={colors} title="RFID sticker">
+            <Text style={s.note}>This event times riders with RFID stickers. Bring yours to check-in; the club can tell you how to get one if you don't have it.</Text>
           </Card>
         ) : null}
         {options.length > 0 ? (
@@ -996,7 +1004,7 @@ export default function RegisterScreen() {
       </View>
       {!BIKE_BRANDS.some(b => b.toLowerCase() === f.bikeBrand.toLowerCase()) ? field("bikeBrand", "Other brand") : null}
       <View style={{ flexDirection: "row", gap: 10 }}>
-        {field("bikeModel", "Model", { half: true, autoCapitalize: "characters" })}
+        {field("bikeModel", "Model", { half: true, autoCapitalize: "characters", maxLength: 60 })}
         <View style={{ width: 90 }}>{field("bikeYear", "Year", { keyboardType: "number-pad", maxLength: 4 })}</View>
       </View>
       {field("sponsors", "Sponsors (optional)", { autoCapitalize: "sentences" })}

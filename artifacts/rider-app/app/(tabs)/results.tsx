@@ -37,7 +37,7 @@ import {
 import { placeLabel } from "@/lib/format";
 import { EventCard as RaceEventCard } from "@/components/RaceCards";
 import { defaultSide, nextScheduled, splitLivePast } from "@/lib/liveRaces";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -1101,6 +1101,9 @@ function SeriesStandingsScreen({
                     <Pressable
                       key={rider.riderId}
                       onPress={() => setSelectedRider(rider)}
+                      // One clear label instead of Android joining the row's texts (QA APP-RES-X27).
+                      accessibilityRole="button"
+                      accessibilityLabel={`${String(rider.riderName ?? "").trim()}, position ${rider.position}, ${rider.totalScore} points`}
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center",
                         paddingHorizontal: 14, paddingVertical: 11,
@@ -1353,7 +1356,8 @@ export default function ResultsScreen() {
       }
     } catch { /* silently ignore */ }
   }, []);
-  useEffect(() => { void loadUpcoming(); }, [loadUpcoming]);
+  // Every time the tab is opened, so a finished event leaves "Coming up" (QA APP-X03).
+  useFocusEffect(useCallback(() => { void loadUpcoming(); }, [loadUpcoming]));
 
   // Keep the race list fresh while it's on screen.
   const refreshEvents = useCallback(() => loadEvents(racesDebouncedQ), [loadEvents, racesDebouncedQ]);

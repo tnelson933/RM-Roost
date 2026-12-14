@@ -901,10 +901,13 @@ router.get("/rider/profiles", requireRiderAuth, async (req, res) => {
           points: raceResultsTable.points,
           dnf: raceResultsTable.dnf,
           dns: raceResultsTable.dns,
-          eventDate: eventsTable.date,
+          // The day the race ran, not a later scheduled event date (QA APP-X19).
+          eventDate: sql<string | null>`least(${eventsTable.date}, (${motosTable.completedAt} at time zone 'UTC')::date::text)`,
         })
         .from(raceResultsTable)
         .leftJoin(eventsTable, eq(raceResultsTable.eventId, eventsTable.id))
+        // Same races Career Stats counts: finished, not practice (QA APP-X11).
+        .innerJoin(motosTable, and(eq(motosTable.id, raceResultsTable.motoId), eq(motosTable.status, "completed"), ne(motosTable.type, "practice")))
         .where(or(
           eq(raceResultsTable.riderId, rider.id),
           // Group races this rider rode on as a team member (filed under the captain).
@@ -912,7 +915,8 @@ router.get("/rider/profiles", requireRiderAuth, async (req, res) => {
         ));
 
       const uniqueEvents = new Set(results.map((r) => r.eventId));
-      const finishes = results.filter((r) => !r.dnf && !r.dns);
+      // 999 marks "no finish recorded"; it isn't a placing.
+      const finishes = results.filter((r) => !r.dnf && !r.dns && r.position > 0 && r.position < 999);
       const totalPoints = finishes.reduce((s, r) => s + (r.points ?? 0), 0);
       const bestPosition = finishes.length > 0 ? Math.min(...finishes.map((r) => r.position)) : null;
       const dates = results.map((r) => r.eventDate).filter(Boolean) as string[];
@@ -1003,8 +1007,17 @@ router.get("/rider/registration-prefill", requireRiderAuth, async (req, res) => 
 
   const today = new Date().toISOString().slice(0, 10);
   const owned = await listTranspondersForRiders(riders.map(r => r.id));
+  // The garage's main bike fills the Bike step first, as the app shows it (QA APP-REG-04).
+  const garage = riders.length === 0 ? [] : await db.select().from(riderBikesTable)
+    .where(inArray(riderBikesTable.riderId, riders.map(r => r.id)))
+    .orderBy(desc(riderBikesTable.isDefault), asc(riderBikesTable.createdAt));
+  const mainBike = (riderId: number) => garage.find(b => b.riderId === riderId && (b.bikeManufacturer || b.bikeModel || b.bikeYear));
+  const withBike = <T extends { id: number; bikeManufacturer: string | null; bikeModel: string | null; bikeYear: string | null }>(r: T): T => {
+    const b = mainBike(r.id);
+    return b ? { ...r, bikeManufacturer: b.bikeManufacturer, bikeModel: b.bikeModel, bikeYear: b.bikeYear } : r;
+  };
   const list = riders.map(r => buildRegistrationPrefill(
-    { ...r, trackrNumbers: (owned.get(r.id) ?? []).filter(t => t.kind === "trackr").map(t => t.number.toLowerCase()) },
+    { ...withBike(r), trackrNumbers: (owned.get(r.id) ?? []).filter(t => t.kind === "trackr").map(t => t.number.toLowerCase()) },
     entries.filter(e => e.riderId === r.id),
     team.filter(t => t.riderId === r.id),
     { id: event.id, raceClasses: event.raceClasses ?? null },
@@ -2907,7 +2920,7 @@ ${APPROVED_LINKS_RULES}
 OUTPUT FORMAT:
 You MUST respond with a valid JSON object and nothing else — no markdown fences, no preamble:
 {"reply":"<your full response>","suggestedFollowUps":["<q1>","<q2>","<q3>"],"maintenanceUpdates":[{"itemKey":"<key>","action":"log_service"}]}
-- reply: your complete answer (line breaks OK)
+- reply: your complete answer as plain text (line breaks OK). No Markdown: no **, #, backticks or "-" bullets; the app and website show it as typed. Use short paragraphs, and 1. 2. 3. for steps.
 - suggestedFollowUps: exactly 3 concise follow-up questions ≤40 chars each
 - maintenanceUpdates: items the rider explicitly confirmed as done. Use [] when no maintenance was performed.`;
 
@@ -3308,9 +3321,22 @@ router.patch("/rider/maintenance/:riderId/history/:historyId", requireRiderAuth,
     .set(updates)
     .where(eq(riderMaintenanceHistoryTable.id, historyId))
     .returning();
+  await syncMaintenanceItemFromHistory(riderId, entry.itemKey);
 
   return res.json(updated);
 });
+
+// After a history entry changes or goes, the item shows its latest remaining service
+// (date and note), as when a service is logged (QA APP-PRO-X24).
+async function syncMaintenanceItemFromHistory(riderId: number, itemKey: string) {
+  const [latest] = await db.select().from(riderMaintenanceHistoryTable)
+    .where(and(eq(riderMaintenanceHistoryTable.riderId, riderId), eq(riderMaintenanceHistoryTable.itemKey, itemKey)))
+    .orderBy(desc(riderMaintenanceHistoryTable.servicedAt), desc(riderMaintenanceHistoryTable.id))
+    .limit(1);
+  await db.update(riderMaintenanceTable)
+    .set({ lastServicedAt: latest?.servicedAt ?? null, notes: latest?.notes ?? null })
+    .where(and(eq(riderMaintenanceTable.riderId, riderId), eq(riderMaintenanceTable.itemKey, itemKey)));
+}
 
 // DELETE /rider/maintenance/:riderId/history/:historyId — delete a history entry
 router.delete("/rider/maintenance/:riderId/history/:historyId", requireRiderAuth, async (req, res) => {
@@ -3335,6 +3361,7 @@ router.delete("/rider/maintenance/:riderId/history/:historyId", requireRiderAuth
   if (!entry) return res.status(404).json({ error: "This entry couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   await db.delete(riderMaintenanceHistoryTable).where(eq(riderMaintenanceHistoryTable.id, historyId));
+  await syncMaintenanceItemFromHistory(riderId, entry.itemKey);
 
   return res.json({ ok: true });
 });
@@ -3355,16 +3382,14 @@ router.post("/rider/maintenance/:riderId/ai-generate", requireRiderAuth, riderAi
     return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
-  // The bike on the profile, or the garage's default bike (the app's Profile tab
-  // adds bikes to the garage without touching the profile's own bike fields).
-  let bikeStr = [rider.bikeYear, rider.bikeManufacturer, rider.bikeModel].filter(Boolean).join(" ");
-  if (!bikeStr) {
-    const [garageBike] = await db.select().from(riderBikesTable)
-      .where(eq(riderBikesTable.riderId, riderId))
-      .orderBy(desc(riderBikesTable.isDefault), asc(riderBikesTable.createdAt))
-      .limit(1);
-    bikeStr = [garageBike?.bikeYear, garageBike?.bikeManufacturer, garageBike?.bikeModel].filter(Boolean).join(" ");
-  }
+  // The garage's default bike first, then the bike on the profile: the same bike
+  // the app shows in the header (lib/bike.ts riderBike), so tips match it (QA APP-PRO-X25).
+  const [garageBike] = await db.select().from(riderBikesTable)
+    .where(eq(riderBikesTable.riderId, riderId))
+    .orderBy(desc(riderBikesTable.isDefault), asc(riderBikesTable.createdAt))
+    .limit(1);
+  let bikeStr = [garageBike?.bikeYear, garageBike?.bikeManufacturer, garageBike?.bikeModel].filter(Boolean).join(" ");
+  if (!bikeStr) bikeStr = [rider.bikeYear, rider.bikeManufacturer, rider.bikeModel].filter(Boolean).join(" ");
   if (!bikeStr) return res.status(400).json({ error: "No bike on file. Add your bike make/model first." });
 
   // Optional engine hours from client — improves interval accuracy

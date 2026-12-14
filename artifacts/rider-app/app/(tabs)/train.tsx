@@ -342,7 +342,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
         {ex.mxBenefit ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: colors.primary + "12" }}>
             <DirtBikeIcon size={11} color={colors.primaryText} />
-            <Text style={{ fontSize: 11, color: colors.primaryText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{ex.mxBenefit}</Text>
+            <Text style={{ fontSize: 11, color: colors.primaryText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{ex.mxBenefit}</Text>
           </View>
         ) : null}
       </View>
@@ -421,7 +421,7 @@ function DrillCard({ drill, phaseColor, colors }: {
         {drill.mxFocus ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: colors.primary + "12" }}>
             <DirtBikeIcon size={11} color={colors.primaryText} />
-            <Text style={{ fontSize: 11, color: colors.primaryText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{drill.mxFocus}</Text>
+            <Text style={{ fontSize: 11, color: colors.primaryText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{drill.mxFocus}</Text>
           </View>
         ) : null}
       </View>
@@ -545,7 +545,7 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
           {(plan.phases ?? []).map((phase, i) => (
             <View key={i} style={{ flex: 1, padding: 8, alignItems: "center", borderRightWidth: i < plan.phases.length - 1 ? StyleSheet.hairlineWidth : 0, borderRightColor: colors.border + "60" }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: phase.phaseColor, marginBottom: 3 }} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", textAlign: "center" }}>{phase.name}</Text>
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", textAlign: "center" }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} textBreakStrategy="simple">{phase.name}</Text>
               <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{phase.duration}m</Text>
             </View>
           ))}
@@ -718,7 +718,7 @@ function InputScreen({ onGenerate, colors, insets }: {
             MX Training Coach
           </Text>
           <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 }}>
-            AI-powered workouts built exclusively for{"\n"}Supercross and Motocross racers
+            AI-powered workouts built exclusively for Supercross and Motocross racers
           </Text>
         </View>
 

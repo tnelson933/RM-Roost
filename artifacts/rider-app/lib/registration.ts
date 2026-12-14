@@ -43,6 +43,8 @@ export interface RegisterInfo {
   groupRace: boolean | null;
   ridersPerGroup: number | null;
   timingTags?: { transponder: boolean; rfid: boolean; fromReaders?: boolean } | null;
+  /** Classes already at their rider limit (server 2026-12-14+). */
+  fullClasses?: string[] | null;
   waiverText: string | null;
   waiverPdfUrl: string | null;
   liabilityWaiverText: string | null;

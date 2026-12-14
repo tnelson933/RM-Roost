@@ -4,6 +4,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
   Platform,
@@ -27,9 +28,18 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { openInApp } from "@/lib/inAppBrowser";
 import { riderBikeLabel } from "@/lib/bike";
 
-const CONFIRM_CLEAR_LABEL = "Clear chat";
+// A link stops before closing punctuation, so "…/shop." opens /shop (QA APP-X10).
+const URL_REGEX = /(https?:\/\/[^\s<>()"']*[^\s<>()"'.,;:!?])/g;
 
-const URL_REGEX = /(https?:\/\/[^\s]+)/g;
+/** Rocky is asked for plain text; this strips any Markdown that slips through (QA APP-X07). */
+function plainText(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s*[-*]\s+/gm, "• ");
+}
 
 // ─── Linked text — renders URLs as tappable links ─────────────────────────────
 
@@ -84,7 +94,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
           : { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, maxWidth: "82%" },
       ]}>
         <LinkedText
-          text={msg.content}
+          text={isUser ? msg.content : plainText(msg.content)}
           textStyle={[
             styles.bubbleText,
             { color: isUser ? "#fff" : colors.foreground, fontFamily: "Roboto_400Regular" },
@@ -227,7 +237,6 @@ export default function MechanicScreen() {
   const router = useRouter();
   const { activeProfiles, bikeInfoMap } = useRiderAuth();
   const { messages, isTyping, error, setError, inputText, setInputText, sendMessage, clearChat, memory, clearMemory, suggestedFollowUps } = useRockyChat();
-  const [confirmingClear, setConfirmingClear] = React.useState(false);
   // First-run intro: Rocky opens himself once and explains what he does
   const { intro } = useLocalSearchParams<{ intro?: string }>();
   const [showIntro, setShowIntro] = React.useState(intro === "1");
@@ -303,36 +312,25 @@ export default function MechanicScreen() {
         {/* Clear chat button */}
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel={confirmingClear ? "Tap again to clear the chat" : "Clear chat"}
+          accessibilityLabel="Clear chat"
+          // A real confirmation instead of "tap again within 3 seconds" (QA APP-X09).
           onPress={() => {
-            if (confirmingClear) {
-              void clearChat();
-              setConfirmingClear(false);
-            } else {
-              setConfirmingClear(true);
-              setTimeout(() => setConfirmingClear(false), 3000);
-            }
+            Alert.alert("Clear chat?", "This removes the conversation from this phone. Rocky's memory stays.", [
+              { text: "Cancel", style: "cancel" },
+              { text: "Clear", style: "destructive", onPress: () => void clearChat() },
+            ]);
           }}
           hitSlop={12}
           style={({ pressed }) => ({
             height: 36, borderRadius: 18,
             paddingHorizontal: 10,
-            backgroundColor: confirmingClear ? colors.dangerTint : colors.muted,
+            backgroundColor: colors.muted,
             alignItems: "center", justifyContent: "center",
             opacity: pressed ? 0.6 : 1,
             flexDirection: "row", gap: 4,
           })}
         >
-          <Feather
-            name="trash-2"
-            size={15}
-            color={confirmingClear ? colors.destructive : colors.mutedForeground}
-          />
-          {confirmingClear && (
-            <Text style={{ fontSize: 11, color: colors.destructive, fontFamily: "Roboto_700Bold" }}>
-              {CONFIRM_CLEAR_LABEL}
-            </Text>
-          )}
+          <Feather name="trash-2" size={15} color={colors.mutedForeground} />
         </Pressable>
       </View>
 
@@ -466,7 +464,8 @@ export default function MechanicScreen() {
                 },
               ]}
             >
-              <Text style={[styles.followUpChipText, { color: colors.primaryText }]} numberOfLines={1}>
+              {/* No numberOfLines: on Android a one-line Text in a horizontal row can measure to zero width (QA APP-X08). */}
+              <Text style={[styles.followUpChipText, { color: colors.primaryText }]}>
                 {chip.label}
               </Text>
             </Pressable>
@@ -634,6 +633,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   followUpChipText: {
+    flexShrink: 0,
     fontSize: 12,
     fontWeight: "600",
     fontFamily: "Roboto_600SemiBold",

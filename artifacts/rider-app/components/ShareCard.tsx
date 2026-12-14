@@ -99,7 +99,7 @@ export function StatsShareCard({ name, stats, cardRef, coverUrl }: { name: strin
     ["Best lap", stats.bestLap ? fmtLapShort(stats.bestLap.ms) : "—"],
   ];
   return (
-    <CardFrame cardRef={cardRef} coverUrl={coverUrl} eyebrow="Career stats" name={name} sub={`${stats.starts} motos · ${stats.totalLaps} laps`}>
+    <CardFrame cardRef={cardRef} coverUrl={coverUrl} eyebrow="Career stats" name={name} sub={`${stats.starts} ${stats.starts === 1 ? "moto" : "motos"} · ${stats.totalLaps} ${stats.totalLaps === 1 ? "lap" : "laps"}`}>
       <View style={c.grid}>
         {tiles.map(([label, value]) => (
           <View key={label} style={c.tile}>
