@@ -98,7 +98,7 @@ export default function EventLayout() {
 
   // The public event record loads for anyone; the organizer pages are only for
   // the club that runs the event (the server refuses other clubs' changes too).
-  const otherClub = user?.role !== "super_admin" && user?.clubId != null && event.clubId !== user.clubId;
+  const otherClub = user?.role !== "super_admin" && user?.clubId != null && event.clubId != null && event.clubId !== user.clubId;
   if (otherClub) {
     return (
       <StatusPanel
