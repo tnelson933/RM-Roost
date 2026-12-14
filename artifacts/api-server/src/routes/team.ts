@@ -6,6 +6,7 @@ import { usersTable, passwordSetupTokensTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { sendSetupEmail } from "../lib/email";
 import { getAppUrl } from "../lib/appUrl";
+import { isEmailAddress, INVALID_EMAIL_MESSAGE } from "../lib/emailAddress";
 
 const VALID_PERMISSIONS = new Set([
   "dashboard",
@@ -76,6 +77,7 @@ router.post("/organizer/team", async (req, res) => {
   if (!name || !email) {
     return res.status(400).json({ error: "Enter a name and an email address." });
   }
+  if (!isEmailAddress(email)) return res.status(400).json({ error: INVALID_EMAIL_MESSAGE });
 
   const trimmedEmail = String(email).toLowerCase().trim();
   const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, trimmedEmail));
@@ -145,6 +147,7 @@ router.patch("/organizer/team/:userId", async (req, res) => {
   const updates: Partial<typeof usersTable.$inferInsert> = {};
   if (name !== undefined && String(name).trim()) updates.name = String(name).trim();
   if (email !== undefined) {
+    if (!isEmailAddress(email)) return res.status(400).json({ error: INVALID_EMAIL_MESSAGE });
     const trimmedEmail = String(email).toLowerCase().trim();
     if (trimmedEmail !== member.email) {
       const [dup] = await db.select().from(usersTable).where(eq(usersTable.email, trimmedEmail));
