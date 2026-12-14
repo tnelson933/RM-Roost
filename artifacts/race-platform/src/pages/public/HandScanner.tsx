@@ -316,6 +316,10 @@ function ScanScreen({ paired, onUnpair }: { paired: Paired; onUnpair: () => void
             ref={inputRef}
             value={value}
             onChange={e => setValue(e.target.value)}
+            // Some handhelds end each tag with Tab instead of Enter: record it the same way.
+            onKeyDown={e => {
+              if (e.key === "Tab" && value.trim()) { e.preventDefault(); record(value); setValue(""); }
+            }}
             onBlur={() => setTimeout(() => inputRef.current?.focus(), 300)}
             autoFocus
             autoComplete="off"
