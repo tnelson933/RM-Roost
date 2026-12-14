@@ -351,9 +351,10 @@ export default function EventDetail() {
 
   const handleGenerateCompCodes = async () => {
     const amount = parseFloat(compAmount);
-    if (!amount || amount <= 0) return;
-    if (compDiscountType === "percentage" && amount > 100) return;
-    if (compCodeMode === "custom" && !compCustomCode.trim()) return;
+    const refuse = (title: string): void => { toast({ title, variant: "destructive" }); };
+    if (!amount || amount <= 0) return refuse("Enter a discount greater than 0.");
+    if (compDiscountType === "percentage" && amount > 100) return refuse("A percentage discount can't be more than 100%.");
+    if (compCodeMode === "custom" && !compCustomCode.trim()) return refuse("Enter the code riders will type.");
 
     let maxUses: number;
     if (compUsageType === "one_time") maxUses = 1;
@@ -361,7 +362,7 @@ export default function EventDetail() {
     else maxUses = Math.max(1, parseInt(compLimitedCount) || 1);
 
     const count = compCodeMode === "custom" ? 1 : parseInt(compCount, 10);
-    if (!count || count <= 0) return;
+    if (!count || count <= 0) return refuse("Enter how many codes to make.");
 
     setCompGenerating(true);
     try {

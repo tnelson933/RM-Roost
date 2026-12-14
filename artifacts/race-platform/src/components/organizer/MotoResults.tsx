@@ -41,6 +41,9 @@ function parseLapMs(s: string | number): number | null {
   return null;
 }
 
+/** A typed total time: 65.2, 15:42, 15:42.300 or 1:02:03.4. Blank is fine. */
+const badTotalTime = (t: string | undefined) => !!t && t.trim() !== "" && !/^\d+(:\d{2}){0,2}(\.\d{1,3})?$/.test(t.trim());
+
 function fmtMs(ms: number): string {
   const m = Math.floor(ms / 60_000);
   const rem = ms % 60_000;
@@ -202,7 +205,8 @@ function MotoSection({
 
   const hasLapErrors = sortedLineup.some((e: any) => {
     const s = motoResults[e.riderId];
-    return s?.laps?.some((l) => l.trim() !== "" && parseLapMs(l) == null);
+    return s?.laps?.some((l) => l.trim() !== "" && parseLapMs(l) == null)
+      || (!s?.dnf && !s?.dns && badTotalTime(s?.time));
   });
 
   return (
@@ -330,7 +334,8 @@ function MotoSection({
                               onUpdate(entry.riderId, "totalOverridden", true);
                             }}
                             placeholder="0:00.000"
-                            className="font-mono text-sm h-9"
+                            aria-invalid={!isDnfDns && badTotalTime(row.time)}
+                            className={`font-mono text-sm h-9 ${!isDnfDns && badTotalTime(row.time) ? "border-destructive focus-visible:ring-destructive" : ""}`}
                             disabled={isDnfDns}
                           />
                         </TableCell>
@@ -378,7 +383,7 @@ function MotoSection({
             <div className="p-4 bg-muted/30 border-t flex items-center justify-between">
               {hasLapErrors && (
                 <span className="text-xs text-destructive font-medium">
-                  Fix invalid lap times before saving.
+                  Fix the times marked in red before saving.
                 </span>
               )}
               <div className="ml-auto">
@@ -419,7 +424,10 @@ export function MotoResultsReview({ eventId, moto, onFinalized }: { eventId: num
   useEffect(() => {
     if (!existingResults || motoResults) return;
     const motoRes = existingResults.filter((r) => r.motoId === moto.id);
-    const listed = reviewEntries(Array.isArray(moto.lineup) ? moto.lineup : [], motoRes);
+    // Same riders Race Day shows: slots for riders who never checked in are left out
+    // (a rider with a stored result is still added by reviewEntries).
+    const lineup = (Array.isArray(moto.lineup) ? moto.lineup : []).filter((e: any) => e?.checkedIn !== false);
+    const listed = reviewEntries(lineup, motoRes);
     setEntries(listed);
     setMotoResults(initialReviewRows(listed, motoRes, moto.lapCount, (l) => typeof l === "number" ? fmtMs(l) : l));
   }, [existingResults, moto, motoResults]);

@@ -142,7 +142,7 @@ export interface RiderFull {
   bikeManufacturer: string | null;
   sponsors: string | null;
   amaNumber: string | null;
-  hometown: string | null;
+  city: string | null;
   homeState: string | null;
   myLapsTransponderNumber: string | null;
   /** Racer profile (riders.bio / plate_color / profile_visibility). */
@@ -167,7 +167,7 @@ export interface CreateProfilePayload {
   amaNumber?: string | null;
   bikeManufacturer?: string | null;
   sponsors?: string | null;
-  hometown?: string | null;
+  city?: string | null;
   homeState?: string | null;
   myLapsTransponderNumber?: string | null;
 }
@@ -183,7 +183,7 @@ export interface UpdateProfilePayload {
   amaNumber?: string | null;
   bikeManufacturer?: string | null;
   sponsors?: string | null;
-  hometown?: string | null;
+  city?: string | null;
   homeState?: string | null;
   myLapsTransponderNumber?: string | null;
 }

@@ -2266,6 +2266,13 @@ export default function Motos() {
         toast({ title: `Pass ${data.lapNumber} started`, description: "Clock running — enter the same # again to finish." });
       } else if (data.enduroAction === "finished") {
         toast({ title: `Pass ${data.lapNumber} finished`, description: data.elapsed ? `Elapsed: ${data.elapsed}` : "Finish recorded" });
+      } else if (minLapMs && typeof data.lapTimeMs === "number" && data.lapTimeMs > 0 && data.lapTimeMs < minLapMs) {
+        // Recorded, but faster than the event's minimum lap time: likely a misread or a double entry.
+        toast({
+          title: `Lap ${data.lapNumber} is under the minimum lap time`,
+          description: `${data.lapTime ?? "This lap"} is faster than ${(minLapMs / 1000).toFixed(1)} s. It was recorded; check it in Review & finalize.`,
+          variant: "destructive",
+        });
       } else {
         toast({
           title: `Lap ${data.lapNumber} recorded`,

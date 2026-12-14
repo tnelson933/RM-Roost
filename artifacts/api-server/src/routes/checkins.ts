@@ -242,6 +242,24 @@ router.post("/events/:eventId/checkins", async (req, res) => {
     }
   }
 
+  // "No duplicate bibs": refuse a bib another rider at this event already has,
+  // instead of saving it twice (QA WEB-CHK-05). Same rule as registration.
+  if (bibNumber !== undefined && bibNumber !== null && String(bibNumber).trim() !== "") {
+    const [evt] = await db.select({ noDuplicateBibs: eventsTable.noDuplicateBibs }).from(eventsTable).where(eq(eventsTable.id, eventId));
+    if (evt?.noDuplicateBibs) {
+      const bib = String(bibNumber).trim();
+      const [regTaken] = await db.select({ id: registrationsTable.id }).from(registrationsTable)
+        .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.bibNumber, bib), ne(registrationsTable.status, "void"), ne(registrationsTable.riderId, Number(riderId))))
+        .limit(1);
+      const [checkinTaken] = regTaken ? [regTaken] : await db.select({ id: checkinsTable.id }).from(checkinsTable)
+        .where(and(eq(checkinsTable.eventId, eventId), eq(checkinsTable.bibNumber, bib), ne(checkinsTable.riderId, Number(riderId))))
+        .limit(1);
+      if (regTaken || checkinTaken) {
+        return res.status(409).json({ error: `Bib #${bib} is already taken at this event. Choose another number.`, code: "bib_taken" });
+      }
+    }
+  }
+
   let checkin;
   if (existing[0]) {
     const updates: Record<string, unknown> = {

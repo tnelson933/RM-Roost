@@ -156,6 +156,19 @@ router.post("/events/:eventId/checkins", (req, res) => {
   const raceClass = reg?.race_class ?? "Unknown";
   const regBib = reg?.bib_number ?? null;
 
+  // "No duplicate bibs": refuse a bib another rider here already has (QA WEB-CHK-05).
+  if (!uncheck && bibNumber != null && String(bibNumber).trim() !== "") {
+    const bib = String(bibNumber).trim();
+    const ev = db.prepare("SELECT no_duplicate_bibs FROM events WHERE id = ?").get(eventId) as { no_duplicate_bibs: number } | undefined;
+    if (ev?.no_duplicate_bibs) {
+      const taken = db.prepare(
+        `SELECT 1 FROM registrations WHERE event_id = ? AND bib_number = ? AND status != 'void' AND rider_id != ?
+         UNION ALL SELECT 1 FROM checkins WHERE event_id = ? AND bib_number = ? AND rider_id != ? LIMIT 1`,
+      ).get(eventId, bib, Number(riderId), eventId, bib, Number(riderId));
+      if (taken) return res.status(409).json({ error: `Bib #${bib} is already taken at this event. Choose another number.`, code: "bib_taken" });
+    }
+  }
+
   const existing = db
     .prepare(
       "SELECT * FROM checkins WHERE event_id = ? AND rider_id = ? ORDER BY id ASC LIMIT 1",

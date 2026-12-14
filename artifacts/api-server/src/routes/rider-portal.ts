@@ -2,7 +2,7 @@ import { teamsForRiders, teamMotoBreakdown, teamRegistrationId } from "../lib/te
 import { riderSignupLimit } from "../lib/routeLimits";
 import { clientAddress } from "../lib/clientAddress";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
-import { checkBirthDate, isEmail } from "../lib/validateInput";
+import { checkBirthDate, checkPhone, isCalendarDate, isEmail } from "../lib/validateInput";
 import { releaseCompCodeIfCheckoutInactive } from "../services/registrations/entries";
 import { computeSeriesStandings } from "../lib/seriesStandings";
 import { riderSeriesEntries, sortRiderSeries, type RiderSeriesEntry } from "../lib/riderSeriesCore";
@@ -729,7 +729,7 @@ router.patch("/rider/events/:eventId/my-registrations/:regId", requireRiderAuth,
   }
   if (reg.status === "void") return res.status(400).json({ error: "This registration was voided. Contact the event organizer if you think that's a mistake." });
 
-  const [event] = await db.select({ status: eventsTable.status, raceClasses: eventsTable.raceClasses, date: eventsTable.date })
+  const [event] = await db.select({ status: eventsTable.status, raceClasses: eventsTable.raceClasses, date: eventsTable.date, raceClassLimits: eventsTable.raceClassLimits })
     .from(eventsTable).where(eq(eventsTable.id, eventId));
   if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
   if (event.status !== "registration_open" || eventDateReached(event)) {
@@ -744,6 +744,14 @@ router.patch("/rider/events/:eventId/my-registrations/:regId", requireRiderAuth,
   const oldRaceClass = reg.raceClass;
   if (oldRaceClass === raceClass) {
     return res.json({ id: reg.id, raceClass });
+  }
+
+  // A full class stays full: the same limit registration checks (QA APP-RACES-04).
+  const limit = ((event.raceClassLimits ?? {}) as Record<string, number | null>)[raceClass];
+  if (limit != null && limit > 0) {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(registrationsTable)
+      .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.raceClass, raceClass), ne(registrationsTable.status, "void")));
+    if (n >= limit) return res.status(409).json({ error: `${raceClass} is full (${limit} riders). Choose another class, or contact the event organizer.` });
   }
 
   const [updated] = await db.update(registrationsTable)
@@ -1450,6 +1458,8 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
 
   const invalidDob = checkBirthDate(req.body?.dateOfBirth);
   if (invalidDob) return res.status(400).json({ error: invalidDob });
+  const invalidPhone = checkPhone(req.body?.phone) ?? checkPhone(req.body?.emergencyPhone, "emergency contact phone");
+  if (invalidPhone) return res.status(400).json({ error: invalidPhone });
 
   const allowed = [
     "firstName", "lastName", "phone", "dateOfBirth",
@@ -1772,6 +1782,8 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
   const text = (v: unknown) => (typeof v === "string" ? v.trim() || null : null);
   const invalidNewDob = checkBirthDate(dateOfBirth);
   if (invalidNewDob) return res.status(400).json({ error: invalidNewDob });
+  const invalidNewPhone = checkPhone(phone) ?? checkPhone(req.body?.emergencyPhone, "emergency contact phone");
+  if (invalidNewPhone) return res.status(400).json({ error: invalidNewPhone });
 
   if (!firstName?.trim() || !lastName?.trim()) {
     return res.status(400).json({ error: "Enter the rider's first and last name." });
@@ -3157,6 +3169,9 @@ router.put("/rider/maintenance/:riderId/:itemKey", requireRiderAuth, async (req,
 
   const { itemName, intervalDesc, intervalDays, lastServicedAt, notes, serviceNotes, sortOrder } = req.body;
   const itemKey = req.params.itemKey;
+  if (lastServicedAt != null && lastServicedAt !== "" && !isCalendarDate(lastServicedAt)) {
+    return res.status(400).json({ error: "Enter a real date like 2026-05-21." });
+  }
 
   // Update the rider's existing item, or insert it. (No unique index exists on
   // rider_id + item_key, so ON CONFLICT can't be used.)
@@ -3272,6 +3287,7 @@ router.patch("/rider/maintenance/:riderId/history/:historyId", requireRiderAuth,
   const updates: { notes?: string | null; servicedAt?: string } = {};
   if (typeof req.body.notes !== "undefined") updates.notes = req.body.notes ?? null;
   if (typeof req.body.servicedAt === "string" && req.body.servicedAt.trim()) {
+    if (!isCalendarDate(req.body.servicedAt.trim())) return res.status(400).json({ error: "Enter a real date like 2026-05-21." });
     updates.servicedAt = req.body.servicedAt.trim();
   }
   if (Object.keys(updates).length === 0) return res.status(400).json({ error: "Nothing was changed. Edit a field, then save." });

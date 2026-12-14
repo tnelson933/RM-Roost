@@ -131,6 +131,18 @@ export function checkPurchaseOptions(value: unknown): string | null {
 }
 
 /** Birthdate as YYYY-MM-DD or MM/DD/YYYY, not in the future, after 1900. */
+/** A phone number: digits with the usual + ( ) . - and spaces, 7-15 digits. Blank is allowed. */
+export function checkPhone(value: unknown, label = "phone number"): string | null {
+  if (isBlank(value)) return null;
+  const text = String(value).trim();
+  if (!text) return null;
+  const digits = text.replace(/\D/g, "").length;
+  if (!/^[0-9+().\-\s]{7,30}$/.test(text) || digits < 7 || digits > 15) {
+    return `Enter a valid ${label}, or leave it blank.`;
+  }
+  return null;
+}
+
 export function checkBirthDate(value: unknown): string | null {
   if (isBlank(value)) return null;
   const text = String(value).trim();
