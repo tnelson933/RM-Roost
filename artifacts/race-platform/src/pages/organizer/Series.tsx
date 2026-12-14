@@ -418,7 +418,12 @@ export default function SeriesManagement() {
                 </h2>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Calendar size={14} />
-                  {(selectedSeries.eventIds as number[])?.length ?? 0} event(s)
+                  {/* Events with counted results, including ones tied by class (QA WEB-SER-X01). */}
+                  {(() => {
+                    const counted = new Set((leaderboard ?? []).flatMap(r => (r.events ?? []).map(e => e.eventId))).size;
+                    const n = Math.max(counted, (selectedSeries.eventIds as number[])?.length ?? 0);
+                    return `${n} ${n === 1 ? "event" : "events"}`;
+                  })()}
                 </div>
               </div>
 

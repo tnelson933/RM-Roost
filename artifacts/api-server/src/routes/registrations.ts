@@ -1794,4 +1794,49 @@ router.post("/public/registrations/:id/verify-payment", async (req, res) => {
   }
 });
 
+// POST /public/registrations/:id/abandon-checkout — the rider chose "Cancel payment" on the
+// embedded checkout (QA WEB-REG-11). Same proof as verify-payment: the Stripe session must name
+// this registration. Only unpaid, pending entries started by that session are voided, so the rider
+// can register again, and the open session is expired so it can't be paid afterwards.
+router.post("/public/registrations/:id/abandon-checkout", async (req, res) => {
+  const id = Number(req.params.id);
+  const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : "";
+  if (!Number.isInteger(id) || !sessionId.startsWith("cs_")) {
+    return res.status(400).json({ error: "This payment link is incomplete. Start the payment again." });
+  }
+  try {
+    const stripe = await getUncachableStripeClient();
+    const club = await registrationClubStripe(id);
+    const session = await onClubOrPlatform(club, o => stripe.checkout.sessions.retrieve(sessionId, undefined, o));
+    const regIds = String(session.metadata?.registrationIds || session.metadata?.registrationId || "")
+      .split(",").map(Number).filter(Boolean);
+    if (session.metadata?.type && session.metadata.type !== "registration" || !regIds.includes(id)) {
+      return res.status(403).json({ error: "This payment link doesn't match this registration." });
+    }
+    if (session.payment_status === "paid") {
+      await confirmRegistrationSession(session);
+      return res.status(409).json({ error: "Your payment already went through, so you're registered." });
+    }
+    if (session.status === "open") {
+      await onClubOrPlatform(club, o => stripe.checkout.sessions.expire(sessionId, undefined, o)).catch(() => {});
+    }
+    const regs = await db.select().from(registrationsTable).where(and(
+      inArray(registrationsTable.id, regIds),
+      eq(registrationsTable.stripeSessionId, sessionId),
+      eq(registrationsTable.status, "pending"),
+      ne(registrationsTable.paymentStatus, "paid"),
+    ));
+    if (regs.length) {
+      await db.update(registrationsTable).set({ status: "void" }).where(inArray(registrationsTable.id, regs.map(r => r.id)));
+      for (const r of regs) {
+        if (r.compCode && r.riderId) await releaseCompCodeIfCheckoutInactive(r.eventId, r.riderId, r.compCode);
+      }
+    }
+    return res.json({ cancelled: regs.length });
+  } catch (err: any) {
+    req.log?.error({ err: err?.message }, "[abandon-checkout] Error");
+    return sendPaymentCheckError(res, err);
+  }
+});
+
 export default router;

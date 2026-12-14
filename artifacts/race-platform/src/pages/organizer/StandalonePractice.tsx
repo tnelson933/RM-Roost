@@ -1,4 +1,5 @@
 import { localDateString } from "@/lib/eventDates";
+import { confirmAction } from "@/components/ConfirmHost";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -285,6 +286,8 @@ export default function StandalonePractice() {
   }
 
   async function deleteSession(id: number) {
+    // Ask first: deleting removes the session's lap times (QA WEB-ORG-X02).
+    if (!(await confirmAction({ title: "Delete this practice session?", description: "Its lap times will be removed. This can't be undone.", confirmLabel: "Delete", destructive: true }))) return;
     try {
       const res = await fetch(`/api/practice/${id}`, { method: "DELETE", credentials: "include" });
       if (!res.ok) throw new Error();
@@ -615,6 +618,7 @@ export default function StandalonePractice() {
                       className="h-10 w-10 text-muted-foreground hover:text-destructive shrink-0"
                       onClick={() => deleteSession(selectedSession.id)}
                       title="Delete session"
+                      aria-label="Delete session"
                     >
                       <Trash2 size={15} />
                     </Button>

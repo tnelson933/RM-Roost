@@ -395,8 +395,9 @@ export const riderApi = {
   eventPractice: (riderId: number): Promise<RiderEventPracticeResponse> =>
     apiFetch(`/rider/profiles/${riderId}/event-practice`),
 
-  schedule: (riderId: number): Promise<RiderScheduleResponse> =>
-    apiFetch(`/rider/profiles/${riderId}/schedule`),
+  /** profileOnly: just this profile's races; otherwise the whole account's, as in the app. */
+  schedule: (riderId: number, opts?: { profileOnly?: boolean }): Promise<RiderScheduleResponse> =>
+    apiFetch(`/rider/profiles/${riderId}/schedule${opts?.profileOnly ? "?profileOnly=1" : ""}`),
 
   updateProfile: (riderId: number, payload: UpdateProfilePayload): Promise<RiderFull> =>
     apiFetch(`/rider/profiles/${riderId}`, {

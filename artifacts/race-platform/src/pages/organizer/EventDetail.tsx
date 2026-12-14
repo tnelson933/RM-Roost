@@ -666,17 +666,21 @@ export default function EventDetail() {
             if (track) setTrackLibrary(prev => [...prev, track].sort((a, b) => a.name.localeCompare(b.name)));
           }).catch(() => {});
         } else if (selectedLibraryTrackId) {
-          // Update address/zip on the existing library track so it stays in sync
-          fetch(`/api/tracks/${selectedLibraryTrackId}`, {
+          // Update address/zip on the existing library track so it stays in sync,
+          // but only when they changed: the track is shared by other events (QA WEB4-X09).
+          const next = {
+            address: manualTrackAddress.trim() || null,
+            city: (vars as any)?.data?.location?.trim() || null,
+            state: (vars as any)?.data?.state?.trim() || null,
+            zip: manualTrackZip.trim() || null,
+          };
+          const lib = trackLibrary.find(t => t.id === selectedLibraryTrackId);
+          const changed = !lib || (Object.keys(next) as (keyof typeof next)[]).some(k => (lib[k] ?? null) !== next[k]);
+          if (changed) fetch(`/api/tracks/${selectedLibraryTrackId}`, {
             method: "PATCH",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              address: manualTrackAddress.trim() || null,
-              city: (vars as any)?.data?.location?.trim() || null,
-              state: (vars as any)?.data?.state?.trim() || null,
-              zip: manualTrackZip.trim() || null,
-            }),
+            body: JSON.stringify(next),
           }).then(r => r.ok ? r.json() : null).then(track => {
             if (track) setTrackLibrary(prev => prev.map(t => t.id === selectedLibraryTrackId ? track : t));
           }).catch(() => {});
@@ -704,6 +708,12 @@ export default function EventDetail() {
         toast({ title: "Event updated" });
       },
       onError: (err) => {
+        // Scoring Format vs series: point at the field to change (QA WEB-SER-02).
+        if ((err as any)?.data?.field === "scoringTableId") {
+          form.setError("scoringTableId" as any, { type: "server", message: err.message });
+          toast({ title: "Scoring Format doesn't match the series", description: err.message, variant: "destructive" });
+          return;
+        }
         toast({ title: "Update failed", description: err.message, variant: "destructive" });
       }
     });
@@ -829,7 +839,11 @@ export default function EventDetail() {
             <CardContent className="p-6">
               {isEditing ? (
                 <Form {...form}>
-                  <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-4">
+                  <form
+                    onSubmit={form.handleSubmit(onSubmit)}
+                    // Esc closes the edit form like Cancel; open menus handle their own Esc first (QA A11Y-01).
+                    onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); setIsEditing(false); } }}
+                    className="space-y-4">
                     <FormField
                       control={form.control}
                       name="raceStyle"
@@ -1342,6 +1356,8 @@ export default function EventDetail() {
                               variant="ghost"
                               size="icon"
                               className="h-9 w-8 text-muted-foreground hover:text-destructive hover:bg-destructive/10 mt-0"
+                              aria-label={`Remove class ${form.getValues(`raceClasses.${index}.name` as any) || index + 1}`}
+                              title="Remove class"
                               onClick={() => {
                                 remove(index);
                                 setExpandedDetailRows(prev => {
@@ -2344,6 +2360,8 @@ export default function EventDetail() {
                             setTimeout(() => setCopiedCode(null), 2000);
                           }}
                           className="text-muted-foreground hover:text-foreground transition-colors ml-2"
+                          aria-label={`Copy code ${code}`}
+                          title="Copy code"
                         >
                           {copiedCode === code ? <Check size={14} /> : <Copy size={14} />}
                         </button>
