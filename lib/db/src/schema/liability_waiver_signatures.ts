@@ -14,7 +14,7 @@ export const liabilityWaiverSignaturesTable = pgTable("liability_waiver_signatur
   consentToEsign: boolean("consent_to_esign").notNull().default(false),
   waiverContentHash: text("waiver_content_hash").notNull(),
   waiverSnapshot: text("waiver_snapshot").notNull(),
-  fieldLayout: jsonb("field_layout").$type<Array<{ id: string; type: string; page: number; x: number; y: number; width: number; height: number }>>(),
+  fieldLayout: jsonb("field_layout").$type<Array<{ id: string; type: string; page: number; x: number; y: number; width: number; height: number; value?: string }>>(),
   signerType: text("signer_type").notNull().default("self"),
   minorRiderName: text("minor_rider_name"),
   signedAt: timestamp("signed_at").notNull(),

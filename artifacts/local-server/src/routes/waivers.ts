@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import type Database from "better-sqlite3";
 import { getDb, parseJson } from "../db";
 import { isoTime } from "../lib/cloud-shape";
+import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 
 /**
  * Liability waivers at check-in, offline.
@@ -38,8 +39,8 @@ router.post("/public/events/:eventId/liability-waiver/sign", (req, res) => {
 
   const db = getDb();
   const event = db
-    .prepare("SELECT id, club_id, require_liability_waiver FROM events WHERE id = ?")
-    .get(eventId) as { id: number; club_id: number; require_liability_waiver: number } | undefined;
+    .prepare("SELECT id, club_id, name, require_liability_waiver FROM events WHERE id = ?")
+    .get(eventId) as { id: number; club_id: number; name: string; require_liability_waiver: number } | undefined;
   if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
   if (event.require_liability_waiver !== 1) {
     return res.status(400).json({ error: "This event does not require a liability waiver" });
@@ -56,7 +57,7 @@ router.post("/public/events/:eventId/liability-waiver/sign", (req, res) => {
   const usesText = !!settings?.liability_waiver_text?.trim();
   const waiverSnapshot = usesText ? settings!.liability_waiver_text! : pdfUrl ? `[PDF waiver] ${pdfUrl}` : null;
   if (!waiverSnapshot) return res.status(409).json({ error: "This event's liability waiver isn't set up yet. Contact the organizer." });
-  const fieldLayout = !usesText ? parseJson(settings?.liability_waiver_fields ?? null, null) : null;
+  const fieldLayout = !usesText ? stampEventName(parseJson<Array<{ type: string }> | null>(settings?.liability_waiver_fields ?? null, null), event.name) : null;
 
   // Only the signed-in organizer (check-in) may attach the signature to an entry.
   let linkRegistrationId: number | null = null;

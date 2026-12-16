@@ -25,6 +25,7 @@ import { riderCardError } from "../lib/stripeErrors";
 import type Stripe from "stripe";
 import { browserAccount, clubStripeOf, onClub, onClubOrPlatform, paymentIntentAsPaid, RIDER_APP_PAYMENT, transferTo, applicationFee, serviceFeeForCharge, SERVICE_FEE_LABEL } from "../lib/stripePayments";
 import { acknowledgementSnapshot, liabilityWaiverSnapshot, waiverPdfOf } from "../lib/waiverSettings";
+import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 import { sendLiabilityWaiverConfirmation } from "../lib/email";
 import { addRiderTransponderIfFree, transponderOnAnotherRider, TRANSPONDER_TAKEN_FOR_RIDER } from "../lib/riderTransponders";
 import { getAppUrl } from "../lib/appUrl";
@@ -326,7 +327,7 @@ router.post("/rider/registrations/:regId/waiver", requireRiderAuth, async (req, 
     waiverContentHash: contentHash,
     waiverSnapshot: waiver.snapshot,
     // Where the name, date and signature go on the club's PDF, as when the rider signed.
-    fieldLayout: waiverPdfOf(waiver.snapshot) ? (waiver.fields ?? null) : null,
+    fieldLayout: waiverPdfOf(waiver.snapshot) ? stampEventName(waiver.fields, event.name) : null,
     signerType: guardian ? "guardian" : "self",
     minorRiderName: guardian ? `${rider.firstName} ${rider.lastName}`.trim() : null,
     signedAt,

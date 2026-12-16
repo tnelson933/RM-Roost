@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkAcknowledgement, checkBrands, checkDefaultClasses, checkPdfUrl, checkWaiverFields } from "./clubSettingsInput";
+import { checkAcknowledgement, checkBrands, checkDefaultClasses, checkPdfUrl, checkWaiverFields, stampEventName } from "./clubSettingsInput";
 
 test("waiver links must be files uploaded to RM Roost", () => {
   assert.deepEqual(checkPdfUrl("/api/storage/uploads/53580b70-6d41.pdf", "waiver"), { ok: true, value: "/api/storage/uploads/53580b70-6d41.pdf" });
@@ -36,7 +36,15 @@ test("signing fields and acknowledgement text", () => {
   assert.ok(checkWaiverFields([{ id: "1", type: "signature", page: 1, x: 0.1, y: 0.2, width: 0.3, height: 0.05 }]).ok);
   assert.equal(checkWaiverFields([{ type: "script", x: 0, y: 0, width: 1, height: 1 }]).ok, false);
   assert.equal(checkWaiverFields([{ type: "name", x: "0", y: 0, width: 1, height: 1 }]).ok, false);
+  assert.ok(checkWaiverFields([{ id: "2", type: "event_name", page: 0, x: 0.1, y: 0.1, width: 0.4, height: 0.04 }]).ok);
   assert.deepEqual(checkWaiverFields(null), { ok: true, value: null });
   assert.deepEqual(checkAcknowledgement("Wear a helmet."), { ok: true, value: "Wear a helmet." });
   assert.equal(checkAcknowledgement("x".repeat(50_001)).ok, false);
+});
+
+test("a signature keeps the event's name in its Event Name boxes only", () => {
+  const layout = [{ type: "event_name", page: 0 }, { type: "name", page: 0 }];
+  assert.deepEqual(stampEventName(layout, "Round 3"), [{ type: "event_name", page: 0, value: "Round 3" }, { type: "name", page: 0 }]);
+  assert.deepEqual(layout[0], { type: "event_name", page: 0 });
+  assert.equal(stampEventName(null, "Round 3"), null);
 });

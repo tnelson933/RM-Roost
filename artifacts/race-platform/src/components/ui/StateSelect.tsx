@@ -67,22 +67,48 @@ export const US_STATES = [
   { code: "WV", name: "West Virginia" },
   { code: "WI", name: "Wisconsin" },
   { code: "WY", name: "Wyoming" },
+  { code: "DC", name: "District of Columbia" },
+] as const;
+
+const CA_PROVINCES = [
+  { code: "AB", name: "Alberta" },
+  { code: "BC", name: "British Columbia" },
+  { code: "MB", name: "Manitoba" },
+  { code: "NB", name: "New Brunswick" },
+  { code: "NL", name: "Newfoundland and Labrador" },
+  { code: "NS", name: "Nova Scotia" },
+  { code: "NT", name: "Northwest Territories" },
+  { code: "NU", name: "Nunavut" },
+  { code: "ON", name: "Ontario" },
+  { code: "PE", name: "Prince Edward Island" },
+  { code: "QC", name: "Quebec" },
+  { code: "SK", name: "Saskatchewan" },
+  { code: "YT", name: "Yukon" },
 ] as const;
 
 interface StateSelectProps {
   value: string | null | undefined;
   onChange: (value: string) => void;
   placeholder?: string;
+  /** Also list Canadian provinces (a rider's home address). */
+  includeCanada?: boolean;
+  /** From FormControl, so the label and error belong to the button. */
+  id?: string;
+  "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }
 
 export function StateSelect({
   value,
   onChange,
   placeholder = "Select state…",
+  includeCanada = false,
+  ...field
 }: StateSelectProps) {
   const [open, setOpen] = useState(false);
   const upper = (value ?? "").toUpperCase();
-  const selected = US_STATES.find((s) => s.code === upper);
+  const options = includeCanada ? [...US_STATES, ...CA_PROVINCES] : US_STATES;
+  const selected = options.find((s) => s.code === upper);
 
   return (
     <Popover open={open} onOpenChange={setOpen}>
@@ -93,6 +119,7 @@ export function StateSelect({
           size="field"
           role="combobox"
           aria-expanded={open}
+          {...field}
           className="w-full"
         >
           {selected ? (
@@ -113,7 +140,7 @@ export function StateSelect({
           <CommandList className="max-h-60">
             <CommandEmpty>No state found.</CommandEmpty>
             <CommandGroup>
-              {US_STATES.map((s) => (
+              {options.map((s) => (
                 <CommandItem
                   key={s.code}
                   value={`${s.code} ${s.name}`}

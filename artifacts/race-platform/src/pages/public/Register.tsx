@@ -32,6 +32,8 @@ import { useRiderAuth } from "@/contexts/RiderAuthContext";
 import { GetTheAppCard, GetTheAppDialog } from "@/components/GetTheApp";
 import { shouldShowAppPromo } from "@/lib/appStores";
 import { entryPriceOn, quoteRegistration, toCents } from "@workspace/pricing/quote";
+import { REQUIRED_CONTACT, missingContact, type RequiredContactField } from "@workspace/pricing/requiredContact";
+import { saveBirthDate, showBirthDate, typeBirthDate, typedBirthDateProblem } from "@workspace/rider-insights/birthDate";
 
 // ─── PDF Scroll Viewer ───────────────────────────────────────────────────────
 // Renders each PDF page as a canvas inside a scrollable div so scroll-to-bottom
@@ -266,13 +268,16 @@ const registerSchema = z.object({
   lastName: z.string().min(1, "Last name is required"),
   email: z.string().email("Valid email is required"),
   phone: z.string().optional(),
-  dateOfBirth: z.string().optional(),
-  emergencyContact: z.string().optional(),
-  emergencyPhone: z.string().optional(),
-  streetAddress: z.string().optional(),
-  city: z.string().optional(),
-  homeState: z.string().optional(),
-  zip: z.string().optional(),
+  dateOfBirth: z.string().optional().superRefine((v, ctx) => {
+    const problem = typedBirthDateProblem(v);
+    if (problem) ctx.addIssue({ code: "custom", message: problem });
+  }),
+  emergencyContact: z.string().trim().min(1, REQUIRED_CONTACT.emergencyContact),
+  emergencyPhone: z.string().trim().min(1, REQUIRED_CONTACT.emergencyPhone),
+  streetAddress: z.string().trim().min(1, REQUIRED_CONTACT.streetAddress),
+  city: z.string().trim().min(1, REQUIRED_CONTACT.city),
+  homeState: z.string().trim().min(1, REQUIRED_CONTACT.homeState),
+  zip: z.string().trim().min(1, REQUIRED_CONTACT.zip),
   selectedClasses: z.array(z.string()).min(1, "Select at least one class"),
   bibNumber: z.string().optional(),
   amaNumber: z.string().optional(),
@@ -655,6 +660,7 @@ export default function Register() {
           if (field.type === "name") value = liabilityWaiverSignerName;
           else if (field.type === "email") value = signerEmail;
           else if (field.type === "date") value = signedAtDisplay;
+          else if (field.type === "event_name") value = event.name ?? "";
           else if (field.type === "signature")
             value = liabilityWaiverSignerType === "guardian" && liabilityWaiverMinorRiderName
               ? `${liabilityWaiverSignerName} — parent/guardian of ${liabilityWaiverMinorRiderName}`
@@ -1067,7 +1073,7 @@ export default function Register() {
       firstName: rider.firstName ?? "",
       lastName: rider.lastName ?? "",
       phone: rider.phone ?? "",
-      dateOfBirth: rider.dateOfBirth ?? "",
+      dateOfBirth: showBirthDate(rider.dateOfBirth),
       emergencyContact: rider.emergencyContact ?? "",
       emergencyPhone: rider.emergencyPhone ?? "",
       streetAddress: rider.streetAddress ?? "",
@@ -1122,7 +1128,7 @@ export default function Register() {
     const classes = p.usualClasses.filter(c => offered.has(c) && !p.registeredClasses.includes(c));
     const values: Partial<RegisterForm> = {
       // A managed rider may have no email of their own: the account's gets the receipt.
-      email: p.email || riderAccount?.email || "", firstName: p.firstName, lastName: p.lastName, phone: p.phone, dateOfBirth: p.dateOfBirth,
+      email: p.email || riderAccount?.email || "", firstName: p.firstName, lastName: p.lastName, phone: p.phone, dateOfBirth: showBirthDate(p.dateOfBirth),
       emergencyContact: p.emergencyContact, emergencyPhone: p.emergencyPhone,
       streetAddress: p.streetAddress, city: p.city, homeState: p.homeState, zip: p.zip,
       amaNumber: p.amaNumber, clubIdNumber: p.clubIdNumber, bibNumber: p.bibNumber,
@@ -1151,6 +1157,7 @@ export default function Register() {
         start = id;
         if (id === "review" || id === "team" || id === "waiver") break;
         if (id === "rider" && (!p.firstName || !p.lastName || !p.email || (event.requireAma && !p.amaNumber) || (event.requireClubId && !p.clubIdNumber))) break;
+        if (id === "contact" && Object.keys(missingContact(p)).length > 0) break;
         if (id === "classes" && classes.length === 0) break;
         if (id === "addons" && !((!showTransponderSection || !!tx) && addOnOptions.length === 0 && (event.rfidStickerFee == null || !!p.rfidNumber))) break;
         if (id === "bike" && !p.bikeBrand) break;
@@ -1263,6 +1270,7 @@ export default function Register() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           ...rest,
+          dateOfBirth: saveBirthDate(rest.dateOfBirth),
           // Show Stripe's payment form in this page instead of a new window.
           embeddedCheckout: true,
           raceClasses: selectedClasses,
@@ -1557,7 +1565,7 @@ export default function Register() {
   const steps = stepList(event);
   const stepIndex = Math.max(0, steps.indexOf(step));
   // Drives the "* Required" note; must match what validateStep enforces.
-  const stepHasRequired = step === "rider" || step === "team" || step === "classes" || step === "waiver"
+  const stepHasRequired = step === "rider" || step === "contact" || step === "team" || step === "classes" || step === "waiver"
     || (step === "addons" && event.requireTransponder && (!!event.groupRace || !gettingTransponder));
   const v = form.getValues();
 
@@ -1573,7 +1581,7 @@ export default function Register() {
     setStepError(null);
     setSubmitError(null);
     if (id === "rider") {
-      if (!(await form.trigger(["email", "firstName", "lastName"]))) return false;
+      if (!(await form.trigger(["email", "firstName", "lastName", "dateOfBirth"]))) return false;
       if (lookupState === "pick" || (riderOptions !== null && selectedRiderId === null)) {
         setStepError("Select the correct rider profile for this email to continue.");
         return false;
@@ -1595,6 +1603,7 @@ export default function Register() {
       const problem = teamProblem(teamName, teamMembers, event.ridersPerGroup);
       if (problem) { setStepError(problem); return false; }
     }
+    if (id === "contact" && !(await form.trigger(Object.keys(REQUIRED_CONTACT) as RequiredContactField[]))) return false;
     if (id === "classes") return form.trigger("selectedClasses");
     if (id === "addons" && event.groupRace) {
       const problem = teamGearProblem();
@@ -1899,7 +1908,7 @@ export default function Register() {
                                   <div className="font-semibold text-sm">{rider.firstName} {rider.lastName}</div>
                                   <div className="text-xs text-muted-foreground mt-0.5">
                                     {[
-                                      rider.dateOfBirth ? `DOB ${rider.dateOfBirth}` : "",
+                                      rider.dateOfBirth ? `DOB ${showBirthDate(rider.dateOfBirth)}` : "",
                                       rider.phone,
                                       [rider.city, rider.homeState].filter(Boolean).join(", "),
                                       rider.bibNumber ? `#${rider.bibNumber}` : "",
@@ -1967,7 +1976,7 @@ export default function Register() {
                           <FormField control={form.control} name="dateOfBirth" render={({ field }) => (
                             <FormItem>
                               <FormLabel>Date of Birth <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
-                              <FormControl><Input type="text" inputMode="numeric" autoComplete="bday" placeholder="MM/DD/YYYY" {...field} onFocus={selectIfHidden} /></FormControl>
+                              <FormControl><Input type="text" inputMode="numeric" autoComplete="bday" placeholder="MM/DD/YYYY" {...field} onChange={e => field.onChange(typeBirthDate(e.target.value, field.value))} onFocus={selectIfHidden} /></FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
@@ -2022,7 +2031,7 @@ export default function Register() {
                       <CardContent className="p-6 space-y-4">
                         <FormField control={form.control} name="streetAddress" render={({ field }) => (
                           <FormItem>
-                            <FormLabel>Street Address <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
+                            <FormLabel>Street Address <span className="text-destructive">*</span></FormLabel>
                             <FormControl><Input autoComplete="street-address" placeholder="123 Dirt Track Rd" {...field} onFocus={selectIfHidden} /></FormControl>
                             <p className="text-xs text-muted-foreground">Saved to your profile for next time.</p>
                             <FormMessage />
@@ -2031,21 +2040,21 @@ export default function Register() {
                         <div className="grid grid-cols-2 sm:grid-cols-3 items-end gap-4">
                           <FormField control={form.control} name="city" render={({ field }) => (
                             <FormItem className="col-span-2 sm:col-span-1">
-                              <FormLabel>City <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
+                              <FormLabel>City <span className="text-destructive">*</span></FormLabel>
                               <FormControl><Input autoComplete="address-level2" placeholder="Tucson" {...field} /></FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
                           <FormField control={form.control} name="homeState" render={({ field }) => (
                             <FormItem>
-                              <FormLabel>State <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
-                              <FormControl><StateSelect value={field.value} onChange={field.onChange} /></FormControl>
+                              <FormLabel>State <span className="text-destructive">*</span></FormLabel>
+                              <FormControl><StateSelect includeCanada value={field.value} onChange={field.onChange} /></FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
                           <FormField control={form.control} name="zip" render={({ field }) => (
                             <FormItem>
-                              <FormLabel>ZIP <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
+                              <FormLabel>ZIP <span className="text-destructive">*</span></FormLabel>
                               <FormControl><Input autoComplete="postal-code" inputMode="numeric" placeholder="85701" maxLength={10} {...field} onFocus={selectIfHidden} /></FormControl>
                               <FormMessage />
                             </FormItem>
@@ -2060,14 +2069,14 @@ export default function Register() {
                         <div className="grid grid-cols-2 items-end gap-4">
                           <FormField control={form.control} name="emergencyContact" render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Contact Name <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
+                              <FormLabel>Contact Name <span className="text-destructive">*</span></FormLabel>
                               <FormControl><Input autoComplete="off" placeholder="Jane Morrison" {...field} onFocus={selectIfHidden} /></FormControl>
                               <FormMessage />
                             </FormItem>
                           )} />
                           <FormField control={form.control} name="emergencyPhone" render={({ field }) => (
                             <FormItem>
-                              <FormLabel>Contact Phone <span className="text-muted-foreground font-normal text-xs">(optional)</span></FormLabel>
+                              <FormLabel>Contact Phone <span className="text-destructive">*</span></FormLabel>
                               <FormControl><Input type="tel" autoComplete="off" placeholder="602-555-0200" {...field} onFocus={selectIfHidden} /></FormControl>
                               <FormMessage />
                             </FormItem>
@@ -3204,6 +3213,7 @@ export default function Register() {
               signedAt={new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
               signerType={liabilityWaiverSignerType}
               minorRiderName={liabilityWaiverMinorRiderName || undefined}
+              eventName={event.name}
               onScrolledToBottom={() => setLiabilityWaiverScrolledToBottom(true)}
             />
           )}

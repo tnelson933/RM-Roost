@@ -734,11 +734,11 @@ export default function TeamPage() {
 
               {liabilityWaiverFields.length > 0 && (
                 <div className="flex flex-wrap gap-2 px-1">
-                  {["name","email","date","signature"].map(type => {
+                  {["name","email","date","signature","event_name"].map(type => {
                     const count = liabilityWaiverFields.filter(f => f.type === type).length;
                     if (!count) return null;
-                    const colors: Record<string,string> = { name:"#3b82f6", email:"#8b5cf6", date:"#10b981", signature:"#ef4444" };
-                    const labels: Record<string,string> = { name:"Rider Name", email:"Rider Email", date:"Date", signature:"Signature" };
+                    const colors: Record<string,string> = { name:"#3b82f6", email:"#8b5cf6", date:"#10b981", signature:"#ef4444", event_name:"#d97706" };
+                    const labels: Record<string,string> = { name:"Rider Name", email:"Rider Email", date:"Date", signature:"Signature", event_name:"Event Name" };
                     return (
                       <span key={type} className="inline-flex items-center gap-1 text-xs px-2 py-0.5 rounded-full border" style={{ borderColor: colors[type]+"50", backgroundColor: colors[type]+"10", color: colors[type] }}>
                         <span style={{ width:7, height:7, borderRadius:2, backgroundColor: colors[type], display:"inline-block" }} />

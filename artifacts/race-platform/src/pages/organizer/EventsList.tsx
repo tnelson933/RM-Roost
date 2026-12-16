@@ -1,3 +1,5 @@
+import { EventWaivers } from "@/components/organizer/EventWaivers";
+import { FormSteps } from "@/components/organizer/FormSteps";
 import { useState, useEffect, useMemo, useRef, type FormEvent, type ReactNode } from "react";
 import { removeImageBackground } from "@/lib/removeBackground";
 import { activateOnKey } from "@/lib/activateOnKey";
@@ -71,7 +73,7 @@ function DateTimePicker({ value, onChange }: { value: string; onChange: (v: stri
         type="date"
         value={datePart}
         onChange={e => handleDate(e.target.value)}
-        className="flex h-9 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="flex h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <select
         value={nearestTime || ""}
@@ -1037,35 +1039,14 @@ export default function EventsList() {
             <Form {...form}>
               <form onSubmit={onCreateFormSubmit} className="space-y-4">
                 {/* Progress: steps already reached can be reopened */}
-                <ol className="flex items-center gap-1.5" aria-label="Create event steps">
-                  {CREATE_STEPS.map((s, i) => {
-                    const done = i < createStepIndex;
-                    const current = i === createStepIndex;
-                    const reachable = !current && i <= createMaxStep && !isCreateBusy;
-                    return (
-                      <li key={s.id} className={`flex items-center gap-1.5 min-w-0 ${i < CREATE_STEPS.length - 1 ? "flex-auto" : ""}`}>
-                        <button
-                          type="button"
-                          disabled={!reachable}
-                          onClick={() => { setEditingFromReview(false); setCreateStep(s.id); }}
-                          aria-current={current ? "step" : undefined}
-                          aria-label={`Step ${i + 1}: ${s.label}`}
-                          className="flex items-center gap-1.5 min-w-0 shrink-0 disabled:cursor-default enabled:hover:opacity-80"
-                        >
-                          <span className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                            current ? "bg-primary text-primary-foreground"
-                              : done || i <= createMaxStep ? "bg-foreground text-background"
-                              : "border-2 border-input text-muted-foreground"
-                          }`}>
-                            {done ? <Check size={12} /> : i + 1}
-                          </span>
-                          <span className={`hidden lg:inline text-[11px] font-heading font-bold uppercase tracking-wider truncate ${current ? "text-foreground" : "text-muted-foreground"}`}>{s.short}</span>
-                        </button>
-                        {i < CREATE_STEPS.length - 1 && <span aria-hidden className={`h-0.5 min-w-3 flex-1 rounded-full ${done ? "bg-foreground" : "bg-border"}`} />}
-                      </li>
-                    );
-                  })}
-                </ol>
+                <FormSteps
+                  steps={CREATE_STEPS}
+                  current={createStep}
+                  name="Create event steps"
+                  reachable={i => i <= createMaxStep && !isCreateBusy}
+                  finished={i => i < createStepIndex}
+                  onSelect={id => { setEditingFromReview(false); setCreateStep(id); }}
+                />
                 <div className="border-b pb-3">
                   <p className="text-xs font-bold uppercase tracking-widest text-primary">Step {createStepIndex + 1} of {CREATE_STEPS.length}</p>
                   <h3 className="font-heading font-bold uppercase text-lg leading-tight mt-0.5">{currentCreateStep.label}</h3>
@@ -1448,74 +1429,15 @@ export default function EventsList() {
                           </FormItem>
                         )}
                       />
-                      {!isSuperAdmin && (() => {
-                        const hasWaiverText = !!(clubSettingsData?.riderAcknowledgement?.trim() || (clubSettingsData as any)?.waiverPdfUrl);
-                        return hasWaiverText ? (
-                          <FormField
-                            control={form.control}
-                            name="requireWaiver"
-                            render={({ field }) => (
-                              <FormItem className="flex items-center gap-2 space-y-0">
-                                <FormControl>
-                                  <Checkbox
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                  />
-                                </FormControl>
-                                <FormLabel className="cursor-pointer font-normal">Require rider acknowledgement form</FormLabel>
-                              </FormItem>
-                            )}
-                          />
-                        ) : (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div className="flex items-center gap-2 cursor-default">
-                                <Checkbox disabled checked={false} />
-                                <span className="text-sm text-muted-foreground">Require rider acknowledgement form</span>
-                                <Info size={14} className="text-muted-foreground" />
-                              </div>
-                            </TooltipTrigger>
-                            <TooltipContent side="right" className="max-w-64">
-                              Add your rider acknowledgement form first (Team → Forms).
-                            </TooltipContent>
-                          </Tooltip>
-                        );
-                      })()}
-
-                      {!isSuperAdmin && (() => {
-                        const hasLiabilityWaiverText = !!((clubSettingsData as any)?.liabilityWaiverText?.trim() || (clubSettingsData as any)?.liabilityWaiverPdfUrl);
-                        return hasLiabilityWaiverText ? (
-                          <FormField
-                            control={form.control}
-                            name="requireLiabilityWaiver"
-                            render={({ field }) => (
-                              <FormItem className="flex items-center gap-2 space-y-0">
-                                <FormControl>
-                                  <Checkbox
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                  />
-                                </FormControl>
-                                <FormLabel className="cursor-pointer font-normal">Require liability waiver e-signature</FormLabel>
-                              </FormItem>
-                            )}
-                          />
-                        ) : (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div className="flex items-center gap-2 cursor-default">
-                                <Checkbox disabled checked={false} />
-                                <span className="text-sm text-muted-foreground">Require liability waiver e-signature</span>
-                                <Info size={14} className="text-muted-foreground" />
-                              </div>
-                            </TooltipTrigger>
-                            <TooltipContent side="right" className="max-w-64">
-                              Upload your liability waiver first (Team → Forms).
-                            </TooltipContent>
-                          </Tooltip>
-                        );
-                      })()}
                     </div>
+
+                    <EventWaivers
+                      clubId={isSuperAdmin ? form.watch("clubId") : sessionClubId}
+                      requireWaiver={!!form.watch("requireWaiver")}
+                      requireLiabilityWaiver={!!form.watch("requireLiabilityWaiver")}
+                      onRequireWaiver={v => form.setValue("requireWaiver", v, { shouldDirty: true })}
+                      onRequireLiabilityWaiver={v => form.setValue("requireLiabilityWaiver", v, { shouldDirty: true })}
+                    />
 
                     {/* Scoring Format dropdown */}
                     <FormField
