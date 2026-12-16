@@ -8,6 +8,8 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { ActivityIndicator, Alert, BackHandler, KeyboardTypeOptions, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, ReduceMotion, ZoomIn } from "react-native-reanimated";
+import { saveBirthDate, showBirthDate, typeBirthDate, typedBirthDateProblem } from "@workspace/rider-insights/birthDate";
+import { missingContact } from "@workspace/pricing/requiredContact";
 import { haptics } from "@/lib/haptics";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PdfViewer } from "@/components/PdfViewer";
@@ -84,7 +86,7 @@ function formFromPrefill(info: RegisterInfo, base: Form, p: RiderPrefill): Form 
   const next: Form = {
     ...base,
     email: p.email || base.email,
-    firstName: p.firstName, lastName: p.lastName, phone: p.phone, dateOfBirth: p.dateOfBirth,
+    firstName: p.firstName, lastName: p.lastName, phone: p.phone, dateOfBirth: showBirthDate(p.dateOfBirth),
     bibNumber: p.bibNumber, amaNumber: p.amaNumber, clubIdNumber: p.clubIdNumber, statsEmailOptIn: p.statsEmailOptIn,
     streetAddress: p.streetAddress, city: p.city, homeState: p.homeState, zip: p.zip,
     emergencyContact: p.emergencyContact, emergencyPhone: p.emergencyPhone,
@@ -297,7 +299,7 @@ export default function RegisterScreen() {
     setF(next);
     // A minor's waiver is signed by a parent or guardian, so don't offer the child's name as the signature.
     setSignerName(p?.isMinor || (ageOf(next.dateOfBirth) ?? 99) < 18 ? "" : `${next.firstName} ${next.lastName}`.trim());
-    setEditInfo(!next.firstName || !next.lastName);
+    setEditInfo(!next.firstName || !next.lastName || Object.keys(missingContact(next)).length > 0);
     const startAt = p?.hasRaced ? firstOpenStep(ev, next, p) : 0;
     setStepIdx(startAt);
     setJumped(startAt > 0);
@@ -420,6 +422,9 @@ export default function RegisterScreen() {
       if (ev.requireAma && !form.amaNumber.trim()) fields.amaNumber = "This event needs an AMA number.";
       if (ev.requireClubId && !form.clubIdNumber.trim()) fields.clubIdNumber = "This event needs a club ID number.";
       if (bibState === "taken") fields.bibNumber = "That number is taken at this event. Pick another.";
+      const dobProblem = typedBirthDateProblem(form.dateOfBirth);
+      if (dobProblem) fields.dateOfBirth = dobProblem;
+      Object.assign(fields, missingContact(form));
       if (Object.keys(fields).length) return { error: "Fill in the highlighted fields.", fields };
     }
     if (id === "team") return { error: teamProblem(form.teamName, form.members, ev.ridersPerGroup), fields };
@@ -550,7 +555,7 @@ export default function RegisterScreen() {
     for (const [i, id] of steps.entries()) {
       if (id === "review") break;
       const v = validate(id);
-      if (v.error) { goTo(i); setStepError(v.error); setFieldErrors(v.fields); return; }
+      if (v.error) { goTo(i); setStepError(v.error); setFieldErrors(v.fields); if (id === "rider") setEditInfo(true); return; }
     }
     setSubmitting(true);
     setSubmitError(null);
@@ -574,7 +579,7 @@ export default function RegisterScreen() {
       const soloTx = !group && f.trackrChoice === "own" ? (normalizeTransponder(f.transponder) ?? "") : "";
       const optionIds = [...f.options, ...(!group && f.trackrChoice === "buy" ? [RM_TRACKR_OPTION_ID] : [])];
       const body = {
-        firstName: f.firstName.trim(), lastName: f.lastName.trim(), email: f.email.trim(), phone: f.phone.trim(), dateOfBirth: f.dateOfBirth.trim(),
+        firstName: f.firstName.trim(), lastName: f.lastName.trim(), email: f.email.trim(), phone: f.phone.trim(), dateOfBirth: saveBirthDate(f.dateOfBirth),
         emergencyContact: f.emergencyContact.trim(), emergencyPhone: f.emergencyPhone.trim(),
         streetAddress: f.streetAddress.trim(), city: f.city.trim(), homeState: f.homeState.trim().toUpperCase(), zip: f.zip.trim(),
         bibNumber: f.bibNumber.trim(), amaNumber: f.amaNumber.trim(), clubIdNumber: f.clubIdNumber.trim(),
@@ -813,7 +818,7 @@ export default function RegisterScreen() {
             </View>
             {summary}
             {(() => {
-              const missing = [!f.phone && "phone", !f.emergencyContact && "emergency contact", !f.dateOfBirth && "birth date"].filter(Boolean) as string[];
+              const missing = [!f.phone && "phone", !f.dateOfBirth && "birth date"].filter(Boolean) as string[];
               return missing.length ? (
                 <PressableDim onPress={() => setEditInfo(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
                   <Feather name="plus-circle" size={14} color={colors.primaryText} />
@@ -836,7 +841,7 @@ export default function RegisterScreen() {
               </View>
               {field("email", "Email", { required: true, keyboardType: "email-address", autoCapitalize: "none", editable: isNewRider, hint: isNewRider ? "Use your account email so this rider shows up in your app." : undefined })}
               {field("phone", "Phone", { keyboardType: "phone-pad", maxLength: 30 })}
-              {field("dateOfBirth", "Birth date", { placeholder: "MM/DD/YYYY", keyboardType: "numbers-and-punctuation" })}
+              {field("dateOfBirth", "Birth date", { placeholder: "MM/DD/YYYY", keyboardType: "number-pad", onChange: v => set("dateOfBirth", typeBirthDate(v, f.dateOfBirth)) })}
               <View style={{ flexDirection: "row", gap: 10 }}>
                 {field("bibNumber", "Preferred number", {
                   half: true, keyboardType: "number-pad", maxLength: 4,
@@ -848,14 +853,14 @@ export default function RegisterScreen() {
               {needClubId ? field("clubIdNumber", "Club ID #", { required: true, autoCapitalize: "characters" }) : null}
             </Card>
             <Card colors={colors} title="Contact">
-              {field("streetAddress", "Street address")}
+              {field("streetAddress", "Street address", { required: true })}
               <View style={{ flexDirection: "row", gap: 10 }}>
-                {field("city", "City", { half: true })}
-                <View style={{ width: 70 }}>{field("homeState", "State", { autoCapitalize: "characters", maxLength: 2 })}</View>
-                <View style={{ width: 90 }}>{field("zip", "ZIP", { keyboardType: "number-pad", maxLength: 10 })}</View>
+                {field("city", "City", { required: true, half: true })}
+                <View style={{ width: 70 }}>{field("homeState", "State", { required: true, autoCapitalize: "characters", maxLength: 2 })}</View>
+                <View style={{ width: 90 }}>{field("zip", "ZIP", { required: true, keyboardType: "number-pad", maxLength: 10 })}</View>
               </View>
-              {field("emergencyContact", "Emergency contact", { maxLength: 60 })}
-              {field("emergencyPhone", "Emergency phone", { keyboardType: "phone-pad", maxLength: 30 })}
+              {field("emergencyContact", "Emergency contact", { required: true, maxLength: 60 })}
+              {field("emergencyPhone", "Emergency phone", { required: true, keyboardType: "phone-pad", maxLength: 30 })}
             </Card>
           </>
         )}

@@ -24,6 +24,7 @@ import { browserAccount, embeddedAllowed, checkoutUiParams, clubStripeOf, onClub
 import { acknowledgementSnapshot, clubWaiverSettings } from "../../lib/waiverSettings";
 import { riderIdForTransponder, TRANSPONDER_TAKEN_FOR_RIDER } from "../../lib/riderTransponders";
 import { quoteRegistration, toCents } from "@workspace/pricing/quote";
+import { missingContact } from "@workspace/pricing/requiredContact";
 import { getAppUrl } from "../../lib/appUrl";
 import { confirmRegistrationSession } from "./payments";
 import { type RiderRow, type RiderResolution, resolveRegistrationRider, submittedRiderProfile, requestRiderAccount, fillOnlyEmptyProfileFields, keepSavedTimingNumbers } from "./riders";
@@ -57,6 +58,8 @@ export async function validatePublicRegistration(req: Request) {
     return refuse(400, { error: "Enter the rider's first name, last name and email, and choose at least one class." });
   }
   { const badField = checkRiderFields(req.body ?? {}); if (badField) return refuse(400, { error: badField }); }
+  // Address and emergency contact are always required (the forms ask for them too).
+  { const [missing] = Object.values(missingContact(req.body ?? {})); if (missing) return refuse(400, { error: missing }); }
   if (raceClassList.length !== new Set(raceClassList).size) {
     return refuse(400, { error: "The same class is picked twice. Remove the duplicate and try again." });
   }

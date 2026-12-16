@@ -174,8 +174,8 @@ Main fields. In Edit, the rarely changed settings sit in collapsed sections that
 **Registration Link:** the Overview tab has a card with the public registration link and **Copy Link**, shown only while the status is **Registration Open**; otherwise the card says to set the status to Registration Open (see "Status follows the dates").
 
 **What riders see when they register online:** a step-by-step form with a progress bar ("Step 2 of 6"), one section at a time:
-1. **Rider**: signed-in riders pick who's racing (see below). Riders who aren't signed in type their email, name, phone, date of birth, preferred number, and AMA # / Club ID # when the event requires them; nothing is filled in from the email (a **Sign in** link fills it all in).
-2. **Contact**: address, emergency contact, and **Send me my race day stats**.
+1. **Rider**: signed-in riders pick who's racing (see below). Riders who aren't signed in type their email, name, phone, date of birth (typed as numbers; the slashes of MM/DD/YYYY fill in by themselves), preferred number, and AMA # / Club ID # when the event requires them; nothing is filled in from the email (a **Sign in** link fills it all in).
+2. **Contact**: address (street, city, state, ZIP) and emergency contact (name and phone), all required for every online registration, and **Send me my race day stats**. An entry an organizer adds on the Registrations page can still leave them blank.
 3. **Classes**: one or more classes, each one entry fee.
 4. **Add-ons** (only when the event has any): RM TrackR Transponder number or rent/buy one, RFID sticker, purchase options.
 5. **Bike**: manufacturer, model, year, sponsors (shows the event's contingency brands).

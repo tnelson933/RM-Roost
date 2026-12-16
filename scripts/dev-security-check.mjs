@@ -134,6 +134,7 @@ if (good.json?.id) await call("DELETE", `/points-tables/${good.json.id}`, { cook
 console.log("\n== Add-on prices come from the server");
 const reg = await call("POST", "/public/events/1/register", { body: {
   firstName: "Sec", lastName: "Test", email: `sectest+${Date.now()}@example.test`, raceClass: "250 B", selectedClasses: ["250 B"],
+  streetAddress: "1 Test Rd", city: "Tooele", homeState: "UT", zip: "84074", emergencyContact: "Test Contact", emergencyPhone: "801-555-0100",
   raceClasses: ["250 B"], selectedPurchaseOptions: [{ id: "pit", name: "Pit pass", amount: -9999 }], waiverAcknowledgedAt: new Date().toISOString(),
 } });
 const regInfo = JSON.stringify(reg.json ?? {}).slice(0, 300);

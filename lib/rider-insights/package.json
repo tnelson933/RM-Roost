@@ -12,6 +12,7 @@
     "./career": "./src/career.ts",
     "./plates": "./src/plates.ts",
     "./liveRaces": "./src/liveRaces.ts",
-    "./profileCard": "./src/profileCard.ts"
+    "./profileCard": "./src/profileCard.ts",
+    "./birthDate": "./src/birthDate.ts"
   }
 }

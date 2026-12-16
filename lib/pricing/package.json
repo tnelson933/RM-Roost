@@ -5,6 +5,7 @@
   "type": "module",
   "description": "The registration price calculator shared by the server checkout, the website and the rider app.",
   "exports": {
-    "./quote": "./src/quote.ts"
+    "./quote": "./src/quote.ts",
+    "./requiredContact": "./src/requiredContact.ts"
   }
 }
