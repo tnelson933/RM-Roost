@@ -1,23 +1,31 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { clubSettingsTable, usersTable } from "@workspace/db";
+import { clubSettingsTable, clubsTable, usersTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { checkAcknowledgement, checkBrands, checkDefaultClasses, checkPdfUrl, checkWaiverFields } from "@workspace/race-day-engine/club-settings-input";
 
 const router = Router();
 
-async function requireOrganizerForClub(
-  req: any,
-  res: any,
-  clubId: number
-): Promise<boolean> {
+/**
+ * The club's organizer and super admins (who create and edit events for any club)
+ * read and change its settings. Its staff can read them: the event forms show
+ * which waivers the club has.
+ */
+async function canUseClubSettings(req: any, res: any, clubId: number, access: "read" | "write"): Promise<boolean> {
   const sessionUserId = (req.session as any)?.userId;
   if (!sessionUserId) {
     res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
     return false;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, sessionUserId));
-  if (!user || user.role !== "club_organizer" || user.clubId !== clubId) {
+  if (user?.role === "super_admin") {
+    const [club] = await db.select({ id: clubsTable.id }).from(clubsTable).where(eq(clubsTable.id, clubId));
+    if (club) return true;
+    res.status(404).json({ error: "That club couldn't be found. Refresh the page and try again." });
+    return false;
+  }
+  const roles = access === "read" ? ["club_organizer", "staff"] : ["club_organizer"];
+  if (!user || !roles.includes(user.role) || user.clubId !== clubId) {
     res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
     return false;
   }
@@ -27,7 +35,7 @@ async function requireOrganizerForClub(
 // GET /clubs/:clubId/settings
 router.get("/clubs/:clubId/settings", async (req, res) => {
   const clubId = Number(req.params.clubId);
-  const ok = await requireOrganizerForClub(req, res, clubId);
+  const ok = await canUseClubSettings(req, res, clubId, "read");
   if (!ok) return;
 
   const [row] = await db.select().from(clubSettingsTable).where(eq(clubSettingsTable.clubId, clubId));
@@ -47,7 +55,7 @@ router.get("/clubs/:clubId/settings", async (req, res) => {
 // PUT /clubs/:clubId/settings
 router.put("/clubs/:clubId/settings", async (req, res) => {
   const clubId = Number(req.params.clubId);
-  const ok = await requireOrganizerForClub(req, res, clubId);
+  const ok = await canUseClubSettings(req, res, clubId, "write");
   if (!ok) return;
 
   const { riderAcknowledgement, waiverPdfUrl, liabilityWaiverText, liabilityWaiverPdfUrl, liabilityWaiverFields, defaultClasses, brandContingencies, trackName } = req.body;
