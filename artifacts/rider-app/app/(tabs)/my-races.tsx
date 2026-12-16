@@ -44,6 +44,9 @@ import { CardListSkeleton } from "@/components/Skeleton";
 import { haptics } from "@/lib/haptics";
 import { EventCard, ResultCard } from "@/components/RaceCards";
 import { placeLabel } from "@/lib/format";
+import { RaceStyleFilter } from "@/components/RaceStyleFilter";
+import { useRaceStyleFilter } from "@/hooks/useRaceStyleFilter";
+import { canFilterByStyle, filterByStyle, stylesLabel } from "@/lib/raceStyles";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -107,6 +110,8 @@ interface PublicEvent {
   clubName: string;
   /** Riders can register now (race day included, until 11:59 PM on the last day). */
   registrationOpenNow?: boolean;
+  /** Missing from servers before December 2026: the race style filter is hidden then. */
+  raceStyle?: string | null;
 }
 
 /** Older servers don't send registrationOpenNow: fall back to the status. */
@@ -436,6 +441,7 @@ export default function MyRacesScreen() {
   const [error, setError]                   = useState<string | null>(null);
   const [nearMeState, setNearMeState]       = useState<string | null>(null);
   const [showAllOpen, setShowAllOpen]       = useState(false);
+  const [raceStyles, setRaceStyles]         = useRaceStyleFilter();
   const [locationLoading, setLocationLoading] = useState(false);
   // Location permission was refused: say so, with a way to turn it back on (QA APP-RACES-02).
   const [locDenied, setLocDenied] = useState<null | { canAskAgain: boolean }>(null);
@@ -627,6 +633,9 @@ export default function MyRacesScreen() {
     })
     .sort((a, b) => String(a.date).localeCompare(String(b.date)));
   const nearMeEvents = nearMeState && !showAllOpen ? allOpenEvents.filter(e => toStateCode(e.state) === nearMeState) : allOpenEvents;
+  // The list holds every open race (the server doesn't page it), so this filters all of them.
+  const stylesShown = canFilterByStyle(allOpenEvents) ? raceStyles : [];
+  const nearMeMatches = filterByStyle(nearMeEvents, stylesShown);
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.background },
@@ -831,7 +840,20 @@ export default function MyRacesScreen() {
                 </Text>
               </Pressable>
             ) : null}
-            {nearMeEvents.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
+            {canFilterByStyle(allOpenEvents) && <RaceStyleFilter picked={raceStyles} onChange={setRaceStyles} />}
+            {nearMeMatches.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
+            {nearMeMatches.length === 0 && (
+              <EmptyState
+                variant="card"
+                icon="filter"
+                title={`No ${stylesLabel(stylesShown)} races open${!showAllOpen && nearMeState ? ` in ${nearMeState}` : ""}`}
+                message="Other races are open for registration. Clear the filter to see them."
+                primary={{ label: "Clear filter", icon: "x", onPress: () => setRaceStyles([]) }}
+                secondary={nearMeEvents.length < allOpenEvents.length && filterByStyle(allOpenEvents, stylesShown).length > 0
+                  ? { label: `Show ${stylesLabel(stylesShown)} races in every state`, onPress: () => setShowAllOpen(true) }
+                  : undefined}
+              />
+            )}
           </>
         ) : (
           <EmptyState
