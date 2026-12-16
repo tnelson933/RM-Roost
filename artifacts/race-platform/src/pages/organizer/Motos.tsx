@@ -1,3 +1,4 @@
+import { inScheduleOrder } from "@/lib/scheduleOrder";
 import { eventTimingTags, timingTagsLabel } from "@/components/organizer/timingTags";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { plural } from "@/lib/plural";
@@ -1375,7 +1376,10 @@ export default function Motos() {
   const [selectedRiderIds, setSelectedRiderIds] = useState<Set<number>>(new Set());
 
   const { data: event } = useGetEvent(eventId, { query: { enabled: !!eventId } as any });
-  const { data: motos, isLoading } = useListMotos(eventId, { query: { enabled: !!eventId } as any });
+  // Refreshed on a timer so a schedule changed on another computer shows here
+  // during racing; not mid-drag, when cards moving would spoil the drop.
+  const dragging = activeDrag !== null || activeMotoCardDrag !== null;
+  const { data: motos, isLoading } = useListMotos(eventId, { query: { enabled: !!eventId, refetchInterval: dragging ? false : 10_000 } as any });
   const { data: checkins } = useListCheckins(eventId, { query: { enabled: !!eventId } as any });
   const { data: results } = useListResults(eventId, { query: { enabled: !!eventId } as any });
 
@@ -1502,7 +1506,7 @@ export default function Motos() {
   };
 
   const handleMotoDrop = async (movedMotoId: number, beforeMotoId: number | "end") => {
-    const allMotos = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+    const allMotos = inScheduleOrder(motos ?? []);
     const without = allMotos.filter(m => m.id !== movedMotoId);
     let insertIdx: number;
     if (beforeMotoId === "end") {
@@ -1528,6 +1532,7 @@ export default function Motos() {
     // Auto-rename within each class+type group by their new order
     const groups = new Map<string, typeof newOrder>();
     for (const m of newOrder) {
+      if (m.type === "enduro_test") continue; // tests keep the names they have on the Schedule
       const key = `${m.raceClass}|${m.type}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(m);
@@ -1977,7 +1982,7 @@ export default function Motos() {
   // Sort all motos by motoNumber, exclude hidden stagger-order>1 motos, then
   // assign 1-based sequential positions so both pages always show the same number.
   const runOrderMap = useMemo(() => {
-    const sorted = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+    const sorted = inScheduleOrder(motos ?? []);
     const visible = sorted.filter(m => !((m as any).staggeredGroupId && (m as any).staggeredOrder > 1));
     return new Map(visible.map((m, i) => [m.id, i + 1]));
   }, [motos]);
@@ -2035,7 +2040,7 @@ export default function Motos() {
           if (status === "completed") {
             toast({ title: "Moto finished" });
             if (autoStartEnabled) {
-              const sorted = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+              const sorted = inScheduleOrder(motos ?? []);
               const finishedIdx = sorted.findIndex(m => m.id === motoId);
               const next = sorted.slice(finishedIdx + 1).find(m => m.status === "scheduled");
               if (next) {
@@ -2071,7 +2076,7 @@ export default function Motos() {
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: partnerIds.length > 0 ? `Group finished — ${groupMembers.length} motos completed` : "Moto finished" });
       if (autoStartEnabled) {
-        const sorted = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+        const sorted = inScheduleOrder(motos ?? []);
         const finishedIdx = sorted.findIndex(m => m.id === motoId);
         const next = sorted.slice(finishedIdx + 1).find(m => m.status === "scheduled");
         if (next) {
@@ -3142,13 +3147,7 @@ export default function Motos() {
         })()}
 
         {viewMode === "run-order" && !isLoading && (() => {
-          const runOrderMotos = [...(motos ?? [])].sort((a, b) => {
-            if (localOrderIds) return localOrderIds.indexOf(a.id) - localOrderIds.indexOf(b.id);
-            const rank = (s: string) => s === "in_progress" ? 0 : s === "scheduled" ? 1 : s === "completed" ? 2 : 3;
-            const rd = rank(a.status) - rank(b.status);
-            if (rd !== 0) return rd;
-            return (a.motoNumber ?? 0) - (b.motoNumber ?? 0);
-          });
+          const runOrderMotos = inScheduleOrder(motos ?? [], localOrderIds);
           if (!runOrderMotos.length) return null;
           const typeLabel = (type: string) =>
             type === "main" ? "Main Event" : type === "lcq" ? "LCQ" : type === "practice" ? "Practice" : isSupercrossFormat ? "Heat" : "Moto";
@@ -3334,21 +3333,13 @@ export default function Motos() {
           </div>
         ) : viewMode === "grid" && motos?.length ? (
         <div className="space-y-0">
-          {motos.filter(m => {
+          {inScheduleOrder(motos, localOrderIds).filter(m => {
               // stagger order>1 motos are rendered inside the order=1 card
               if ((m as any).staggeredGroupId && (m as any).staggeredOrder > 1) return false;
               if (m.type === "practice") return classFilter === "schedule" && roundFilter === "all";
               if (classFilter !== "schedule" && m.raceClass !== classFilter) return false;
               if (roundFilter !== "all" && roundMap.get(m.id) !== roundFilter) return false;
               return true;
-            }).sort((a, b) => {
-              if (localOrderIds) {
-                return localOrderIds.indexOf(a.id) - localOrderIds.indexOf(b.id);
-              }
-              const rank = (s: string) => s === "in_progress" ? 0 : s === "scheduled" ? 1 : s === "completed" ? 2 : 3;
-              const rd = rank(a.status) - rank(b.status);
-              if (rd !== 0) return rd;
-              return (a.motoNumber || 0) - (b.motoNumber || 0);
             }).map((moto) => (
             <div key={moto.id} id={`moto-card-${moto.id}`}>
               <DroppableMotoSlot id={`moto-slot-${moto.id}`} active={!!activeMotoCardDrag && activeMotoCardDrag.motoId !== moto.id} />

@@ -2,7 +2,7 @@ import { parseTeamInput, saveTeamRoster, teamRegistrationId, listTeamMembers } f
 import { clubDefaultTimingTechnology, normalizeTimingTechnology } from "../lib/checkin-tag-requirement";
 import { trackrFieldProblem } from "../lib/trackr-registry";
 import { Router } from "express";
-import { normalizeActiveTransponderIdentifier } from "@workspace/api-zod";
+import { normalizeActiveTransponderIdentifier, registrationCloseToSave } from "@workspace/api-zod";
 import { getDb } from "../db";
 import { resolveRegistrationRider } from "../registration-rider";
 import { markRiderFieldsDirty } from "../rider-profile-dirty";
@@ -453,10 +453,28 @@ router.patch("/events/:eventId", (req, res) => {
   const id = Number(req.params.eventId);
   const invalid = validateEventInput(req.body ?? {});
   if (invalid) return res.status(400).json({ error: invalid });
-  const previous = db.prepare("SELECT status, name FROM events WHERE id = ?").get(id) as { status?: string; name?: string } | undefined;
+  const previous = db.prepare("SELECT status, name, date, end_date, registration_open, registration_close FROM events WHERE id = ?").get(id) as
+    { status?: string; name?: string; date: string; end_date: string | null; registration_open: string | null; registration_close: string | null } | undefined;
   const previousStatus = previous?.status;
   if (typeof req.body?.name === "string" && req.body.name !== previous?.name && req.body.name.trim().length > 120) {
     return res.status(400).json({ error: "Keep the event name to 120 characters or fewer." });
+  }
+
+  // Closing or opening registration by hand moves the close time with it (same rule as the cloud).
+  const closeTime = registrationCloseToSave({
+    status: req.body?.status,
+    previousStatus,
+    sentClose: req.body?.registrationClose,
+    storedClose: previous?.registration_close,
+    opens: req.body?.registrationOpen !== undefined ? req.body.registrationOpen : previous?.registration_open,
+  });
+  if (closeTime !== undefined) req.body.registrationClose = closeTime;
+  // Reopened: the website ignores a blank in a sync, so store what a blank
+  // means, 11:59 PM on the event's last day.
+  if (closeTime === null && previous?.registration_close) {
+    const endDate = req.body.endDate !== undefined ? req.body.endDate : previous.end_date;
+    const end = new Date(`${String(endDate || req.body.date || previous.date).substring(0, 10)}T23:59:00`);
+    if (end > new Date()) req.body.registrationClose = end.toISOString();
   }
 
   const fieldMap: Record<string, string> = {

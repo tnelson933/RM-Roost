@@ -24,6 +24,7 @@
     "./crossings": "./src/crossings.ts",
     "./trackr-registry": "./src/trackrRegistry.ts",
     "./club-settings-input": "./src/clubSettingsInput.ts",
+    "./signature-drawing": "./src/signatureDrawing.ts",
     "./privacy-mask": "./src/privacyMask.ts"
   }
 }

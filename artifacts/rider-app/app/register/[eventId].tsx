@@ -13,6 +13,7 @@ import { missingContact } from "@workspace/pricing/requiredContact";
 import { haptics } from "@/lib/haptics";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PdfViewer } from "@/components/PdfViewer";
+import { SignatureImage, WaiverSignModal, type WaiverSigning } from "@/components/WaiverSignModal";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { API_BASE_URL } from "@/lib/apiBase";
@@ -244,6 +245,8 @@ export default function RegisterScreen() {
   const [jumped, setJumped] = useState(false);
   const [isMinor, setIsMinor] = useState(false);
   const [editInfo, setEditInfo] = useState(false);
+  // What the saved profile lacked ("an address"): that card opens by itself, at the top.
+  const [contactFirst, setContactFirst] = useState("");
   const [registeredClasses, setRegisteredClasses] = useState<string[]>([]);
   const [stepIdx, setStepIdx] = useState(0);
   const [stepError, setStepError] = useState<string | null>(null);
@@ -253,9 +256,9 @@ export default function RegisterScreen() {
   // Waivers
   const [ackAccepted, setAckAccepted] = useState(false);
   const [ackAt, setAckAt] = useState<string | null>(null);
-  const [signerName, setSignerName] = useState("");
-  const [asGuardian, setAsGuardian] = useState(false);
-  const [esignConsent, setEsignConsent] = useState(false);
+  const [signing, setSigning] = useState(false);
+  // What the signer drew and typed, and the server's record of it.
+  const [signed, setSigned] = useState<WaiverSigning | null>(null);
   const [signatureId, setSignatureId] = useState<number | null>(null);
   const [pdf, setPdf] = useState<{ url: string; title: string } | null>(null);
 
@@ -274,6 +277,8 @@ export default function RegisterScreen() {
   const [done, setDone] = useState<Done | null>(null);
 
   const set = useCallback(<K extends keyof Form>(key: K, value: Form[K]) => {
+    // The waiver was signed for this person: a different name, email or age needs a new signature.
+    if (key === "firstName" || key === "lastName" || key === "email" || key === "dateOfBirth") { setSigned(null); setSignatureId(null); }
     setF(prev => ({ ...prev, [key]: value }));
     setFieldErrors(prev => (prev[key as string] ? { ...prev, [key as string]: "" } : prev));
     setStepError(null);
@@ -287,7 +292,6 @@ export default function RegisterScreen() {
     setPicking(false);
     setPrefilled(!!p);
     setIsMinor(!!p?.isMinor);
-    setAsGuardian(!!p?.isMinor);
     setRegisteredClasses(p?.registeredClasses ?? []);
     setFieldErrors({});
     setStepError(null);
@@ -296,10 +300,15 @@ export default function RegisterScreen() {
     setPending(null);
     setEntryRiderId(null);
     setSignatureId(null);
+    setSigned(null);
     setF(next);
-    // A minor's waiver is signed by a parent or guardian, so don't offer the child's name as the signature.
-    setSignerName(p?.isMinor || (ageOf(next.dateOfBirth) ?? 99) < 18 ? "" : `${next.firstName} ${next.lastName}`.trim());
-    setEditInfo(!next.firstName || !next.lastName || Object.keys(missingContact(next)).length > 0);
+    const gaps = missingContact(next);
+    const lacks = [
+      (gaps.streetAddress || gaps.city || gaps.homeState || gaps.zip) && "an address",
+      (gaps.emergencyContact || gaps.emergencyPhone) && "an emergency contact",
+    ].filter(Boolean).join(" and ");
+    setEditInfo(!next.firstName || !next.lastName || !!lacks);
+    setContactFirst(p && next.firstName && next.lastName ? lacks : "");
     const startAt = p?.hasRaced ? firstOpenStep(ev, next, p) : 0;
     setStepIdx(startAt);
     setJumped(startAt > 0);
@@ -404,12 +413,6 @@ export default function RegisterScreen() {
   }) : null, [info, f.classes, f.trackrChoice, f.rfidSticker, f.options, f.gear, comp]);
 
   const minorNow = isMinor || (ageOf(f.dateOfBirth) ?? 99) < 18;
-  useEffect(() => {
-    if (!minorNow) return;
-    setAsGuardian(true);
-    // The pre-filled signature was the rider's own name: a guardian types theirs.
-    setSignerName(prev => (prev.trim() === `${f.firstName} ${f.lastName}`.trim() ? "" : prev));
-  }, [minorNow]);
 
   // ── Validation per step ──
   const validate = (id: StepId, form: Form = f, ev: RegisterInfo | null = info): { error: string | null; fields: Record<string, string> } => {
@@ -435,18 +438,15 @@ export default function RegisterScreen() {
     }
     if (id === "waiver") {
       if (ev.requireWaiver && !ackAccepted) return { error: "Read and accept the rider acknowledgement to continue.", fields };
-      if (ev.requireLiabilityWaiver && !signatureId) {
-        if (!signerName.trim()) return { error: "Type your full legal name to sign the waiver.", fields };
-        if (!esignConsent) return { error: "Agree to sign the waiver electronically to continue.", fields };
-      }
+      if (ev.requireLiabilityWaiver && !signed) return { error: "Read and sign the liability waiver to continue.", fields };
     }
     return { error: null, fields };
   };
 
   // The rider backed out of the payment form and is changing something: the next
   // tap registers again for the new total (the server voids the unpaid entry and
-  // cancels its payment). The waiver signature went with that entry, so it's
-  // signed again with the name and consent already given.
+  // cancels its payment). The waiver signature went with that entry, so the
+  // same signature is sent again with the new one.
   const dropPending = () => {
     if (!pending) return;
     setPending(null);
@@ -466,6 +466,8 @@ export default function RegisterScreen() {
       setStepError(v.error);
       setFieldErrors(v.fields);
       if (step === "rider" && Object.keys(v.fields).length) setEditInfo(true);
+      // Only the signature is missing: bring the waiver up to read and sign.
+      if (step === "waiver" && !signed && info?.requireLiabilityWaiver && (!info.requireWaiver || ackAccepted)) { setStepError(null); setSigning(true); }
       return;
     }
     goTo(stepIdx + 1);
@@ -549,6 +551,22 @@ export default function RegisterScreen() {
     }
   };
 
+  // ── Waiver signature: saved as soon as it's signed ──
+  const saveSignature = async (w: WaiverSigning): Promise<number> => {
+    const res = await fetch(`${API_BASE_URL}/api/public/events/${eventId}/liability-waiver/sign`, {
+      method: "POST", headers: { "Content-Type": "application/json", ...(account?.mobileToken ? { Authorization: `Bearer ${account.mobileToken}` } : {}) },
+      body: JSON.stringify({
+        signerName: w.signerName, signerEmail: f.email.trim(), consentToEsign: true, signatureDrawing: w.drawing,
+        signerType: w.asGuardian ? "guardian" : "self", minorRiderName: w.asGuardian ? `${f.firstName} ${f.lastName}`.trim() : null,
+      }),
+    });
+    if (!res.ok) throw new Error(await errorOf(res, "Your signature didn't save. Try again."));
+    const id = (await res.json().catch(() => null))?.signatureId;
+    if (typeof id !== "number") throw new Error("Your signature didn't save. Try again.");
+    setSignatureId(id);
+    return id;
+  };
+
   // ── Submit ──
   const submit = async () => {
     if (!info || !q) return;
@@ -561,19 +579,7 @@ export default function RegisterScreen() {
     setSubmitError(null);
     try {
       let sigId = signatureId;
-      if (info.requireLiabilityWaiver && !sigId) {
-        const res = await fetch(`${API_BASE_URL}/api/public/events/${eventId}/liability-waiver/sign`, {
-          method: "POST", headers: { "Content-Type": "application/json", ...(account?.mobileToken ? { Authorization: `Bearer ${account.mobileToken}` } : {}) },
-          body: JSON.stringify({
-            signerName: signerName.trim(), signerEmail: f.email.trim(), consentToEsign: true,
-            signerType: asGuardian || minorNow ? "guardian" : "self", minorRiderName: asGuardian || minorNow ? `${f.firstName} ${f.lastName}`.trim() : null,
-          }),
-        });
-        if (!res.ok) throw new Error(await errorOf(res, "Couldn't sign the waiver. Try again."));
-        sigId = (await res.json().catch(() => null))?.signatureId ?? null;
-        if (!sigId) throw new Error("Couldn't sign the waiver. Try again.");
-        setSignatureId(sigId);
-      }
+      if (info.requireLiabilityWaiver && !sigId && signed) sigId = await saveSignature(signed);
       const group = !!info.groupRace;
       const size = teamSize(info.ridersPerGroup);
       const soloTx = !group && f.trackrChoice === "own" ? (normalizeTransponder(f.transponder) ?? "") : "";
@@ -803,6 +809,18 @@ export default function RegisterScreen() {
       </>
     );
     const needClubId = !!info.requireClubId;
+    const contactCard = (
+      <Card colors={colors} title="Address and emergency contact">
+        {field("streetAddress", "Street address", { required: true })}
+        <View style={{ flexDirection: "row", gap: 10 }}>
+          {field("city", "City", { required: true, half: true })}
+          <View style={{ width: 70 }}>{field("homeState", "State", { required: true, autoCapitalize: "characters", maxLength: 2 })}</View>
+          <View style={{ width: 90 }}>{field("zip", "ZIP", { required: true, keyboardType: "number-pad", maxLength: 10 })}</View>
+        </View>
+        {field("emergencyContact", "Emergency contact", { required: true, maxLength: 60 })}
+        {field("emergencyPhone", "Emergency phone", { required: true, keyboardType: "phone-pad", maxLength: 30 })}
+      </Card>
+    );
     return (
       <>
         {prefilled && !editInfo ? (
@@ -831,9 +849,15 @@ export default function RegisterScreen() {
           </Card>
         ) : (
           <>
-            {prefilled ? null : (
+            {prefilled ? (contactFirst ? (
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.primary }}>
+                <Feather name="edit-3" size={16} color={colors.primaryText} />
+                <Text style={[s.note, { flex: 1, color: colors.foreground }]}>{f.firstName ? `${f.firstName}'s` : "This"} profile needs {contactFirst}. Fill it in here once, and it's saved for next time.</Text>
+              </View>
+            ) : null) : (
               <Text style={[s.note, { marginBottom: 12 }]}>Anything you enter is saved to this rider's profile, so next time it's filled in for you.</Text>
             )}
+            {contactFirst ? contactCard : null}
             <Card colors={colors} title={isNewRider ? "New rider" : "Rider"} action={switchRider}>
               <View style={{ flexDirection: "row", gap: 10 }}>
                 {field("firstName", "First name", { required: true, half: true, maxLength: 60 })}
@@ -852,16 +876,7 @@ export default function RegisterScreen() {
               </View>
               {needClubId ? field("clubIdNumber", "Club ID #", { required: true, autoCapitalize: "characters" }) : null}
             </Card>
-            <Card colors={colors} title="Contact">
-              {field("streetAddress", "Street address", { required: true })}
-              <View style={{ flexDirection: "row", gap: 10 }}>
-                {field("city", "City", { required: true, half: true })}
-                <View style={{ width: 70 }}>{field("homeState", "State", { required: true, autoCapitalize: "characters", maxLength: 2 })}</View>
-                <View style={{ width: 90 }}>{field("zip", "ZIP", { required: true, keyboardType: "number-pad", maxLength: 10 })}</View>
-              </View>
-              {field("emergencyContact", "Emergency contact", { required: true, maxLength: 60 })}
-              {field("emergencyPhone", "Emergency phone", { required: true, keyboardType: "phone-pad", maxLength: 30 })}
-            </Card>
+            {contactFirst ? null : contactCard}
           </>
         )}
         <Check colors={colors} checked={f.statsEmailOptIn} onPress={() => set("statsEmailOptIn", !f.statsEmailOptIn)} label="Email me my race stats" sub="Lap times and results after the race." />
@@ -1035,26 +1050,23 @@ export default function RegisterScreen() {
       ) : null}
       {info.requireLiabilityWaiver ? (
         <Card colors={colors} title="Liability waiver">
-          {signatureId ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Feather name="check-circle" size={18} color={colors.success} />
-              <Text style={[s.note, { color: colors.foreground }]}>Signed by {signerName}.</Text>
-            </View>
+          {signed ? (
+            <>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 10 }}>
+                <Feather name="check-circle" size={18} color={colors.success} />
+                <Text style={[s.note, { flex: 1, color: colors.foreground }]}>Signed by {signed.signerName}{signed.asGuardian ? `, parent or guardian of ${`${f.firstName} ${f.lastName}`.trim()}` : ""}.</Text>
+              </View>
+              <SignatureImage drawing={signed.drawing} height={80} />
+            </>
           ) : (
             <>
-              {info.liabilityWaiverText ? <Text style={[s.note, { color: colors.foreground, marginBottom: 10 }]}>{info.liabilityWaiverText}</Text> : null}
-              {info.liabilityWaiverPdfUrl ? (
-                <PressableDim onPress={() => setPdf({ url: info.liabilityWaiverPdfUrl!, title: "Liability waiver" })} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 }}>
-                  <Feather name="file-text" size={16} color={colors.primaryText} />
-                  <Text style={[s.link, { textDecorationLine: "underline" }]}>Read the full waiver</Text>
-                </PressableDim>
-              ) : null}
-              <Check colors={colors} checked={asGuardian || minorNow} disabled={minorNow} onPress={() => { setAsGuardian(!asGuardian); setStepError(null); }}
-                label={`I'm signing as parent or guardian of ${`${f.firstName} ${f.lastName}`.trim() || "this rider"}`}
-                sub={minorNow ? "This rider is under 18, so a parent or guardian signs." : undefined} />
-              <Field colors={colors} label={asGuardian || minorNow ? "Parent or guardian's full legal name" : "Your full legal name"} required value={signerName} onChange={v => { setSignerName(v); setStepError(null); }} />
-              <Check colors={colors} checked={esignConsent} onPress={() => { setEsignConsent(!esignConsent); setStepError(null); }}
-                label="I agree to sign electronically" sub="Typing my name is my signature, and I've read the waiver. A copy is emailed to me." />
+              <Text style={[s.note, { color: colors.foreground, marginBottom: 12 }]}>
+                {minorNow ? "This rider is under 18, so a parent or guardian reads and signs the waiver." : "Read the waiver, then sign it with your finger."}
+              </Text>
+              <Pressable onPress={() => setSigning(true)} accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, { opacity: pressed ? 0.85 : 1 }]}>
+                <Feather name="edit-3" size={18} color="#fff" />
+                <Text style={s.btnText}>Read and sign</Text>
+              </Pressable>
             </>
           )}
         </Card>
@@ -1175,6 +1187,15 @@ export default function RegisterScreen() {
       </KeyboardAwareScrollViewCompat>
 
       <PdfViewer url={pdf?.url ?? null} title={pdf?.title ?? ""} onClose={() => setPdf(null)} />
+      <WaiverSignModal
+        visible={signing}
+        text={info.liabilityWaiverText}
+        pdfUrl={info.liabilityWaiverPdfUrl}
+        riderName={`${f.firstName} ${f.lastName}`.trim()}
+        minor={minorNow}
+        onClose={() => setSigning(false)}
+        onSave={async w => { await saveSignature(w); setSigned(w); setStepError(null); setSigning(false); haptics.success(); }}
+      />
 
       {/* Rides up with the keyboard, so Next / Pay is never hidden while typing. */}
       <KeyboardStickyView offset={{ opened: insets.bottom }}>

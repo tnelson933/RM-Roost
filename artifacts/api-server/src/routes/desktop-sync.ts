@@ -2164,10 +2164,12 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   const [clubSettingsRow] = await db.select().from(clubSettingsTable).where(eq(clubSettingsTable.clubId, clubId));
   const clubSettings = clubSettingsRow ? [{ id: clubId, ...clubSettingsRow }] : [];
   // Signed liability waivers, so desktop check-in knows who has signed.
-  const liabilityWaiverSignatures = await db
+  // (The drawn signature stays in the cloud: the desktop doesn't show signed copies.)
+  const liabilityWaiverSignatures = (await db
     .select()
     .from(liabilityWaiverSignaturesTable)
-    .where(eq(liabilityWaiverSignaturesTable.clubId, clubId));
+    .where(eq(liabilityWaiverSignaturesTable.clubId, clubId)))
+    .map(({ signatureDrawing: _drawing, ...sig }) => sig);
   // The club's Sell Items prices (Admin → Sell Items), so desktop check-in charges the same offline.
   const clubSellItems = await db.select().from(clubSellItemsTable).where(eq(clubSellItemsTable.clubId, clubId));
   // The rental transponder inventory (Admin → Rentals). Its presence also tells the

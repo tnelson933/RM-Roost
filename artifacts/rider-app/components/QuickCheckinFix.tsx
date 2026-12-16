@@ -4,6 +4,7 @@ import { PressableDim } from "@/components/PressableDim";
 import React, { useState } from "react";
 import { ActivityIndicator, ScrollView, Text, TextInput, View } from "react-native";
 import { PdfViewer } from "@/components/PdfViewer";
+import { WaiverSignModal, type WaiverSigning } from "@/components/WaiverSignModal";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { API_BASE_URL } from "@/lib/apiBase";
@@ -30,10 +31,11 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [value, setValue] = useState("");
   const [open, setOpen] = useState(false);
-  const [waiver, setWaiver] = useState<{ kind: string; text: string | null; pdfUrl: string | null; riderName: string } | null>(null);
+  const [waiver, setWaiver] = useState<{ kind: string; text: string | null; pdfUrl: string | null; riderName: string; minor?: boolean } | null>(null);
   const [consent, setConsent] = useState(false);
   const [asGuardian, setAsGuardian] = useState(false);
   const [pdfOpen, setPdfOpen] = useState(false);
+  const [signing, setSigning] = useState(false);
 
   const post = async (path: string, body: unknown, fallback: string) => {
     setBusy(true);
@@ -48,6 +50,23 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
     } finally {
       setBusy(false);
     }
+  };
+
+  // The liability waiver, signed by finger. Throws with the reason when it doesn't save.
+  const signLiability = async (w: WaiverSigning) => {
+    const res = await riderFetch(`/api/rider/registrations/${registrationId}/waiver`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ signerName: w.signerName, consentToEsign: true, asGuardian: w.asGuardian, signatureDrawing: w.drawing }),
+    });
+    if (!res.ok) throw new Error(await errorText(res, "Your signature didn't save. Try again."));
+    const signed = await res.json().catch(() => ({}));
+    setSigning(false);
+    if (!signed.next) { onFixed(); return; }
+    // The event needs a second form too: show it.
+    setConsent(false);
+    const form = await riderFetch(`/api/rider/registrations/${registrationId}/waiver`).catch(() => null);
+    if (form?.ok) { setWaiver(await form.json()); setOpen(true); }
+    else setError("Waiver signed. One more form to accept: tap Sign waiver again.");
   };
 
   const button = (label: string, onPress: () => void, primary = true) => (
@@ -123,8 +142,9 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
       try {
         const res = await riderFetch(`/api/rider/registrations/${registrationId}/waiver`);
         if (!res.ok) { setError(await errorText(res, "The waiver isn't available in the app. Sign it at the gate.")); return; }
-        setWaiver(await res.json());
-        setOpen(true);
+        const w = await res.json();
+        setWaiver(w);
+        if (w.kind === "acknowledgement") setOpen(true); else setSigning(true);
       } catch {
         setError("No connection. Try again.");
       } finally {
@@ -132,9 +152,7 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
       }
     }) : waiver && (
       <View style={{ gap: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12 }}>
-        {waiver.kind === "acknowledgement" ? (
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_600SemiBold" }}>Rider acknowledgement</Text>
-        ) : null}
+        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_600SemiBold" }}>Rider acknowledgement</Text>
         {waiver.text ? (
           // The whole form, scrollable: it used to be cut off after 14 lines.
           <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }} nestedScrollEnabled>
@@ -144,7 +162,7 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
         {waiver.pdfUrl ? (
           <PressableDim onPress={() => setPdfOpen(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Feather name="file-text" size={14} color={colors.primaryText} />
-            <Text style={{ color: colors.primaryText, fontFamily: "Roboto_600SemiBold", textDecorationLine: "underline" }}>Read the full waiver</Text>
+            <Text style={{ color: colors.primaryText, fontFamily: "Roboto_600SemiBold", textDecorationLine: "underline" }}>Read the full form</Text>
           </PressableDim>
         ) : null}
         {input("Type your full name to sign")}
@@ -154,25 +172,12 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
         </PressableDim>
         <PressableDim onPress={() => setConsent(c => !c)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Feather name={consent ? "check-square" : "square"} size={16} color={colors.foreground} />
-          <Text style={{ flex: 1, fontSize: 12, color: colors.foreground, fontFamily: "Roboto_400Regular" }}>I have read the waiver and agree to sign it electronically</Text>
+          <Text style={{ flex: 1, fontSize: 12, color: colors.foreground, fontFamily: "Roboto_400Regular" }}>I have read and accept this form</Text>
         </PressableDim>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>{button("Sign", async () => {
             const signed = await post(`/api/rider/registrations/${registrationId}/waiver`, { signerName: value, consentToEsign: consent, asGuardian }, "Couldn't sign the waiver.");
             if (!signed) return;
-            // The event needs a second form too: show it before it can be signed.
-            if (signed.next) {
-              setConsent(false);
-              setBusy(true);
-              try {
-                const res = await riderFetch(`/api/rider/registrations/${registrationId}/waiver`);
-                if (res.ok) { setWaiver(await res.json()); return; }
-              } catch { /* fall through: closing lets the rider open the next form again */ }
-              finally { setBusy(false); }
-              setOpen(false);
-              setError("One more form to sign. Tap Sign waiver again.");
-              return;
-            }
             onFixed();
           })}</View>
           <View style={{ flex: 1 }}>{button("Cancel", () => setOpen(false), false)}</View>
@@ -185,7 +190,11 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
   return (
     <View style={{ gap: 6, marginTop: 6 }}>
       {body}
-      <PdfViewer url={pdfOpen ? waiver?.pdfUrl ?? null : null} title="Waiver" onClose={() => setPdfOpen(false)} />
+      <PdfViewer url={pdfOpen ? waiver?.pdfUrl ?? null : null} title="Rider acknowledgement" onClose={() => setPdfOpen(false)} />
+      {waiver ? (
+        <WaiverSignModal visible={signing} text={waiver.text} pdfUrl={waiver.pdfUrl} riderName={waiver.riderName} minor={!!waiver.minor}
+          onClose={() => setSigning(false)} onSave={signLiability} />
+      ) : null}
       {error && <Text style={{ fontSize: 12, color: colors.destructive, fontFamily: "Roboto_400Regular" }}>{error}</Text>}
     </View>
   );

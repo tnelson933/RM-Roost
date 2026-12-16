@@ -9,6 +9,7 @@ import { sendLiabilityWaiverConfirmation } from "../lib/email";
 import { clubWaiverSettings, liabilityWaiverSnapshot, waiverPdfOf } from "../lib/waiverSettings";
 import { sql } from "drizzle-orm";
 import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
+import { checkSignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
 
 const router = Router();
 
@@ -21,6 +22,8 @@ router.post("/public/events/:eventId/liability-waiver/sign", waiverSignLimit, as
   if (!signerName?.trim()) return res.status(400).json({ error: "Type your full name to sign." });
   if (!signerEmail?.trim()) return res.status(400).json({ error: "Enter your email address to sign." });
   if (!consentToEsign) return res.status(400).json({ error: "Check the box to agree to sign electronically." });
+  const drawing = checkSignatureDrawing(req.body.signatureDrawing);
+  if (!drawing.ok) return res.status(400).json({ error: drawing.error });
 
   const [event] = await db.select({
     id: eventsTable.id,
@@ -67,6 +70,7 @@ router.post("/public/events/:eventId/liability-waiver/sign", waiverSignLimit, as
     waiverContentHash: contentHash,
     waiverSnapshot,
     fieldLayout,
+    signatureDrawing: drawing.value,
     signerType: signerType === "guardian" ? "guardian" : "self",
     minorRiderName: signerType === "guardian" ? (minorRiderName?.trim() || null) : null,
     signedAt,
@@ -123,6 +127,7 @@ router.get("/clubs/:clubId/riders/:riderId/liability-waiver-signatures", async (
       signedAt: liabilityWaiverSignaturesTable.signedAt,
       waiverSnapshot: liabilityWaiverSignaturesTable.waiverSnapshot,
       fieldLayout: liabilityWaiverSignaturesTable.fieldLayout,
+      signatureDrawing: liabilityWaiverSignaturesTable.signatureDrawing,
       signerType: liabilityWaiverSignaturesTable.signerType,
       minorRiderName: liabilityWaiverSignaturesTable.minorRiderName,
       waiverContentHash: liabilityWaiverSignaturesTable.waiverContentHash,
@@ -159,6 +164,7 @@ router.get("/clubs/:clubId/riders/:riderId/liability-waiver-signatures", async (
     // The signed PDF's address, or null when the waiver was typed text (in waiverSnapshot).
     pdfUrl: waiverPdfOf(s.waiverSnapshot),
     fieldLayout: s.fieldLayout ?? null,
+    signatureDrawing: s.signatureDrawing ?? null,
     signerType: s.signerType ?? "self",
     minorRiderName: s.minorRiderName ?? null,
     waiverContentHash: s.waiverContentHash,
