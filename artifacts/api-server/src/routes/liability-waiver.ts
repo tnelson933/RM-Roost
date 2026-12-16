@@ -8,6 +8,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { sendLiabilityWaiverConfirmation } from "../lib/email";
 import { clubWaiverSettings, liabilityWaiverSnapshot, waiverPdfOf } from "../lib/waiverSettings";
 import { sql } from "drizzle-orm";
+import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 
 const router = Router();
 
@@ -33,8 +34,8 @@ router.post("/public/events/:eventId/liability-waiver/sign", waiverSignLimit, as
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(signerEmail).trim())) return res.status(400).json({ error: "Enter a valid email address to sign." });
   const waiverSettings = await clubWaiverSettings(event.clubId);
   const waiverSnapshot = liabilityWaiverSnapshot(waiverSettings);
-  // Where the name, date and signature sit on the PDF: the club's layout when signed.
-  const fieldLayout = waiverPdfOf(waiverSnapshot ?? "") ? (waiverSettings?.liabilityWaiverFields ?? null) : null;
+  // Where the name, date, signature and event name sit on the PDF: the club's layout when signed.
+  const fieldLayout = waiverPdfOf(waiverSnapshot ?? "") ? stampEventName(waiverSettings?.liabilityWaiverFields, event.name) : null;
   if (!waiverSnapshot) return res.status(409).json({ error: "This event's liability waiver isn't set up yet. Contact the organizer." });
 
   // Only the event's own staff (check-in) may attach the signature to an entry here;

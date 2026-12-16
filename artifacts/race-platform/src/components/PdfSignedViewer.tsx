@@ -8,6 +8,7 @@ const FIELD_COLORS: Record<string, string> = {
   email:     "#8b5cf6",
   date:      "#10b981",
   signature: "#ef4444",
+  event_name: "#d97706",
 };
 
 interface PageDim { width: number; height: number }
@@ -20,6 +21,8 @@ interface Props {
   signedAt: string;
   signerType?: "self" | "guardian";
   minorRiderName?: string;
+  /** Fills Event Name boxes, unless the signed copy kept the name it was signed with. */
+  eventName?: string;
   onScrolledToBottom?: () => void;
 }
 
@@ -30,11 +33,13 @@ function getFieldValue(
   signedAt: string,
   signerType?: "self" | "guardian",
   minorRiderName?: string,
+  eventName?: string,
 ) {
   switch (field.type) {
     case "name":      return signerName;
     case "email":     return signerEmail;
     case "date":      return signedAt;
+    case "event_name": return field.value ?? eventName ?? "";
     case "signature":
       if (signerType === "guardian" && minorRiderName?.trim()) {
         return `${signerName} — parent/guardian of ${minorRiderName.trim()}`;
@@ -49,6 +54,7 @@ function getPlaceholder(type: string) {
     case "name":      return "Full Name";
     case "email":     return "Email Address";
     case "date":      return "Date";
+    case "event_name": return "Event Name";
     case "signature": return "Signature";
     default:          return "";
   }
@@ -82,7 +88,7 @@ function fitFontSize(
   }
 }
 
-export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt, signerType, minorRiderName, onScrolledToBottom }: Props) {
+export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt, signerType, minorRiderName, eventName, onScrolledToBottom }: Props) {
   const [numPages, setNumPages] = useState(0);
   const [loading, setLoading]   = useState(true);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -182,7 +188,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
                 <canvas ref={el => { canvasRefs.current[i] = el; }} style={{ display: "block" }} />
 
                 {d && pageFields.map(field => {
-                  const value = getFieldValue(field, signerName, signerEmail, signedAt, signerType, minorRiderName);
+                  const value = getFieldValue(field, signerName, signerEmail, signedAt, signerType, minorRiderName, eventName);
                   const isSignature = field.type === "signature";
                   const color = FIELD_COLORS[field.type] ?? "#6b7280";
                   const pxH = field.height * d.height;

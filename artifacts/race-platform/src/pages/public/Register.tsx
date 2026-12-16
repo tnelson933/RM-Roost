@@ -660,6 +660,7 @@ export default function Register() {
           if (field.type === "name") value = liabilityWaiverSignerName;
           else if (field.type === "email") value = signerEmail;
           else if (field.type === "date") value = signedAtDisplay;
+          else if (field.type === "event_name") value = event.name ?? "";
           else if (field.type === "signature")
             value = liabilityWaiverSignerType === "guardian" && liabilityWaiverMinorRiderName
               ? `${liabilityWaiverSignerName} — parent/guardian of ${liabilityWaiverMinorRiderName}`
@@ -3212,6 +3213,7 @@ export default function Register() {
               signedAt={new Date().toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })}
               signerType={liabilityWaiverSignerType}
               minorRiderName={liabilityWaiverMinorRiderName || undefined}
+              eventName={event.name}
               onScrolledToBottom={() => setLiabilityWaiverScrolledToBottom(true)}
             />
           )}
