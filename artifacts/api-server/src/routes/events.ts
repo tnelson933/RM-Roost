@@ -317,6 +317,8 @@ router.get("/events/:eventId", async (req, res) => {
     createdAt: eventsTable.createdAt,
     clubName: clubsTable.name,
     clubLogoUrl: clubsTable.logoUrl,
+    // Public (club profile); the contact email and phone are not sent here.
+    clubWebsite: clubsTable.website,
     published: eventPublicationTable.published,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))

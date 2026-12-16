@@ -56,6 +56,11 @@ export interface Event {
   clubName?: string | null;
   /** @nullable */
   clubLogoUrl?: string | null;
+  /**
+     * The club's website as typed in its profile (may have no https://). Sent on a single event only, not in event lists.
+     * @nullable
+     */
+  clubWebsite?: string | null;
   /** @nullable */
   imageUrl?: string | null;
   /** The event's timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs. */

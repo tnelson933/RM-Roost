@@ -3798,6 +3798,9 @@ components:
           type: ["string", "null"]
         clubLogoUrl:
           type: ["string", "null"]
+        clubWebsite:
+          type: ["string", "null"]
+          description: The club's website as typed in its profile (may have no https://). Sent on a single event only, not in event lists.
         imageUrl:
           type: ["string", "null"]
         timingTechnology:
@@ -5572,6 +5575,9 @@ components:
           type: string
         clubName:
           type: string
+        raceStyle:
+          type: string
+          enum: [motocross, enduro, cross_country]
         phase:
           type: string
           enum: [today, upcoming]

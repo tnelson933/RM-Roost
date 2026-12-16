@@ -392,6 +392,7 @@ router.get("/public/upcoming", async (req, res) => {
     registrationClose: eventsTable.registrationClose,
     trackLat: eventsTable.trackLat,
     trackLng: eventsTable.trackLng,
+    raceStyle: eventsTable.raceStyle,
     clubName: clubsTable.name,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))
@@ -432,6 +433,7 @@ router.get("/public/upcoming", async (req, res) => {
         trackName: e.trackName,
         status: e.status,
         clubName: e.clubName || "",
+        raceStyle: e.raceStyle,
         phase: e.date.substring(0, 10) <= e.localToday ? "today" as const : "upcoming" as const,
         // Riders can register now: race day included, until 11:59 PM on the last day.
         registrationOpenNow: registrationOpenNow(e),
