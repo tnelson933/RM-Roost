@@ -36,71 +36,15 @@ import { normalizeTimingTechnology } from "@/components/organizer/timingTags";
 import { eventTimingTags, timingTagsLabel } from "@/components/organizer/timingTags";
 import { DEFAULT_QUICK_CHECKIN_REQUIREMENTS, QuickCheckinRequirementsDialog, quickCheckinRequirementsSummary, toQuickCheckinRequirements } from "@/components/organizer/QuickCheckinRequirements";
 import { errorText } from "@/lib/friendlyErrors";
+import { DateTimePicker } from "@/components/organizer/DateTimePicker";
 import { PageSkeleton } from "@/components/PageSkeleton";
 
 /** The desktop app (Electron) serves this page from its offline server. */
 const IS_DESKTOP = typeof window !== "undefined" && typeof (window as unknown as { electronAPI?: unknown }).electronAPI !== "undefined";
 
-const TIME_OPTIONS: string[] = [];
-for (let h = 0; h < 24; h++) {
-  for (let m = 0; m < 60; m += 15) {
-    TIME_OPTIONS.push(`${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`);
-  }
-}
-
-function formatHour(t: string) {
-  const [h, m] = t.split(":").map(Number);
-  const ampm = h < 12 ? "AM" : "PM";
-  const hour = h % 12 === 0 ? 12 : h % 12;
-  return `${hour}:${String(m).padStart(2, "0")} ${ampm}`;
-}
-
 function toLocalDatetimeString(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
-}
-
-function DateTimePicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const datePart = value ? value.split("T")[0] : "";
-  const timePart = value ? (value.split("T")[1] ?? "").substring(0, 5) : "";
-  const nearestTime = (() => {
-    if (!timePart) return "";
-    const [h, m] = timePart.split(":").map(Number);
-    const rounded = Math.round((h * 60 + m) / 15) * 15;
-    const rh = Math.floor(rounded / 60) % 24;
-    const rm = rounded % 60;
-    return `${String(rh).padStart(2, "0")}:${String(rm).padStart(2, "0")}`;
-  })();
-
-  const handleDate = (d: string) => {
-    const t = nearestTime || "08:00";
-    onChange(d ? `${d}T${t}` : "");
-  };
-  const handleTime = (t: string) => {
-    onChange(datePart ? `${datePart}T${t}` : "");
-  };
-
-  return (
-    <div className="flex gap-2">
-      <input
-        type="date"
-        value={datePart}
-        onChange={e => handleDate(e.target.value)}
-        className="flex h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
-      />
-      <select
-        value={nearestTime || ""}
-        onChange={e => handleTime(e.target.value)}
-        disabled={!datePart}
-        className="flex h-9 w-32 rounded-md border border-input bg-transparent px-2 py-1 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:opacity-50"
-      >
-        <option value="">Time</option>
-        {TIME_OPTIONS.map(t => (
-          <option key={t} value={t}>{formatHour(t)}</option>
-        ))}
-      </select>
-    </div>
-  );
 }
 
 const updateEventSchema = z.object({
@@ -1157,7 +1101,7 @@ export default function EventDetail() {
                             <FormItem>
                               <FormLabel>Closes</FormLabel>
                               <FormControl>
-                                <DateTimePicker value={field.value ?? ""} onChange={field.onChange} />
+                                <DateTimePicker endOfDay value={field.value ?? ""} onChange={field.onChange} />
                               </FormControl>
                               <FormMessage />
                             </FormItem>
