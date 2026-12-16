@@ -41,12 +41,13 @@ interface WaiverAck {
 
 interface WaiverField {
   id: string;
-  type: "name" | "email" | "date" | "signature";
+  type: "name" | "email" | "date" | "signature" | "event_name";
   page: number;
   x: number;
   y: number;
   width: number;
   height: number;
+  value?: string;
 }
 
 interface PdfWaiverSignature {
@@ -82,7 +83,7 @@ interface SignedCopy {
   pdfUrl: string | null;
   text: string | null;
   /** Fill the PDF's name/email/date/signature boxes with these values. */
-  stamp?: { fields: WaiverField[]; name: string; email: string; date: string; signature: string };
+  stamp?: { fields: WaiverField[]; name: string; email: string; date: string; signature: string; eventName: string };
   /** The signature record printed on the last page. */
   record: Array<[string, string]>;
 }
@@ -107,7 +108,7 @@ async function buildSignedCopy(copy: SignedCopy) {
       const ctx = canvas.getContext("2d")!;
       await page.render({ canvasContext: ctx, viewport }).promise;
 
-      for (const field of (copy.stamp?.fields ?? []).filter(f => f.page === pageNum)) {
+      for (const field of (copy.stamp?.fields ?? []).filter(f => f.page === pageNum - 1)) {
         const x = field.x * viewport.width;
         const y = field.y * viewport.height;
         const w = field.width * viewport.width;
@@ -119,12 +120,12 @@ async function buildSignedCopy(copy: SignedCopy) {
         ctx.fillStyle = field.type === "signature" ? "#1d4ed8" : "#1e293b";
         ctx.textBaseline = "middle";
         const s = copy.stamp!;
-        const value = field.type === "name" ? s.name : field.type === "email" ? s.email : field.type === "date" ? s.date : s.signature;
+        const value = field.type === "name" ? s.name : field.type === "email" ? s.email : field.type === "date" ? s.date : field.type === "event_name" ? (field.value ?? s.eventName) : s.signature;
         ctx.save();
         ctx.beginPath();
         ctx.rect(x + 4, y, w - 8, h);
         ctx.clip();
-        ctx.fillText(value, x + 6, y + h / 2);
+        ctx.fillText(value, x + 6, y + h / 2, w - 12);
         ctx.restore();
       }
 
@@ -196,6 +197,7 @@ function signatureCopy(sig: PdfWaiverSignature): SignedCopy {
       email: sig.signerEmail,
       date: format(new Date(sig.signedAt), "MM/dd/yyyy"),
       signature: guardianOf ? `${sig.signerName} — parent/guardian of ${guardianOf}` : sig.signerName,
+      eventName: sig.eventName,
     },
     record: [
       ["Event", `${sig.eventName} (${sig.eventDate.substring(0, 10)})`],
@@ -445,6 +447,7 @@ function WaiverAcknowledgmentsCard({ riderId, clubId, riderName }: { riderId: nu
                 signedAt={format(new Date(viewingSig.signedAt), "MM/dd/yyyy")}
                 signerType={viewingSig.signerType}
                 minorRiderName={viewingSig.minorRiderName ?? undefined}
+                eventName={viewingSig.eventName}
               />
             ) : (
               <div className="h-full overflow-y-auto p-6">

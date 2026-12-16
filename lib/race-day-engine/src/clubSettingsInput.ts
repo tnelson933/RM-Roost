@@ -66,7 +66,7 @@ export function checkBrands(value: unknown): Result<string[]> {
   return { ok: true, value: out };
 }
 
-const FIELD_TYPES = new Set(["name", "email", "date", "signature"]);
+const FIELD_TYPES = new Set(["name", "email", "date", "signature", "event_name"]);
 
 /** Signing-field positions on the liability waiver PDF (page and 0–1 fractions of the page). */
 export function checkWaiverFields(value: unknown): Result<unknown[] | null> {
@@ -80,6 +80,15 @@ export function checkWaiverFields(value: unknown): Result<unknown[] | null> {
     }
   }
   return { ok: true, value };
+}
+
+/**
+ * The field layout to keep with a signature: Event Name boxes carry the event's
+ * name as it was when signed, so renaming the event never changes a signed waiver.
+ */
+export function stampEventName<T extends { type: string }>(fields: T[] | null | undefined, eventName: string): Array<T & { value?: string }> | null {
+  if (!Array.isArray(fields)) return null;
+  return fields.map(f => (f?.type === "event_name" ? { ...f, value: eventName } : f));
 }
 
 /** Rider acknowledgement text: null clears it. */
