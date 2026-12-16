@@ -402,6 +402,7 @@ export default function HomeScreen() {
                   ...next,
                   classes: [...new Set((next.registrations ?? []).map(r => r.raceClass).filter((c): c is string => !!c))],
                 } : null}
+                coverUrl={primaryProfile?.coverUrl}
                 todayYmd={todayYmd}
                 onOpen={() => next && router.push(`/event/${next.eventId}` as any)}
                 onFind={findRace}
