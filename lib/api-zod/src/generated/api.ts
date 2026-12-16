@@ -490,6 +490,7 @@ export const ListEventsResponseItem = zod.object({
   "maxRiders": zod.number().nullish(),
   "clubName": zod.string().nullish(),
   "clubLogoUrl": zod.string().nullish(),
+  "clubWebsite": zod.string().nullish().describe('The club\'s website as typed in its profile (may have no https:\/\/). Sent on a single event only, not in event lists.'),
   "imageUrl": zod.string().nullish(),
   "timingTechnology": zod.enum(['active_transponder', 'rfid', 'both']).optional().describe('The event\'s timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs.'),
   "timingTags": zod.object({
@@ -650,6 +651,7 @@ export const GetEventResponse = zod.object({
   "maxRiders": zod.number().nullish(),
   "clubName": zod.string().nullish(),
   "clubLogoUrl": zod.string().nullish(),
+  "clubWebsite": zod.string().nullish().describe('The club\'s website as typed in its profile (may have no https:\/\/). Sent on a single event only, not in event lists.'),
   "imageUrl": zod.string().nullish(),
   "timingTechnology": zod.enum(['active_transponder', 'rfid', 'both']).optional().describe('The event\'s timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs.'),
   "timingTags": zod.object({
@@ -807,6 +809,7 @@ export const UpdateEventResponse = zod.object({
   "maxRiders": zod.number().nullish(),
   "clubName": zod.string().nullish(),
   "clubLogoUrl": zod.string().nullish(),
+  "clubWebsite": zod.string().nullish().describe('The club\'s website as typed in its profile (may have no https:\/\/). Sent on a single event only, not in event lists.'),
   "imageUrl": zod.string().nullish(),
   "timingTechnology": zod.enum(['active_transponder', 'rfid', 'both']).optional().describe('The event\'s timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs.'),
   "timingTags": zod.object({
@@ -2784,6 +2787,7 @@ export const GetClubDashboardResponse = zod.object({
   "maxRiders": zod.number().nullish(),
   "clubName": zod.string().nullish(),
   "clubLogoUrl": zod.string().nullish(),
+  "clubWebsite": zod.string().nullish().describe('The club\'s website as typed in its profile (may have no https:\/\/). Sent on a single event only, not in event lists.'),
   "imageUrl": zod.string().nullish(),
   "timingTechnology": zod.enum(['active_transponder', 'rfid', 'both']).optional().describe('The event\'s timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs.'),
   "timingTags": zod.object({
@@ -3086,6 +3090,7 @@ export const ListUpcomingEventsResponseItem = zod.object({
   "trackName": zod.string().optional(),
   "status": zod.string(),
   "clubName": zod.string().optional(),
+  "raceStyle": zod.enum(['motocross', 'enduro', 'cross_country']).optional(),
   "phase": zod.enum(['today', 'upcoming']).optional().describe('Racing today or later, by the event\'s own local date (its time zone).')
 })
 export const ListUpcomingEventsResponse = zod.array(ListUpcomingEventsResponseItem)

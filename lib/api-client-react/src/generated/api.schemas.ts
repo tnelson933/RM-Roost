@@ -392,6 +392,11 @@ export interface Event {
   clubName?: string | null;
   /** @nullable */
   clubLogoUrl?: string | null;
+  /**
+     * The club's website as typed in its profile (may have no https://). Sent on a single event only, not in event lists.
+     * @nullable
+     */
+  clubWebsite?: string | null;
   /** @nullable */
   imageUrl?: string | null;
   /** The event's timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs. */
@@ -1816,6 +1821,15 @@ export interface StateInfo {
   eventCount: number;
 }
 
+export type UpcomingEventItemRaceStyle = typeof UpcomingEventItemRaceStyle[keyof typeof UpcomingEventItemRaceStyle];
+
+
+export const UpcomingEventItemRaceStyle = {
+  motocross: 'motocross',
+  enduro: 'enduro',
+  cross_country: 'cross_country',
+} as const;
+
 /**
  * Racing today or later, by the event's own local date (its time zone).
  */
@@ -1841,6 +1855,7 @@ export interface UpcomingEventItem {
   trackName?: string;
   status: string;
   clubName?: string;
+  raceStyle?: UpcomingEventItemRaceStyle;
   /** Racing today or later, by the event's own local date (its time zone). */
   phase?: UpcomingEventItemPhase;
 }
