@@ -26,6 +26,8 @@ import type Stripe from "stripe";
 import { browserAccount, clubStripeOf, onClub, onClubOrPlatform, paymentIntentAsPaid, RIDER_APP_PAYMENT, transferTo, applicationFee, serviceFeeForCharge, SERVICE_FEE_LABEL } from "../lib/stripePayments";
 import { acknowledgementSnapshot, liabilityWaiverSnapshot, waiverPdfOf } from "../lib/waiverSettings";
 import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
+import { ageOn } from "../lib/riderResume";
+import { checkSignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
 import { sendLiabilityWaiverConfirmation } from "../lib/email";
 import { addRiderTransponderIfFree, transponderOnAnotherRider, TRANSPONDER_TAKEN_FOR_RIDER } from "../lib/riderTransponders";
 import { getAppUrl } from "../lib/appUrl";
@@ -291,7 +293,12 @@ router.get("/rider/registrations/:regId/waiver", requireRiderAuth, async (req, r
   const waiver = await waiverFor(owned.event, owned.rider.id);
   if (!waiver) return res.status(404).json({ error: "This event doesn't require a waiver." });
   const { snapshot: _snapshot, fields: _fields, ...shown } = waiver;
-  return res.json({ ...shown, eventName: owned.event.name, riderName: `${owned.rider.firstName} ${owned.rider.lastName}`.trim() });
+  const age = ageOn(owned.rider.dateOfBirth, new Date().toISOString().slice(0, 10));
+  return res.json({
+    ...shown, eventName: owned.event.name, riderName: `${owned.rider.firstName} ${owned.rider.lastName}`.trim(),
+    // Under 18: the app asks for a parent or guardian's signature.
+    minor: age != null && age < 18,
+  });
 });
 
 router.post("/rider/registrations/:regId/waiver", requireRiderAuth, async (req, res) => {
@@ -301,6 +308,8 @@ router.post("/rider/registrations/:regId/waiver", requireRiderAuth, async (req, 
   const { signerName, consentToEsign, asGuardian } = req.body ?? {};
   if (!String(signerName ?? "").trim()) return res.status(400).json({ error: "Type your full name to sign." });
   if (!consentToEsign) return res.status(400).json({ error: "Check the box to agree to sign electronically." });
+  const drawing = checkSignatureDrawing(req.body?.signatureDrawing);
+  if (!drawing.ok) return res.status(400).json({ error: drawing.error });
 
   const waiver = await waiverFor(event, rider.id);
   if (!waiver?.snapshot) return res.status(409).json({ error: "The waiver isn't available in the app. Sign it at the gate." });
@@ -328,6 +337,7 @@ router.post("/rider/registrations/:regId/waiver", requireRiderAuth, async (req, 
     waiverSnapshot: waiver.snapshot,
     // Where the name, date and signature go on the club's PDF, as when the rider signed.
     fieldLayout: waiverPdfOf(waiver.snapshot) ? stampEventName(waiver.fields, event.name) : null,
+    signatureDrawing: drawing.value,
     signerType: guardian ? "guardian" : "self",
     minorRiderName: guardian ? `${rider.firstName} ${rider.lastName}`.trim() : null,
     signedAt,

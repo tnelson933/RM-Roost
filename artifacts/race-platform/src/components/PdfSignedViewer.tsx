@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from "react";
 import type { WaiverField } from "./PdfFieldEditor";
 import { loadPdfJs, PDF_JS_WORKER_URL } from "@/lib/pdfJs";
+import type { SignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
+import { SignatureMark } from "./SignatureMark";
 import { responseErrorMessage } from "@/lib/friendlyErrors";
 
 const FIELD_COLORS: Record<string, string> = {
@@ -17,6 +19,8 @@ interface Props {
   url: string;
   fields: WaiverField[];
   signerName: string;
+  /** Drawn with a finger in the rider app: shown in the signature box instead of the typed name. */
+  drawing?: SignatureDrawing | null;
   signerEmail: string;
   signedAt: string;
   signerType?: "self" | "guardian";
@@ -88,7 +92,7 @@ function fitFontSize(
   }
 }
 
-export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt, signerType, minorRiderName, eventName, onScrolledToBottom }: Props) {
+export function PdfSignedViewer({ url, fields, signerName, drawing, signerEmail, signedAt, signerType, minorRiderName, eventName, onScrolledToBottom }: Props) {
   const [numPages, setNumPages] = useState(0);
   const [loading, setLoading]   = useState(true);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -221,7 +225,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
                         overflow: "hidden",
                       }}
                     >
-                      <span
+                      {isSignature && drawing ? <SignatureMark drawing={drawing} className="h-full w-full" /> : <span
                         style={{
                           fontFamily,
                           fontStyle,
@@ -232,7 +236,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
                         }}
                       >
                         {displayText}
-                      </span>
+                      </span>}
                     </div>
                   );
                 })}

@@ -1,7 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { PressableScale } from "@/components/PressableScale";
 import { PressableDim } from "@/components/PressableDim";
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { ActivityIndicator, Modal, Platform, StatusBar, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
@@ -50,10 +50,6 @@ export function PdfViewer({ url, title, onClose }: { url: string | null; title: 
 function ViewerBody({ url, title, onClose }: { url: string; title: string; onClose: () => void }) {
   const colors = useColors();
   const insets = useSafeAreaInsets();
-  const [loading, setLoading] = useState(true);
-  const [failed, setFailed] = useState(false);
-  const page = pdfViewerUrl(url);
-
   return (
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight ?? 24 : 0) }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.card }}>
@@ -62,38 +58,53 @@ function ViewerBody({ url, title, onClose }: { url: string; title: string; onClo
             <Feather name="x" size={18} color={colors.foreground} />
           </PressableDim>
         </View>
-        {page && !failed ? (
-          <View style={{ flex: 1 }}>
-            <WebView
-              source={{ uri: page }}
-              style={{ flex: 1, backgroundColor: "#ECECEC" }}
-              originWhitelist={[API_BASE_URL]}
-              onLoadEnd={() => setLoading(false)}
-              onError={() => { setFailed(true); setLoading(false); }}
-              onHttpError={() => { setFailed(true); setLoading(false); }}
-              // Stay on the document: links inside it don't navigate the viewer away.
-              onShouldStartLoadWithRequest={req => viewerMayLoad(req.url)}
-            />
-            {loading ? (
-              <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-                <ActivityIndicator color={colors.primaryText} size="large" />
-              </View>
-            ) : null}
-          </View>
-        ) : (
-          <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 }}>
-            <Feather name="file-text" size={36} color={colors.mutedForeground} />
-            <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold", textAlign: "center" }}>Couldn't open this document</Text>
-            <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>Check your connection and try again, or ask for a copy at the gate.</Text>
-            {url && /^https:\/\//i.test(url) ? (
-              // A form stored somewhere other than RM Roost's uploads: show it in the browser sheet.
-              <PressableScale onPress={() => { const u = url; onClose(); void openInApp(u); }} style={{ marginTop: 8, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primary }}>
-                <Text style={{ color: "#fff", fontFamily: "Roboto_700Bold" }}>Open the document</Text>
-              </PressableScale>
-            ) : null}
-          </View>
-        )}
+        <PdfPage url={url} onOpenOutside={onClose} />
         <View style={{ paddingBottom: insets.bottom }} />
       </View>
+  );
+}
+
+/** The document itself, filling its parent. onShown: it loaded, or was opened in the browser sheet. */
+export function PdfPage({ url, onShown, onOpenOutside }: { url: string; onShown?: () => void; onOpenOutside?: () => void }) {
+  const colors = useColors();
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
+  const failedRef = useRef(false);
+  const page = pdfViewerUrl(url);
+  const fail = () => { failedRef.current = true; setFailed(true); setLoading(false); };
+  const button = (label: string, onPress: () => void) => (
+    <PressableScale onPress={onPress} style={{ marginTop: 8, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primary }}>
+      <Text style={{ color: "#fff", fontFamily: "Roboto_700Bold" }}>{label}</Text>
+    </PressableScale>
+  );
+
+  return page && !failed ? (
+    <View style={{ flex: 1 }}>
+      <WebView
+        source={{ uri: page }}
+        style={{ flex: 1, backgroundColor: "#ECECEC" }}
+        originWhitelist={[API_BASE_URL]}
+        // Can also fire around a failed load, which is no document at all.
+        onLoadEnd={() => { setLoading(false); if (!failedRef.current) onShown?.(); }}
+        onError={fail}
+        onHttpError={fail}
+        // Stay on the document: links inside it don't navigate the viewer away.
+        onShouldStartLoadWithRequest={req => viewerMayLoad(req.url)}
+      />
+      {loading ? (
+        <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
+          <ActivityIndicator color={colors.primaryText} size="large" />
+        </View>
+      ) : null}
+    </View>
+  ) : (
+    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 }}>
+      <Feather name="file-text" size={36} color={colors.mutedForeground} />
+      <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold", textAlign: "center" }}>Couldn't open this document</Text>
+      <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>Check your connection and try again, or ask for a copy at the gate.</Text>
+      {page ? button("Try again", () => { failedRef.current = false; setFailed(false); setLoading(true); }) : null}
+      {/* A form stored somewhere other than RM Roost's uploads: show it in the browser sheet. */}
+      {!page && /^https:\/\//i.test(url) ? button("Open the document", () => { onOpenOutside?.(); onShown?.(); void openInApp(url); }) : null}
+    </View>
   );
 }

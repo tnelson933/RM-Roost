@@ -15,6 +15,8 @@ export const liabilityWaiverSignaturesTable = pgTable("liability_waiver_signatur
   waiverContentHash: text("waiver_content_hash").notNull(),
   waiverSnapshot: text("waiver_snapshot").notNull(),
   fieldLayout: jsonb("field_layout").$type<Array<{ id: string; type: string; page: number; x: number; y: number; width: number; height: number; value?: string }>>(),
+  /** Signed with a finger in the rider app: the pad's size and strokes. Null when the name was only typed. */
+  signatureDrawing: jsonb("signature_drawing").$type<{ width: number; height: number; strokes: number[][] }>(),
   signerType: text("signer_type").notNull().default("self"),
   minorRiderName: text("minor_rider_name"),
   signedAt: timestamp("signed_at").notNull(),

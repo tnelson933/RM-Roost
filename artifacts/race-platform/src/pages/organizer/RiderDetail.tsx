@@ -21,6 +21,8 @@ import { User, Tag, History, ChevronLeft, Save, Activity, Bike, Star, MapPin, Ti
 import { format } from "date-fns";
 import { useGetMe } from "@workspace/api-client-react";
 import { PdfSignedViewer } from "@/components/PdfSignedViewer";
+import { SignatureMark } from "@/components/SignatureMark";
+import { drawingPath, type SignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
 import { OfficialResultsBadge } from "@/components/OfficialResultsBadge";
 import { useAuth } from "@/contexts/AuthContext";
 import { RiderTranspondersCard } from "@/components/organizer/RiderTranspondersCard";
@@ -62,6 +64,8 @@ interface PdfWaiverSignature {
   /** The signed PDF, or null when the waiver was typed text (in waiverSnapshot). */
   pdfUrl?: string | null;
   fieldLayout: WaiverField[] | null;
+  /** Drawn with a finger in the rider app; null when the name was typed. */
+  signatureDrawing?: SignatureDrawing | null;
   signerType: "self" | "guardian";
   minorRiderName: string | null;
   waiverContentHash: string;
@@ -83,7 +87,7 @@ interface SignedCopy {
   pdfUrl: string | null;
   text: string | null;
   /** Fill the PDF's name/email/date/signature boxes with these values. */
-  stamp?: { fields: WaiverField[]; name: string; email: string; date: string; signature: string; eventName: string };
+  stamp?: { fields: WaiverField[]; name: string; email: string; date: string; signature: string; drawing?: SignatureDrawing | null; eventName: string };
   /** The signature record printed on the last page. */
   record: Array<[string, string]>;
 }
@@ -125,7 +129,17 @@ async function buildSignedCopy(copy: SignedCopy) {
         ctx.beginPath();
         ctx.rect(x + 4, y, w - 8, h);
         ctx.clip();
-        ctx.fillText(value, x + 6, y + h / 2, w - 12);
+        if (field.type === "signature" && s.drawing) {
+          const k = Math.min((w - 12) / s.drawing.width, h / s.drawing.height);
+          ctx.translate(x + 6, y + (h - s.drawing.height * k) / 2);
+          ctx.scale(k, k);
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = ctx.lineJoin = "round";
+          ctx.strokeStyle = "#1d4ed8";
+          ctx.stroke(new Path2D(drawingPath(s.drawing.strokes)));
+        } else {
+          ctx.fillText(value, x + 6, y + h / 2, w - 12);
+        }
         ctx.restore();
       }
 
@@ -168,6 +182,19 @@ async function buildSignedCopy(copy: SignedCopy) {
   pdf.setFont("helvetica", "normal").setFontSize(10);
   pdf.text(copy.title, margin, margin + 18);
   let y = margin + 48;
+  const drawing = copy.stamp?.drawing;
+  if (drawing) {
+    const k = Math.min(260 / drawing.width, 100 / drawing.height);
+    pdf.setFont("helvetica", "bold").setFontSize(10);
+    pdf.text("Signature", margin, y);
+    pdf.setDrawColor(29, 78, 216).setLineWidth(1.4).setLineCap("round").setLineJoin("round");
+    for (const s of drawing.strokes) {
+      for (let i = 2; i + 1 < s.length; i += 2) {
+        pdf.line(margin + s[i - 2] * k, y + 8 + s[i - 1] * k, margin + s[i] * k, y + 8 + s[i + 1] * k);
+      }
+    }
+    y += drawing.height * k + 30;
+  }
   for (const [label, value] of copy.record) {
     pdf.setFont("helvetica", "bold").setFontSize(10);
     y = writeLines(pdf, [label], y, 13);
@@ -197,6 +224,7 @@ function signatureCopy(sig: PdfWaiverSignature): SignedCopy {
       email: sig.signerEmail,
       date: format(new Date(sig.signedAt), "MM/dd/yyyy"),
       signature: guardianOf ? `${sig.signerName} — parent/guardian of ${guardianOf}` : sig.signerName,
+      drawing: sig.signatureDrawing,
       eventName: sig.eventName,
     },
     record: [
@@ -204,7 +232,7 @@ function signatureCopy(sig: PdfWaiverSignature): SignedCopy {
       ["Signed by", guardianOf ? `${sig.signerName}, parent/guardian of ${guardianOf}` : sig.signerName],
       ["Email", sig.signerEmail],
       ["Signed", format(new Date(sig.signedAt), "MMMM d, yyyy 'at' h:mm:ss a")],
-      ["Signature", "Typed name, with consent to sign electronically"],
+      [sig.signatureDrawing ? "How it was signed" : "Signature", sig.signatureDrawing ? "By finger in the RM Roost app, with typed name and consent to sign electronically" : "Typed name, with consent to sign electronically"],
       ["IP address", sig.signerIp ?? ""],
       ["Device", sig.signerUserAgent ?? ""],
       ["Document fingerprint (SHA-256)", sig.waiverContentHash],
@@ -443,6 +471,7 @@ function WaiverAcknowledgmentsCard({ riderId, clubId, riderName }: { riderId: nu
                 url={viewingSigPdf}
                 fields={viewingSig.fieldLayout ?? []}
                 signerName={viewingSig.signerName}
+                drawing={viewingSig.signatureDrawing}
                 signerEmail={viewingSig.signerEmail}
                 signedAt={format(new Date(viewingSig.signedAt), "MM/dd/yyyy")}
                 signerType={viewingSig.signerType}
@@ -452,6 +481,9 @@ function WaiverAcknowledgmentsCard({ riderId, clubId, riderName }: { riderId: nu
             ) : (
               <div className="h-full overflow-y-auto p-6">
                 <pre className="whitespace-pre-wrap font-sans text-sm leading-relaxed">{viewingSig.waiverSnapshot}</pre>
+                {viewingSig.signatureDrawing ? (
+                  <div className="mt-6 max-w-sm border-b-2 pb-1"><SignatureMark drawing={viewingSig.signatureDrawing} className="h-28 w-full" /></div>
+                ) : null}
               </div>
             ))}
           </div>
