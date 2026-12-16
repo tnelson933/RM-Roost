@@ -27,6 +27,11 @@ import { RmCashWidget } from "@/components/RmCashWidget";
 import { EventLiveButton } from "@/components/LiveNowBanner";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 import { EmptyState } from "@/components/EmptyState";
+import { EventFlyer } from "@/components/EventFlyer";
+import { EventHost } from "@/components/EventHost";
+import { eventImageUri } from "@/components/RaceReport";
+import { useLoadedImage } from "@/hooks/useLoadedImage";
+import { clubWebsiteUrl } from "@/lib/clubWebsite";
 import { eventDay, placeLabel } from "@/lib/format";
 import { goBack } from "@/lib/navigation";
 
@@ -44,6 +49,11 @@ interface EventDetail {
   entryFee: number | null;
   raceClasses: string[];
   clubName: string | null;
+  clubLogoUrl?: string | null;
+  /** Missing from servers before December 2026. */
+  clubWebsite?: string | null;
+  /** The flyer. */
+  imageUrl?: string | null;
   clubId: number;
   paymentEnabled: boolean;
   registrationOpen?: string | null;
@@ -127,6 +137,12 @@ export default function EventDetailScreen() {
   const [changingReg, setChangingReg] = useState<MyRegistration | null>(null);
   const [changeClassLoading, setChangeClassLoading] = useState(false);
   const [changeClassError, setChangeClassError] = useState<string | null>(null);
+
+  // Nothing is drawn for a logo or flyer that is missing or fails to load; pull to refresh tries again.
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const logo = useLoadedImage(eventImageUri(event?.clubLogoUrl), imageAttempt);
+  const flyer = useLoadedImage(eventImageUri(event?.imageUrl), imageAttempt);
+  const clubWebsite = clubWebsiteUrl(event?.clubWebsite);
 
   const familyRiderIds = (profiles ?? []).map(p => p.id);
 
@@ -217,6 +233,7 @@ export default function EventDetailScreen() {
   const onRefresh = useCallback(async () => {
     haptics.selection();
     setRefreshing(true);
+    setImageAttempt(n => n + 1);
     await load();
     setRefreshing(false);
   }, [load]);
@@ -519,7 +536,8 @@ export default function EventDetailScreen() {
                 <Text style={s.metaChipText}>{event.trackName}</Text>
               </View>
             )}
-            {event.clubName && (
+            {/* Shown by the Hosted by card instead when there is one. */}
+            {event.clubName && !logo && !clubWebsite && (
               <View style={s.metaChip}>
                 <Feather name="users" size={12} color={colors.primaryText} />
                 <Text style={s.metaChipText}>{event.clubName}</Text>
@@ -527,6 +545,11 @@ export default function EventDetailScreen() {
             )}
           </View>
         </View>
+
+        <EventHost clubName={event.clubName} logo={logo} website={clubWebsite} />
+
+        {/* The flyer sells the race; on race day the schedule comes first and it moves to the end. */}
+        {flyer && !isRaceDay && <EventFlyer image={flyer} eventName={event.name} />}
 
         {/* ── RACE DAY view ── */}
         {isRaceDay && (
@@ -799,6 +822,8 @@ export default function EventDetailScreen() {
             secondary={{ label: "Find another race", onPress: () => router.push("/(tabs)/my-races?filter=near_me" as any) }}
           />
         )}
+
+        {flyer && isRaceDay && <EventFlyer image={flyer} eventName={event.name} />}
       </ScrollView>
 
       {/* ── Change Class modal ── */}
