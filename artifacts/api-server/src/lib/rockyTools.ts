@@ -141,7 +141,7 @@ async function eventTimingStatus(ctx: RockyToolContext, input: Record<string, un
     crossingsLast15Minutes: recent[0]?.n ?? 0,
     lastCrossingMinutesAgo: minutesAgo(recent[0]?.last),
     courseMap: assignments.map(a => ({ reader: a.reader, type: a.type === "active_transponder" ? "RM TrackR" : "RFID", role: a.role, label: a.label, enduroTest: a.motoId != null })),
-    tagsRidersNeed: tags.fromReaders ? timingTagsLabel(tags) : "either kind (no readers set up)",
+    tagsRidersNeed: tags.fromReaders ? timingTagsLabel(tags) : "either an RM TrackR transponder or an RFID sticker (timing technology: Both)",
   };
 }
 
