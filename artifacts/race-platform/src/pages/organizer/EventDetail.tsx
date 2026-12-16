@@ -4,7 +4,8 @@ import { activateOnKey } from "@/lib/activateOnKey";
 import { formatMoney } from "@/lib/money";
 import { StatusPanel } from "@/components/StatusPanel";
 import { StateSelect } from "@/components/ui/StateSelect";
-import { AdvancedSection } from "@/components/organizer/AdvancedSection";
+import { EventWaivers } from "@/components/organizer/EventWaivers";
+import { FormSteps, type FormStep } from "@/components/organizer/FormSteps";
 import { useRoute, useLocation } from "wouter";
 import { usePublicOrigin } from "@/lib/publicOrigin";
 import { EmbedWidgetCard } from "@/components/organizer/EmbedWidgetCard";
@@ -25,7 +26,7 @@ import { zodResolver } from "@/lib/zodResolver";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle } from "@/components/ui/alert-dialog";
-import { Calendar, MapPin, Flag, Save, Users, CheckCircle, Link2, Copy, Check, DollarSign, Clock, Plus, Trash2, Info, Upload, ImageIcon, X, Loader2, Sparkles, Ticket, ChevronsUpDown, AlertTriangle } from "lucide-react";
+import { Calendar, MapPin, Flag, Save, Users, CheckCircle, Link2, Copy, Check, DollarSign, Clock, Plus, Trash2, Info, Upload, ImageIcon, X, Loader2, Sparkles, Ticket, ChevronsUpDown, ChevronLeft, ChevronRight, AlertTriangle } from "lucide-react";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, parseISO } from "date-fns";
 import { formatEventDatesFull } from "@/lib/eventDates";
@@ -85,7 +86,7 @@ function DateTimePicker({ value, onChange }: { value: string; onChange: (v: stri
         type="date"
         value={datePart}
         onChange={e => handleDate(e.target.value)}
-        className="flex h-9 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+        className="flex h-9 min-w-0 flex-1 rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
       />
       <select
         value={nearestTime || ""}
@@ -158,6 +159,21 @@ const updateEventSchema = z.object({
 );
 
 type FormValues = z.infer<typeof updateEventSchema>;
+
+/** The edit form's steps: the same ones as the Create Event dialog, minus its review. Any step can be opened and saved from. */
+const EDIT_STEPS = [
+  { id: "basics", label: "Event Basics", short: "Basics", hint: "Name, date, status and where it is.",
+    fields: ["raceStyle", "name", "date", "status", "isTest", "multiDay", "endDate", "state", "location", "trackName", "groupRace", "ridersPerGroup"] },
+  { id: "registration", label: "Registration & Rules", short: "Registration", hint: "When riders can sign up, what they need to provide, and the waivers they sign.",
+    fields: ["registrationOpen", "registrationClose", "requireAma", "requireClubId", "noDuplicateBibs", "requireWaiver", "requireLiabilityWaiver", "scoringTableId", "amaEventId"] },
+  { id: "classes", label: "Classes & Series", short: "Classes", hint: "The classes riders can enter, any series, and brand contingencies.",
+    fields: ["raceClasses"] },
+  { id: "fees", label: "Fees & Add-Ons", short: "Fees", hint: "Entry fees, early sign-up pricing and extras riders can buy.",
+    fields: ["paymentEnabled", "entryFee", "earlyBirdEnabled", "earlyBirdFee", "earlyBirdEndsAt", "rfidStickerFee", "transponderRentalEnabled", "transponderRentalFee", "purchaseOptions"] },
+  { id: "timing", label: "Timing & Check-In", short: "Timing", hint: "Transponder rules and rider self check-in on race day.",
+    fields: ["timingTechnology", "requireTransponder", "quickCheckinEnabled", "quickCheckinRequirements"] },
+] as const satisfies readonly (FormStep & { fields: readonly (keyof FormValues)[] })[];
+type EditStepId = typeof EDIT_STEPS[number]["id"];
 
 export default function EventDetail() {
   const [match, params] = useRoute("/events/:eventId");
@@ -233,6 +249,19 @@ export default function EventDetail() {
 
 
   const [isEditing, setIsEditing] = useState(false);
+  const [editStep, setEditStep] = useState<EditStepId>("basics");
+  const editStepIndex = EDIT_STEPS.findIndex(x => x.id === editStep);
+  const editStepRef = useRef<HTMLDivElement>(null);
+  const shownEditStep = useRef<EditStepId | null>(null);
+  // A new step starts at its heading, for the eye and for screen readers.
+  useEffect(() => {
+    if (!isEditing) { shownEditStep.current = null; return; }
+    if (shownEditStep.current && shownEditStep.current !== editStep) {
+      editStepRef.current?.scrollIntoView({ block: "nearest" });
+      editStepRef.current?.focus({ preventScroll: true });
+    }
+    shownEditStep.current = editStep;
+  }, [isEditing, editStep]);
   const [copied, setCopied] = useState(false);
   const [imgUploadState, setImgUploadState] = useState<"idle" | "processing" | "uploading" | "done" | "error">("idle");
   const [imgValidationError, setImgValidationError] = useState<string | null>(null);
@@ -562,6 +591,13 @@ export default function EventDetail() {
     setManualTrackZip(t.zip ?? "");
   };
 
+  /** Save found a problem: open the step that holds it. */
+  const onEditInvalid = (errors: object) => {
+    const bad = EDIT_STEPS.find(x => x.fields.some(f => f in errors));
+    if (bad) setEditStep(bad.id);
+    toast({ title: "Check the event details", description: bad ? `Fix the highlighted fields in ${bad.label}.` : undefined, variant: "destructive" });
+  };
+
   const onSubmit = (data: FormValues) => {
     const classNames = data.raceClasses.map((r) => r.name.trim()).filter(Boolean);
     const classLimits: Record<string, number | null> = {};
@@ -833,17 +869,32 @@ export default function EventDetail() {
             <CardHeader className="flex flex-row items-center justify-between pb-2 border-b">
               <CardTitle className="font-heading uppercase text-xl">Event Information</CardTitle>
               {!isEditing && (
-                <Button variant="outline" size="sm" onClick={() => { resetFormFromEvent(event); setIsEditing(true); }}>Edit</Button>
+                <Button variant="outline" size="sm" onClick={() => { resetFormFromEvent(event); setEditStep("basics"); setIsEditing(true); }}>Edit</Button>
               )}
             </CardHeader>
             <CardContent className="p-6">
               {isEditing ? (
                 <Form {...form}>
                   <form
-                    onSubmit={form.handleSubmit(onSubmit)}
+                    onSubmit={form.handleSubmit(onSubmit, onEditInvalid)}
                     // Esc closes the edit form like Cancel; open menus handle their own Esc first (QA A11Y-01).
                     onKeyDown={e => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); setIsEditing(false); } }}
-                    className="space-y-4">
+                    className="relative space-y-4">
+                    <FormSteps
+                      steps={EDIT_STEPS}
+                      current={editStep}
+                      name="Edit event steps"
+                      reachable={() => true}
+                      onSelect={setEditStep}
+                    />
+                    <div ref={editStepRef} tabIndex={-1} className="border-b pb-3 outline-none scroll-mt-24">
+                      <p className="text-xs font-bold uppercase tracking-widest text-primary">Step {editStepIndex + 1} of {EDIT_STEPS.length}</p>
+                      <h3 className="font-heading font-bold uppercase text-lg leading-tight mt-0.5">{EDIT_STEPS[editStepIndex].label}</h3>
+                      <p className="text-sm text-muted-foreground mt-0.5">{EDIT_STEPS[editStepIndex].hint}</p>
+                    </div>
+
+                    {editStep === "basics" && (
+                    <div className="space-y-4">
                     <FormField
                       control={form.control}
                       name="raceStyle"
@@ -1045,40 +1096,6 @@ export default function EventDetail() {
                       />
                     )}
 
-                    {/* Timing technology: what check-in shows and asks for. */}
-                    <FormField
-                      control={form.control}
-                      name="timingTechnology"
-                      render={({ field }) => (
-                        <FormItem>
-                          <TimingTechnologyPicker value={field.value} onChange={v => field.onChange(v)} />
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    {/* Require a transponder (or RFID tag #) for check-in, for every race type. */}
-                    <FormField
-                      control={form.control}
-                      name="requireTransponder"
-                      render={({ field }) => (
-                        <FormItem>
-                          <RequireTimingNumberCheckbox checked={!!field.value} onChange={field.onChange} tech={form.watch("timingTechnology")} />
-                          {/* RM TrackR-only events also ask riders at registration: offer rentals or sales. */}
-                          {field.value && form.watch("timingTechnology") === "active_transponder" && (
-                            <TransponderRequirementTip
-                              rentalsOffered={!!watchTransponderRentalEnabled}
-                              trackrOffered={form.watch("purchaseOptions").some(o => o.optionId === RM_TRACKR_OPTION_ID)}
-                              onOfferRentals={() => form.setValue("transponderRentalEnabled", true, { shouldDirty: true })}
-                              onOfferTrackr={() => appendPurchaseOption(trackrOption)}
-                            />
-                          )}
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
-
-                    <AdvancedSection title="Race format & check-in" active={[form.watch("groupRace") && "Group race", form.watch("quickCheckinEnabled") && "Quick Check-In"].filter(Boolean) as string[]}>
                     {/* Group race: each registration is a team that shares one result. */}
                     <FormField
                       control={form.control}
@@ -1112,76 +1129,165 @@ export default function EventDetail() {
                         )}
                       />
                     )}
+                    </div>
+                    )}
 
-                    {/* Quick Check-In */}
-                    <FormField
-                      control={form.control}
-                      name="quickCheckinEnabled"
-                      render={({ field }) => (
-                        <FormItem>
-                          <FormLabel className="flex items-center gap-1.5">
-                            <MapPin size={14} /> Quick Check-In
-                          </FormLabel>
-                          <p className="text-xs text-muted-foreground -mt-1 mb-2">
-                            Let riders self-check-in from the rider app when they are within 1 mile of the track on race day.
-                            You choose what riders need first (payment, timing tag, waivers and more).
-                          </p>
-                          <div className="grid grid-cols-2 gap-2">
-                            {[
-                              { value: true, label: "Enabled", desc: "Riders nearby get a check-in prompt" },
-                              { value: false, label: "Disabled", desc: "Staff checks in riders at the gate" },
-                            ].map(opt => (
-                              <button
-                                key={String(opt.value)}
-                                type="button"
-                                onClick={() => {
-                                  // Turning it on asks what riders need first (everything checked to start).
-                                  if (opt.value && !field.value) setQcReqOpen(true);
-                                  field.onChange(opt.value);
-                                }}
-                                className={`flex flex-col items-start px-4 py-3 rounded-md border text-left transition-all ${
-                                  field.value === opt.value
-                                    ? "border-primary bg-primary/5 text-foreground"
-                                    : "border-input bg-transparent text-muted-foreground hover:border-primary/50"
-                                }`}
-                              >
-                                <span className={`text-sm font-semibold ${field.value === opt.value ? "text-primary" : ""}`}>{opt.label}</span>
-                                <span className="text-xs mt-0.5">{opt.desc}</span>
-                              </button>
-                            ))}
-                          </div>
-                          {field.value && (
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs mt-2">
-                              <span className="text-muted-foreground">{quickCheckinRequirementsSummary(form.watch("quickCheckinRequirements"))}</span>
-                              <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={() => setQcReqOpen(true)}>
-                                Edit requirements
-                              </button>
-                            </div>
+                    {editStep === "registration" && (
+                    <div className="space-y-4">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3 flex items-center gap-1.5"><Clock size={12} /> Registration Window</p>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <FormField
+                          control={form.control}
+                          name="registrationOpen"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Opens</FormLabel>
+                              <FormControl>
+                                <DateTimePicker value={field.value ?? ""} onChange={field.onChange} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
                           )}
-                          <QuickCheckinRequirementsDialog
-                            open={qcReqOpen}
-                            onOpenChange={setQcReqOpen}
-                            value={form.watch("quickCheckinRequirements")}
-                            onSave={v => { form.setValue("quickCheckinRequirements", v, { shouldDirty: true }); setQcReqOpen(false); }}
-                            context={{
-                              paymentEnabled: !!watchPaymentEnabled,
-                              requiresWaiver: !!(form.watch("requireWaiver") || form.watch("requireLiabilityWaiver")),
-                            }}
-                          />
-                          {field.value && (
-                            <p className="text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-3 py-2 mt-2">
-                              We'll look up the track's location when you save (add a street address for the best match). On race day riders get a phone notification when they arrive within 1 mile, then tap Check In in the rider app.
+                        />
+                        <FormField
+                          control={form.control}
+                          name="registrationClose"
+                          render={({ field }) => (
+                            <FormItem>
+                              <FormLabel>Closes</FormLabel>
+                              <FormControl>
+                                <DateTimePicker value={field.value ?? ""} onChange={field.onChange} />
+                              </FormControl>
+                              <FormMessage />
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-2">
+                      {/* Require AMA# checkbox */}
+                      <div className="flex items-center gap-2">
+                        <FormField
+                          control={form.control}
+                          name="requireAma"
+                          render={({ field }) => (
+                            <FormItem className="flex items-center gap-2 space-y-0">
+                              <FormControl>
+                                <Checkbox
+                                  checked={field.value}
+                                  onCheckedChange={field.onChange}
+                                />
+                              </FormControl>
+                              <FormLabel className="cursor-pointer font-normal">Require AMA #</FormLabel>
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+
+                      {/* No Duplicate Bibs checkbox */}
+                      <div className="flex items-center gap-2">
+                        <FormField
+                          control={form.control}
+                          name="noDuplicateBibs"
+                          render={({ field }) => (
+                            <FormItem className="flex items-center gap-2 space-y-0">
+                              <FormControl>
+                                <Checkbox
+                                  checked={field.value}
+                                  onCheckedChange={field.onChange}
+                                />
+                              </FormControl>
+                              <FormLabel className="cursor-pointer font-normal">Do not allow duplicate race numbers</FormLabel>
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+
+                      {/* Require Club ID# checkbox */}
+                      <div className="flex items-center gap-2">
+                        <FormField
+                          control={form.control}
+                          name="requireClubId"
+                          render={({ field }) => (
+                            <FormItem className="flex items-center gap-2 space-y-0">
+                              <FormControl>
+                                <Checkbox
+                                  checked={field.value}
+                                  onCheckedChange={field.onChange}
+                                />
+                              </FormControl>
+                              <FormLabel className="cursor-pointer font-normal">Require club ID #</FormLabel>
+                            </FormItem>
+                          )}
+                        />
+                      </div>
+                    </div>
+
+                      <EventWaivers
+                        clubId={clubId}
+                        requireWaiver={form.watch("requireWaiver")}
+                        requireLiabilityWaiver={form.watch("requireLiabilityWaiver")}
+                        onRequireWaiver={v => form.setValue("requireWaiver", v, { shouldDirty: true })}
+                        onRequireLiabilityWaiver={v => form.setValue("requireLiabilityWaiver", v, { shouldDirty: true })}
+                      />
+
+                      {/* Scoring Format dropdown */}
+                      <FormField
+                        control={form.control}
+                        name="scoringTableId"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>Scoring Format</FormLabel>
+                            <Select
+                              value={field.value != null ? String(field.value) : "none"}
+                              onValueChange={(v) => field.onChange(v === "none" ? undefined : Number(v))}
+                            >
+                              <FormControl>
+                                <SelectTrigger>
+                                  <SelectValue placeholder="Select scoring format (optional)" />
+                                </SelectTrigger>
+                              </FormControl>
+                              <SelectContent>
+                                <SelectItem value="none">None</SelectItem>
+                                {(pointsTables ?? []).map(t => (
+                                  <SelectItem key={t.id} value={String(t.id)}>
+                                    {t.name}{t.isSystemDefault ? " ★" : ""}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <p className="text-xs text-muted-foreground">
+                              {form.watch("raceStyle") === "enduro"
+                            ? "Enduro: riders are ranked by total test time (plus time-check penalties). A scoring table here only sets series points by each class's overall finish."
+                            : "Supercross formats generate Heats + Main Event. AMA/Olympic generate Motos."}
                             </p>
-                          )}
-                          <FormMessage />
-                        </FormItem>
-                      )}
-                    />
+                          </FormItem>
+                        )}
+                      />
 
-                    </AdvancedSection>
+                      <FormField
+                        control={form.control}
+                        name="amaEventId"
+                        render={({ field }) => (
+                          <FormItem>
+                            <FormLabel>AMA Event ID</FormLabel>
+                            <FormControl>
+                              <Input placeholder="e.g. 12345" {...field} />
+                            </FormControl>
+                            <p className="text-xs text-muted-foreground">Optional — used for AMA report export.</p>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    </div>
+                    )}
 
+                    {editStep === "classes" && (
+                    <div className="space-y-4">
                     {/* Race Classes */}
-                    <div className="border-t pt-4">
+                    <div>
                       <div className="flex items-center justify-between mb-3">
                         <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground flex items-center gap-1.5">
                           <Flag size={12} /> Race Classes
@@ -1236,7 +1342,7 @@ export default function EventDetail() {
                           </div>
                         )}
                         {fields.length > 0 && (
-                          <div className="grid grid-cols-[1fr_1fr_140px_32px_32px] gap-2 mb-1">
+                          <div className="hidden sm:grid grid-cols-[1fr_1fr_140px_32px_32px] gap-2 mb-1">
                             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">Class Name</span>
                             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">Series</span>
                             <span className="text-xs font-bold uppercase tracking-wider text-muted-foreground px-1">Max Riders</span>
@@ -1247,14 +1353,14 @@ export default function EventDetail() {
                         <div ref={classesScrollRef} className="max-h-[320px] overflow-y-auto space-y-1 pr-0.5">
                         {fields.map((field, index) => (
                           <div key={field.id} className="space-y-1">
-                            <div className="grid grid-cols-[1fr_1fr_140px_32px_32px] gap-2 items-start">
+                            <div className="grid grid-cols-2 sm:grid-cols-[1fr_1fr_140px_32px_32px] gap-2 items-start">
                             <FormField
                               control={form.control}
                               name={`raceClasses.${index}.name`}
                               render={({ field }) => (
-                                <FormItem>
+                                <FormItem className="col-span-2 sm:col-span-1">
                                   <FormControl>
-                                    <Input placeholder="e.g. 450 Pro" {...field} />
+                                    <Input placeholder="e.g. 450 Pro" aria-label={`Class ${index + 1} name`} {...field} />
                                   </FormControl>
                                   <FormMessage />
                                 </FormItem>
@@ -1281,8 +1387,9 @@ export default function EventDetail() {
                                           role="combobox"
                                           className="w-full"
                                           type="button"
+                                          aria-label={`Class ${index + 1} series: ${label}`}
                                         >
-                                          <span className="truncate text-sm">{label}</span>
+                                          <span className="truncate text-sm"><span className="sm:hidden text-muted-foreground">Series: </span>{label}</span>
                                           <ChevronsUpDown size={14} className="ml-1 shrink-0 opacity-50" />
                                         </Button>
                                       </PopoverTrigger>
@@ -1329,6 +1436,7 @@ export default function EventDetail() {
                                       type="number" inputMode="numeric"
                                       min="1"
                                       placeholder="Unlimited"
+                                      aria-label={`Class ${index + 1} max riders`}
                                       {...field}
                                       value={field.value ?? ""}
                                     />
@@ -1404,187 +1512,95 @@ export default function EventDetail() {
                       </div>
                     </div>
 
-                    <div className="space-y-3">
-                      <AdvancedSection title="Rider requirements" active={[form.watch("requireAma") && "AMA #", form.watch("requireClubId") && "Club ID", form.watch("requireWaiver") && "Waiver", form.watch("requireLiabilityWaiver") && "Liability waiver", form.watch("noDuplicateBibs") && "No duplicate bibs"].filter(Boolean) as string[]}>
-                      {/* Require AMA# checkbox */}
-                      <div className="flex items-center gap-2">
-                        <FormField
-                          control={form.control}
-                          name="requireAma"
-                          render={({ field }) => (
-                            <FormItem className="flex items-center gap-2 space-y-0">
-                              <FormControl>
-                                <Checkbox
-                                  checked={field.value}
-                                  onCheckedChange={field.onChange}
-                                />
-                              </FormControl>
-                              <FormLabel className="cursor-pointer font-normal">Require AMA #</FormLabel>
-                            </FormItem>
-                          )}
-                        />
-                      </div>
-
-                      {/* No Duplicate Bibs checkbox */}
-                      <div className="flex items-center gap-2">
-                        <FormField
-                          control={form.control}
-                          name="noDuplicateBibs"
-                          render={({ field }) => (
-                            <FormItem className="flex items-center gap-2 space-y-0">
-                              <FormControl>
-                                <Checkbox
-                                  checked={field.value}
-                                  onCheckedChange={field.onChange}
-                                />
-                              </FormControl>
-                              <FormLabel className="cursor-pointer font-normal">Do not allow duplicate race numbers</FormLabel>
-                            </FormItem>
-                          )}
-                        />
-                      </div>
-
-                      {/* Require Club ID# checkbox */}
-                      <div className="flex items-center gap-2">
-                        <FormField
-                          control={form.control}
-                          name="requireClubId"
-                          render={({ field }) => (
-                            <FormItem className="flex items-center gap-2 space-y-0">
-                              <FormControl>
-                                <Checkbox
-                                  checked={field.value}
-                                  onCheckedChange={field.onChange}
-                                />
-                              </FormControl>
-                              <FormLabel className="cursor-pointer font-normal">Require club ID #</FormLabel>
-                            </FormItem>
-                          )}
-                        />
-                      </div>
-
-                      {/* Require Waiver checkbox */}
-                      {!isAdmin && (() => {
-                        const hasWaiverText = !!(clubSettingsData?.riderAcknowledgement?.trim() || (clubSettingsData as any)?.waiverPdfUrl);
-                        return hasWaiverText ? (
-                          <FormField
-                            control={form.control}
-                            name="requireWaiver"
-                            render={({ field }) => (
-                              <FormItem className="flex items-center gap-2 space-y-0">
-                                <FormControl>
-                                  <Checkbox
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                  />
-                                </FormControl>
-                                <FormLabel className="cursor-pointer font-normal">Require rider acknowledgement form</FormLabel>
-                              </FormItem>
-                            )}
-                          />
-                        ) : (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div className="flex items-center gap-2 cursor-default">
-                                <Checkbox disabled checked={false} />
-                                <span className="text-sm text-muted-foreground">Require rider acknowledgement form</span>
-                                <Info size={14} className="text-muted-foreground" />
-                              </div>
-                            </TooltipTrigger>
-                            <TooltipContent side="right" className="max-w-64">
-                              Add your rider acknowledgement form first (Team → Forms).
-                            </TooltipContent>
-                          </Tooltip>
-                        );
-                      })()}
-
-                      {/* Require Liability Waiver checkbox */}
-                      {!isAdmin && (() => {
-                        const hasLiabilityWaiverText = !!((clubSettingsData as any)?.liabilityWaiverText?.trim() || (clubSettingsData as any)?.liabilityWaiverPdfUrl);
-                        return hasLiabilityWaiverText ? (
-                          <FormField
-                            control={form.control}
-                            name="requireLiabilityWaiver"
-                            render={({ field }) => (
-                              <FormItem className="flex items-center gap-2 space-y-0">
-                                <FormControl>
-                                  <Checkbox
-                                    checked={field.value}
-                                    onCheckedChange={field.onChange}
-                                  />
-                                </FormControl>
-                                <FormLabel className="cursor-pointer font-normal">Require liability waiver e-signature</FormLabel>
-                              </FormItem>
-                            )}
-                          />
-                        ) : (
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <div className="flex items-center gap-2 cursor-default">
-                                <Checkbox disabled checked={false} />
-                                <span className="text-sm text-muted-foreground">Require liability waiver e-signature</span>
-                                <Info size={14} className="text-muted-foreground" />
-                              </div>
-                            </TooltipTrigger>
-                            <TooltipContent side="right" className="max-w-64">
-                              Upload your liability waiver first (Team → Forms).
-                            </TooltipContent>
-                          </Tooltip>
-                        );
-                      })()}
-
-                      </AdvancedSection>
-
-                      {/* Scoring Format dropdown */}
-                      <FormField
-                        control={form.control}
-                        name="scoringTableId"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Scoring Format</FormLabel>
-                            <Select
-                              value={field.value != null ? String(field.value) : "none"}
-                              onValueChange={(v) => field.onChange(v === "none" ? undefined : Number(v))}
-                            >
-                              <FormControl>
-                                <SelectTrigger>
-                                  <SelectValue placeholder="Select scoring format (optional)" />
-                                </SelectTrigger>
-                              </FormControl>
-                              <SelectContent>
-                                <SelectItem value="none">None</SelectItem>
-                                {(pointsTables ?? []).map(t => (
-                                  <SelectItem key={t.id} value={String(t.id)}>
-                                    {t.name}{t.isSystemDefault ? " ★" : ""}
-                                  </SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                            <p className="text-xs text-muted-foreground">
-                              {form.watch("raceStyle") === "enduro"
-                            ? "Enduro: riders are ranked by total test time (plus time-check penalties). A scoring table here only sets series points by each class's overall finish."
-                            : "Supercross formats generate Heats + Main Event. AMA/Olympic generate Motos."}
-                            </p>
-                          </FormItem>
+                    {filteredSeriesList.length > 0 && (
+                      <div className="border-t pt-4 space-y-1.5">
+                        <label className="text-sm font-medium">Series</label>
+                        <Select value={editSeriesId} onValueChange={setEditSeriesId}>
+                          <SelectTrigger>
+                            <SelectValue placeholder="None" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">None</SelectItem>
+                            {filteredSeriesList.map(s => (
+                              <SelectItem key={s.id} value={String(s.id)}>{s.name} ({s.season})</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {clubSeriesList.length > filteredSeriesList.length && (
+                          <p className="text-xs text-muted-foreground">Only series with a matching scoring format are shown.</p>
                         )}
-                      />
+                      </div>
+                    )}
 
-                      <FormField
-                        control={form.control}
-                        name="amaEventId"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>AMA Event ID</FormLabel>
-                            <FormControl>
-                              <Input placeholder="e.g. 12345" {...field} />
-                            </FormControl>
-                            <p className="text-xs text-muted-foreground">Optional — used for AMA report export.</p>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
+                    {/* Brand Contingencies */}
+                    {!isAdmin && (() => {
+                      const allKnown = [...new Set([...libraryContingencies, ...editContingencyBrands])];
+                      const handleAddBrand = () => {
+                        const trimmed = editNewBrandInput.trim();
+                        if (!trimmed || allKnown.includes(trimmed)) { setEditNewBrandInput(""); return; }
+                        const updatedLibrary = [...libraryContingencies, trimmed];
+                        setEditContingencyBrands(prev => [...prev, trimmed]);
+                        setEditNewBrandInput("");
+                        if (clubId) {
+                          putClubSettings.mutate({ clubId, data: { brandContingencies: updatedLibrary } as any });
+                        }
+                      };
+                      return (
+                        <div className="space-y-2">
+                          <div className="flex items-center gap-1.5">
+                            <Flag size={13} className="text-muted-foreground" />
+                            <label className="text-sm font-medium">Brand Contingencies</label>
+                          </div>
+                          <div className="border rounded-lg p-3 space-y-2.5 bg-muted/20">
+                            {allKnown.length === 0 && (
+                              <p className="text-xs text-muted-foreground">No contingency brands yet — add one below.</p>
+                            )}
+                            {allKnown.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {allKnown.map(brand => {
+                                  const selected = editContingencyBrands.includes(brand);
+                                  return (
+                                    <button
+                                      key={brand}
+                                      type="button"
+                                      onClick={() => setEditContingencyBrands(selected
+                                        ? editContingencyBrands.filter(b => b !== brand)
+                                        : [...editContingencyBrands, brand]
+                                      )}
+                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
+                                        selected
+                                          ? "bg-primary text-primary-foreground border-primary"
+                                          : "bg-background text-foreground border-input hover:bg-muted"
+                                      }`}
+                                    >
+                                      {selected && <Check size={9} />}
+                                      {brand}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            )}
+                            <div className="flex gap-2">
+                              <Input
+                                placeholder="Add new brand…"
+                                value={editNewBrandInput}
+                                onChange={e => setEditNewBrandInput(e.target.value)}
+                                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleAddBrand(); } }}
+                                className="h-8 text-sm"
+                              />
+                              <Button aria-label="Add brand" type="button" variant="outline" size="sm" className="h-8 px-3 shrink-0" onClick={handleAddBrand}>
+                                <Plus size={14} />
+                              </Button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+                    </div>
+                    )}
 
-
+                    {editStep === "fees" && (
+                    <div className="space-y-4">
                       {/* Collect Payments toggle */}
                       {!isAdmin && (
                         <div className="flex items-center gap-2">
@@ -1620,7 +1636,6 @@ export default function EventDetail() {
                           )}
                         </div>
                       )}
-                    </div>
 
                     <div className="grid grid-cols-2 gap-4">
                       <FormField
@@ -1649,7 +1664,6 @@ export default function EventDetail() {
                       />
                     </div>
 
-                    <AdvancedSection title="Early sign-up, rentals & add-ons" active={[watchPaymentEnabled && watchEarlyBirdEnabled && "Early sign-up", watchTransponderRentalEnabled && "Transponder rentals", watchPaymentEnabled && Number(form.watch("rfidStickerFee") || 0) > 0 && "Sticker fee"].filter(Boolean) as string[]}>
                     {/* Early sign-up incentive period */}
                     {stripeReady && watchPaymentEnabled && (
                       <div className="space-y-3 pl-0.5">
@@ -1825,134 +1839,128 @@ export default function EventDetail() {
                         </div>
                       )}
                     </div>
-
-                    </AdvancedSection>
-
-                    <div className="border-t pt-4">
-                      <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3 flex items-center gap-1.5"><Clock size={12} /> Registration Window</p>
-                      <div className="grid grid-cols-2 gap-4">
-                        <FormField
-                          control={form.control}
-                          name="registrationOpen"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Opens</FormLabel>
-                              <FormControl>
-                                <DateTimePicker value={field.value ?? ""} onChange={field.onChange} />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                        <FormField
-                          control={form.control}
-                          name="registrationClose"
-                          render={({ field }) => (
-                            <FormItem>
-                              <FormLabel>Closes</FormLabel>
-                              <FormControl>
-                                <DateTimePicker value={field.value ?? ""} onChange={field.onChange} />
-                              </FormControl>
-                              <FormMessage />
-                            </FormItem>
-                          )}
-                        />
-                      </div>
                     </div>
-
-                    <AdvancedSection title="Brand contingencies">
-                    {/* Brand Contingencies */}
-                    {!isAdmin && (() => {
-                      const allKnown = [...new Set([...libraryContingencies, ...editContingencyBrands])];
-                      const handleAddBrand = () => {
-                        const trimmed = editNewBrandInput.trim();
-                        if (!trimmed || allKnown.includes(trimmed)) { setEditNewBrandInput(""); return; }
-                        const updatedLibrary = [...libraryContingencies, trimmed];
-                        setEditContingencyBrands(prev => [...prev, trimmed]);
-                        setEditNewBrandInput("");
-                        if (clubId) {
-                          putClubSettings.mutate({ clubId, data: { brandContingencies: updatedLibrary } as any });
-                        }
-                      };
-                      return (
-                        <div className="space-y-2">
-                          <div className="flex items-center gap-1.5">
-                            <Flag size={13} className="text-muted-foreground" />
-                            <label className="text-sm font-medium">Brand Contingencies</label>
-                          </div>
-                          <div className="border rounded-lg p-3 space-y-2.5 bg-muted/20">
-                            {allKnown.length === 0 && (
-                              <p className="text-xs text-muted-foreground">No contingency brands yet — add one below.</p>
-                            )}
-                            {allKnown.length > 0 && (
-                              <div className="flex flex-wrap gap-1.5">
-                                {allKnown.map(brand => {
-                                  const selected = editContingencyBrands.includes(brand);
-                                  return (
-                                    <button
-                                      key={brand}
-                                      type="button"
-                                      onClick={() => setEditContingencyBrands(selected
-                                        ? editContingencyBrands.filter(b => b !== brand)
-                                        : [...editContingencyBrands, brand]
-                                      )}
-                                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors ${
-                                        selected
-                                          ? "bg-primary text-primary-foreground border-primary"
-                                          : "bg-background text-foreground border-input hover:bg-muted"
-                                      }`}
-                                    >
-                                      {selected && <Check size={9} />}
-                                      {brand}
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            )}
-                            <div className="flex gap-2">
-                              <Input
-                                placeholder="Add new brand…"
-                                value={editNewBrandInput}
-                                onChange={e => setEditNewBrandInput(e.target.value)}
-                                onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); handleAddBrand(); } }}
-                                className="h-8 text-sm"
-                              />
-                              <Button aria-label="Add brand" type="button" variant="outline" size="sm" className="h-8 px-3 shrink-0" onClick={handleAddBrand}>
-                                <Plus size={14} />
-                              </Button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })()}
-
-                    </AdvancedSection>
-
-                    {filteredSeriesList.length > 0 && (
-                      <div className="border-t pt-4 space-y-1.5">
-                        <label className="text-sm font-medium">Series</label>
-                        <Select value={editSeriesId} onValueChange={setEditSeriesId}>
-                          <SelectTrigger>
-                            <SelectValue placeholder="None" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="none">None</SelectItem>
-                            {filteredSeriesList.map(s => (
-                              <SelectItem key={s.id} value={String(s.id)}>{s.name} ({s.season})</SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
-                        {clubSeriesList.length > filteredSeriesList.length && (
-                          <p className="text-xs text-muted-foreground">Only series with a matching scoring format are shown.</p>
-                        )}
-                      </div>
                     )}
 
-                    <div className="pt-4 flex justify-end gap-2">
+                    {editStep === "timing" && (
+                    <div className="space-y-4">
+                    {/* Timing technology: what check-in shows and asks for. */}
+                    <FormField
+                      control={form.control}
+                      name="timingTechnology"
+                      render={({ field }) => (
+                        <FormItem>
+                          <TimingTechnologyPicker value={field.value} onChange={v => field.onChange(v)} />
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    {/* Require a transponder (or RFID tag #) for check-in, for every race type. */}
+                    <FormField
+                      control={form.control}
+                      name="requireTransponder"
+                      render={({ field }) => (
+                        <FormItem>
+                          <RequireTimingNumberCheckbox checked={!!field.value} onChange={field.onChange} tech={form.watch("timingTechnology")} />
+                          {/* RM TrackR-only events also ask riders at registration: offer rentals or sales. */}
+                          {field.value && form.watch("timingTechnology") === "active_transponder" && (
+                            <TransponderRequirementTip
+                              rentalsOffered={!!watchTransponderRentalEnabled}
+                              trackrOffered={form.watch("purchaseOptions").some(o => o.optionId === RM_TRACKR_OPTION_ID)}
+                              onOfferRentals={() => form.setValue("transponderRentalEnabled", true, { shouldDirty: true })}
+                              onOfferTrackr={() => appendPurchaseOption(trackrOption)}
+                            />
+                          )}
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+
+                    {/* Quick Check-In */}
+                    <FormField
+                      control={form.control}
+                      name="quickCheckinEnabled"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel className="flex items-center gap-1.5">
+                            <MapPin size={14} /> Quick Check-In
+                          </FormLabel>
+                          <p className="text-xs text-muted-foreground -mt-1 mb-2">
+                            Let riders self-check-in from the rider app when they are within 1 mile of the track on race day.
+                            You choose what riders need first (payment, timing tag, waivers and more).
+                          </p>
+                          <div className="grid grid-cols-2 gap-2">
+                            {[
+                              { value: true, label: "Enabled", desc: "Riders nearby get a check-in prompt" },
+                              { value: false, label: "Disabled", desc: "Staff checks in riders at the gate" },
+                            ].map(opt => (
+                              <button
+                                key={String(opt.value)}
+                                type="button"
+                                onClick={() => {
+                                  // Turning it on asks what riders need first (everything checked to start).
+                                  if (opt.value && !field.value) setQcReqOpen(true);
+                                  field.onChange(opt.value);
+                                }}
+                                className={`flex flex-col items-start px-4 py-3 rounded-md border text-left transition-all ${
+                                  field.value === opt.value
+                                    ? "border-primary bg-primary/5 text-foreground"
+                                    : "border-input bg-transparent text-muted-foreground hover:border-primary/50"
+                                }`}
+                              >
+                                <span className={`text-sm font-semibold ${field.value === opt.value ? "text-primary" : ""}`}>{opt.label}</span>
+                                <span className="text-xs mt-0.5">{opt.desc}</span>
+                              </button>
+                            ))}
+                          </div>
+                          {field.value && (
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs mt-2">
+                              <span className="text-muted-foreground">{quickCheckinRequirementsSummary(form.watch("quickCheckinRequirements"))}</span>
+                              <button type="button" className="font-semibold text-primary underline underline-offset-2" onClick={() => setQcReqOpen(true)}>
+                                Edit requirements
+                              </button>
+                            </div>
+                          )}
+                          <QuickCheckinRequirementsDialog
+                            open={qcReqOpen}
+                            onOpenChange={setQcReqOpen}
+                            value={form.watch("quickCheckinRequirements")}
+                            onSave={v => { form.setValue("quickCheckinRequirements", v, { shouldDirty: true }); setQcReqOpen(false); }}
+                            context={{
+                              paymentEnabled: !!watchPaymentEnabled,
+                              requiresWaiver: !!(form.watch("requireWaiver") || form.watch("requireLiabilityWaiver")),
+                            }}
+                          />
+                          {field.value && (
+                            <p className="text-xs text-blue-700 bg-blue-50 border border-blue-200 rounded-md px-3 py-2 mt-2">
+                              We'll look up the track's location when you save (add a street address for the best match). On race day riders get a phone notification when they arrive within 1 mile, then tap Check In in the rider app.
+                            </p>
+                          )}
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    </div>
+                    )}
+
+                    <div className="border-t pt-4 flex flex-wrap items-center justify-between gap-2">
                       <Button variant="ghost" type="button" onClick={() => setIsEditing(false)}>Cancel</Button>
-                      <Button type="submit" disabled={updateMutation.isPending} className="font-heading uppercase">
-                        <Save size={16} className="mr-2" /> Save Changes
-                      </Button>
+                      <div className="flex flex-wrap gap-2 ml-auto">
+                        {editStepIndex > 0 && (
+                          <Button key="back" type="button" variant="outline" className="font-heading uppercase" onClick={() => setEditStep(EDIT_STEPS[editStepIndex - 1].id)}>
+                            <ChevronLeft size={14} /> Back
+                          </Button>
+                        )}
+                        {editStepIndex < EDIT_STEPS.length - 1 && (
+                          <Button key="next" type="button" variant="outline" className="font-heading uppercase" onClick={() => setEditStep(EDIT_STEPS[editStepIndex + 1].id)}>
+                            Next <ChevronRight size={14} />
+                          </Button>
+                        )}
+                        <Button key="save" type="submit" disabled={updateMutation.isPending} className="font-heading uppercase">
+                          <Save size={16} className="mr-2" /> Save Changes
+                        </Button>
+                      </div>
                     </div>
                   </form>
                 </Form>
