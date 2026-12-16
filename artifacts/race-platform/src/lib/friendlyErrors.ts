@@ -32,6 +32,15 @@ export function errorText(err: unknown): string {
 }
 
 /**
+ * Message for an error thrown by the generated API client: the server's own
+ * text (without the client's "HTTP 400 Bad Request:" prefix), or errorText.
+ */
+export function apiErrorText(err: unknown): string {
+  const { status, data } = (err ?? {}) as { status?: unknown; data?: unknown };
+  return typeof status === "number" ? responseErrorMessage(status, data) : errorText(err);
+}
+
+/**
  * Message for a failed fetch() response: the server's own `error` text when it
  * sent one, otherwise a plain-language line for the status. Never "HTTP 500".
  */

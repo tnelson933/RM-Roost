@@ -26,6 +26,7 @@ import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { OwnerDashboard } from "@/components/organizer/OwnerDashboard";
 import { isPlatformTeam } from "@/lib/platformTeam";
+import { apiErrorText } from "@/lib/friendlyErrors";
 
 /** Super admins and RM staff get the platform-wide owner view; clubs get their account overview. */
 export default function Dashboard() {
@@ -164,11 +165,22 @@ function ClubDashboard() {
 
   const handleSaveProfile = async () => {
     if (!clubId) return;
-    setProfileSaving(true);
     setProfileSaved(false);
     setProfileError("");
+    if (!clubName.trim()) {
+      setProfileError("Enter a club name, then save again.");
+      document.getElementById("clubName")?.focus();
+      return;
+    }
+    if (!organizerName.trim()) {
+      setProfileError("Enter your name in Your Name (Organizer), then save again.");
+      document.getElementById("organizerName")?.focus();
+      return;
+    }
+    setProfileSaving(true);
     try {
-      await Promise.all([
+      // Your name and the club's details are two separate saves; say which one failed.
+      const [me, details] = await Promise.allSettled([
         updateMe({ data: { name: organizerName } }),
         updateClub({
           clubId,
@@ -181,12 +193,23 @@ function ClubDashboard() {
           },
         }),
       ]);
+      const problems = [
+        me.status === "rejected" ? { what: "Your name", why: apiErrorText(me.reason) } : null,
+        details.status === "rejected" ? { what: "The club details", why: apiErrorText(details.reason) } : null,
+      ].filter(p => p !== null);
+      if (problems.length > 0) {
+        const sameReason = problems.every(p => p.why === problems[0].why);
+        setProfileError(problems.length === 2 && sameReason
+          ? `Nothing was saved. ${problems[0].why}`
+          : problems.map(p => `${p.what} didn't save. ${p.why}`).join(" "));
+        return;
+      }
       await refetchClub();
       await queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 3000);
-    } catch {
-      setProfileError("Couldn't save — please try again.");
+    } catch (err) {
+      setProfileError(apiErrorText(err));
     } finally {
       setProfileSaving(false);
     }
@@ -610,7 +633,7 @@ function ClubDashboard() {
                   </span>
                 )}
                 {profileError && (
-                  <span className="text-sm text-destructive font-medium">{profileError}</span>
+                  <span role="alert" className="text-sm text-destructive font-medium">{profileError}</span>
                 )}
               </div>
             </CardContent>
