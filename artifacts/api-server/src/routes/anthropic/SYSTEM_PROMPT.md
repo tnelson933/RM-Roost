@@ -250,7 +250,7 @@ Moto types:
 **Multi-class conflicts** panel: riders entered in several classes whose races are back-to-back or only 1–2 races apart. Drag motos apart, or regenerate with **Required Races Between Motos**.
 
 ### Reordering
-Drag the grip handle (⠿) on any moto card up or down to change its position in the run order. (Reordering on Race Day Management renames the class's motos in order, replacing custom names; reorder here to keep names.)
+Drag the grip handle (⠿) on any moto card up or down to change its position in the run order. (Reordering on Race Day Management renames the class's motos in order, replacing custom names; reorder here to keep names. Enduro tests keep their names either way.) **Race Day Management lists races in the same order as the Schedule**: a finished race keeps its place, and a change made here shows there within about 10 seconds, even on another computer during racing.
 
 ### Time + Laps race format ("Time + 1 Lap")
 Standard MX races run for a set time, then give the leader one or more extra laps after the clock expires.
