@@ -1,3 +1,4 @@
+import { inScheduleOrder } from "@/lib/scheduleOrder";
 import { eventToday } from "@workspace/api-zod";
 import { plural } from "@/lib/plural";
 import { DEFAULT_LINEUP_SOURCE, LineupOptions, lineupSourceBody, type LineupSourceValue } from "@/components/organizer/LineupOptions";
@@ -1735,30 +1736,7 @@ export default function EventSchedule() {
 
   // ── Derived sorted list ──
   const sortedMotos: Moto[] = (() => {
-    const motos = [...rawMotos];
-    if (isCrossCountry) {
-      // For cross-country / hare-and-hound: sort by (group primary's moto_number, staggered_order)
-      // so the entire A-wave sorts before B-wave even when individual moto_numbers are out of order.
-      const groupPrimaryNum = new Map<number, number>();
-      for (const m of motos) {
-        if ((m as any).staggeredGroupId && (m as any).staggeredOrder === 1) {
-          groupPrimaryNum.set((m as any).staggeredGroupId, m.motoNumber ?? 0);
-        }
-      }
-      motos.sort((a, b) => {
-        const aGid = (a as any).staggeredGroupId as number | null;
-        const bGid = (b as any).staggeredGroupId as number | null;
-        const aKey = aGid ? (groupPrimaryNum.get(aGid) ?? a.motoNumber ?? 0) : (a.motoNumber ?? 0);
-        const bKey = bGid ? (groupPrimaryNum.get(bGid) ?? b.motoNumber ?? 0) : (b.motoNumber ?? 0);
-        if (aKey !== bKey) return aKey - bKey;
-        return ((a as any).staggeredOrder ?? 0) - ((b as any).staggeredOrder ?? 0);
-      });
-    } else {
-      motos.sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
-    }
-    if (!localOrder) return motos;
-    const map = new Map(motos.map(m => [m.id, m]));
-    return localOrder.map(id => map.get(id)).filter(Boolean) as Moto[];
+    return inScheduleOrder(rawMotos, localOrder);
   })();
 
   // ── Multi-class conflict detection ──
