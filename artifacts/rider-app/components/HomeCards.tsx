@@ -5,16 +5,16 @@
  */
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
-import React, { useState } from "react";
-import { Image, StyleSheet, Text, View } from "react-native";
+import React from "react";
+import { StyleSheet, Text, View } from "react-native";
 import { PressableScale } from "@/components/PressableScale";
 
 import { ChartCard, LineChart } from "@/components/charts";
-import { eventImageUri } from "@/components/RaceReport";
 import type { EventHistory } from "@/components/RaceSubScreens";
 import { PositionBadge } from "@/components/RaceStats";
+import { CoverBackdrop } from "@/components/RiderPhoto";
 import { RockyAvatar } from "@/components/RockyAvatar";
-import { PhotoFade, StockBackdrop } from "@/components/StockBackdrop";
+import { PhotoFade } from "@/components/StockBackdrop";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 import { displayDate, placeLabel } from "@/lib/format";
@@ -28,17 +28,18 @@ export interface NextRace {
   eventEndDate?: string | null;
   eventState: string | null;
   eventLocation: string | null;
-  eventImageUrl?: string | null;
   status: string;
   classes: string[];
 }
 
-/** Next race as a photo card; with no race booked, a prompt to find one. */
+/**
+ * Next race over the rider's own background photo (the stock riding photo until
+ * they pick one); with no race booked, a prompt to find one. The event's flyer
+ * belongs on the event page, never here (owner, 2026-12-16).
+ */
 export function NextRaceHero({
-  race, todayYmd, onOpen, onFind,
-}: { race: NextRace | null; todayYmd: string; onOpen: () => void; onFind: () => void }) {
-  const uri = eventImageUri(race?.eventImageUrl);
-  const [photoFailed, setPhotoFailed] = useState(false);
+  race, coverUrl, todayYmd, onOpen, onFind,
+}: { race: NextRace | null; coverUrl: string | null | undefined; todayYmd: string; onOpen: () => void; onFind: () => void }) {
   const label = race ? countdownLabel(race, todayYmd) : null;
   const live = label === "Racing today";
   const date = race?.eventDate
@@ -52,9 +53,7 @@ export function NextRaceHero({
       accessibilityLabel={race ? `Next race: ${race.eventName}, ${label}. Open details.` : "No race booked. Find a race."}
       style={{ marginHorizontal: 16, borderRadius: 20, overflow: "hidden", minHeight: 210, justifyContent: "flex-end", backgroundColor: "#161616" }}
     >
-      {uri && !photoFailed
-        ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoFailed(true)} accessibilityIgnoresInvertColors />
-        : <StockBackdrop />}
+      <CoverBackdrop url={coverUrl} />
       <PhotoFade from={0.15} strength={0.92} />
       <View style={{ padding: 16, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
