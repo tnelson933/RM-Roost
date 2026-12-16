@@ -4,7 +4,7 @@ import { scoringTableUsable } from "../lib/scoringTables";
 import { checkEventName, validateEventInput } from "../lib/validateInput";
 import { normalizeRidersPerGroup } from "../lib/teams";
 import { advanceEventStatuses } from "../lib/eventStatus";
-import { eventToday } from "@workspace/api-zod";
+import { eventToday, registrationCloseToSave } from "@workspace/api-zod";
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { eventsTable, clubsTable, registrationsTable, raceResultsTable, motosTable, eventPublicationTable, discountCategoriesTable, checkinsTable, rfidAssignmentsTable, lapCrossingsTable, splitCrossingsTable, compCodesTable, enduroTimeChecksTable, enduroCheckpointArrivalsTable, eventReaderAssignmentsTable, liabilityWaiverSignaturesTable } from "@workspace/db";
@@ -421,16 +421,15 @@ router.patch("/events/:eventId", async (req, res) => {
     if (req.body[f] !== undefined) updates[f] = req.body[f];
   }
   if (updates.isTest !== undefined) updates.isTest = updates.isTest === true;
-  // Closing registration by hand records the close time, so it stays closed on
-  // race day too (race day takes registrations until the close time). Opening
-  // it by hand clears a close time that has already passed.
-  if (req.body.registrationClose === undefined) {
-    const nowIso = new Date().toISOString();
-    const [cur] = await db.select({ registrationClose: eventsTable.registrationClose }).from(eventsTable).where(eq(eventsTable.id, id));
-    const closesAt = cur?.registrationClose ? new Date(cur.registrationClose) : null;
-    if (updates.status === "registration_closed" && (!closesAt || closesAt > new Date())) updates.registrationClose = nowIso;
-    if (updates.status === "registration_open" && closesAt && closesAt <= new Date()) updates.registrationClose = null;
-  }
+  // Closing or opening registration by hand moves the close time with it.
+  const closeTime = registrationCloseToSave({
+    status: req.body.status,
+    previousStatus,
+    sentClose: req.body.registrationClose,
+    storedClose: before?.registrationClose,
+    opens: req.body.registrationOpen !== undefined ? req.body.registrationOpen : before?.registrationOpen,
+  });
+  if (closeTime !== undefined) updates.registrationClose = closeTime;
   if (updates.groupRace !== undefined) updates.groupRace = !!updates.groupRace;
   if (updates.ridersPerGroup !== undefined) updates.ridersPerGroup = normalizeRidersPerGroup(updates.ridersPerGroup);
   if (updates.groupRace === false) updates.ridersPerGroup = null;

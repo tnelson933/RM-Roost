@@ -96,3 +96,81 @@ test("a completed event moved to a later date reopens", { skip: !hasDb }, async 
   assert.equal(await reload(id), "completed");
   assert.equal(await patch(id, { date: later, status: "completed" }), "registration_open");
 });
+
+// ── Closing and opening registration by hand from the edit form ─────────────
+// The form always sends Closes back, cut to the minute the picker shows.
+const { registrationOpenNow } = await import("./eventStatus");
+const asForm = (iso: string) => `${new Date(iso).toISOString().slice(0, 16)}:00.000Z`;
+const inDays = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString();
+const windowOf = async (id: number) =>
+  (await pool.query("SELECT status, date::text AS date, state, registration_open AS \"registrationOpen\", registration_close AS \"registrationClose\" FROM events WHERE id = $1", [id])).rows[0];
+/** Whether riders could enter once the event has moved to Race Day. */
+const openOnRaceDay = async (id: number) => registrationOpenNow({ ...(await windowOf(id)), status: "race_day" });
+async function eventClosing(id: number, status: string, closes: string | null, opens = openedAt) {
+  await openEvent(id);
+  await pool.query("UPDATE events SET status = $2, registration_open = $3, registration_close = $4 WHERE id = $1", [id, status, opens, closes]);
+}
+
+test("Registration Closed picked in the form stays closed on race day, though Closes was later", { skip: !hasDb }, async () => {
+  const id = BASE + 20;
+  const closes = inDays(10);
+  await eventClosing(id, "registration_open", closes);
+  assert.equal(await patch(id, { status: "registration_closed", registrationOpen: asForm(openedAt), registrationClose: asForm(closes) }), "registration_closed");
+  assert.ok(new Date((await windowOf(id)).registrationClose) <= new Date(), "the close time is recorded as now");
+  assert.equal(await openOnRaceDay(id), false);
+  // Later saves send the recorded time back and leave it closed.
+  const recorded = (await windowOf(id)).registrationClose;
+  assert.equal(await patch(id, { name: "Status test (typo)", status: "registration_closed", registrationClose: asForm(recorded) }), "registration_closed");
+  assert.equal(new Date((await windowOf(id)).registrationClose).getTime(), new Date(recorded).getTime());
+  assert.equal(await openOnRaceDay(id), false);
+});
+
+test("Registration Open picked in the form reopens it, though Closes had passed, through race day", { skip: !hasDb }, async () => {
+  const id = BASE + 21;
+  // Seconds and all: a close recorded by hand isn't on a whole minute.
+  const closes = new Date(Date.now() - 86_400_000).toISOString().slice(0, 17) + "33.123Z";
+  await eventClosing(id, "registration_closed", closes);
+  assert.equal(await patch(id, { status: "registration_open", registrationOpen: asForm(openedAt), registrationClose: asForm(closes) }), "registration_open");
+  assert.equal((await windowOf(id)).registrationClose, null);
+  assert.equal(await reload(id), "registration_open");
+  assert.equal(await openOnRaceDay(id), true);
+});
+
+test("a Closes the organizer changed in the same save is honored", { skip: !hasDb }, async () => {
+  const id = BASE + 22;
+  await eventClosing(id, "registration_open", inDays(10));
+  const sooner = asForm(inDays(5));
+  assert.equal(await patch(id, { status: "registration_closed", registrationClose: sooner }), "registration_closed");
+  assert.equal(new Date((await windowOf(id)).registrationClose).toISOString(), sooner);
+
+  const other = BASE + 23;
+  await eventClosing(other, "registration_closed", inDays(-1));
+  assert.equal(await patch(other, { status: "registration_open", registrationClose: sooner }), "registration_open");
+  assert.equal(new Date((await windowOf(other)).registrationClose).toISOString(), sooner);
+});
+
+test("saving other edits never moves Closes: open through race day stays open, a passed close stays passed", { skip: !hasDb }, async () => {
+  const id = BASE + 24;
+  const closes = inDays(14);
+  await eventClosing(id, "registration_open", closes);
+  assert.equal(await patch(id, { name: "Status test (typo)", status: "registration_open", registrationClose: asForm(closes) }), "registration_open");
+  assert.equal(new Date((await windowOf(id)).registrationClose).getTime(), new Date(closes).getTime());
+  assert.equal(await openOnRaceDay(id), true);
+
+  // The window closed while the form was open: the typo fix doesn't reopen it.
+  const late = BASE + 25;
+  const passed = inDays(-1);
+  await eventClosing(late, "registration_open", passed);
+  await patch(late, { name: "Status test (typo)", status: "registration_open", registrationClose: asForm(passed) });
+  assert.equal(await openOnRaceDay(late), false);
+});
+
+test("closing before registration opens leaves a window the form can save again", { skip: !hasDb }, async () => {
+  const id = BASE + 26;
+  const opens = inDays(3);
+  const closes = inDays(10);
+  await eventClosing(id, "draft", closes, opens);
+  assert.equal(await patch(id, { status: "registration_closed", registrationOpen: asForm(opens), registrationClose: asForm(closes) }), "registration_closed");
+  const w = await windowOf(id);
+  assert.equal(await patch(id, { status: "registration_closed", registrationOpen: asForm(w.registrationOpen), registrationClose: asForm(w.registrationClose) }), "registration_closed");
+});
