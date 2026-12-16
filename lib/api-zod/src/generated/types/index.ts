@@ -218,6 +218,7 @@ export * from './teamMember';
 export * from './teamMemberStatus';
 export * from './upcomingEventItem';
 export * from './upcomingEventItemPhase';
+export * from './upcomingEventItemRaceStyle';
 export * from './updateMe';
 export * from './updatePracticeSessionInput';
 export * from './updatePracticeSessionInputStatus';
