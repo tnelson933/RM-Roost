@@ -7,7 +7,8 @@ import { formatCoords, type Coords } from "@/lib/coords";
 
 // The map behind "Drop a pin on a map" (loaded only when opened). Tap or click
 // the track to drop the pin, drag it to fine-tune, then Use this spot.
-// Satellite helps find a track in the woods; Map shows roads and names.
+// Satellite helps find a track in the woods (with road, city and state names
+// drawn over it); Map is the plain street map.
 
 export interface PinPlace { streetAddress?: string; location?: string; state?: string; zip?: string }
 
@@ -21,6 +22,11 @@ const SATELLITE = {
   attribution: "Imagery &copy; Esri, Maxar, Earthstar Geographics",
   maxZoom: 19,
 };
+/** Drawn over the satellite photo: roads with their names, then state, city and place names. */
+const SATELLITE_LABELS = [
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}",
+  "https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}",
+];
 /** The lower 48, when there's nothing better to start from. */
 const US_CENTER: L.LatLngTuple = [39.5, -98.35];
 
@@ -54,7 +60,7 @@ export default function TrackPinMap({ initial, place, onPick, onCancel }: {
 }) {
   const box = useRef<HTMLDivElement>(null);
   const mapRef = useRef<L.Map | null>(null);
-  const layers = useRef<{ streets: L.TileLayer; satellite: L.TileLayer } | null>(null);
+  const layers = useRef<{ streets: L.Layer; satellite: L.Layer } | null>(null);
   const marker = useRef<L.Marker | null>(null);
   const [pin, setPin] = useState<Coords | null>(initial);
   const [view, setView] = useState<"satellite" | "streets">("satellite");
@@ -65,7 +71,10 @@ export default function TrackPinMap({ initial, place, onPick, onCancel }: {
     if (!box.current) return;
     const map = L.map(box.current, { zoomControl: true, attributionControl: true }).setView(initial ? [initial.lat, initial.lng] : US_CENTER, initial ? 16 : 4);
     const streets = L.tileLayer(STREETS.url, { attribution: STREETS.attribution, maxZoom: STREETS.maxZoom });
-    const satellite = L.tileLayer(SATELLITE.url, { attribution: SATELLITE.attribution, maxZoom: SATELLITE.maxZoom });
+    const satellite = L.layerGroup([
+      L.tileLayer(SATELLITE.url, { attribution: SATELLITE.attribution, maxZoom: SATELLITE.maxZoom }),
+      ...SATELLITE_LABELS.map(url => L.tileLayer(url, { maxZoom: SATELLITE.maxZoom })),
+    ]);
     satellite.addTo(map);
     layers.current = { streets, satellite };
     mapRef.current = map;
