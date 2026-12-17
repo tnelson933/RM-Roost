@@ -3921,6 +3921,9 @@ components:
         trackLng:
           type: ["number", "null"]
           description: Longitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.
+        trackCoordsManual:
+          type: boolean
+          description: True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them.
         streetAddress:
           type: ["string", "null"]
           description: Street address of the track venue.
@@ -4048,6 +4051,12 @@ components:
             waiver: { type: boolean, description: Any waiver the event requires is signed }
             pickup: { type: boolean, description: Nothing to pick up at the gate (rental, RM TrackR, RFID sticker) }
             atTrack: { type: boolean, description: Within 1 mile of the track }
+        trackLat:
+          type: ["number", "null"]
+          description: Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+        trackLng:
+          type: ["number", "null"]
+          description: Longitude of the track. Send with trackLat.
         streetAddress:
           type: string
           description: Street address of the track venue.
@@ -4212,6 +4221,12 @@ components:
             waiver: { type: boolean, description: Any waiver the event requires is signed }
             pickup: { type: boolean, description: Nothing to pick up at the gate (rental, RM TrackR, RFID sticker) }
             atTrack: { type: boolean, description: Within 1 mile of the track }
+        trackLat:
+          type: ["number", "null"]
+          description: Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+        trackLng:
+          type: ["number", "null"]
+          description: Longitude of the track. Send with trackLat.
         streetAddress:
           type: ["string", "null"]
           description: Street address of the track venue.

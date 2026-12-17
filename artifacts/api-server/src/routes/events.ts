@@ -1,4 +1,5 @@
 import { geocodeTrack } from "../lib/geocodeTrack";
+import { EVENT_COORDS_INVALID, eventLocationProblem, readCoordsInput } from "../lib/eventLocation";
 import { copyTrackCourseToEvent, resolveTrackId } from "../lib/trackCourse";
 import { scoringTableUsable } from "../lib/scoringTables";
 import { checkEventName, validateEventInput } from "../lib/validateInput";
@@ -123,6 +124,7 @@ router.get("/events", async (req, res) => {
     quickCheckinRequirements: eventsTable.quickCheckinRequirements,
     trackLat: eventsTable.trackLat,
     trackLng: eventsTable.trackLng,
+    trackCoordsManual: eventsTable.trackCoordsManual,
     streetAddress: eventsTable.streetAddress,
     zip: eventsTable.zip,
     isTest: eventsTable.isTest,
@@ -176,6 +178,14 @@ router.post("/events", async (req, res) => {
     if (blocked) return res.status(400).json({ error: blocked });
   }
   if (!isDraftCreate && (!date || !state)) return res.status(400).json({ error: "Enter the event date and choose a state." });
+  // Where it is: a street address or the organizer's own GPS coordinates (a draft may wait).
+  const givenCoords = readCoordsInput(req.body);
+  if (givenCoords.kind === "invalid") return res.status(400).json({ error: EVENT_COORDS_INVALID, field: "trackLat" });
+  const manualCoords = givenCoords.kind === "set" ? givenCoords : null;
+  if (!isDraftCreate) {
+    const where = eventLocationProblem({ streetAddress, trackLat: manualCoords?.lat, trackLng: manualCoords?.lng, trackCoordsManual: !!manualCoords });
+    if (where) return res.status(400).json({ error: where, field: "streetAddress" });
+  }
 
   // For draft saves, default date to today and state to "TBD"
   const now0 = new Date();
@@ -203,9 +213,9 @@ router.post("/events", async (req, res) => {
 
   const { amaEventId } = req.body;
   // Quick Check-In needs the track's coordinates for the 1-mile check.
-  const trackCoords = quickCheckinEnabled
+  const trackCoords = manualCoords ?? (quickCheckinEnabled
     ? await geocodeTrack({ streetAddress, trackName, location, state: cleanState, zip })
-    : null;
+    : null);
   const [event] = await db.insert(eventsTable).values({
     clubId, name, date: cleanDate, state: cleanState, location, trackName,
     raceClasses: raceClasses || [],
@@ -246,6 +256,7 @@ router.post("/events", async (req, res) => {
     zip: zip || null,
     trackLat: trackCoords?.lat ?? null,
     trackLng: trackCoords?.lng ?? null,
+    trackCoordsManual: !!manualCoords,
     // The library track (picked, or matched by name): its course map comes along.
     trackId: await resolveTrackId(clubId, req.body.trackId, trackName),
   }).returning();
@@ -261,6 +272,17 @@ router.post("/events", async (req, res) => {
     createdAt: event.createdAt.toISOString(),
     clubName: null,
   });
+});
+
+// GET /events-place-lookup?streetAddress=&location=&state=&zip= - organizers only:
+// where to open the pin map (the address, else the city). 404 when nothing matched.
+router.get("/events-place-lookup", async (req, res) => {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+  const place = { streetAddress: text(req.query.streetAddress), location: text(req.query.location), state: text(req.query.state), zip: text(req.query.zip) };
+  if (!place.streetAddress && !place.location && !place.state && !place.zip) return res.status(400).json({ error: "Enter a city or address first." });
+  const found = await geocodeTrack(place);
+  if (!found) return res.status(404).json({ error: "We couldn't find that place on the map. Move the map to the track yourself." });
+  return res.json(found);
 });
 
 router.get("/events/:eventId", async (req, res) => {
@@ -311,6 +333,7 @@ router.get("/events/:eventId", async (req, res) => {
     quickCheckinRequirements: eventsTable.quickCheckinRequirements,
     trackLat: eventsTable.trackLat,
     trackLng: eventsTable.trackLng,
+    trackCoordsManual: eventsTable.trackCoordsManual,
     streetAddress: eventsTable.streetAddress,
     zip: eventsTable.zip,
     isTest: eventsTable.isTest,
@@ -372,7 +395,7 @@ router.patch("/events/:eventId", async (req, res) => {
   const id = Number(req.params.eventId);
 
   // Capture previous status before update; also check club ownership for staff.
-  const [before] = await db.select({ name: eventsTable.name, status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
+  const [before] = await db.select({ name: eventsTable.name, status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, trackLat: eventsTable.trackLat, trackLng: eventsTable.trackLng, trackCoordsManual: eventsTable.trackCoordsManual, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
   const previousStatus = before?.status;
   // Name length only when the name changes, so an older long name doesn't block other edits.
   if (req.body?.name !== undefined && req.body.name !== before?.name) {
@@ -410,6 +433,26 @@ router.patch("/events/:eventId", async (req, res) => {
       const blocked = await cardPaymentsBlocked(before.clubId);
       if (blocked) return res.status(400).json({ error: blocked });
     }
+  }
+
+  // Where it is: coordinates the organizer typed or pinned are theirs; an
+  // event out of draft needs them or a street address.
+  const givenCoords = readCoordsInput(req.body);
+  if (givenCoords.kind === "invalid") return res.status(400).json({ error: EVENT_COORDS_INVALID, field: "trackLat" });
+  // Checked when the location is edited or a draft goes out; never on a bare
+  // status change (Race Day, Mark Completed), so older events keep running.
+  const publishing = req.body.status !== undefined && req.body.status !== "draft" && before?.status === "draft";
+  const touchesLocation = givenCoords.kind !== "absent" || req.body.streetAddress !== undefined || publishing;
+  if (before && touchesLocation) {
+    const nextStatus = req.body.status ?? before.status;
+    const manualAfter = givenCoords.kind === "set" ? true : givenCoords.kind === "clear" ? false : before.trackCoordsManual;
+    const where = nextStatus === "draft" ? null : eventLocationProblem({
+      streetAddress: req.body.streetAddress !== undefined ? req.body.streetAddress : before.streetAddress,
+      trackLat: givenCoords.kind === "set" ? givenCoords.lat : before.trackLat,
+      trackLng: givenCoords.kind === "set" ? givenCoords.lng : before.trackLng,
+      trackCoordsManual: manualAfter,
+    });
+    if (where) return res.status(400).json({ error: where, field: "streetAddress" });
   }
 
   const patchDate = req.body.date ?? before?.date;
@@ -461,8 +504,21 @@ router.patch("/events/:eventId", async (req, res) => {
   const addressFieldsChanged = updates.streetAddress !== undefined || updates.zip !== undefined
     || updates.location !== undefined || updates.state !== undefined || updates.trackName !== undefined;
   const alreadyEnabled = before?.quickCheckinEnabled === true;
-  const shouldGeocode = updates.quickCheckinEnabled === true
-    || (alreadyEnabled && updates.quickCheckinEnabled !== false && addressFieldsChanged);
+  // The organizer's own coordinates win over the address lookup.
+  const keepsManual = givenCoords.kind === "set" || (givenCoords.kind === "absent" && before?.trackCoordsManual === true);
+  if (givenCoords.kind === "set") {
+    updates.trackLat = givenCoords.lat;
+    updates.trackLng = givenCoords.lng;
+    updates.trackCoordsManual = true;
+  } else if (givenCoords.kind === "clear") {
+    updates.trackLat = null;
+    updates.trackLng = null;
+    updates.trackCoordsManual = false;
+  }
+  const quickCheckinOn = updates.quickCheckinEnabled === true || (alreadyEnabled && updates.quickCheckinEnabled !== false);
+  const shouldGeocode = !keepsManual && (updates.quickCheckinEnabled === true
+    || (alreadyEnabled && updates.quickCheckinEnabled !== false && addressFieldsChanged)
+    || (givenCoords.kind === "clear" && quickCheckinOn));
 
   if (shouldGeocode) {
     const eventRow = before ?? (await db.select().from(eventsTable).where(eq(eventsTable.id, id)))[0];
@@ -476,7 +532,7 @@ router.patch("/events/:eventId", async (req, res) => {
       updates.trackLat = coords.lat;
       updates.trackLng = coords.lng;
     }
-  } else if (updates.quickCheckinEnabled === false) {
+  } else if (updates.quickCheckinEnabled === false && !keepsManual) {
     updates.trackLat = null;
     updates.trackLng = null;
   }

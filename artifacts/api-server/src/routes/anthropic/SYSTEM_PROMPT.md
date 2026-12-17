@@ -133,14 +133,14 @@ Platform admins also see a separate section with Users, Clubs, and Notifications
 **Events** → **Create Event** (or **New Event** on the Dashboard). On an existing event: Overview → **Edit** on the "Event Information" card → **Save Changes**.
 
 **Create Event is a step-by-step dialog**, one section at a time, with a progress bar at the top ("Step 2 of 6"):
-1. **Event Basics** — Race Style, Name, Race Date (and End Date for multi-day), Track Name, Street Address, ZIP, City, State, Event Image
+1. **Event Basics** — Race Style, Name, Race Date (and End Date for multi-day), Track Name, Track location (**Street address** with ZIP, or **GPS coordinates**), City, State, Event Image
 2. **Registration & Rules** — Registration Opens / Closes, rider requirements, Scoring Format, AMA Event ID
 3. **Classes & Series** — race classes, Apply Series to All Classes, Brand Contingencies
 4. **Fees & Add-Ons** — Collect Payments, Entry Fee, early sign-up price, RFID Sticker Fee, transponder rentals, Purchase Options
 5. **Timing & Check-In** — Timing technology, Require transponder (or RFID tag #) for check-in, Quick Check-In
 6. **Review & Create** — a summary card for each section, then **Create Event**
 
-Required questions have a red **\***, and each step says "\* Required. Everything else is optional." (or "Everything on this step is optional."). Optional fields are labeled **(optional)**. Required: Race Style, Event Name, Race Date, Track Name, Street Address, ZIP (5 digits), City, State, and (for a super admin) Club. Each class added needs a name, and each purchase option added needs a name and price.
+Required questions have a red **\***, and each step says "\* Required. Everything else is optional." (or "Everything on this step is optional."). Optional fields are labeled **(optional)**. Required: Race Style, Event Name, Race Date, Track Name, the track location (a Street Address with a 5-digit ZIP, or GPS coordinates), City, State, and (for a super admin) Club. Each class added needs a name, and each purchase option added needs a name and price.
 
 **Next** checks the current step first (for example a missing name or state, a blank class name, or registration closing after race day) and stays put, with the problem highlighted, until it's fixed. **Back** goes to the previous step without losing anything, and finished steps in the progress bar can be clicked to jump back. On Review, **Edit** on a card opens that step; the button then reads **Back to Review**. Only **Create Event** on the Review step creates the event. If something is still wrong at that point, the dialog opens the step that needs fixing.
 
@@ -150,7 +150,8 @@ Required questions have a red **\***, and each step says "\* Required. Everythin
 
 Main fields:
 - **Race Style** — Motocross/Supercross, Enduro, or Cross Country/Desert
-- Name, Date, End Date, Track Name, Street Address, ZIP, City, State
+- Name, Date, End Date, Track Name, Street Address or GPS coordinates, ZIP, City, State
+- **Track location (address or GPS):** under **Track location**, pick **Street address** or **GPS coordinates**. One of them is required before the event leaves Draft (a draft can wait). GPS is for tracks without a street address: type or paste the latitude and longitude (like `39.739236, -104.990251`, as Google Maps copies them; `39.7392° N, 104.9903° W` works too), or press **Drop a pin on a map**, tap the track (Satellite or Map view; drag the pin to fine-tune) and press **Use this spot**. The map opens on the address or city already entered. **Check it on Google Maps** opens the spot to confirm it. Riders' directions go straight to the coordinates, and Quick Check-In uses them as given (they're never replaced by an address lookup, and stay when Quick Check-In is turned off). Switching back to Street address drops the coordinates. Message "Enter the track's street address or its GPS coordinates." = neither is filled in.
 - **Track library:** in Create Event, picking a track chip, or typing the name of a track already in the library, fills in its street address, ZIP, city and state. A track name that isn't in the library is saved to it (with the address, ZIP, city and state) when the event is created, so it fills in next time. Changing the address of a library track on the form updates the library too.
 - **Timing technology** (every race type, on the Timing & Check-In step): **RM TrackR transponders**, **RFID stickers** or **Both**. Check-in shows only the numbers it needs: RM TrackR only, RFID only, or both (with Both, either number times a rider). A club's first event starts on RM TrackR; after that a new event starts on whatever the club picked for its most recent event. Changing it on any event changes it for that event only.
 - **Require transponder (or RFID tag #) for check-in** (checkbox, every race type): when on, a rider can't be checked in until their registration or rider profile has a number of the kind the timing technology uses (an RM TrackR number, an RFID tag number, or either one with Both). The check-in page marks those riders with a red "… number needed to check in" notice and **Enter RM TrackR Transponder #** / **Enter RFID tag #** buttons so staff can type or scan it right there, then check them in. The server refuses the check-in too (also on the desktop app offline and for Quick Check-In), so it can't be skipped. A group race team needs every member's number. On RM TrackR-only events riders are also asked at registration for their number, a rental or a purchase; with RFID or Both they're only asked at check-in (stickers are handed out at the gate).
@@ -503,7 +504,7 @@ In the RM Roost desktop app, check-in works offline and syncs to the cloud when 
 ### Quick Check-In (Rider App self-service)
 Organizers can turn on **Quick Check-In** per event so riders check themselves in from the Rider App instead of waiting at the gate.
 
-**How to turn it on:** in the Create Event dialog, or event → **Overview** → **Quick Check-In** → **Enable** (also in the event Edit form). RM Roost looks up the track's location from its address when you save; add the street address, city and ZIP for the best match. If the track can't be found, the Overview shows a warning: riders then don't get the arrival alert and the 1-mile check is skipped, so add the address and save again.
+**How to turn it on:** in the Create Event dialog, or event → **Overview** → **Quick Check-In** → **Enable** (also in the event Edit form). RM Roost looks up the track's location from its address when you save; add the street address, city and ZIP for the best match. If the event's location is set by **GPS coordinates** (Edit → Track location), those are used exactly and no lookup happens. If the track can't be found, the Overview shows a warning: riders then don't get the arrival alert and the 1-mile check is skipped, so add the address and save again.
 
 **What riders get on race day:**
 - **Race-morning push** (from 7 AM local time at the track, once per rider per event, for riders who have the app with notifications on): "Skip the check-in line… open RM Roost when you get to the track and tap Check In."

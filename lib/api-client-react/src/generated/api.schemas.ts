@@ -474,6 +474,8 @@ export interface Event {
      * @nullable
      */
   trackLng?: number | null;
+  /** True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them. */
+  trackCoordsManual?: boolean;
   /**
      * Street address of the track venue.
      * @nullable
@@ -610,6 +612,16 @@ export interface EventInput {
      * @nullable
      */
   quickCheckinRequirements?: EventInputQuickCheckinRequirements;
+  /**
+     * Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+     * @nullable
+     */
+  trackLat?: number | null;
+  /**
+     * Longitude of the track. Send with trackLat.
+     * @nullable
+     */
+  trackLng?: number | null;
   /** Street address of the track venue. */
   streetAddress?: string;
   /** ZIP code of the track venue. */
@@ -763,6 +775,16 @@ export interface EventUpdate {
      * @nullable
      */
   quickCheckinRequirements?: EventUpdateQuickCheckinRequirements;
+  /**
+     * Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+     * @nullable
+     */
+  trackLat?: number | null;
+  /**
+     * Longitude of the track. Send with trackLat.
+     * @nullable
+     */
+  trackLng?: number | null;
   /**
      * Street address of the track venue.
      * @nullable

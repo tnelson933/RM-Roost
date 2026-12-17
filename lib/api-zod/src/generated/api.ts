@@ -545,6 +545,7 @@ export const ListEventsResponseItem = zod.object({
 }).nullish().describe('What riders need to Quick Check-In. Each key is on unless set to false; null means all on.'),
   "trackLat": zod.number().nullish().describe('Latitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
   "trackLng": zod.number().nullish().describe('Longitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
+  "trackCoordsManual": zod.boolean().optional().describe('True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them.'),
   "streetAddress": zod.string().nullish().describe('Street address of the track venue.'),
   "zip": zod.string().nullish().describe('ZIP code of the track venue.'),
   "isTest": zod.boolean().optional().describe('Test event. Hidden from public lists and search (still opens by direct link and for its own club). Optional; older servers leave it out.'),
@@ -608,6 +609,8 @@ export const CreateEventBody = zod.object({
   "pickup": zod.boolean().optional().describe('Nothing to pick up at the gate (rental'),
   "atTrack": zod.boolean().optional().describe('Within 1 mile of the track')
 }).nullish().describe('What riders need to Quick Check-In. Each key is on unless set to false; null means all on.'),
+  "trackLat": zod.number().nullish().describe('Latitude of the track. The organizer\'s own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer\'s coordinates.'),
+  "trackLng": zod.number().nullish().describe('Longitude of the track. Send with trackLat.'),
   "streetAddress": zod.string().optional().describe('Street address of the track venue.'),
   "zip": zod.string().optional().describe('ZIP code of the track venue.'),
   "requireLiabilityWaiver": zod.boolean().optional().describe('When true, riders must e-sign the club liability waiver.'),
@@ -706,6 +709,7 @@ export const GetEventResponse = zod.object({
 }).nullish().describe('What riders need to Quick Check-In. Each key is on unless set to false; null means all on.'),
   "trackLat": zod.number().nullish().describe('Latitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
   "trackLng": zod.number().nullish().describe('Longitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
+  "trackCoordsManual": zod.boolean().optional().describe('True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them.'),
   "streetAddress": zod.string().nullish().describe('Street address of the track venue.'),
   "zip": zod.string().nullish().describe('ZIP code of the track venue.'),
   "isTest": zod.boolean().optional().describe('Test event. Hidden from public lists and search (still opens by direct link and for its own club). Optional; older servers leave it out.'),
@@ -780,6 +784,8 @@ export const UpdateEventBody = zod.object({
   "pickup": zod.boolean().optional().describe('Nothing to pick up at the gate (rental'),
   "atTrack": zod.boolean().optional().describe('Within 1 mile of the track')
 }).nullish().describe('What riders need to Quick Check-In. Each key is on unless set to false; null means all on.'),
+  "trackLat": zod.number().nullish().describe('Latitude of the track. The organizer\'s own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer\'s coordinates.'),
+  "trackLng": zod.number().nullish().describe('Longitude of the track. Send with trackLat.'),
   "streetAddress": zod.string().nullish().describe('Street address of the track venue.'),
   "zip": zod.string().nullish().describe('ZIP code of the track venue.')
 })
@@ -864,6 +870,7 @@ export const UpdateEventResponse = zod.object({
 }).nullish().describe('What riders need to Quick Check-In. Each key is on unless set to false; null means all on.'),
   "trackLat": zod.number().nullish().describe('Latitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
   "trackLng": zod.number().nullish().describe('Longitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
+  "trackCoordsManual": zod.boolean().optional().describe('True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them.'),
   "streetAddress": zod.string().nullish().describe('Street address of the track venue.'),
   "zip": zod.string().nullish().describe('ZIP code of the track venue.'),
   "isTest": zod.boolean().optional().describe('Test event. Hidden from public lists and search (still opens by direct link and for its own club). Optional; older servers leave it out.'),
@@ -2842,6 +2849,7 @@ export const GetClubDashboardResponse = zod.object({
 }).nullish().describe('What riders need to Quick Check-In. Each key is on unless set to false; null means all on.'),
   "trackLat": zod.number().nullish().describe('Latitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
   "trackLng": zod.number().nullish().describe('Longitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.'),
+  "trackCoordsManual": zod.boolean().optional().describe('True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them.'),
   "streetAddress": zod.string().nullish().describe('Street address of the track venue.'),
   "zip": zod.string().nullish().describe('ZIP code of the track venue.'),
   "isTest": zod.boolean().optional().describe('Test event. Hidden from public lists and search (still opens by direct link and for its own club). Optional; older servers leave it out.'),

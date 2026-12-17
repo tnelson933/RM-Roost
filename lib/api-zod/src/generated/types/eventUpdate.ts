@@ -95,6 +95,16 @@ export interface EventUpdate {
      */
   quickCheckinRequirements?: EventUpdateQuickCheckinRequirements;
   /**
+     * Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+     * @nullable
+     */
+  trackLat?: number | null;
+  /**
+     * Longitude of the track. Send with trackLat.
+     * @nullable
+     */
+  trackLng?: number | null;
+  /**
      * Street address of the track venue.
      * @nullable
      */

@@ -1,5 +1,7 @@
 import { EventWaivers } from "@/components/organizer/EventWaivers";
 import { FormSteps } from "@/components/organizer/FormSteps";
+import { EventLocationFields } from "@/components/organizer/EventLocationFields";
+import { COORDS_INVALID, formatCoords, parseCoords } from "@/lib/coords";
 import { useState, useEffect, useMemo, useRef, type FormEvent, type ReactNode } from "react";
 import { removeImageBackground } from "@/lib/removeBackground";
 import { activateOnKey } from "@/lib/activateOnKey";
@@ -52,8 +54,11 @@ const createEventSchema = z.object({
   state: z.string().min(1, "State is required"),
   location: z.string().refine(s => s.trim().length > 0, "City is required"),
   trackName: z.string().refine(s => s.trim().length > 0, "Track name is required"),
-  trackAddress: z.string().refine(s => s.trim().length > 0, "Street address is required"),
-  trackZip: z.string().refine(s => /^\d{5}(-\d{4})?$/.test(s.trim()), "Enter a 5-digit ZIP code"),
+  // Where it is: a street address (with ZIP) or GPS coordinates, one required.
+  locationMode: z.enum(["address", "gps"]).default("address"),
+  trackAddress: z.string().default(""),
+  trackZip: z.string().default(""),
+  trackCoords: z.string().default(""),
   timingTechnology: z.enum(["active_transponder", "rfid", "both"]).default("active_transponder"),
   requireTransponder: z.boolean().default(false),
   groupRace: z.boolean().default(false),
@@ -97,6 +102,12 @@ const createEventSchema = z.object({
 ).superRefine((data, ctx) => {
   const problem = eventDateOrderProblem(data);
   if (problem) ctx.addIssue({ code: "custom", path: [problem.path], message: problem.message });
+  if (data.locationMode === "gps") {
+    if (!parseCoords(data.trackCoords)) ctx.addIssue({ code: "custom", path: ["trackCoords"], message: COORDS_INVALID });
+  } else {
+    if (!data.trackAddress.trim()) ctx.addIssue({ code: "custom", path: ["trackAddress"], message: "Street address is required, or switch to GPS coordinates" });
+    if (!/^\d{5}(-\d{4})?$/.test(data.trackZip.trim())) ctx.addIssue({ code: "custom", path: ["trackZip"], message: "Enter a 5-digit ZIP code" });
+  }
   if (data.groupRace && !data.ridersPerGroup) ctx.addIssue({ code: "custom", path: ["ridersPerGroup"], message: "Enter how many riders are on each team" });
 });
 
@@ -114,7 +125,7 @@ const CREATE_STEPS = [
 type CreateStepId = typeof CREATE_STEPS[number]["id"];
 
 const CREATE_STEP_FIELDS: Record<CreateStepId, (keyof CreateEventValues)[]> = {
-  basics: ["raceStyle", "clubId", "name", "date", "multiDay", "endDate", "state", "location", "trackName", "trackAddress", "trackZip", "groupRace", "ridersPerGroup"],
+  basics: ["raceStyle", "clubId", "name", "date", "multiDay", "endDate", "state", "location", "trackName", "locationMode", "trackAddress", "trackZip", "trackCoords", "groupRace", "ridersPerGroup"],
   registration: ["registrationOpen", "registrationClose", "requireAma", "requireClubId", "noDuplicateBibs", "requireWaiver", "requireLiabilityWaiver", "scoringTableId", "amaEventId"],
   classes: ["raceClasses"],
   fees: ["paymentEnabled", "entryFee", "earlyBirdEnabled", "earlyBirdFee", "earlyBirdEndsAt", "rfidStickerFee", "transponderRentalEnabled", "transponderRentalFee", "purchaseOptions"],
@@ -386,8 +397,10 @@ export default function EventsList() {
       state: "",
       location: "",
       trackName: "",
+      locationMode: "address",
       trackAddress: "",
       trackZip: "",
+      trackCoords: "",
       raceClasses: [],
       // RM TrackR first; replaced by the club's last choice once it loads.
       timingTechnology: "active_transponder",
@@ -586,8 +599,12 @@ export default function EventsList() {
       location: data.location,
       trackName: data.trackName || null,
       trackId: hasTrack ? selectedLibraryTrackId : null,
-      streetAddress: hasTrack ? (manualTrackAddress.trim() || undefined) : undefined,
-      zip: hasTrack ? (manualTrackZip.trim() || undefined) : undefined,
+      ...(data.locationMode === "gps"
+        ? (() => { const c = parseCoords(data.trackCoords); return c ? { trackLat: c.lat, trackLng: c.lng } : {}; })()
+        : {
+          streetAddress: hasTrack ? (manualTrackAddress.trim() || undefined) : undefined,
+          zip: hasTrack ? (manualTrackZip.trim() || undefined) : undefined,
+        }),
       raceStyle: data.raceStyle,
       raceClasses: classes.map(r => r.name.trim()),
       raceClassLimits: classLimits,
@@ -829,8 +846,9 @@ export default function EventsList() {
       ["Event name", v.name.trim() || notSet()],
       ["Race date", raceDate ? (endDate && endDate !== raceDate ? `${raceDate} – ${endDate}` : raceDate) : notSet()],
       ["Track", v.trackName?.trim()
-        ? <>{v.trackName.trim()}{(manualTrackAddress.trim() || manualTrackZip.trim()) && <span className="block text-muted-foreground">{[manualTrackAddress.trim(), manualTrackZip.trim()].filter(Boolean).join(", ")}</span>}</>
+        ? <>{v.trackName.trim()}{v.locationMode !== "gps" && (manualTrackAddress.trim() || manualTrackZip.trim()) && <span className="block text-muted-foreground">{[manualTrackAddress.trim(), manualTrackZip.trim()].filter(Boolean).join(", ")}</span>}</>
         : notSet()],
+      ...(v.locationMode === "gps" ? [["GPS coordinates", (() => { const c = parseCoords(v.trackCoords); return c ? <span className="font-mono">{formatCoords(c)}</span> : notSet(); })()] as [string, ReactNode]] : []),
       ["City / state", [v.location?.trim(), v.state].filter(Boolean).join(", ") || notSet()],
       ["Event image", pendingImageFile ? `${pendingImageFile.name}${removeBgOnCreate ? " (background removed)" : ""}` : notSet("None")],
     ];
@@ -1186,31 +1204,41 @@ export default function EventsList() {
                       )}
                     />
 
-                    {/* Street address + ZIP */}
-                    <div className="grid grid-cols-[1fr_8rem] gap-4">
-                      <FormField
-                        control={form.control}
-                        name="trackAddress"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>Street Address <span className="text-destructive">*</span></FormLabel>
-                            <FormControl><Input placeholder="1234 County Road 5" autoComplete="street-address" {...field} /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                      <FormField
-                        control={form.control}
-                        name="trackZip"
-                        render={({ field }) => (
-                          <FormItem>
-                            <FormLabel>ZIP <span className="text-destructive">*</span></FormLabel>
-                            <FormControl><Input placeholder="80014" inputMode="numeric" autoComplete="postal-code" {...field} /></FormControl>
-                            <FormMessage />
-                          </FormItem>
-                        )}
-                      />
-                    </div>
+                    {/* Where it is: street address + ZIP, or GPS coordinates (typed or a map pin) */}
+                    <EventLocationFields
+                      mode={form.watch("locationMode") ?? "address"}
+                      onModeChange={m => { form.setValue("locationMode", m); form.clearErrors(["trackAddress", "trackZip", "trackCoords"]); }}
+                      coordsText={form.watch("trackCoords") ?? ""}
+                      onCoordsChange={t => { form.setValue("trackCoords", t); if (form.formState.errors.trackCoords) void form.trigger("trackCoords"); }}
+                      coordsError={form.formState.errors.trackCoords?.message ?? null}
+                      place={{ streetAddress: manualTrackAddress, location: form.watch("location"), state: form.watch("state"), zip: manualTrackZip }}
+                      addressFields={
+                          <div className="grid grid-cols-[1fr_8rem] gap-4">
+                            <FormField
+                              control={form.control}
+                              name="trackAddress"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>Street Address <span className="text-destructive">*</span></FormLabel>
+                                  <FormControl><Input placeholder="1234 County Road 5" autoComplete="street-address" {...field} /></FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                            <FormField
+                              control={form.control}
+                              name="trackZip"
+                              render={({ field }) => (
+                                <FormItem>
+                                  <FormLabel>ZIP <span className="text-destructive">*</span></FormLabel>
+                                  <FormControl><Input placeholder="80014" inputMode="numeric" autoComplete="postal-code" {...field} /></FormControl>
+                                  <FormMessage />
+                                </FormItem>
+                              )}
+                            />
+                          </div>
+                      }
+                    />
 
                     {/* City + State */}
                     <div className="grid grid-cols-2 gap-4">

@@ -83,6 +83,8 @@ export const eventsTable = pgTable("events", {
   quickCheckinNotifiedAt: timestamp("quick_checkin_notified_at"),
   trackLat: doublePrecision("track_lat"),
   trackLng: doublePrecision("track_lng"),
+  /** True when the organizer gave the coordinates (typed or a map pin); the address lookup leaves them alone. */
+  trackCoordsManual: boolean("track_coords_manual").notNull().default(false),
   streetAddress: text("street_address"),
   zip: text("zip"),
   /** When the race day stats emails went out (once, when all results became official). */

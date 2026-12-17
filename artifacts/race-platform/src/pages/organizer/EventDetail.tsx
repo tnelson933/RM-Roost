@@ -6,6 +6,8 @@ import { StatusPanel } from "@/components/StatusPanel";
 import { StateSelect } from "@/components/ui/StateSelect";
 import { EventWaivers } from "@/components/organizer/EventWaivers";
 import { FormSteps, type FormStep } from "@/components/organizer/FormSteps";
+import { EventLocationFields, type LocationMode } from "@/components/organizer/EventLocationFields";
+import { COORDS_INVALID, formatCoords, parseCoords } from "@/lib/coords";
 import { useRoute, useLocation } from "wouter";
 import { usePublicOrigin } from "@/lib/publicOrigin";
 import { EmbedWidgetCard } from "@/components/organizer/EmbedWidgetCard";
@@ -217,6 +219,10 @@ export default function EventDetail() {
   const [selectedLibraryTrackId, setSelectedLibraryTrackId] = useState<number | null>(null);
   const [manualTrackAddress, setManualTrackAddress] = useState("");
   const [manualTrackZip, setManualTrackZip] = useState("");
+  // Where it is: a street address or GPS coordinates (typed or a map pin).
+  const [locationMode, setLocationMode] = useState<LocationMode>("address");
+  const [trackCoordsText, setTrackCoordsText] = useState("");
+  const [locationError, setLocationError] = useState<string | null>(null);
 
   const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
   const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
@@ -496,6 +502,14 @@ export default function EventDetail() {
     setEditContingencyBrands(((evt as any)?.contingencyBrands as string[] | null) ?? []);
     setManualTrackAddress((evt as any).streetAddress ?? "");
     setManualTrackZip((evt as any).zip ?? "");
+    // GPS when the organizer gave coordinates, or (the desktop's offline server,
+    // which doesn't keep that flag) when there are coordinates and no address.
+    const lat = (evt as any).trackLat, lng = (evt as any).trackLng;
+    const hasCoords = typeof lat === "number" && typeof lng === "number";
+    const gps = hasCoords && ((evt as any).trackCoordsManual === true || !((evt as any).streetAddress ?? "").trim());
+    setLocationMode(gps ? "gps" : "address");
+    setTrackCoordsText(gps ? formatCoords({ lat, lng }) : "");
+    setLocationError(null);
   };
 
   // Load track library on mount
@@ -543,6 +557,17 @@ export default function EventDetail() {
   };
 
   const onSubmit = (data: FormValues) => {
+    // A street address or GPS coordinates, before the event leaves draft.
+    const pinned = locationMode === "gps" ? parseCoords(trackCoordsText) : null;
+    const whereProblem = locationMode === "gps"
+      ? (pinned ? null : (trackCoordsText.trim() || data.status !== "draft" ? COORDS_INVALID : null))
+      : (data.status !== "draft" && !manualTrackAddress.trim() ? "Enter the track's street address, or switch to GPS coordinates." : null);
+    setLocationError(whereProblem);
+    if (whereProblem) {
+      setEditStep("basics");
+      toast({ title: "Check the event details", description: "Fix the track location in Event Basics.", variant: "destructive" });
+      return;
+    }
     const classNames = data.raceClasses.map((r) => r.name.trim()).filter(Boolean);
     const classLimits: Record<string, number | null> = {};
     const classSeriesMap: Record<string, number[]> = {};
@@ -591,8 +616,14 @@ export default function EventDetail() {
         state: data.state,
         location: data.location,
         trackName: data.trackName || null,
-        streetAddress: data.trackName?.trim() ? (manualTrackAddress.trim() || null) : null,
-        zip: data.trackName?.trim() ? (manualTrackZip.trim() || null) : null,
+        ...(locationMode === "gps" && pinned
+          ? { trackLat: pinned.lat, trackLng: pinned.lng, streetAddress: null, zip: null }
+          : {
+            streetAddress: manualTrackAddress.trim() || null,
+            zip: manualTrackZip.trim() || null,
+            // Back to an address: drop the coordinates the organizer had given.
+            ...((event as any)?.trackCoordsManual ? { trackLat: null, trackLng: null } : {}),
+          }),
         status: data.status,
         raceClasses: classNames,
         raceClassLimits: classLimits,
@@ -989,21 +1020,13 @@ export default function EventDetail() {
                           <FormControl>
                             <Input
                               {...field}
-                              onChange={(e) => { field.onChange(e); setSelectedLibraryTrackId(null); setManualTrackAddress(""); setManualTrackZip(""); }}
+                              onChange={(e) => { field.onChange(e); if (selectedLibraryTrackId) { setSelectedLibraryTrackId(null); setManualTrackAddress(""); setManualTrackZip(""); } }}
                             />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
                       )}
                     />
-                    {/* Street address — shown whenever a track name is entered */}
-                    {form.watch("trackName")?.trim() && (
-                      <Input
-                        placeholder="Street address"
-                        value={manualTrackAddress}
-                        onChange={e => setManualTrackAddress(e.target.value)}
-                      />
-                    )}
                     <div className="grid grid-cols-2 gap-4">
                       <FormField
                         control={form.control}
@@ -1030,15 +1053,36 @@ export default function EventDetail() {
                         )}
                       />
                     </div>
-                    {/* ZIP — shown whenever a track name is entered */}
-                    {form.watch("trackName")?.trim() && (
-                      <Input
-                        placeholder="ZIP code"
-                        value={manualTrackZip}
-                        onChange={e => setManualTrackZip(e.target.value)}
-                        className="w-36"
-                      />
-                    )}
+                    {/* Where it is: street address + ZIP, or GPS coordinates (typed or a map pin) */}
+                    <EventLocationFields
+                      mode={locationMode}
+                      onModeChange={m => { setLocationMode(m); setLocationError(null); }}
+                      coordsText={trackCoordsText}
+                      onCoordsChange={t => { setTrackCoordsText(t); if (locationError && parseCoords(t)) setLocationError(null); }}
+                      coordsError={locationMode === "gps" ? locationError : null}
+                      required={form.watch("status") !== "draft"}
+                      place={{ streetAddress: manualTrackAddress, location: form.watch("location"), state: form.watch("state"), zip: manualTrackZip }}
+                      addressFields={
+                        <div className="grid grid-cols-[1fr_8rem] gap-4">
+                          <div className="space-y-1.5">
+                            <label htmlFor="edit-track-address" className="text-sm font-medium">Street Address {form.watch("status") !== "draft" && <span className="text-destructive">*</span>}</label>
+                            <Input
+                              id="edit-track-address"
+                              placeholder="1234 County Road 5"
+                              autoComplete="street-address"
+                              value={manualTrackAddress}
+                              aria-invalid={!!locationError}
+                              onChange={e => { setManualTrackAddress(e.target.value); if (e.target.value.trim()) setLocationError(null); }}
+                            />
+                            {locationMode === "address" && locationError && <p className="text-sm font-medium text-destructive" role="alert">{locationError}</p>}
+                          </div>
+                          <div className="space-y-1.5">
+                            <label htmlFor="edit-track-zip" className="text-sm font-medium">ZIP</label>
+                            <Input id="edit-track-zip" placeholder="80014" inputMode="numeric" autoComplete="postal-code" value={manualTrackZip} onChange={e => setManualTrackZip(e.target.value)} />
+                          </div>
+                        </div>
+                      }
+                    />
 
                     {/* Group race: each registration is a team that shares one result. */}
                     <FormField

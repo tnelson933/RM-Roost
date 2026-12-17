@@ -170,15 +170,15 @@ test("new events default to RM TrackR, then to the club's last choice", { skip: 
   // EMPTY_CLUB has no events: RM TrackR.
   const first = await call("GET", `/clubs/${EMPTY_CLUB}/timing-technology-default`, undefined, EMPTY_CLUB);
   assert.equal(first.json.timingTechnology, "active_transponder");
-  const created = await call("POST", "/events", { name: "First", date: "2027-02-01", state: "UT" }, EMPTY_CLUB);
+  const created = await call("POST", "/events", { name: "First", date: "2027-02-01", state: "UT", streetAddress: "1 Test Rd" }, EMPTY_CLUB);
   assert.equal(created.status, 201);
   assert.equal(created.json.timingTechnology, "active_transponder");
 
   // Pick RFID: the next event (no technology sent) follows it.
-  const rfidEvent = await call("POST", "/events", { name: "Second", date: "2027-02-08", state: "UT", timingTechnology: "rfid" }, EMPTY_CLUB);
+  const rfidEvent = await call("POST", "/events", { name: "Second", date: "2027-02-08", state: "UT", streetAddress: "1 Test Rd", timingTechnology: "rfid" }, EMPTY_CLUB);
   assert.equal(rfidEvent.json.timingTechnology, "rfid");
   assert.equal((await call("GET", `/clubs/${EMPTY_CLUB}/timing-technology-default`, undefined, EMPTY_CLUB)).json.timingTechnology, "rfid");
-  const third = await call("POST", "/events", { name: "Third", date: "2027-02-15", state: "UT" }, EMPTY_CLUB);
+  const third = await call("POST", "/events", { name: "Third", date: "2027-02-15", state: "UT", streetAddress: "1 Test Rd" }, EMPTY_CLUB);
   assert.equal(third.json.timingTechnology, "rfid");
   // Change it on edit: that becomes the club's default.
   const patched = await call("PATCH", `/events/${third.json.id}`, { timingTechnology: "both" }, EMPTY_CLUB);
