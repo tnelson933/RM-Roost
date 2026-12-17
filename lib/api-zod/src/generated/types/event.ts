@@ -138,6 +138,8 @@ export interface Event {
      * @nullable
      */
   trackLng?: number | null;
+  /** True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them. */
+  trackCoordsManual?: boolean;
   /**
      * Street address of the track venue.
      * @nullable

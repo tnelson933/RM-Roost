@@ -170,7 +170,31 @@ test("closing before registration opens leaves a window the form can save again"
   const opens = inDays(3);
   const closes = inDays(10);
   await eventClosing(id, "draft", closes, opens);
+  await pool.query("UPDATE events SET street_address = '1 Test Rd' WHERE id = $1", [id]);
   assert.equal(await patch(id, { status: "registration_closed", registrationOpen: asForm(opens), registrationClose: asForm(closes) }), "registration_closed");
   const w = await windowOf(id);
   assert.equal(await patch(id, { status: "registration_closed", registrationOpen: asForm(w.registrationOpen), registrationClose: asForm(w.registrationClose) }), "registration_closed");
+});
+
+// Track location (owner request, 2026-12-17): a street address or the organizer's GPS coordinates.
+test("a draft goes out only with a street address or GPS coordinates; race-day status changes never need one", { skip: !hasDb }, async () => {
+  const id = BASE + 27;
+  await eventClosing(id, "draft", inDays(10), inDays(-1));
+  await pool.query("UPDATE events SET street_address = NULL, track_lat = NULL, track_lng = NULL, track_coords_manual = false WHERE id = $1", [id]);
+  const send = (body: object) => fetch(`${base}/events/${id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+  const refused = await send({ status: "registration_open" });
+  assert.equal(refused.status, 400);
+  assert.match(((await refused.json()) as any).error, /street address or its GPS coordinates/);
+  assert.equal((await send({ status: "registration_open", trackLat: 95, trackLng: -105 })).status, 400);
+  const pinned = await send({ status: "registration_open", trackLat: 39.755543, trackLng: -105.2211 });
+  assert.equal(pinned.status, 200);
+  const row = (await pool.query("SELECT track_lat, track_lng, track_coords_manual FROM events WHERE id = $1", [id])).rows[0];
+  assert.deepEqual([row.track_lat, row.track_lng, row.track_coords_manual], [39.755543, -105.2211, true]);
+  // Quick Check-In off keeps the organizer's pin.
+  assert.equal((await send({ quickCheckinEnabled: false })).status, 200);
+  assert.equal((await pool.query("SELECT track_lat FROM events WHERE id = $1", [id])).rows[0].track_lat, 39.755543);
+  // An older event with neither still runs race day.
+  await pool.query("UPDATE events SET track_lat = NULL, track_lng = NULL, track_coords_manual = false WHERE id = $1", [id]);
+  assert.equal((await send({ status: "race_day" })).status, 200);
+  assert.equal((await send({ status: "completed" })).status, 200);
 });
