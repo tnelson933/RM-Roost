@@ -790,6 +790,8 @@ On the Points Scoring Tables page, **Auto DNF — Club-wide Setting** gives ride
 
 **Practice** (sidebar) — standalone live-timed practice sessions, independent of any event. Useful for open practice days where you still want lap tracking.
 
+**A race and a practice can't run at once** (website and desktop app alike): the reader feeds only one, so the other would stop getting laps. Starting a practice while a race (moto, event practice or enduro test) is running asks "A race is currently active… Do you want to finish the race and start this practice?"; **Finish race & start practice** finishes it, the same as its Finish button (results stay unofficial until Review & finalize), and starts the practice. Starting or reopening a race while a practice runs asks "Practice … is currently active. Do you want me to end the practice so you can start this race?"; **End practice & start race** does that. Cancel leaves both as they were.
+
 ### Creating a session
 Click the **+** icon ("New session") → enter a **Session name** → choose a track from your **Track Library** (or type a track name; a track is required) → optional **Practice length in minutes** (1–240; blank = no timer) → **Add**. The session starts **live immediately** and begins timing; any other live session is ended automatically.
 

@@ -19,6 +19,7 @@ import { existingRaces, loadLineupRiders, loadSeedData, optionalId } from "../li
 import { sseBroadcast, buildLeaderboard, publishTimingSnapshot, resetSharedAnnouncer } from "./timing";
 import { withMotoLock } from "../services/timing/motoLock";
 import { shouldPublishAnnouncerSnapshotForMotoPatch } from "../lib/announcerLifecycle";
+import { activePracticeForClub, practiceActiveBody } from "../lib/timingConflicts";
 import { alertFollowersMotoStarted } from "../lib/raceStartAlerts";
 import { callerOwnsClub } from "../middleware/accessControl";
 import { sendRaceDayStats } from "../lib/raceDayStats";
@@ -252,6 +253,12 @@ router.patch("/motos/:motoId", async (req, res) => {
     if (!MOTO_STATUSES.has(req.body.status)) {
       return res.status(400).json({ error: "That moto status isn't valid. Refresh the Motos page and try again." });
     }
+    // A live practice session would stop getting reads: the page asks to end it first.
+    if (req.body.status === "in_progress" && existingFormat.status !== "in_progress") {
+      const clubId = await getMotoClubId(id);
+      const practice = clubId !== null ? await activePracticeForClub(clubId) : null;
+      if (practice) return res.status(409).json(practiceActiveBody(practice));
+    }
     updates.status = req.body.status;
     if (req.body.status === "in_progress") {
       // Idempotent start: only anchor startedAt the first time a moto goes live.
@@ -354,6 +361,9 @@ router.post("/motos/:motoId/reopen", async (req, res) => {
   if (!moto) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   if (!callerOwnsClub(res, await getEventClubId(moto.eventId))) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   if (moto.status !== "completed") return res.status(409).json({ error: "Only a finished moto can be reopened." });
+  const reopenClubId = await getEventClubId(moto.eventId);
+  const livePractice = reopenClubId != null ? await activePracticeForClub(reopenClubId) : null;
+  if (livePractice) return res.status(409).json(practiceActiveBody(livePractice));
   if (moto.timeLimitMs != null && moto.type !== "enduro_test") {
     return res.status(409).json({ error: "A timed race can't be reopened: its clock has run out and would finish it again. Fix its results in Review & finalize instead." });
   }
