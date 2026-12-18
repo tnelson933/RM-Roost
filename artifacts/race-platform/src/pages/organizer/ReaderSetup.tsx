@@ -637,7 +637,7 @@ export default function ReaderSetup() {
   });
   // Until /api/config/connector-release answers, link to the releases page
   // rather than a pinned version that goes stale.
-  const RELEASES_PAGE = "https://github.com/tnelson933/RMMX-Tracker/releases";
+  const RELEASES_PAGE = "https://github.com/tnelson933/RM-Roost-Downloads/releases";
   const [connectorDl, setConnectorDl] = useState({ macArm: RELEASES_PAGE, macX64: RELEASES_PAGE, windows: RELEASES_PAGE });
   useEffect(() => {
     fetch("/api/config/connector-release")

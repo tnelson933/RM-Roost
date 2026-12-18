@@ -27,10 +27,10 @@ import { STATE_CENTROIDS, STATE_NAME_TO_CODE, normalizeState } from "@/lib/state
 import { markMorphSource } from "@/lib/viewTransition";
 import { HeroRoost } from "@/components/public/HeroRoost";
 
-const FALLBACK_TAG = "desktop-v1.0.111";
-const FALLBACK_BASE = `https://github.com/tnelson933/RMMX-Tracker/releases/download/${FALLBACK_TAG}`;
-const CONNECTOR_FALLBACK_TAG = "connector-v1.0.16";
-const CONNECTOR_FALLBACK_BASE = `https://github.com/tnelson933/RMMX-Tracker/releases/download/${CONNECTOR_FALLBACK_TAG}`;
+const FALLBACK_TAG = "desktop-v1.0.142";
+const FALLBACK_BASE = `https://github.com/tnelson933/RM-Roost-Downloads/releases/download/${FALLBACK_TAG}`;
+const CONNECTOR_FALLBACK_TAG = "connector-v1.0.29";
+const CONNECTOR_FALLBACK_BASE = `https://github.com/tnelson933/RM-Roost-Downloads/releases/download/${CONNECTOR_FALLBACK_TAG}`;
 
 function registrationBadge(status: string) {
   if (status === "registration_open") return { label: "REG. OPEN", className: "bg-green-600 text-white" };
@@ -327,9 +327,9 @@ export default function Home() {
   const [showAllUpcoming, setShowAllUpcoming] = useState(false);
   const userLocation = useUserLocation();
   const [downloads, setDownloads] = useState({
-    macArm:  `${FALLBACK_BASE}/RM-Tracker-arm64.dmg`,
-    macX64:  `${FALLBACK_BASE}/RM-Tracker-x64.dmg`,
-    windows: `${FALLBACK_BASE}/RM-Tracker-Setup.exe`,
+    macArm:  `${FALLBACK_BASE}/RM-Roost-arm64.dmg`,
+    macX64:  `${FALLBACK_BASE}/RM-Roost-x64.dmg`,
+    windows: `${FALLBACK_BASE}/RM-Roost-Setup.exe`,
   });
   const [connectorDownloads, setConnectorDownloads] = useState({
     macArm:  `${CONNECTOR_FALLBACK_BASE}/RM-Connect-arm64.dmg`,

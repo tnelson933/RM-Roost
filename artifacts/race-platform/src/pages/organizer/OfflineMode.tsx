@@ -8,8 +8,8 @@ import { WifiOff, Download, CheckCircle2, Monitor, Apple, Radio, RefreshCw, Clou
 // server, connects to timing hardware over a local network, and syncs back to
 // the cloud when internet returns. This page only points organizers to it.
 
-const FALLBACK_TAG = "desktop-v1.0.111";
-const FALLBACK_BASE = `https://github.com/tnelson933/RMMX-Tracker/releases/download/${FALLBACK_TAG}`;
+const FALLBACK_TAG = "desktop-v1.0.142";
+const FALLBACK_BASE = `https://github.com/tnelson933/RM-Roost-Downloads/releases/download/${FALLBACK_TAG}`;
 
 interface DesktopDownloads { macArm: string; macX64: string; windows: string }
 
@@ -31,9 +31,9 @@ export default function OfflineMode() {
     typeof (window as unknown as { electronAPI?: unknown }).electronAPI !== "undefined";
   const platform = detectPlatform();
   const [downloads, setDownloads] = useState<DesktopDownloads>({
-    macArm:  `${FALLBACK_BASE}/RM-Tracker-arm64.dmg`,
-    macX64:  `${FALLBACK_BASE}/RM-Tracker-x64.dmg`,
-    windows: `${FALLBACK_BASE}/RM-Tracker-Setup.exe`,
+    macArm:  `${FALLBACK_BASE}/RM-Roost-arm64.dmg`,
+    macX64:  `${FALLBACK_BASE}/RM-Roost-x64.dmg`,
+    windows: `${FALLBACK_BASE}/RM-Roost-Setup.exe`,
   });
 
   useEffect(() => {
