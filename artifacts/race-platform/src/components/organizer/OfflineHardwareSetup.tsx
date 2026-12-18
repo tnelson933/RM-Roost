@@ -137,7 +137,7 @@ export function ConnectionModeChooser({ tech }: { tech: Tech }) {
           {api.readers && " Timing with more than one reader (a finish line plus section or split readers)? Add each one here and give it a name."}
         </p>
       </div>
-      <OfflineHardwareSetup tech={tech} api={api} />
+      {api.readers ? <ReaderFinder api={api} readers={api.readers} /> : <OfflineHardwareSetup tech={tech} api={api} />}
     </section>
     {api.readers && <ReadersPanel readers={api.readers} />}
     </>
@@ -413,6 +413,205 @@ function ActiveConnect({ api, address }: { api: DesktopApi; address: string }) {
           <p>Pass an RM TrackR Transponder through the loop: <strong>{status!.passingCount}</strong> passings so far. Use the RM TrackR diagnostic below for a full crossing test.</p>
         </div>
       )}
+    </div>
+  );
+}
+
+// ── Find readers (works like RM Connect) ─────────────────────────────────────
+
+const READER_MODEL: Record<RfidHardware, string> = { impinj: "Impinj RFID reader", zebra: "Zebra RFID reader", generic: "RFID reader" };
+
+function deviceTitle(d: DiscoveredDevice): string {
+  return d.kind === "active_transponder" ? "RM TrackR Reader" : READER_MODEL[d.hardware ?? "generic"];
+}
+
+/** Same rule as the desktop and RM Connect: guess the RFID make from its name. */
+function hardwareFromName(name: string | null | undefined): RfidHardware {
+  if (name && /impinj/i.test(name)) return "impinj";
+  if (name && /zebra|fx7500|fx9600/i.test(name)) return "zebra";
+  return "generic";
+}
+
+/**
+ * Searches this computer's network as soon as it opens and lists every reader
+ * it finds, each with a name box and an Add button, as RM Connect does. Readers
+ * already on this computer are marked, and connected ones aren't probed (the
+ * scan skips them), so a live session is never disturbed.
+ */
+function ReaderFinder({ api, readers }: { api: DesktopApi; readers: ReadersApi }) {
+  const [devices, setDevices] = useState<DiscoveredDevice[] | null>(null);
+  const [summary, setSummary] = useState("");
+  const [searching, setSearching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [added, setAdded] = useState<ReaderStatus[]>([]);
+  const [info, setInfo] = useState<NetworkInfo | null>(null);
+  const [manual, setManual] = useState("");
+
+  useEffect(() => {
+    readers.list().then(setAdded).catch(() => {});
+    const off = readers.onChanged(setAdded);
+    search();
+    return off;
+  }, []);
+
+  async function search() {
+    setSearching(true);
+    setError(null);
+    setDevices(null);
+    setSummary("Searching this computer's network for readers…");
+    try {
+      const [result, net] = await Promise.all([api.network.scan(), api.network.getInfo().catch(() => null)]);
+      if (net) setInfo(net);
+      setDevices(result.devices);
+      setSummary(result.devices.length
+        ? `Found ${result.devices.length} reader${result.devices.length === 1 ? "" : "s"}.`
+        : "No readers found on this computer's network.");
+    } catch (err) {
+      setSummary("");
+      setError(errorText(err));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  async function checkManual() {
+    const address = manual.trim();
+    if (!address) { setError("Enter the reader's IP address, e.g. 192.168.1.200."); return; }
+    setSearching(true);
+    setError(null);
+    setSummary(`Checking ${address}…`);
+    try {
+      const result = await api.network.probe(address);
+      if (!result.resolved) { setSummary(""); setError(`Couldn't find "${address}" on this network. Check the cable and the address.`); return; }
+      if (!result.kinds.length) {
+        setSummary("");
+        setError(`${result.resolved} answers, but no reader is accepting connections there. Make sure it's on and set up (RM TrackR: TCP server mode; RFID: LLRP), then wait a minute.`);
+        return;
+      }
+      setDevices(result.kinds.map(kind => ({
+        address: result.resolved!, port: kind === "rfid" ? 5084 : 55555, kind, hostname: address !== result.resolved ? address : null,
+        adapter: "", hardware: kind === "rfid" ? hardwareFromName(address) : null,
+      })));
+      setSummary(`Found a reader at ${result.resolved}.`);
+    } catch (err) {
+      setSummary("");
+      setError(errorText(err));
+    } finally {
+      setSearching(false);
+    }
+  }
+
+  const linkLocal = info?.adapters.some(a => a.kind === "link-local") ?? false;
+  const ownAddresses = (info?.adapters ?? []).filter(a => a.kind !== "other").map(a => a.address);
+  const noneFound = devices !== null && devices.length === 0 && !searching;
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="text-sm flex items-center gap-2 min-w-0">
+          {searching ? <Loader2 size={14} className="animate-spin shrink-0" /> : <Radar size={14} className="shrink-0 text-muted-foreground" />}
+          {summary}
+        </p>
+        <Button size="sm" variant="outline" className="gap-1.5 ml-auto" onClick={search} disabled={searching}>
+          <RefreshCw size={13} /> Search again
+        </Button>
+      </div>
+
+      {devices?.map(d => (
+        <FoundReader key={`${d.address}:${d.port}`} device={d} readers={readers}
+          existing={added.find(r => r.address.trim() === d.address && (r.kind === "rfid") === (d.kind === "rfid")) ?? null} />
+      ))}
+
+      {noneFound && (
+        <div className="rounded-lg border border-amber-500/30 bg-amber-500/5 px-4 py-3 text-sm space-y-1.5">
+          <p className="font-medium">Nothing answered. Check:</p>
+          <ul className="list-disc pl-5 space-y-1 text-muted-foreground">
+            <li>The reader and this computer are on the same router or Wi-Fi. Any router works, even without internet.{ownAddresses.length > 0 && <> This computer is at <span className="font-mono">{ownAddresses.join(", ")}</span>; the reader's address should start with the same first three numbers.</>}</li>
+            <li>RM TrackR: <strong className="text-foreground">Config → Network</strong> is set to TCP server mode. Its address is under <strong className="text-foreground">Config → About</strong>.</li>
+            <li>RFID readers (Impinj, Zebra) have power over Ethernet (a PoE switch or injector).</li>
+            <li>It's been about a minute since the reader powered on. Then press Search again.</li>
+          </ul>
+        </div>
+      )}
+      {linkLocal && !searching && (
+        <p className="text-xs text-amber-700 dark:text-amber-400">This computer has a 169.254 address, so it isn't on a router. Connect it and the reader to a router, then search again.</p>
+      )}
+      {error && <p className="text-sm text-destructive">{error}</p>}
+
+      <div className="pt-1">
+        <p className="text-xs text-muted-foreground mb-1.5">Know the reader's address? Enter it instead.</p>
+        <div className="flex gap-2">
+          <Input value={manual} onChange={e => { setManual(e.target.value); setError(null); }}
+            onKeyDown={e => { if (e.key === "Enter") checkManual(); }}
+            placeholder="IP or hostname, e.g. 192.168.1.200" className="font-mono h-9 text-sm" />
+          <Button size="sm" variant="outline" className="h-9" onClick={checkManual} disabled={searching || !manual.trim()}>Check</Button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FoundReader({ device, readers, existing }: { device: DiscoveredDevice; readers: ReadersApi; existing: ReaderStatus | null }) {
+  const isActive = device.kind === "active_transponder";
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [done, setDone] = useState<string | null>(null);
+
+  async function add() {
+    setBusy(true);
+    setError(null);
+    try {
+      const reader = await readers.add({
+        name: name.trim() || undefined,
+        kind: isActive ? "rm_trackr" : "rfid",
+        address: device.address,
+        hardware: isActive ? undefined : (device.hardware ?? "generic"),
+      });
+      try {
+        await readers.connect(reader.id);
+        setDone(`Added as “${reader.name}” and connected. It's in the reader list below.`);
+      } catch {
+        setDone(`Added as “${reader.name}”. It isn't answering yet; this computer keeps trying by itself.`);
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className={`rounded-lg border px-4 py-3 space-y-2 ${existing || done ? "border-emerald-500/30 bg-emerald-500/5" : "bg-background/40"}`}>
+      <div className="flex items-start gap-2">
+        <CheckCircle2 size={16} className="mt-0.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+        <div className="min-w-0">
+          <p className="text-sm font-semibold">{deviceTitle(device)} at <span className="font-mono">{device.address}</span></p>
+          {device.hostname && device.hostname !== device.address && <p className="text-xs text-muted-foreground truncate">{device.hostname}</p>}
+        </div>
+      </div>
+      {existing ? (
+        <p className="text-sm text-emerald-700 dark:text-emerald-400">Already added as “{existing.name}”.</p>
+      ) : done ? (
+        <p className="text-sm text-emerald-700 dark:text-emerald-400">{done}</p>
+      ) : (
+        <>
+          <div className="flex flex-wrap gap-2">
+            <Input value={name} onChange={e => setName(e.target.value)} maxLength={60}
+              onKeyDown={e => { if (e.key === "Enter" && !busy) add(); }}
+              placeholder={isActive ? "Name (blank: RM TrackR Reader)" : "Name, e.g. Finish line or Section 3 start"}
+              className="h-9 text-sm w-72" />
+            <Button size="sm" className="h-9 gap-1.5" onClick={add} disabled={busy}>
+              {busy ? <Loader2 size={14} className="animate-spin" /> : <Plus size={14} />} Add reader
+            </Button>
+          </div>
+          <p className="text-xs text-muted-foreground">
+            {isActive ? "Leave the name blank for “RM TrackR Reader”, or name it for where it sits, e.g. Finish line. You can rename it any time."
+              : "Name it after where it sits on the course."}
+          </p>
+        </>
+      )}
+      {error && <p className="text-sm text-destructive">{error}</p>}
     </div>
   );
 }

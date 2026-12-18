@@ -121,6 +121,7 @@ Everyday pages are listed first (Dashboard, Events, Practice, Riders, Race Day D
 - **Race Day Display** — jumbotron / announcer display link
 - **Reader Setup** — RM Connect download and setup steps, your readers with live status, tag scanner
 - **Offline Mode** — download the RM Roost desktop app for race days without internet
+  - In the desktop app, **Reader Setup** connects readers itself (no RM Connect needed). Like RM Connect, it searches this computer's network as soon as the page opens and lists every RM TrackR and RFID reader it finds; readers already added say "Already added as …". Type a name (blank = "RM TrackR Reader") and press **Add reader**; it connects right away and shows under **Readers on this computer**. **Search again** re-checks, and **Know the reader's address? Enter it instead** checks one address. Nothing found: the reader and laptop must share a router (no internet needed), the RM TrackR must be in TCP server mode (Config → Network), RFID readers need PoE, and wait about a minute after power-up.
 - **Admin** — club settings in tabs along the top: **Forms** (rider acknowledgement form, liability waiver), **Track Library** (tracks and their course maps), **Rentals** (rental transponder inventory), **Sell Items** (what the club sells; see below), **Race Classes** (default classes), **Brand Contingencies**. The open tab is kept in the link (e.g. `/team?tab=tracks`).
 - **Staff** — invite staff and choose which pages each can open; gate schedule link for staff
 
