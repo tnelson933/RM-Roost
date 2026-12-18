@@ -210,7 +210,7 @@ Main fields:
 - **Not supported yet:** practice sessions don't use team rosters.
 - **Desktop app:** teams registered on the desktop app, their team name, and the numbers entered at its check-in sync to the cloud, and teams and numbers entered on the website sync down to the desktop app.
 
-**Event widget** (Overview → **Embed Widget**): live race results for the club's website: visitors search by name and browse class standings and lap history, updating during racing. Pick **Small** / **Medium** / **Large**, **Copy** the embed code, or **Open standalone**. It doesn't take registrations; share the Registration Link for that.
+**Event widget** (Overview → **Embed Widget**): live race results for the club's website, updating during racing. Each class has an **Overall** tab with every rider (when a main event has run, its finishers come first and everyone else follows by their heats) and a tab for every race run (Heat, Main Event, Moto 1, Moto 2…) with that race's full finishing order; visitors can search by name and tap a rider for their laps in every race. Pick **Small** / **Medium** / **Large**, **Copy** the embed code, or **Open standalone**. It doesn't take registrations; share the Registration Link for that.
 
 ---
 
@@ -1157,7 +1157,7 @@ Rider messages forwarded to you: "Registration … isn't open / has closed" → 
 ## Embeddable Widgets
 
 - **Series Widget** — on the Series page. Copy the iframe snippet into your club's website; choose a Small, Medium, or Large height, or **Open standalone** to preview. It updates as standings change.
-- **Event widget** — event Overview → **Embed Widget**: live results only (search, class standings, lap history), not registration.
+- **Event widget** — event Overview → **Embed Widget**: live results only (search, each class's Overall plus every heat, main and moto, lap history), not registration. The Series Widget's race results work the same way.
 
 ---
 
