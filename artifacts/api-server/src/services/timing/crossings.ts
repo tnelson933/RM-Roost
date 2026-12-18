@@ -49,6 +49,31 @@ import { publishTimingSnapshot } from "./announcer";
 /** The database or the open transaction a crossing is saved in (all or nothing). */
 type Queryable = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** The new crossing got an id the desktop sync saved at the same moment. */
+function isCrossingIdCollision(err: unknown): boolean {
+  const e = err as { code?: string; constraint?: string; cause?: { code?: string; constraint?: string } } | null;
+  const code = e?.code ?? e?.cause?.code;
+  const constraint = e?.constraint ?? e?.cause?.constraint;
+  return code === "23505" && constraint === "lap_crossings_pkey";
+}
+
+/**
+ * Runs a crossing save again when its new id was just taken by a desktop sync
+ * (both number crossings from the same place). The sync moves the id counter
+ * past the ids it keeps, so a retry gets a free one. The save is one
+ * transaction, so a retry starts clean.
+ */
+export async function retryOnCrossingIdCollision<T>(save: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await save();
+    } catch (err) {
+      if (attempt >= attempts || !isCrossingIdCollision(err)) throw err;
+      logger.warn({ attempt }, "crossing id was taken by a desktop sync; saving again");
+    }
+  }
+}
+
 async function updateRaceResultPositions(ids: number[], q: Queryable = db) {
   if (ids.length === 0) return;
   const positionCases = sql.join(
@@ -432,7 +457,7 @@ export async function _processCrossing(opts: {
 
     // Store the read, rebuild the rider's runs and result (in their own class)
     // and re-rank the test within each class, all or nothing.
-    const crossing = await db.transaction(async (tx) => {
+    const crossing = await retryOnCrossingIdCollision(() => db.transaction(async (tx) => {
       const [inserted] = await tx
         .insert(lapCrossingsTable)
         .values({ eventId: moto.eventId, motoId, riderId, rfidNumber: normalizeTag(rfidNumber), crossingTime, lapNumber, lapTimeMs: elapsedMs, readerId: readerId ?? null, antennaId: antennaId ?? null })
@@ -440,7 +465,7 @@ export async function _processCrossing(opts: {
       await rescoreEnduroRider(moto, riderId, tx);
       await rerankEnduroTest(motoId, undefined, tx);
       return inserted;
-    });
+    }));
     broadcastCrossingAccepted({ motoId, crossingId: crossing.id, lapNumber, lapTimeMs: elapsedMs, crossingTime, readerId, readerReceivedAt, ingestStartedAt });
 
     const enduroSnapshot = await buildLeaderboard(motoId);
@@ -460,7 +485,7 @@ export async function _processCrossing(opts: {
 
   // 3-5 are saved all or nothing: a failure part-way leaves no half-recorded lap.
   const tag = normalizeTag(rfidNumber);
-  const saved = await db.transaction(async (tx) => {
+  const saved = await retryOnCrossingIdCollision(() => db.transaction(async (tx) => {
     // 3. A tag read before it was assigned to anyone belongs to this rider now.
     if (riderId) {
       await tx.update(lapCrossingsTable)
@@ -490,7 +515,7 @@ export async function _processCrossing(opts: {
       .returning();
     const rescored = await rescoreRiderInMoto(moto, riderId, tag, inserted.id, tx);
     return { ...inserted, lapNumber: rescored.lapNumber ?? 0, lapTimeMs: rescored.lapTimeMs ?? 0 };
-  });
+  }));
   if (!saved) return { debounced: true, crossing: null, lapNumber: null, lapTimeMs: null };
   const crossing = saved;
   const lapNumber = crossing.lapNumber;

@@ -150,6 +150,27 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       const [row] = await tx.select({ id: table.id }).from(table).where(eq(table.id, id));
       return !row;
     };
+    /**
+     * Saves a desktop crossing, keeping the desktop's id when it's free: the
+     * desktop matches pulled crossings by id, so a new id would show the lap twice
+     * there. Live timing can save crossings at the same moment and both number
+     * them from the same place, so the id counter moves past a kept id right away
+     * (setval isn't held back by this transaction), and an id taken meanwhile
+     * gets a new one instead of failing the whole sync.
+     */
+    const insertDesktopCrossing = async (values: typeof lapCrossingsTable.$inferInsert, requestedId: number | undefined): Promise<void> => {
+      if (requestedId && await idIsFree(lapCrossingsTable, requestedId)) {
+        await tx.execute(sql`
+          SELECT setval(pg_get_serial_sequence('lap_crossings', 'id'), ${requestedId})
+          WHERE ${requestedId} > COALESCE((SELECT last_value FROM pg_sequences
+            WHERE format('%I.%I', schemaname, sequencename) = pg_get_serial_sequence('lap_crossings', 'id')), 0)`);
+        const kept = await tx.insert(lapCrossingsTable).values({ ...values, id: requestedId })
+          .onConflictDoNothing({ target: lapCrossingsTable.id })
+          .returning({ id: lapCrossingsTable.id });
+        if (kept.length > 0) { explicitIdTables.add("lap_crossings"); return; }
+      }
+      await tx.insert(lapCrossingsTable).values(values);
+    };
     // Order matters: events (incl. id-collision remaps) first, then motos, so child
     // rows created on the desktop in the same push find their parents and can be
     // rewritten through the remaps instead of being dropped.
@@ -869,10 +890,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           .where(eq(lapCrossingsTable.id, existing.id));
       } else {
         const requestedId = c.id != null && Number(c.id) > 0 ? Number(c.id) : undefined;
-        const clientId = requestedId && await idIsFree(lapCrossingsTable, requestedId) ? requestedId : undefined;
-        if (clientId) explicitIdTables.add("lap_crossings");
-        await tx.insert(lapCrossingsTable).values({
-          ...(clientId ? { id: clientId } : {}),
+        await insertDesktopCrossing({
           eventId,
           motoId,
           riderId:      c.rider_id != null   ? Number(c.rider_id)   : null,
@@ -882,7 +900,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           lapTimeMs:    importedLapTimeMs,
           readerId:     c.reader_id  != null ? String(c.reader_id)  : null,
           antennaId:    c.antenna_id != null ? Number(c.antenna_id) : null,
-        });
+        }, requestedId);
       }
       crossingsUpserted++;
       affectedMotoIds.add(motoId);
@@ -1047,10 +1065,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
         const crossingTime = toDate(c.crossing_time);
         if (!rfidNumber || !crossingTime) continue;
         const requestedId = c.id != null && Number(c.id) > 0 ? Number(c.id) : undefined;
-        const clientId = requestedId && await idIsFree(lapCrossingsTable, requestedId) ? requestedId : undefined;
-        if (clientId) explicitIdTables.add("lap_crossings");
-        await tx.insert(lapCrossingsTable).values({
-          ...(clientId ? { id: clientId } : {}),
+        await insertDesktopCrossing({
           eventId,
           motoId,
           riderId:     c.rider_id != null ? Number(c.rider_id) : null,
@@ -1060,7 +1075,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           lapTimeMs:   Number(c.lap_time_ms) || 0,
           readerId:    c.reader_id != null ? String(c.reader_id) : null,
           antennaId:   c.antenna_id != null ? Number(c.antenna_id) : null,
-        });
+        }, requestedId);
       }
       snapshotsApplied++;
       affectedMotoIds.add(motoId);
