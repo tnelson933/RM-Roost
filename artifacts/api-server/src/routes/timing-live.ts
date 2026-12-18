@@ -1,5 +1,6 @@
 // Live views: leaderboard and announcer SSE, announcer audio, crossings list and edits, enduro runs.
 // Split from routes/timing.ts (Phase F); mounted by it in the original route order.
+import { tagEquals } from "../lib/tagMatch";
 import { scoreMotoPoints } from "../services/scoring/points";
 import { withMotoLock } from "../services/timing/motoLock";
 import { Router } from "express";
@@ -250,13 +251,13 @@ router.delete("/timing/crossings/:crossingId", async (req, res) => {
         .from(lapCrossingsTable)
         .where(and(
           eq(lapCrossingsTable.motoId, motoId),
-          riderId ? eq(lapCrossingsTable.riderId, riderId) : eq(lapCrossingsTable.rfidNumber, rfidNumber),
+          riderId ? eq(lapCrossingsTable.riderId, riderId) : tagEquals(lapCrossingsTable.rfidNumber, rfidNumber),
         ));
       // Split reads are filed under the lap in progress; refile them for the new
       // numbering (race-day engine planSplitRefile).
       const splits = await tx.select({ id: splitCrossingsTable.id, splitSequence: splitCrossingsTable.splitSequence, crossingTime: splitCrossingsTable.crossingTime })
         .from(splitCrossingsTable)
-        .where(and(eq(splitCrossingsTable.motoId, motoId), eq(splitCrossingsTable.rfidNumber, rfidNumber)))
+        .where(and(eq(splitCrossingsTable.motoId, motoId), tagEquals(splitCrossingsTable.rfidNumber, rfidNumber)))
         .orderBy(asc(splitCrossingsTable.crossingTime), asc(splitCrossingsTable.id));
       const plan = planSplitRefile(remaining.map(c => new Date(c.crossingTime)), splits.map(s => ({ ...s, crossingTime: new Date(s.crossingTime) })));
       for (const id of plan.remove) await tx.delete(splitCrossingsTable).where(eq(splitCrossingsTable.id, id));

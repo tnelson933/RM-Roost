@@ -1,3 +1,4 @@
+import { tagEquals } from "../lib/tagMatch";
 import { eventToday } from "@workspace/api-zod";
 import { publicRegistrationLimit } from "../lib/routeLimits";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
@@ -1581,7 +1582,7 @@ router.post("/events/:eventId/registrations/:regId/assign-rental-transponder", a
   // Only units RM put in this club's rental pool can be rented out (RM TrackR
   // registry, owner 2026-11-30). A unit handed out isn't missing any more.
   const [poolUnit] = await db.select({ id: rentalTranspondersTable.id, retired: rentalTranspondersTable.retired }).from(rentalTranspondersTable)
-    .where(and(eq(rentalTranspondersTable.clubId, event.clubId), eq(rentalTranspondersTable.transponderNumber, tag)));
+    .where(and(eq(rentalTranspondersTable.clubId, event.clubId), tagEquals(rentalTranspondersTable.transponderNumber, tag)));
   if (!poolUnit) return res.status(422).json({ error: `${tag} isn't in your club's rental pool. Rocky Mountain ATV/MC adds rental RM TrackRs to your pool; contact RM to add more.` });
   if (poolUnit.retired) return res.status(422).json({ error: `Rental ${tag} is retired. Choose another unit.` });
   await db.update(rentalTranspondersTable).set({ missing: false }).where(eq(rentalTranspondersTable.id, poolUnit.id));

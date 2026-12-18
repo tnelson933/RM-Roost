@@ -1,3 +1,4 @@
+import { tagEquals } from "../lib/tagMatch";
 import { Router } from "express";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
 import { db } from "@workspace/db";
@@ -218,7 +219,7 @@ router.post("/rfid", async (req, res) => {
     const existing = await db
       .select({ id: rfidAssignmentsTable.id, riderId: rfidAssignmentsTable.riderId })
       .from(rfidAssignmentsTable)
-      .where(and(eq(rfidAssignmentsTable.rfidNumber, rfidNumber), eq(rfidAssignmentsTable.eventId, numEventId)));
+      .where(and(tagEquals(rfidAssignmentsTable.rfidNumber, rfidNumber), eq(rfidAssignmentsTable.eventId, numEventId)));
     if (existing.length > 0 && existing[0].riderId !== numRiderId) {
       return res.status(409).json({ error: `Tag ${rfidNumber} is already assigned to another rider for this event` });
     }
@@ -276,7 +277,7 @@ router.post("/rfid", async (req, res) => {
     await db.update(practiceCrossingsTable)
       .set({ riderId: numRiderId, riderName, bibNumber: rider.bibNumber ?? null })
       .where(and(
-        eq(practiceCrossingsTable.rfidNumber, rfidNumber),
+        tagEquals(practiceCrossingsTable.rfidNumber, rfidNumber),
         isNull(practiceCrossingsTable.riderId),
         inArray(practiceCrossingsTable.sessionId, clubSessions),
       ));
@@ -290,7 +291,7 @@ router.post("/rfid", async (req, res) => {
       ? eq(lapCrossingsTable.eventId, numEventId)
       : inArray(lapCrossingsTable.eventId,
         db.select({ id: eventsTable.id }).from(eventsTable).where(eq(eventsTable.clubId, backfillClubId)));
-    const unidentifiedWhere = and(eq(lapCrossingsTable.rfidNumber, rfidNumber), isNull(lapCrossingsTable.riderId), scope);
+    const unidentifiedWhere = and(tagEquals(lapCrossingsTable.rfidNumber, rfidNumber), isNull(lapCrossingsTable.riderId), scope);
     // Find unidentified race crossings for this tag
     const unidentified = await db.select()
       .from(lapCrossingsTable)

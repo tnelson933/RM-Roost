@@ -189,7 +189,7 @@ export async function claimUnassignedPracticeReads(opts: { sessionId?: number } 
       .set({ riderId: rider.riderId, riderName: rider.riderName, bibNumber: rider.bibNumber })
       .where(and(
         eq(practiceCrossingsTable.sessionId, row.sessionId),
-        eq(practiceCrossingsTable.rfidNumber, row.rfidNumber),
+        tagEquals(practiceCrossingsTable.rfidNumber, row.rfidNumber),
         isNull(practiceCrossingsTable.riderId),
       ))
       .returning({ id: practiceCrossingsTable.id });
@@ -226,7 +226,7 @@ export async function processPracticeCrossing(
   const [lastCrossing] = await db.select().from(practiceCrossingsTable)
     .where(and(
       eq(practiceCrossingsTable.sessionId, sessionId),
-      eq(practiceCrossingsTable.rfidNumber, tagNumber),
+      tagEquals(practiceCrossingsTable.rfidNumber, tagNumber),
     ))
     .orderBy(desc(practiceCrossingsTable.crossingTime))
     .limit(1);
