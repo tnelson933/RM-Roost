@@ -32,6 +32,7 @@ import { Calendar, MapPin, Flag, Save, Users, CheckCircle, Link2, Copy, Check, D
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { format, parseISO } from "date-fns";
 import { formatEventDatesFull } from "@/lib/eventDates";
+import { registrationIsOpen } from "@/lib/eventInfo";
 import { TransponderRequirementTip } from "@/components/organizer/TransponderRequirementTip";
 import { RequireTimingNumberCheckbox, TimingTechnologyPicker } from "@/components/organizer/TimingTechnologyFields";
 import { normalizeTimingTechnology } from "@/components/organizer/timingTags";
@@ -1124,6 +1125,11 @@ export default function EventDetail() {
                     <div className="space-y-4">
                     <div>
                       <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-3 flex items-center gap-1.5"><Clock size={12} /> Registration Window</p>
+                      <p className="text-xs text-muted-foreground mb-3">
+                        Registration opens and closes on its own at these times, and stays open through race day until the Closes time.
+                        To change the event status by hand, use <strong>Status</strong> in{" "}
+                        <button type="button" className="text-primary underline underline-offset-2" onClick={() => setEditStep("basics")}>Event Basics</button>.
+                      </p>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                         <FormField
                           control={form.control}
@@ -2145,9 +2151,11 @@ export default function EventDetail() {
               <CardTitle className="font-heading uppercase text-base">Registration Link</CardTitle>
             </CardHeader>
             <CardContent className="p-4 space-y-3">
-              {event.status === "registration_open" ? (
+              {registrationIsOpen(event as any) ? (
                 <>
-                  <p className="text-xs text-muted-foreground">Share this link with riders so they can register online.</p>
+                  <p className="text-xs text-muted-foreground">
+                    {event.status === "race_day" ? "Registration is open through race day. " : ""}Share this link with riders so they can register online.
+                  </p>
                   <div className="bg-muted rounded-md px-3 py-2 text-xs font-mono break-all text-muted-foreground select-all">
                     {registrationUrl}
                   </div>
@@ -2173,7 +2181,11 @@ export default function EventDetail() {
                 </>
               ) : (
                 <p className="text-xs text-muted-foreground">
-                  Set the event status to <strong>Registration Open</strong> to activate the rider registration link.
+                  {event.status === "draft" && event.registrationOpen && new Date(event.registrationOpen) > new Date()
+                    ? <>The registration link turns on by itself when registration opens, {format(new Date(event.registrationOpen), "MMM d 'at' h:mm a")}.</>
+                    : event.status === "draft" || ((event.status === "registration_open" || event.status === "race_day") && event.registrationOpen && new Date(event.registrationOpen) > new Date())
+                      ? <>The registration link turns on when registration opens. Set <strong>Registration Opens</strong> in Edit → Registration &amp; Rules{event.status === "draft" ? <>, or set <strong>Status</strong> to Registration Open in Edit → Event Basics</> : null}.</>
+                      : <>Registration is closed for this event. To reopen it, set a later <strong>Registration Closes</strong> time in Edit → Registration &amp; Rules.</>}
                 </p>
               )}
             </CardContent>
