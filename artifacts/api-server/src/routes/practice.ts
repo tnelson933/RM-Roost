@@ -1,6 +1,7 @@
 import { tagEquals } from "../lib/tagMatch";
 import { riderAccountForMobileToken } from "../lib/riderMobileTokens";
 import { checkOneOf } from "../lib/validateInput";
+import { raceActiveBody, runningRacesForClub } from "../lib/timingConflicts";
 import { gateTrackrRead } from "../lib/trackrRegistry";
 import { Router } from "express";
 import { db } from "@workspace/db";
@@ -387,6 +388,10 @@ router.post("/practice", async (req, res) => {
 
   const venueName: string = venueNameOverride.trim();
 
+  // A running race would stop getting reads: the page asks to finish it first.
+  const races = await runningRacesForClub(clubId);
+  if (races.length > 0) return res.status(409).json(raceActiveBody(races));
+
   // Auto-end any previously active sessions for this club before starting a new one
   const previouslyActive = await db.select({ id: practiceSessionsTable.id })
     .from(practiceSessionsTable)
@@ -470,6 +475,11 @@ router.patch("/practice/:id", async (req, res) => {
 
   // Nothing to change: answer with the session as it is instead of an empty UPDATE.
   if (Object.keys(updates).length === 0) return res.json(practiceSessionJson(existing));
+
+  if (req.body.status === "active" && existing.status !== "active") {
+    const races = await runningRacesForClub(existing.clubId);
+    if (races.length > 0) return res.status(409).json(raceActiveBody(races));
+  }
 
   // One live practice per club: reads go to the newest, so end the others.
   if (req.body.status === "active" && existing.status !== "active") {
