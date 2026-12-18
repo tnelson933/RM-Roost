@@ -19,7 +19,10 @@
  * release. Unset = newest release.
  */
 
-export const RELEASE_REPO = "tnelson933/RMMX-Tracker";
+// Public repo holding only the installers (the code repo is private, and
+// private release files can't be downloaded without signing in to GitHub).
+// Copy each new release here with scripts/publish-installers.mjs.
+export const RELEASE_REPO = "tnelson933/RM-Roost-Downloads";
 
 export interface GithubAsset {
   name: string;

@@ -86,8 +86,8 @@ function releaseEndpoint(prefix: string, fallbackTag: string, fallbackStem: stri
   };
 }
 
-router.get("/config/connector-release", releaseEndpoint("connector-v", "connector-v1.0.17", "RM-Connect"));
-router.get("/config/desktop-release", releaseEndpoint("desktop-v", "desktop-v1.0.113", "RM-Roost"));
+router.get("/config/connector-release", releaseEndpoint("connector-v", "connector-v1.0.29", "RM-Connect"));
+router.get("/config/desktop-release", releaseEndpoint("desktop-v", "desktop-v1.0.142", "RM-Roost"));
 
 // ── Update feeds (see lib/releaseFeed.ts) ─────────────────────────────────────
 

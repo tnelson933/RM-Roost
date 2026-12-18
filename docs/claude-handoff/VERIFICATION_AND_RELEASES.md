@@ -114,6 +114,17 @@ software-download release unless the owner explicitly opts out. Preserve that
 coordination expectation, but **do not trigger releases from a documentation
 handoff or without the owner's authorization**.
 
+### Public installers (both apps)
+
+The code repo `tnelson933/RM-Roost` is private, so its release files can't be
+downloaded without a GitHub sign-in. The website's download buttons and both
+apps' auto-update read the public repo `tnelson933/RM-Roost-Downloads`
+(`RELEASE_REPO` in `artifacts/api-server/src/lib/releaseFeed.ts`). The release
+workflows still build into the code repo. **After each desktop or RM Connect
+release finishes, copy it over:**
+`node scripts/publish-installers.mjs desktop-v1.0.143` (any number of tags). Until
+then, the website and updates keep offering the previous version.
+
 ### Desktop
 
 - Source: `artifacts/desktop`.
