@@ -29,7 +29,7 @@ export async function riderIdForTransponder(tag: string): Promise<number | null>
   if (!number) return null;
   const [listed] = await db.select({ riderId: riderTranspondersTable.riderId })
     .from(riderTranspondersTable)
-    .where(eq(riderTranspondersTable.transponderNumber, number))
+    .where(tagEquals(riderTranspondersTable.transponderNumber, number))
     .limit(1);
   if (listed) return listed.riderId;
   const [legacy] = await db.select({ id: ridersTable.id })
@@ -92,7 +92,7 @@ async function ownerOf(number: string): Promise<(TransponderOwner & { kind: Tran
   })
     .from(riderTranspondersTable)
     .innerJoin(ridersTable, eq(ridersTable.id, riderTranspondersTable.riderId))
-    .where(eq(riderTranspondersTable.transponderNumber, number))
+    .where(tagEquals(riderTranspondersTable.transponderNumber, number))
     .limit(1);
   if (!row) return null;
   return {
@@ -127,7 +127,7 @@ export async function addRiderTransponder(
   if (owner) {
     if (input.label !== null) {
       await db.update(riderTranspondersTable).set({ label: input.label, updatedAt: new Date() })
-        .where(and(eq(riderTranspondersTable.riderId, riderId), eq(riderTranspondersTable.transponderNumber, number)));
+        .where(and(eq(riderTranspondersTable.riderId, riderId), tagEquals(riderTranspondersTable.transponderNumber, number)));
     }
   } else {
     const inserted = await db.insert(riderTranspondersTable)
@@ -218,7 +218,7 @@ export async function replaceRiderTransponders(
       .returning({ id: riderTranspondersTable.id });
     if (inserted.length === 0) {
       const [owner] = await exec.select({ riderId: riderTranspondersTable.riderId }).from(riderTranspondersTable)
-        .where(eq(riderTranspondersTable.transponderNumber, number));
+        .where(tagEquals(riderTranspondersTable.transponderNumber, number));
       if (owner && owner.riderId !== riderId) conflicts.push({ number, ownerRiderId: owner.riderId });
     }
   }

@@ -258,7 +258,7 @@ function processCrossing(
 ): { id: number } | { skipped: "debounce" } {
   const lastCrossing = db
     .prepare(
-      "SELECT * FROM practice_crossings WHERE session_id = ? AND rfid_number = ? ORDER BY crossing_time DESC LIMIT 1",
+      "SELECT * FROM practice_crossings WHERE session_id = ? AND rfid_number = ? COLLATE NOCASE ORDER BY crossing_time DESC LIMIT 1",
     )
     .get(session.id, rfidNumber) as PracticeCrossingRow | undefined;
 

@@ -10,6 +10,7 @@
  *
  * Lookups are cached for a short time; every registry write clears the cache.
  */
+import { tagEquals } from "./tagMatch";
 import { db, trackrReadersTable, trackrTranspondersTable } from "@workspace/db";
 import { eq, inArray } from "drizzle-orm";
 import {
@@ -55,7 +56,7 @@ export async function transponderState(number: string): Promise<TrackrUnitState>
   const hit = cached(key);
   if (hit) return hit;
   const [row] = await db.select({ id: trackrTranspondersTable.id }).from(trackrTranspondersTable)
-    .where(eq(trackrTranspondersTable.transponderNumber, number)).limit(1);
+    .where(tagEquals(trackrTranspondersTable.transponderNumber, number)).limit(1);
   return remember(key, row ? "registered" : "unregistered");
 }
 

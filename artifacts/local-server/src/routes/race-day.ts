@@ -365,7 +365,7 @@ router.post("/events/:eventId/registrations/:regId/assign-rental-transponder", (
   }
 
   // Only units RM put in this club's rental pool can be rented out (RM TrackR registry).
-  const poolUnit = db.prepare("SELECT retired FROM rental_transponders WHERE club_id = ? AND transponder_number = ?")
+  const poolUnit = db.prepare("SELECT retired FROM rental_transponders WHERE club_id = ? AND transponder_number = ? COLLATE NOCASE")
     .get(event.club_id, tag) as { retired: number } | undefined;
   if (!poolUnit) return res.status(422).json({ error: `${tag} isn't in your club's rental pool. Rocky Mountain ATV/MC adds rental RM TrackRs to your pool; contact RM to add more.` });
   if (poolUnit.retired === 1) return res.status(422).json({ error: `Rental ${tag} is retired. Choose another unit.` });

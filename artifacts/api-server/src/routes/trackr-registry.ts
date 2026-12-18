@@ -1,3 +1,4 @@
+import { tagEquals } from "../lib/tagMatch";
 import express, { Router } from "express";
 import { PHOTO_READER_TYPES, PhotoReadError, readTransponderPhoto } from "../lib/trackrPhotoReader";
 import {
@@ -200,7 +201,7 @@ export async function removeFromRentalPool(registryId: number): Promise<{ ok: tr
   const current = (await rentalsOut(unit.clubId)).get(unit.transponderNumber);
   if (current) return { ok: false, status: 409, error: `This unit is out with ${current.riderName} (${current.eventName}). The club must mark it returned first.` };
   await db.transaction(async (tx) => {
-    await tx.delete(rentalTranspondersTable).where(and(eq(rentalTranspondersTable.clubId, unit.clubId!), eq(rentalTranspondersTable.transponderNumber, unit.transponderNumber)));
+    await tx.delete(rentalTranspondersTable).where(and(eq(rentalTranspondersTable.clubId, unit.clubId!), tagEquals(rentalTranspondersTable.transponderNumber, unit.transponderNumber)));
     await tx.update(trackrTranspondersTable).set({ clubId: null, updatedAt: new Date() }).where(eq(trackrTranspondersTable.id, unit.id));
   });
   return { ok: true };

@@ -135,7 +135,7 @@ export function ensureRiderTranspondersSchema(db: Db): void {
 export function riderIdForTransponder(db: Db, tag: string): number | null {
   const number = normalizeTransponderNumber(tag);
   if (!number) return null;
-  const listed = db.prepare("SELECT rider_id FROM rider_transponders WHERE transponder_number = ? LIMIT 1").get(number) as
+  const listed = db.prepare("SELECT rider_id FROM rider_transponders WHERE transponder_number = ? COLLATE NOCASE LIMIT 1").get(number) as
     | { rider_id: number } | undefined;
   if (listed) return listed.rider_id;
   const legacy = db.prepare(
@@ -219,7 +219,7 @@ export function addRiderTransponder(db: Db, riderId: number, input: { number: st
   const number = normalizeTransponderNumber(input.number)!;
   const owner = db.prepare(
     `SELECT t.rider_id, r.first_name, r.last_name FROM rider_transponders t LEFT JOIN riders r ON r.id = t.rider_id
-      WHERE t.transponder_number = ?`,
+      WHERE t.transponder_number = ? COLLATE NOCASE`,
   ).get(number) as { rider_id: number; first_name: string | null; last_name: string | null } | undefined;
   if (owner && owner.rider_id !== riderId) {
     const name = [owner.first_name, owner.last_name].filter(Boolean).join(" ") || `rider #${owner.rider_id}`;
@@ -232,7 +232,7 @@ export function addRiderTransponder(db: Db, riderId: number, input: { number: st
   let created = false;
   if (owner) {
     if (input.label !== null) {
-      db.prepare("UPDATE rider_transponders SET label = ?, updated_at = datetime('now') WHERE rider_id = ? AND transponder_number = ?")
+      db.prepare("UPDATE rider_transponders SET label = ?, updated_at = datetime('now') WHERE rider_id = ? AND transponder_number = ? COLLATE NOCASE")
         .run(input.label, riderId, number);
     }
   } else {
@@ -286,7 +286,7 @@ export function applyPulledRiderTransponders(
   }
   const current = db.prepare("SELECT id, transponder_number, kind, label FROM rider_transponders WHERE rider_id = ?");
   const remove = db.prepare("DELETE FROM rider_transponders WHERE id = ?");
-  const owner = db.prepare("SELECT id, rider_id FROM rider_transponders WHERE transponder_number = ?");
+  const owner = db.prepare("SELECT id, rider_id FROM rider_transponders WHERE transponder_number = ? COLLATE NOCASE");
   const insert = db.prepare("INSERT OR IGNORE INTO rider_transponders (rider_id, transponder_number, kind, label) VALUES (?, ?, ?, ?)");
   const relabel = db.prepare("UPDATE rider_transponders SET label = ?, kind = ?, updated_at = datetime('now') WHERE id = ?");
   let changed = 0;

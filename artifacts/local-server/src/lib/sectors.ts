@@ -140,9 +140,9 @@ export function refileSplitsAfterLapDelete(motoId: number, riderId: number | nul
   const db = getDb();
   const remaining = (riderId
     ? db.prepare("SELECT crossing_time FROM lap_crossings WHERE moto_id = ? AND rider_id = ?").all(motoId, riderId)
-    : db.prepare("SELECT crossing_time FROM lap_crossings WHERE moto_id = ? AND rfid_number = ?").all(motoId, rfidNumber)) as Array<{ crossing_time: string }>;
+    : db.prepare("SELECT crossing_time FROM lap_crossings WHERE moto_id = ? AND rfid_number = ? COLLATE NOCASE").all(motoId, rfidNumber)) as Array<{ crossing_time: string }>;
   const splits = (db
-    .prepare("SELECT id, split_sequence, crossing_time FROM split_crossings WHERE moto_id = ? AND rfid_number = ?")
+    .prepare("SELECT id, split_sequence, crossing_time FROM split_crossings WHERE moto_id = ? AND rfid_number = ? COLLATE NOCASE")
     .all(motoId, rfidNumber) as Array<{ id: number; split_sequence: number; crossing_time: string }>)
     .map(s => ({ id: s.id, splitSequence: s.split_sequence, crossingTime: storedTime(s.crossing_time)! }))
     .sort((a, b) => a.crossingTime.getTime() - b.crossingTime.getTime() || a.id - b.id);
