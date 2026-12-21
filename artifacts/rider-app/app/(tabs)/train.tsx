@@ -593,8 +593,8 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
       )}
 
       {/* New plan button */}
-      <Pressable accessibilityRole="button" onPress={onReset} style={({ pressed }) => ({ marginTop: 4, borderRadius: 999, backgroundColor: colors.control, paddingVertical: 15, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
-        <Text style={{ fontSize: 15, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>Generate New Plan</Text>
+      <Pressable accessibilityRole="button" onPress={onReset} style={({ pressed }) => ({ marginTop: 4, borderRadius: 999, backgroundColor: ACCENT, paddingVertical: 15, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+        <Text style={{ fontSize: 15, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>Generate New Plan</Text>
       </Pressable>
     </ScrollView>
   );
