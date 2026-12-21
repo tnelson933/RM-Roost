@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import {
   EventDetailScreen,
   EventHistory,
@@ -367,13 +367,16 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      {/* The logo row stays put; the page scrolls beneath it. */}
+      <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20 }}>
+        <BrandBar />
+      </View>
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
       >
         {/* ── Hero header ── */}
         <View style={{
-          paddingTop: insets.top + 16,
           paddingHorizontal: 20,
           paddingBottom: 12,
           backgroundColor: colors.ground,
@@ -381,10 +384,8 @@ export default function HomeScreen() {
           borderBottomColor: colors.outline,
           marginBottom: 20,
         }}>
-          <BrandBar />
-
           {/* Greeting */}
-          <View style={{ marginTop: 14 }}>
+          <View style={{ marginTop: 2 }}>
             <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
               {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome Back!"}
             </Text>

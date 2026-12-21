@@ -9,7 +9,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { useColors } from "@/hooks/useColors";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -122,7 +122,7 @@ export function SubHeader({
 }) {
   return (
     <View style={{
-      paddingTop: insets.top + 4,
+      paddingTop: brandBarTop(insets.top),
       paddingHorizontal: 16, paddingBottom: 12,
       backgroundColor: colors.ground,
       borderBottomWidth: 2, borderBottomColor: colors.outline,

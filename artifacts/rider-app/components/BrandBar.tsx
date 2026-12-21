@@ -96,6 +96,15 @@ const pa = StyleSheet.create({
 
 // ─── BrandBar ─────────────────────────────────────────────────────────────────
 
+/**
+ * Top padding for the container that holds the BrandBar: as high as the logo row
+ * can sit. On phones with a notch or island the status bar's clock and icons end
+ * well above the bottom of the safe-area inset, so the row tucks up under them.
+ */
+export function brandBarTop(insetTop: number) {
+  return insetTop > 40 ? insetTop - 14 : insetTop + 4;
+}
+
 export function BrandBar() {
   const colors = useColors();
   const router = useRouter();
@@ -148,10 +157,12 @@ const styles = StyleSheet.create({
   },
   stripe: {
     position: "absolute",
-    top: -10,
+    // Runs up past the top of the screen. The skew pivots on the box's center, so the
+    // extra 200 of height is offset by moving the left edge in by tan(18deg) * 100.
+    top: -210,
     bottom: -10,
-    left: -18,
-    right: -120,
+    left: 14,
+    right: -260,
     transform: [{ skewX: "-18deg" }],
   },
 });

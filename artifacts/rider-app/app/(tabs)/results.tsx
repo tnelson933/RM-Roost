@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { fmtDateShared as fmtDate, fmtLap } from "@/components/RaceSubScreens";
 import { useColors } from "@/hooks/useColors";
 import { onTabReset } from "@/utils/tabEvents";
@@ -1549,7 +1549,7 @@ export default function ResultsScreen() {
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       {/* Header */}
       <View style={{
-        paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12,
+        paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12,
         backgroundColor: colors.ground,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>

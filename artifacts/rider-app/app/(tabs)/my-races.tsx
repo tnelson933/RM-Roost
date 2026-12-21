@@ -15,7 +15,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import {
   EventDetailScreen,
   EventHistory,
@@ -556,7 +556,7 @@ export default function MyRacesScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 10, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.outline },
+    header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
     filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.ground },
     footer:    { height: insets.bottom + 32 },

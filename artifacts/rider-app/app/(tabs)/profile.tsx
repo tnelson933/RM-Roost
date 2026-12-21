@@ -22,7 +22,7 @@ import { DirtBikeIcon } from "@/components/DirtBikeIcon";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 
 const ACCENT = "#B30000";
 
@@ -349,6 +349,11 @@ function ProfileList() {
   });
 
   return (
+    <View style={{ flex: 1 }}>
+    {/* The logo row stays put; the page scrolls beneath it. */}
+    <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 16 }}>
+      <BrandBar />
+    </View>
     <ScrollView
       style={s.scroll}
       contentContainerStyle={s.container}
@@ -356,8 +361,7 @@ function ProfileList() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
-      <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: colors.ground }}>
-        <BrandBar />
+      <View style={{ marginTop: -16, paddingBottom: 10 }}>
         <Text style={s.pageTitle}>My Profiles</Text>
         <Text style={s.pageSubtitle}>Select which riders drive the app data</Text>
       </View>
@@ -1090,6 +1094,7 @@ function ProfileList() {
         )}
       </Pressable>
     </ScrollView>
+    </View>
   );
 }
 

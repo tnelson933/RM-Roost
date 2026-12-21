@@ -5,16 +5,14 @@ import { Stack, useRouter, useSegments } from "expo-router";
 import * as SplashScreen from "expo-splash-screen";
 import { StatusBar } from "expo-status-bar";
 import React, { useEffect } from "react";
-import { View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
-import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
+import { SafeAreaProvider } from "react-native-safe-area-context";
 
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useRiderAuth } from "@/context/AuthContext";
 import { RockyChatProvider } from "@/context/RockyChatContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
-import { useColors } from "@/hooks/useColors";
 
 // Set API base URL for generated hooks (public endpoints like events list)
 setBaseUrl(`https://${process.env.EXPO_PUBLIC_DOMAIN ?? ""}`);
@@ -52,24 +50,10 @@ function RootLayoutNav() {
   );
 }
 
-/**
- * The header color runs behind the status bar on every screen (black in dark
- * mode, white in light), whether or not the screen has a header, and the status
- * bar's clock and icons contrast with it.
- */
+/** The status bar's clock and icons follow the app's appearance, not the phone's. */
 function StatusBarBand() {
-  const colors = useColors();
-  const insets = useSafeAreaInsets();
   const { resolvedScheme } = useTheme();
-  return (
-    <>
-      <StatusBar style={resolvedScheme === "dark" ? "light" : "dark"} />
-      <View
-        pointerEvents="none"
-        style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: colors.chrome }}
-      />
-    </>
-  );
+  return <StatusBar style={resolvedScheme === "dark" ? "light" : "dark"} />;
 }
 
 export default function RootLayout() {

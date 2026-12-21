@@ -6,6 +6,7 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import palettes from "@/constants/colors";
+import { Spotlight } from "@/components/Spotlight";
 
 // The bar is black in both light and dark mode, with the selected tab's icon and
 // label in RM Red, so it always draws from the dark palette.
@@ -55,6 +56,7 @@ function ClassicTabLayout() {
   const isWeb = Platform.OS === "web";
 
   return (
+    <View style={{ flex: 1 }}>
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: BAR.primary,
@@ -120,6 +122,8 @@ function ClassicTabLayout() {
         }}
       />
     </Tabs>
+    <Spotlight />
+    </View>
   );
 }
 
