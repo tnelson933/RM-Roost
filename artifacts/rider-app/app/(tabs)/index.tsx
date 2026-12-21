@@ -454,7 +454,7 @@ export default function HomeScreen() {
         <RockyHomeWidget />
 
         {/* Footer */}
-        <View style={{ height: insets.bottom + 40 }} />
+        <View style={{ height: insets.bottom + 86 }} />
       </KeyboardAwareScrollView>
     </View>
   );

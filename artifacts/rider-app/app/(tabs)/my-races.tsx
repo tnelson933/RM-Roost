@@ -561,7 +561,7 @@ export default function MyRacesScreen() {
     header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
     filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline },
-    footer:    { height: insets.bottom + 32 },
+    footer:    { height: insets.bottom + 86 },
   });
 
   if (authLoading) {

@@ -1,5 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -455,6 +455,12 @@ function TipCard({ emoji, label, labelColor, text, colors }: {
   );
 }
 
+/** Flat, single-color mark for a workout type; replaces the emoji. */
+function WorkoutTypeIcon({ type, size, color }: { type: WorkoutType; size: number; color: string }) {
+  if (type === "bike") return <DirtBikeIcon size={size * 1.5} color={color} />;
+  return <MaterialCommunityIcons name="dumbbell" size={size * 1.15} color={color} />;
+}
+
 const WORKOUT_TYPE_META: Record<WorkoutType, { label: string; emoji: string; icon: keyof typeof Feather.glyphMap }> = {
   gym:  { label: "Gym Workout",  emoji: "🏋️", icon: "activity" },
   bike: { label: "On the Bike",  emoji: "🏁",  icon: "wind" },
@@ -471,7 +477,7 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
 }) {
   const typeMeta = WORKOUT_TYPE_META[workoutType];
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
+    <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 86 }}>
       {/* Plan header */}
       <View style={{ borderRadius: 14, overflow: "hidden", borderWidth: 2, borderColor: colors.outline }}>
         <View style={{ padding: 16, ...colors.tintFill(ACCENT, "12") }}>
@@ -485,7 +491,7 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
           </View>
           {/* Workout type badge */}
           <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, ...colors.tintFill(ACCENT, "22"), marginBottom: 10 }}>
-            <Text style={{ fontSize: 12 }}>{typeMeta.emoji}</Text>
+            <WorkoutTypeIcon type={workoutType} size={13} color={colors.onMark} />
             <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{typeMeta.label}</Text>
           </View>
           {/* Focus tags */}
@@ -674,7 +680,7 @@ function InputScreen({ onGenerate, colors, insets }: {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: insets.bottom + 86 }}>
         {/* Hero */}
         <View style={{ alignItems: "center", gap: 8, paddingTop: 8 }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, ...colors.tintFill(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
@@ -742,7 +748,7 @@ function InputScreen({ onGenerate, colors, insets }: {
                     alignItems: "center", gap: 4, opacity: pressed ? 0.75 : 1,
                   })}
                 >
-                  <Text style={{ fontSize: 18 }}>{wt.emoji}</Text>
+                  <WorkoutTypeIcon type={wt.key} size={22} color={active ? "#fff" : colors.onControl} />
                   <Text style={{ fontSize: 11, fontWeight: "700", color: active ? "#fff" : colors.onControl, fontFamily: "Roboto_700Bold", textAlign: "center", lineHeight: 14 }}>{wt.label}</Text>
                 </Pressable>
               );
@@ -779,15 +785,15 @@ function InputScreen({ onGenerate, colors, insets }: {
           onPress={() => onGenerate(goal.trim(), duration!, workoutType!)}
           style={({ pressed }) => ({
             borderRadius: 999, paddingVertical: 16, alignItems: "center",
-            backgroundColor: canGenerate ? ACCENT : colors.control,
+            backgroundColor: ACCENT,
             opacity: pressed ? 0.8 : 1,
           })}
         >
-          <Text style={{ fontSize: 16, fontWeight: "800", color: canGenerate ? "#fff" : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: "#fff", fontFamily: "Roboto_700Bold" }}>
             Generate My Plan
           </Text>
           {!canGenerate && (
-            <Text style={{ fontSize: 11, color: colors.onControlMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+            <Text style={{ fontSize: 11, color: "#fff", fontFamily: "Roboto_400Regular", marginTop: 2 }}>
               {goal.trim().length === 0
                 ? "Describe what you want to improve"
                 : goal.trim().length <= 10
@@ -1204,7 +1210,7 @@ export default function TrainScreen() {
     segBtn:    { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: "center" },
     pickerRow: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     pickerLabel: { fontSize: 10, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, paddingHorizontal: 16, marginBottom: 6 },
-    footer:    { height: insets.bottom + 32 },
+    footer:    { height: insets.bottom + 86 },
   });
 
   if (authLoading) {
@@ -1301,7 +1307,7 @@ export default function TrainScreen() {
           )}
           <ScrollView
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, gap: 16, paddingBottom: insets.bottom + 32 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, gap: 16, paddingBottom: insets.bottom + 86 }}
           >
             {trackLoading && !refreshing ? (
               <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.onGround} /></View>
