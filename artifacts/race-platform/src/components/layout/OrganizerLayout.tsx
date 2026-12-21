@@ -44,7 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MirrorDialog, SuperAdminRail, MirrorBanner, quitMirror, type MirrorInfo } from "./MirrorControls";
 import { OrganizerInquiriesNavLink } from "./OrganizerInquiriesNavLink";
-import { isPlatformStaff, isPlatformTeam, RACE_RUNNING_PERM_KEYS } from "@/lib/platformTeam";
+import { isDesktopAdminOnly, isPlatformStaff, isPlatformTeam, RACE_RUNNING_PERM_KEYS } from "@/lib/platformTeam";
 
 
 /** The desktop app with the USB tag writer bridge (desktop 1.0.145+). */
@@ -133,7 +133,10 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
   // The RM platform team (super admins, RM staff) doesn't run races: no race-day,
   // practice or setup pages; RM staff get the owner dashboard only.
   const platformTeam = isPlatformTeam(user);
+  // A super admin on the desktop has no club: admin tools only.
+  const adminToolsOnly = isDesktopAdminOnly(user);
   const visibleNavItems = NAV_ITEMS.filter((item) => {
+    if (adminToolsOnly) return false;
     if (isPlatformStaff(user)) return item.href === "/dashboard";
     if (platformTeam && RACE_RUNNING_PERM_KEYS.has(item.permKey)) return false;
     if (!isStaff) return true;
@@ -225,6 +228,8 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
                 Admin
               </span>
             </div>
+            {!adminToolsOnly && (
+              <>
             <Link
               href="/admin/users"
               onClick={close}
@@ -318,6 +323,8 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
               <ShieldCheck size={18} />
               RM TrackR Registry
             </Link>
+              </>
+            )}
             {HAS_TAG_WRITER && (
               <Link
                 href="/admin/tag-programmer"
