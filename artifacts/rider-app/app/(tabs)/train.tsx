@@ -1274,7 +1274,10 @@ export default function TrainScreen() {
       {/* ── Shared header ── */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>Train</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>Train</Text>
+          <MaterialCommunityIcons name="run" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
+        </View>
 
         {/* Segmented control: Track | Coach */}
         <View style={[styles.segControl, { marginTop: 14, marginHorizontal: 0 }]}>

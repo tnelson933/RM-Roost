@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -366,7 +366,10 @@ function ProfileList() {
     >
       {/* Account section */}
       <View style={{ marginTop: -16, paddingBottom: 10 }}>
-        <Text style={s.pageTitle}>My Profiles</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <Text style={s.pageTitle}>My Profiles</Text>
+          <MaterialCommunityIcons name="account-circle-outline" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
+        </View>
         <Text style={s.pageSubtitle}>Select which riders drive the app data</Text>
       </View>
 

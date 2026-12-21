@@ -17,6 +17,7 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
+import { CheckerStrip } from "@/components/CheckerStrip";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import {
   EventDetailScreen,
@@ -777,9 +778,13 @@ export default function MyRacesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
-          My Racing
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+          <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
+            My Racing
+          </Text>
+          {/* 18 squares of 6: a fixed length, so the strip always ends on a whole square */}
+          <CheckerStrip color={colors.onGround} style={{ width: 108 }} />
+        </View>
 
         {/* Tappable stat boxes */}
         <View style={styles.statsRow}>

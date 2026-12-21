@@ -1,4 +1,4 @@
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
@@ -1556,9 +1556,12 @@ export default function ResultsScreen() {
         borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase", marginBottom: 12 }}>
-          Race Results
-        </Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 12 }}>
+          <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
+            Race Results
+          </Text>
+          <MaterialCommunityIcons name="flag-checkered" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
+        </View>
 
         {/* Tab toggle */}
         <View style={{
