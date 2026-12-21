@@ -105,8 +105,23 @@ export function brandBarTop(insetTop: number) {
   return insetTop > 40 ? insetTop - 14 : insetTop + 4;
 }
 
-export function BrandBar() {
+/**
+ * RM Cash on the red racing stripe. The header it sits in needs 16 of side padding
+ * and should clip (`overflow: "hidden"`) unless the stripe may run past its bottom edge.
+ */
+export function CashOnStripe({ onPress }: { onPress?: () => void }) {
   const colors = useColors();
+  return (
+    // The pill only shows once the rider has RM Cash; the box keeps its place so the stripe does not move.
+    <View style={styles.cash}>
+      {/* Red racing stripe: leans 18 degrees to the right, runs under RM Cash and off the screen edge. */}
+      <View pointerEvents="none" style={[styles.stripe, { backgroundColor: colors.primary }]} />
+      <RmCashWidget onPress={onPress} />
+    </View>
+  );
+}
+
+export function BrandBar() {
   const router = useRouter();
   const focused = useIsFocused();
   return (
@@ -121,12 +136,7 @@ export function BrandBar() {
 
       <View style={styles.right}>
         <ProfileAvatars />
-        {/* The pill only shows once the rider has RM Cash; the box keeps its place so the stripe does not move. */}
-        <View style={styles.cash}>
-          {/* Red racing stripe: leans 18 degrees to the right, runs under RM Cash and off the screen edge. */}
-          <View pointerEvents="none" style={[styles.stripe, { backgroundColor: colors.primary }]} />
-          <RmCashWidget onPress={() => router.push("/rm-cash")} />
-        </View>
+        <CashOnStripe onPress={() => router.push("/rm-cash")} />
       </View>
     </View>
   );

@@ -25,7 +25,7 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
-import { RmCashWidget } from "@/components/RmCashWidget";
+import { CashOnStripe } from "@/components/BrandBar";
 import { EventLiveButton } from "@/components/LiveNowBanner";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 import { EmptyState } from "@/components/EmptyState";
@@ -278,6 +278,8 @@ export default function EventDetailScreen() {
       alignItems: "center",
       justifyContent: "space-between",
       backgroundColor: colors.chrome,
+      // Clips the red stripe to the bar.
+      overflow: "hidden",
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
     backText: { fontSize: 15, color: colors.onChromeAccent, fontFamily: "Roboto_700Bold" },
@@ -463,7 +465,7 @@ export default function EventDetailScreen() {
             <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
             <Text style={s.backText}>Events</Text>
           </PressableScale>
-          <RmCashWidget />
+          <CashOnStripe />
         </View>
 
         {/* This event is streaming right now */}
@@ -693,7 +695,8 @@ export default function EventDetailScreen() {
 
         {/* ── My registrations: shown whenever the rider has entries; Change class only while open (QA APP-RACES-03) ── */}
         {isAuthenticated && myRegistrations.length > 0 && (
-          <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.tint(colors.mutedForeground, "10"), borderWidth: 2, borderColor: colors.tint(colors.mutedForeground, "30") }}>
+          <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8, padding: 14, borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge }}>
+            <GlassBlur />
             <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
               {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
             </Text>
@@ -714,9 +717,9 @@ export default function EventDetailScreen() {
                     onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
                     hitSlop={8}
                     accessibilityRole="button"
-                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted })}
+                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, backgroundColor: colors.primary })}
                   >
-                    <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Change class ›</Text>
+                    <Text style={{ fontSize: 13, color: colors.onMark, fontFamily: "Roboto_700Bold" }}>Change class ›</Text>
                   </Pressable>
                 )}
               </View>

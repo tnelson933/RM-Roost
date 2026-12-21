@@ -161,7 +161,7 @@ export function EventCard({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14, backgroundColor: colors.cardOverlay,
         ...colors.glassEdge,
         // Live or entered: a colored rim, as on the My Races schedule cards.
-        ...(live ? { borderWidth: 2, borderColor: colors.live } : registered ? { borderWidth: 2, borderColor: colors.primary } : null),
+        ...(live ? { borderWidth: 2, borderColor: colors.live } : null),
         padding: 12, flexDirection: "row", gap: 12, alignItems: "center",
       }}
     >
