@@ -309,7 +309,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
           </View>
         ) : null}
         {ex.mxBenefit ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(ACCENT, "12") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(ACCENT, "12") }}>
             <DirtBikeIcon size={11} color={colors.accentText} />
             <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{ex.mxBenefit}</Text>
           </View>
@@ -388,7 +388,7 @@ function DrillCard({ drill, phaseColor, colors }: {
           </View>
         ) : null}
         {drill.mxFocus ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(ACCENT, "12") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(ACCENT, "12") }}>
             <DirtBikeIcon size={11} color={colors.accentText} />
             <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{drill.mxFocus}</Text>
           </View>
@@ -472,7 +472,7 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
     <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
       {/* Plan header */}
       <View style={{ borderRadius: 14, overflow: "hidden", borderWidth: 2, borderColor: colors.outline }}>
-        <View style={{ padding: 16, backgroundColor: colors.tint(ACCENT, "12") }}>
+        <View style={{ padding: 16, ...colors.tintFill(ACCENT, "12") }}>
           <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
             <Text style={{ flex: 1, fontSize: 20, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, lineHeight: 24 }}>
               {plan.planTitle}
@@ -482,14 +482,14 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
             </View>
           </View>
           {/* Workout type badge */}
-          <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.tint(ACCENT, "22"), marginBottom: 10 }}>
+          <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, ...colors.tintFill(ACCENT, "22"), marginBottom: 10 }}>
             <Text style={{ fontSize: 12 }}>{typeMeta.emoji}</Text>
             <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{typeMeta.label}</Text>
           </View>
           {/* Focus tags */}
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
             {(plan.focus ?? []).map((f, i) => (
-              <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "25") }}>
+              <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, ...colors.tintFill(ACCENT, "25") }}>
                 <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{f}</Text>
               </View>
             ))}
@@ -584,7 +584,7 @@ function LoadingScreen({ colors, insets }: { colors: ReturnType<typeof useColors
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 24 }}>
       {/* Animated logo / spinner */}
-      <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.tint(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
+      <View style={{ width: 80, height: 80, borderRadius: 40, ...colors.tintFill(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
         <ActivityIndicator size="large" color={colors.accentText} />
       </View>
       <View style={{ alignItems: "center", gap: 8 }}>
@@ -675,7 +675,7 @@ function InputScreen({ onGenerate, colors, insets }: {
       <ScrollView contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: insets.bottom + 32 }}>
         {/* Hero */}
         <View style={{ alignItems: "center", gap: 8, paddingTop: 8 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.tint(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 64, height: 64, borderRadius: 32, ...colors.tintFill(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
             <DirtBikeIcon size={44} color={colors.accentText} />
           </View>
           <Text style={{ fontSize: 22, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", textAlign: "center", letterSpacing: -0.5 }}>

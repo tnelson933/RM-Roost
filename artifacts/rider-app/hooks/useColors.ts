@@ -1,3 +1,5 @@
+import type { ViewStyle } from "react-native";
+
 import colors from "@/constants/colors";
 import { useTheme } from "@/context/ThemeContext";
 
@@ -10,7 +12,8 @@ import { useTheme } from "@/context/ThemeContext";
  */
 export function useColors() {
   const { resolvedScheme } = useTheme();
-  const palette = resolvedScheme === "dark" ? colors.dark : colors.light;
+  const isDark = resolvedScheme === "dark";
+  const palette = isDark ? colors.dark : colors.light;
   return {
     ...palette,
     radius: colors.radius,
@@ -19,7 +22,27 @@ export function useColors() {
      * panel color so the fill is opaque. Its text then stays readable wherever
      * the box sits: inside a panel, on the screen ground or on a black header.
      */
-    tint: (color: string, alpha: string) => flatten(color, alpha, palette.card),
+    /**
+     * The same fill as `tint`, as a style to spread into a style object. In
+     * dark mode a small brand-red mark is solid RM Red.
+     */
+    tintFill: (color: string, alpha: string): ViewStyle => {
+      if (isDark && color.toUpperCase() === palette.primary && parseInt(alpha, 16) >= 0x15) {
+        return { backgroundColor: palette.primary };
+      }
+      if (isDark && color.toUpperCase() === palette.primary) return { backgroundColor: palette.muted };
+      return { backgroundColor: flatten(color, alpha, palette.card) };
+    },
+    tint: (color: string, alpha: string) => {
+      // A red tint on charcoal reads as a muddy dark red. In dark mode the
+      // brand-red tints become solid RM Red for small marks (icon boxes, chips,
+      // badges) and the neutral quiet fill for the fainter tints used behind
+      // whole rows and banners.
+      if (isDark && color.toUpperCase() === palette.primary) {
+        return parseInt(alpha, 16) >= 0x15 ? palette.primary : palette.muted;
+      }
+      return flatten(color, alpha, palette.card);
+    },
   };
 }
 

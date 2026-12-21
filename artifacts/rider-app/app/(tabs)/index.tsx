@@ -80,7 +80,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {event.isRegistered && (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(ACCENT, "20") }}>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(ACCENT, "20") }}>
               <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
             </View>
           )}
@@ -106,7 +106,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
       {classes.length > 0 && (
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
           {classes.map(cls => (
-            <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "18") }}>
+            <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "18") }}>
               <Text style={{ fontSize: 11, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
             </View>
           ))}

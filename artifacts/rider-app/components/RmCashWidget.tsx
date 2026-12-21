@@ -35,12 +35,7 @@ export function RmCashWidget() {
       ]}
     >
       <RmCashIcon size={16} color={PILL.rmCash} />
-      <View>
-        <Text style={[styles.label, { color: PILL.mutedForeground }]}>
-          RM CASH
-        </Text>
-        <Text style={[styles.amount, { color: PILL.rmCash }]}>${balance.toFixed(2)}</Text>
-      </View>
+      <Text style={[styles.amount, { color: PILL.rmCash }]}>${balance.toFixed(2)}</Text>
     </View>
   );
 }
@@ -51,23 +46,15 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 7,
     paddingHorizontal: 11,
-    paddingVertical: 5,
+    paddingVertical: 8,
     borderRadius: 999,
     borderWidth: 2,
   },
-  label: {
-    fontSize: 8,
-    fontWeight: "700",
-    fontFamily: "Roboto_700Bold",
-    letterSpacing: 0.8,
-    textTransform: "uppercase",
-    lineHeight: 10,
-  },
   amount: {
-    fontSize: 13,
+    fontSize: 15,
     fontWeight: "700",
     fontFamily: "Roboto_700Bold",
     fontVariant: ["tabular-nums"],
-    lineHeight: 15,
+    lineHeight: 17,
   },
 });

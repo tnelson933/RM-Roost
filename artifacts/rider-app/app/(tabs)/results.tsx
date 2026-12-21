@@ -1092,7 +1092,7 @@ function SeriesCard({
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
           <View style={{
             width: 44, height: 44, borderRadius: 10,
-            backgroundColor: colors.tint(colors.primary, "18"),
+            ...colors.tintFill(colors.primary, "18"),
             alignItems: "center", justifyContent: "center",
             flexShrink: 0,
           }}>
@@ -1265,7 +1265,7 @@ function SeriesStandingsScreen({
                       opacity: pressed ? 0.7 : 1,
                     })}
                   >
-                    <View style={{ width: 28, height: 28, borderRadius: 6, backgroundColor: colors.tint(colors.primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(colors.primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
                       <Feather name="layers" size={13} color={colors.accentText} />
                     </View>
                     <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{cls}</Text>

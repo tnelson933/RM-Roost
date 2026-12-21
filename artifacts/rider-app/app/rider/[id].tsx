@@ -571,7 +571,7 @@ export default function RiderDetailScreen() {
       width: 64,
       height: 64,
       borderRadius: 32,
-      backgroundColor: colors.tint(colors.primary, "15"),
+      ...colors.tintFill(colors.primary, "15"),
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 8,

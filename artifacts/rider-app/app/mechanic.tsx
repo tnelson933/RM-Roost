@@ -71,7 +71,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
       isUser ? styles.bubbleRowRight : styles.bubbleRowLeft,
     ]}>
       {!isUser && (
-        <View style={[styles.avatar, { backgroundColor: colors.tint(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
+        <View style={[styles.avatar, { ...colors.tintFill(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
           <Text style={{ fontSize: 14 }}>🔧</Text>
         </View>
       )}
@@ -99,7 +99,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
 function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
   return (
     <View style={[styles.bubbleRow, styles.bubbleRowLeft]}>
-      <View style={[styles.avatar, { backgroundColor: colors.tint(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
+      <View style={[styles.avatar, { ...colors.tintFill(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
         <Text style={{ fontSize: 14 }}>🔧</Text>
       </View>
       <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline }]}>
@@ -147,7 +147,7 @@ function MemoryPanel({
             Rocky's Memory
           </Text>
           {memory.length > 0 && (
-            <View style={[styles.memoryBadge, { backgroundColor: colors.tint(ACCENT, "20"), borderColor: colors.tint(ACCENT, "40") }]}>
+            <View style={[styles.memoryBadge, { ...colors.tintFill(ACCENT, "20"), borderColor: colors.tint(ACCENT, "40") }]}>
               <Text style={{ fontSize: 10, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
             </View>
           )}
@@ -280,7 +280,7 @@ export default function MechanicScreen() {
         <View style={{ flex: 1, alignItems: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
-            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "22"), borderWidth: 2, borderColor: colors.tint(ACCENT, "44") }}>
+            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "22"), borderWidth: 2, borderColor: colors.tint(ACCENT, "44") }}>
               <Text style={{ fontSize: 9, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
             </View>
           </View>
@@ -325,12 +325,12 @@ export default function MechanicScreen() {
 
       {/* Bike context banner (if bike info set) */}
       {bikeStr.length > 0 && (
-        <View style={[styles.contextBanner, { backgroundColor: colors.tint(ACCENT, "10"), borderBottomColor: colors.outline }]}>
+        <View style={[styles.contextBanner, { ...colors.tintFill(ACCENT, "10"), borderBottomColor: colors.outline }]}>
           <Feather name="settings" size={11} color={colors.accentText} />
           <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>{bikeStr}</Text>
           {storedInfo.rideExperience && (
             <>
-              <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: colors.tint(ACCENT, "60") }} />
+              <View style={{ width: 3, height: 3, borderRadius: 2, ...colors.tintFill(ACCENT, "60") }} />
               <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium", textTransform: "capitalize" }}>{storedInfo.rideExperience}</Text>
             </>
           )}
@@ -385,7 +385,7 @@ export default function MechanicScreen() {
               style={({ pressed }) => [
                 styles.followUpChip,
                 {
-                  backgroundColor: colors.tint(ACCENT, "12"),
+                  ...colors.tintFill(ACCENT, "12"),
                   borderColor: colors.outline,
                   opacity: pressed ? 0.72 : 1,
                 },

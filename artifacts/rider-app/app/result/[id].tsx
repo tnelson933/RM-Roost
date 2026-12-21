@@ -182,7 +182,7 @@ export default function ResultDetailScreen() {
               backgroundColor: colors.card, padding: 14,
               flexDirection: "row", alignItems: "center", gap: 12,
             }}>
-              <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
                 <Feather name="flag" size={22} color={colors.accentText} />
               </View>
               <View style={{ flex: 1 }}>
@@ -231,7 +231,7 @@ export default function ResultDetailScreen() {
                     borderBottomWidth: 2, borderBottomColor: colors.outline,
                     backgroundColor: colors.tint(colors.muted, "50"),
                   }}>
-                    <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ width: 44, height: 44, borderRadius: 10, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
                       <Text style={{ fontSize: 8, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                         {moto.motoType === "practice" ? "PRAC" : "RACE"}
                       </Text>

@@ -235,7 +235,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
             {myRiders.map(name => (
-              <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.tint(colors.primary, "18"), paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+              <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: 4, ...colors.tintFill(colors.primary, "18"), paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
                 <Feather name="user" size={10} color={colors.accentText} />
                 <Text style={{ fontSize: 12, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{name}</Text>
               </View>
@@ -256,7 +256,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         )}
         {!isEnduro && nextMyMoto && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.outline }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, ...colors.tintFill(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.outline }}>
             <Feather name="alert-circle" size={13} color={colors.accentText} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
@@ -272,7 +272,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         )}
         {isEnduro && enduroStartTimes.length > 0 && (
-          <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.outline }}>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 10, ...colors.tintFill(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.outline }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
               <Feather name="clock" size={13} color={colors.accentText} />
               <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -328,7 +328,7 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{event.name}</Text>
         {isRegistered && (
-          <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.primary, "20") }}>
+          <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(colors.primary, "20") }}>
             <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.3 }}>REGISTERED</Text>
           </View>
         )}

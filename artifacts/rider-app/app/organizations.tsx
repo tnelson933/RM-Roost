@@ -169,7 +169,7 @@ export default function OrganizationsScreen() {
       width: 40,
       height: 40,
       borderRadius: 10,
-      backgroundColor: colors.tint(ACCENT, "15"),
+      ...colors.tintFill(ACCENT, "15"),
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,

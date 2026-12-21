@@ -157,7 +157,7 @@ export function RockyHomeWidget() {
               style={({ pressed }) => [
                 styles.followUpChip,
                 {
-                  backgroundColor: colors.tint(ACCENT, "12"),
+                  ...colors.tintFill(ACCENT, "12"),
                   borderColor: colors.outline,
                   opacity: pressed ? 0.72 : 1,
                 },

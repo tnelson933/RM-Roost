@@ -282,7 +282,7 @@ function ProfileList() {
       borderWidth: 2, borderColor: colors.outline,
       flexDirection: "row", alignItems: "center", gap: 12,
     },
-    accountIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tint(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
+    accountIcon: { width: 40, height: 40, borderRadius: 20, ...colors.tintFill(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
     accountEmail: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     accountLabel: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 2 },
     sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
@@ -291,7 +291,7 @@ function ProfileList() {
     // Active summary banner
     activeBanner: {
       flexDirection: "row", alignItems: "center", gap: 8,
-      backgroundColor: colors.tint(ACCENT, "14"), borderRadius: 10, padding: 10,
+      ...colors.tintFill(ACCENT, "14"), borderRadius: 10, padding: 10,
       borderWidth: 2, borderColor: colors.outline,
     },
     activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" },
@@ -540,7 +540,7 @@ function ProfileList() {
             opacity: pressed ? 0.75 : 1,
           })}
         >
-          <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.tint(ACCENT, "15"), alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 40, height: 40, borderRadius: 10, ...colors.tintFill(ACCENT, "15"), alignItems: "center", justifyContent: "center" }}>
             <Feather name="flag" size={18} color={colors.accentText} />
           </View>
           <View style={{ flex: 1 }}>
@@ -593,7 +593,7 @@ function ProfileList() {
                     padding: 14, opacity: pressed ? 0.75 : 1,
                   })}
                 >
-                  <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "18"), alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 6, ...colors.tintFill(ACCENT, "18"), alignItems: "center", justifyContent: "center" }}>
                     <DirtBikeIcon size={20} color={colors.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -902,10 +902,10 @@ function ProfileList() {
         <Text style={[s.sectionLabel, { marginBottom: 8 }]}>Appearance</Text>
         <View style={{
           backgroundColor: colors.card, borderRadius: 999,
-          borderWidth: 2, borderColor: colors.outline,
-          flexDirection: "row", overflow: "hidden",
+          padding: 3,
+          flexDirection: "row",
         }}>
-          {(["light", "dark"] as ThemePreference[]).map((option, idx) => {
+          {(["light", "dark"] as ThemePreference[]).map((option) => {
             const isActive = themePref === option;
             const label = option === "light" ? "Light" : "Dark";
             const icon = option === "light" ? "sun" : "moon";
@@ -922,9 +922,8 @@ function ProfileList() {
                   justifyContent: "center",
                   paddingVertical: 12,
                   gap: 4,
+                  borderRadius: 999,
                   backgroundColor: isActive ? ACCENT : "transparent",
-                  borderLeftWidth: idx > 0 ? 2 : 0,
-                  borderLeftColor: colors.outline,
                   opacity: pressed ? 0.75 : 1,
                 })}
               >
