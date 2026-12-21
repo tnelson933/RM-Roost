@@ -441,7 +441,7 @@ function LiveAnalyticsView({
       <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10 }}>
         {cards.map(card => (
           <View key={card.label} style={{
-            width: "47%", minHeight: 112, borderRadius: 12, borderWidth: 2,
+            width: "47%", minHeight: 112, borderRadius: 14, borderWidth: 2,
             borderColor: colors.border, backgroundColor: colors.card, padding: 12,
           }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 10 }}>
@@ -1031,7 +1031,7 @@ function EventCard({
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
+        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         backgroundColor: colors.card,
         borderWidth: isLive ? 2 : 2,
         borderColor: isLive ? colors.live : colors.border,
@@ -1082,7 +1082,7 @@ function SeriesCard({
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
+        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         backgroundColor: colors.card,
         borderWidth: 2, borderColor: colors.border,
         overflow: "hidden", opacity: pressed ? 0.78 : 1,
@@ -1254,7 +1254,7 @@ function SeriesStandingsScreen({
             {byClass.map(([cls, riders]) => {
               const open = expandedClasses.has(cls);
               return (
-                <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 12, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, overflow: "hidden" }}>
+                <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, overflow: "hidden" }}>
                   {/* Class header */}
                   <Pressable
                     onPress={() => toggleClass(cls)}
@@ -1265,7 +1265,7 @@ function SeriesStandingsScreen({
                       opacity: pressed ? 0.7 : 1,
                     })}
                   >
-                    <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.primary + "18", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
+                    <View style={{ width: 28, height: 28, borderRadius: 6, backgroundColor: colors.primary + "18", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
                       <Feather name="layers" size={13} color={colors.accentText} />
                     </View>
                     <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
@@ -1561,7 +1561,7 @@ export default function ResultsScreen() {
         {/* Tab toggle */}
         <View style={{
           flexDirection: "row", backgroundColor: colors.muted,
-          borderRadius: 10, padding: 3,
+          borderRadius: 999, padding: 3,
           borderWidth: 2, borderColor: colors.border, marginBottom: 12,
         }}>
           {(["races", "series"] as MainTab[]).map(t => {
@@ -1571,7 +1571,7 @@ export default function ResultsScreen() {
                 key={t}
                 onPress={() => setTab(t)}
                 style={{
-                  flex: 1, paddingVertical: 8, borderRadius: 8, alignItems: "center",
+                  flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: "center",
                   backgroundColor: active ? colors.background : "transparent",
                   shadowColor: active ? "#000" : "transparent",
                   shadowOpacity: active ? 0.08 : 0,

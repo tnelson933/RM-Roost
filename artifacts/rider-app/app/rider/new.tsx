@@ -204,7 +204,7 @@ export default function NewRiderScreen() {
       paddingBottom: 12,
     },
     brandBtn: {
-      borderRadius: 8,
+      borderRadius: 6,
       paddingHorizontal: 12,
       paddingVertical: 9,
       borderWidth: 2,

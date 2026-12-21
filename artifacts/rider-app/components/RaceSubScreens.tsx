@@ -196,7 +196,7 @@ export function EventDetailScreen({
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
         {/* Class + points summary */}
         <View style={{
-          borderRadius: 12, borderWidth: 2, borderColor: colors.border,
+          borderRadius: 14, borderWidth: 2, borderColor: colors.border,
           backgroundColor: colors.card, padding: 14,
           flexDirection: "row", alignItems: "center", gap: 12,
         }}>
@@ -271,7 +271,7 @@ export function EventDetailScreen({
 
           return (
             <View key={moto.motoId} style={{
-              borderRadius: 12,
+              borderRadius: 14,
               borderWidth: 2, borderColor: colors.border,
               backgroundColor: colors.card, overflow: "hidden",
             }}>
@@ -447,7 +447,7 @@ export function EventsListScreen({
               key={`${ev.eventId}-${ev.raceClass}`}
               onPress={() => onSelectEvent(ev)}
               style={({ pressed }) => ({
-                borderRadius: 12, borderWidth: 2, borderColor: colors.border,
+                borderRadius: 14, borderWidth: 2, borderColor: colors.border,
                 backgroundColor: colors.card, overflow: "hidden",
                 opacity: pressed ? 0.75 : 1,
               })}
@@ -600,7 +600,7 @@ export function SeriesStandingsScreen({
           </View>
 
           {/* Leaderboard card */}
-          <View style={{ borderRadius: 12, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" }}>
+          <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" }}>
             {/* Column headers */}
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.muted + "50", borderBottomWidth: 2, borderBottomColor: colors.border }}>
               <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>#</Text>
@@ -655,7 +655,7 @@ export function SeriesStandingsScreen({
                 <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>· · ·</Text>
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
               </View>
-              <View style={{ borderRadius: 12, borderWidth: 2, borderColor: ACCENT + "44", backgroundColor: ACCENT + "0c", overflow: "hidden" }}>
+              <View style={{ borderRadius: 14, borderWidth: 2, borderColor: ACCENT + "44", backgroundColor: ACCENT + "0c", overflow: "hidden" }}>
                 <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 13 }}>
                   <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: ACCENT, alignItems: "center", justifyContent: "center", marginRight: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{myRowBelow.position}</Text>
@@ -779,7 +779,7 @@ export function PointsScreen({
                   riderIds,
                 })}
                 style={({ pressed }) => ({
-                  borderRadius: 12, borderWidth: 2, borderColor: ACCENT + "33",
+                  borderRadius: 14, borderWidth: 2, borderColor: ACCENT + "33",
                   backgroundColor: colors.card, overflow: "hidden",
                   opacity: pressed ? 0.75 : 1,
                 })}
@@ -835,7 +835,7 @@ export function PointsScreen({
         ) : (
           eventsWithPoints.map(ev => (
             <View key={`${ev.eventId}-${ev.raceClass}`} style={{
-              borderRadius: 12, borderWidth: 2, borderColor: colors.border,
+              borderRadius: 14, borderWidth: 2, borderColor: colors.border,
               backgroundColor: colors.card, overflow: "hidden",
             }}>
               {/* Event header */}

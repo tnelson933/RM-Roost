@@ -188,13 +188,13 @@ export function RockyHomeWidget() {
           style={[
             styles.input,
             {
-              backgroundColor: colors.muted,
-              borderColor: colors.border,
-              color: colors.foreground,
+              backgroundColor: colors.field,
+              borderColor: colors.input,
+              color: colors.fieldInk,
             },
           ]}
           placeholder="Ask Rocky anything…"
-          placeholderTextColor={colors.mutedForeground}
+          placeholderTextColor={colors.fieldHint}
           value={inputText}
           onChangeText={setInputText}
           multiline
@@ -241,7 +241,7 @@ const styles = StyleSheet.create({
   card: {
     marginHorizontal: 16,
     marginBottom: 24,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 2,
     overflow: "hidden",
   },
@@ -255,7 +255,7 @@ const styles = StyleSheet.create({
   iconWrap: {
     width: 26,
     height: 26,
-    borderRadius: 8,
+    borderRadius: 6,
     backgroundColor: ACCENT + "18",
     alignItems: "center",
     justifyContent: "center",
@@ -333,7 +333,7 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    borderRadius: 18,
+    borderRadius: 0,
     paddingHorizontal: 14,
     paddingVertical: 8,
     fontSize: 13,
@@ -367,7 +367,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 12,
     marginBottom: 6,
     padding: 8,
-    borderRadius: 8,
+    borderRadius: 6,
   },
   errorText: {
     flex: 1,

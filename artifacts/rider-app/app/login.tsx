@@ -118,7 +118,7 @@ export default function LoginScreen() {
     },
     logoRow: { alignItems: "center", marginBottom: 36 },
     logoBox: {
-      width: 72, height: 72, borderRadius: 20,
+      width: 72, height: 72, borderRadius: 16,
       backgroundColor: colors.primary,
       alignItems: "center", justifyContent: "center",
       marginBottom: 16,
@@ -133,9 +133,9 @@ export default function LoginScreen() {
     },
     tabRow: {
       flexDirection: "row", backgroundColor: colors.muted,
-      borderRadius: 10, padding: 3, marginBottom: 24,
+      borderRadius: 999, padding: 3, marginBottom: 24,
     },
-    tab: { flex: 1, paddingVertical: 9, borderRadius: 8, alignItems: "center" },
+    tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
     tabActive: { backgroundColor: colors.card },
     tabText: { fontSize: 14, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" },
     tabTextActive: { color: colors.foreground },
@@ -166,11 +166,11 @@ export default function LoginScreen() {
     orLine: { flex: 1, height: 2, backgroundColor: colors.border },
     orText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
     error: {
-      backgroundColor: colors.errorFill, borderRadius: 8, padding: 12,
+      backgroundColor: colors.errorFill, borderRadius: 6, padding: 12,
       fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular", marginBottom: 12,
     },
     success: {
-      backgroundColor: "#D1FAE5", borderRadius: 8, padding: 12,
+      backgroundColor: "#D1FAE5", borderRadius: 6, padding: 12,
       fontSize: 13, color: "#065F46", fontFamily: "Roboto_400Regular", marginBottom: 12,
     },
     footer: {

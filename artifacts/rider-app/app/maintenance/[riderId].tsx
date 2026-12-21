@@ -233,7 +233,7 @@ export default function MaintenanceScreen() {
     scroll: { flex: 1 },
     content: { padding: 16, gap: 12, paddingBottom: insets.bottom + 32 },
     summaryRow: { flexDirection: "row", gap: 10 },
-    summaryBox: { flex: 1, borderRadius: 12, padding: 14, alignItems: "center", gap: 4, borderWidth: 2 },
+    summaryBox: { flex: 1, borderRadius: 14, padding: 14, alignItems: "center", gap: 4, borderWidth: 2 },
     summaryNum: { fontSize: 24, fontWeight: "800", fontFamily: "Barlow_600SemiBold" },
     summaryLabel: { fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
     emptyBox: {

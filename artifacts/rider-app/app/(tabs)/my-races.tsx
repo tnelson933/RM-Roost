@@ -220,7 +220,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
 
   return (
     <>
-      <View style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 12, overflow: "hidden", borderWidth: 2, borderColor: colors.live + "55", backgroundColor: colors.card }}>
+      <View style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 14, overflow: "hidden", borderWidth: 2, borderColor: colors.live + "55", backgroundColor: colors.card }}>
         <View style={{ padding: 14, backgroundColor: colors.live + "12" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginBottom: 8 }}>
             <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.live, flexDirection: "row", alignItems: "center", gap: 4 }}>
@@ -319,7 +319,7 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
     <Pressable
       onPress={() => router.push(`/event/${event.eventId}` as any)}
       style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
+        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         borderWidth: isRegistered ? 2 : 2,
         borderColor: isRegistered ? colors.primary : colors.border,
         backgroundColor: colors.card, padding: 14, opacity: pressed ? 0.78 : 1,
@@ -364,7 +364,7 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
     <Pressable
       onPress={onPress}
       style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
+        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         borderWidth: 2, borderColor: colors.border,
         backgroundColor: colors.card, overflow: "hidden", opacity: pressed ? 0.75 : 1,
       })}
@@ -839,7 +839,7 @@ export default function MyRacesScreen() {
           return (
             <Pressable
               key={tab.key}
-              style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 8, borderWidth: 2, backgroundColor: active ? colors.primary : colors.muted, borderColor: active ? colors.primary : colors.border }}
+              style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.muted, borderColor: active ? colors.primary : colors.border }}
               onPress={() => setActiveFilter(tab.key)}
             >
               <Feather name={tab.icon as any} size={11} color={active ? "#fff" : colors.mutedForeground} />

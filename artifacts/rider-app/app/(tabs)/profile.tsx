@@ -78,7 +78,7 @@ function AuthForm() {
     switchRow: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 4 },
     switchText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
     switchLink: { fontSize: 13, color: colors.accentText, fontFamily: "Roboto_700Bold" },
-    error: { backgroundColor: colors.errorFill, borderRadius: 8, padding: 12, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" },
+    error: { backgroundColor: colors.errorFill, borderRadius: 6, padding: 12, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" },
   });
 
   return (
@@ -313,7 +313,7 @@ function ProfileList() {
     profileName: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     profileBib: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     statsRow: { flexDirection: "row", marginTop: 12, gap: 8 },
-    statBox: { flex: 1, backgroundColor: colors.muted, borderRadius: 8, padding: 10, alignItems: "center" },
+    statBox: { flex: 1, backgroundColor: colors.muted, borderRadius: 6, padding: 10, alignItems: "center" },
     statLabel: { fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 2 },
     statValue: { fontSize: 18, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" },
@@ -593,7 +593,7 @@ function ProfileList() {
                     padding: 14, opacity: pressed ? 0.75 : 1,
                   })}
                 >
-                  <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: ACCENT + "18", alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: ACCENT + "18", alignItems: "center", justifyContent: "center" }}>
                     <DirtBikeIcon size={20} color={colors.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -811,7 +811,7 @@ function ProfileList() {
                               })}
                             >
                               <View style={{
-                                width: 20, height: 20, borderRadius: 4,
+                                width: 20, height: 20, borderRadius: 6,
                                 borderWidth: 2, borderColor: isChecked ? ACCENT : colors.border + "aa",
                                 backgroundColor: isChecked ? ACCENT : "transparent",
                                 alignItems: "center", justifyContent: "center",
@@ -901,7 +901,7 @@ function ProfileList() {
       <View>
         <Text style={[s.sectionLabel, { marginBottom: 8 }]}>Appearance</Text>
         <View style={{
-          backgroundColor: colors.card, borderRadius: 14,
+          backgroundColor: colors.card, borderRadius: 999,
           borderWidth: 2, borderColor: colors.border,
           flexDirection: "row", overflow: "hidden",
         }}>
@@ -981,7 +981,7 @@ function ProfileList() {
                   </Text>
                 </View>
                 <View style={{
-                  width: 44, height: 26, borderRadius: 13,
+                  width: 44, height: 26, borderRadius: 14,
                   backgroundColor: biometricEnabled ? ACCENT : colors.muted,
                   justifyContent: "center",
                   paddingHorizontal: 3,
@@ -1004,14 +1004,14 @@ function ProfileList() {
             </Text>
 
             {pwSuccess ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#D1FAE5", borderRadius: 8, padding: 10 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#D1FAE5", borderRadius: 6, padding: 10 }}>
                 <Feather name="check-circle" size={14} color="#065F46" />
                 <Text style={{ fontSize: 13, color: "#065F46", fontFamily: "Roboto_400Regular" }}>Password updated successfully</Text>
               </View>
             ) : (
               <>
                 {pwError && (
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.errorFill, borderRadius: 8, padding: 10 }}>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10 }}>
                     <Feather name="alert-circle" size={14} color={colors.errorText} style={{ marginTop: 1 }} />
                     <Text style={{ flex: 1, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{pwError}</Text>
                   </View>

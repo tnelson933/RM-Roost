@@ -186,7 +186,7 @@ function HistoryRow({
             justifyContent: "center",
             alignItems: "center",
             width: 72,
-            borderRadius: 12,
+            borderRadius: 14,
             marginLeft: 6,
           }}
           onPress={() => {
@@ -203,7 +203,7 @@ function HistoryRow({
             justifyContent: "center",
             alignItems: "center",
             width: 72,
-            borderRadius: 12,
+            borderRadius: 14,
             marginLeft: 6,
           }}
           onPress={() => {
@@ -230,7 +230,7 @@ function HistoryRow({
         onPress={() => onEdit(entry)}
         style={({ pressed }) => ({
           backgroundColor: pressed ? colors.muted : colors.card,
-          borderRadius: 12,
+          borderRadius: 14,
           borderWidth: 2,
           borderColor: colors.border,
           padding: 14,

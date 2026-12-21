@@ -1,5 +1,5 @@
 // Light follows the RMATV Atomic Design System. Dark follows the RM Rides app:
-// black panels with sand outlines, white form fields, RM Red actions, white
+// black panels on a sand ground, white form fields, RM Red actions, white
 // accent text. Token names in comments are design-system colors.
 const light = {
   text: "#333333", // Ink
@@ -34,6 +34,11 @@ const light = {
   field: "#FFFFFF",
   fieldInk: "#333333", // Ink
   fieldHint: "#707070", // Muted
+  /** Screen ground, and text and icons that sit straight on it, outside any panel. */
+  ground: "#FFFFFF", // White
+  onGround: "#333333", // Ink
+  onGroundMuted: "#707070", // Muted
+  onGroundAccent: "#B30000", // RM Red
 };
 
 // Values marked "RM Rides" are that app's on-dark colors; the storefront design
@@ -67,6 +72,10 @@ const dark: typeof light = {
   field: "#FFFFFF", // RM Rides: fields stay white on black
   fieldInk: "#000000",
   fieldHint: "#707070", // Muted
+  ground: "#BFB8A8", // RM Rides sand screen ground
+  onGround: "#000000", // RM Rides: text on the sand ground is black
+  onGroundMuted: "#000000", // RM Rides: secondary text on sand is black too
+  onGroundAccent: "#8F0000", // Red Hover: holds 4.5:1 on sand
 };
 
 const colors = {

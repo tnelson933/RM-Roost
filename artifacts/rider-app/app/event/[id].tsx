@@ -652,7 +652,7 @@ export default function EventDetailScreen() {
                     </View>
                     <Pressable
                       onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
-                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted })}
+                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.muted })}
                     >
                       <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Change Class ›</Text>
                     </Pressable>
@@ -691,7 +691,7 @@ export default function EventDetailScreen() {
             </Text>
             {/* Already-registered class badges */}
             {registeredClasses.size > 0 && (
-              <View style={{ marginBottom: 14, padding: 10, borderRadius: 8, backgroundColor: colors.success + "18", borderWidth: 2, borderColor: colors.success + "40" }}>
+              <View style={{ marginBottom: 14, padding: 10, borderRadius: 6, backgroundColor: colors.success + "18", borderWidth: 2, borderColor: colors.success + "40" }}>
                 <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>
                   Already registered
                 </Text>
@@ -786,7 +786,7 @@ export default function EventDetailScreen() {
               </View>
             )}
             {changeClassError != null && (
-              <View style={{ marginBottom: 12, padding: 10, borderRadius: 8, backgroundColor: colors.live + "18", borderWidth: 2, borderColor: colors.live + "40" }}>
+              <View style={{ marginBottom: 12, padding: 10, borderRadius: 6, backgroundColor: colors.live + "18", borderWidth: 2, borderColor: colors.live + "40" }}>
                 <Text style={{ fontSize: 13, color: colors.live, fontFamily: "Roboto_400Regular" }}>{changeClassError}</Text>
               </View>
             )}

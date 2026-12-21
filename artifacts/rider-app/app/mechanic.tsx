@@ -280,7 +280,7 @@ export default function MechanicScreen() {
         <View style={{ flex: 1, alignItems: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
-            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: ACCENT + "22", borderWidth: 2, borderColor: ACCENT + "44" }}>
+            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: ACCENT + "22", borderWidth: 2, borderColor: ACCENT + "44" }}>
               <Text style={{ fontSize: 9, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
             </View>
           </View>
@@ -302,7 +302,7 @@ export default function MechanicScreen() {
           }}
           hitSlop={12}
           style={({ pressed }) => ({
-            height: 36, borderRadius: 18,
+            height: 36, borderRadius: 16,
             paddingHorizontal: 10,
             backgroundColor: confirmingClear ? colors.errorFill : colors.muted,
             alignItems: "center", justifyContent: "center",
@@ -361,7 +361,7 @@ export default function MechanicScreen() {
 
       {/* Error banner */}
       {error && (
-        <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 8, backgroundColor: colors.errorFill, flexDirection: "row", alignItems: "center", gap: 8 }}>
+        <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 6, backgroundColor: colors.errorFill, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Feather name="alert-circle" size={14} color={colors.errorText} />
           <Text style={{ flex: 1, fontSize: 12, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{error}</Text>
           <Pressable onPress={() => setError(null)}>
@@ -411,12 +411,12 @@ export default function MechanicScreen() {
         }]}>
           <TextInput
             style={[styles.input, {
-              backgroundColor: colors.muted,
-              color: colors.foreground,
-              borderColor: colors.border,
+              backgroundColor: colors.field,
+              color: colors.fieldInk,
+              borderColor: colors.input,
             }]}
             placeholder="Ask Rocky anything about your bike or riding…"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             value={inputText}
             onChangeText={setInputText}
             multiline
@@ -472,7 +472,7 @@ const styles = StyleSheet.create({
     paddingVertical: 9,
   },
   memoryBadge: {
-    borderRadius: 8,
+    borderRadius: 6,
     borderWidth: 2,
     paddingHorizontal: 5,
     paddingVertical: 1,
@@ -538,7 +538,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 2,
   },
   input: {
-    flex: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10,
+    flex: 1, borderRadius: 0, paddingHorizontal: 14, paddingVertical: 10,
     fontSize: 14, lineHeight: 20,
     borderWidth: 2,
     maxHeight: 120, fontFamily: "Roboto_400Regular",

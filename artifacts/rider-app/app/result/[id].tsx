@@ -178,7 +178,7 @@ export default function ResultDetailScreen() {
           <View key={`${ev.eventId}-${ri}`} style={{ gap: 12 }}>
             {/* Rider + class summary */}
             <View style={{
-              borderRadius: 12, borderWidth: 2, borderColor: colors.border,
+              borderRadius: 14, borderWidth: 2, borderColor: colors.border,
               backgroundColor: colors.card, padding: 14,
               flexDirection: "row", alignItems: "center", gap: 12,
             }}>
@@ -222,7 +222,7 @@ export default function ResultDetailScreen() {
 
               return (
                 <View key={moto.motoId} style={{
-                  borderRadius: 12, borderWidth: 2, borderColor: colors.border,
+                  borderRadius: 14, borderWidth: 2, borderColor: colors.border,
                   backgroundColor: colors.card, overflow: "hidden",
                 }}>
                   {/* Moto header */}

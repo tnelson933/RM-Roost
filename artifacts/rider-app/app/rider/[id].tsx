@@ -203,7 +203,7 @@ function StatePickerField({
               </Pressable>
             </View>
             <TextInput
-              style={{ margin: 12, padding: 10, borderRadius: 8, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
+              style={{ margin: 12, padding: 10, borderRadius: 6, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
               placeholder="Search state…"
               placeholderTextColor={colors.fieldHint}
               value={query}
@@ -689,7 +689,7 @@ export default function RiderDetailScreen() {
       paddingBottom: 14,
     },
     brandBtn: {
-      borderRadius: 8,
+      borderRadius: 6,
       paddingHorizontal: 12,
       paddingVertical: 9,
       borderWidth: 2,
