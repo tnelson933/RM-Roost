@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
@@ -7,12 +7,14 @@ import { RoostLogo } from "@/components/RoostLogo";
 
 const RM_RED = "#B30000";
 const BLACK = "#000000";
+/** How large the logo is in the native splash image (assets/images/splash-full.png), relative to its resting size. */
+const START_ZOOM = 2.17;
 
 /**
  * The opening animation, drawn over the app once the native splash image goes away.
- * The logo starts where the native image left it, a dark gray track photo and a
- * spotlight come up behind it, a red stripe sweeps across, and the whole thing fades
- * to reveal the app. With Reduce Motion on, it only fades.
+ * The logo starts oversized, where the native image left it, over a dark gray track
+ * photo and a spotlight. It pulls back to its resting size as a red stripe sweeps
+ * across, and the whole thing fades to reveal the app. With Reduce Motion on, it only fades.
  */
 export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
   const { width, height } = useWindowDimensions();
@@ -50,9 +52,8 @@ export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
             }),
             Animated.timing(logo, {
               toValue: 1,
-              duration: 560,
-              delay: 180,
-              easing: Easing.inOut(Easing.quad),
+              duration: 760,
+              easing: Easing.out(Easing.cubic),
               useNativeDriver: true,
             }),
           ]),
@@ -82,29 +83,26 @@ export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
       importantForAccessibility="no-hide-descendants"
       style={[StyleSheet.absoluteFill, styles.root, { opacity: overlay }]}
     >
-      {/* The track photo from the other pages, in dark gray. It fades in, since the native splash image is plain black. */}
-      <Animated.Image
+      {/* The track photo from the other pages, in dark gray, there from the first frame. */}
+      <Image
         source={require("../assets/images/dirt-background-gray.jpg")}
         resizeMode="cover"
-        style={[
-          StyleSheet.absoluteFill,
-          styles.photo,
-          { opacity: logo.interpolate({ inputRange: [0, 1], outputRange: [0, 0.32] }) },
-        ]}
+        fadeDuration={0}
+        style={[StyleSheet.absoluteFill, styles.photo]}
       />
-      {/* A spotlight on the ground behind the logo. */}
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: logo }]}>
+      {/* A pool of light on the ground just under the logo: wide and shallow, like a spotlight hitting the dirt. */}
+      <View style={StyleSheet.absoluteFill}>
         <Svg width="100%" height="100%">
           <Defs>
-            <RadialGradient id="splashSpot" cx="50%" cy="50%" rx="75%" ry="34%" gradientUnits="objectBoundingBox">
-              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.34} />
-              <Stop offset="0.45" stopColor="#FFFFFF" stopOpacity={0.12} />
+            <RadialGradient id="splashSpot" cx="50%" cy="63%" rx="62%" ry="11%" gradientUnits="objectBoundingBox">
+              <Stop offset="0" stopColor="#FFFFFF" stopOpacity={0.6} />
+              <Stop offset="0.35" stopColor="#FFFFFF" stopOpacity={0.28} />
               <Stop offset="1" stopColor="#FFFFFF" stopOpacity={0} />
             </RadialGradient>
           </Defs>
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#splashSpot)" />
         </Svg>
-      </Animated.View>
+      </View>
       {/* The header's red stripe, at full height: it slides in from the right. */}
       <Animated.View
         style={[
@@ -121,11 +119,11 @@ export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
           },
         ]}
       />
-      {/* Same size and place as the logo in the native splash image, so there is no jump. */}
+      {/* Starts oversized and cropped by the screen, exactly as the native splash image shows it, then pulls back to its resting size. */}
       <Animated.View
         style={{
           transform: [
-            { scale: logo.interpolate({ inputRange: [0, 0.5, 1], outputRange: [1, 1.05, 1] }) },
+            { scale: logo.interpolate({ inputRange: [0, 1], outputRange: [START_ZOOM, 1] }) },
             { scale: overlay.interpolate({ inputRange: [0, 1], outputRange: [1.1, 1] }) },
           ],
         }}
@@ -146,13 +144,18 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     zIndex: 1000,
   },
-  photo: { width: "100%", height: "100%" },
+  photo: { width: "100%", height: "100%", opacity: 0.32 },
   stripe: {
     position: "absolute",
     backgroundColor: RM_RED,
   },
+  // A soft, dark drop shadow so the logo lifts off the photo.
   logoBacking: {
     alignItems: "center",
     justifyContent: "center",
+    shadowColor: "#000000",
+    shadowOpacity: 0.7,
+    shadowRadius: 10,
+    shadowOffset: { width: 0, height: 8 },
   },
 });

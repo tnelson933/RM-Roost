@@ -15,6 +15,11 @@
     },
     "ios": {
       "supportsTablet": false,
+      "splash": {
+        "image": "./assets/images/splash-full.png",
+        "resizeMode": "cover",
+        "backgroundColor": "#000000"
+      },
       "bundleIdentifier": "com.rockymountain.riderapp",
       "appleTeamId": "3ZTSW3FGZ3",
       "entitlements": {

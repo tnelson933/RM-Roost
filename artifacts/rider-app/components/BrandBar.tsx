@@ -1,12 +1,17 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { useRouter } from "expo-router";
+import { useNavigation, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useColors } from "@/hooks/useColors";
 import { RoostLogo } from "@/components/RoostLogo";
 import { RmCashWidget } from "@/components/RmCashWidget";
 import { useRiderAuth } from "@/context/AuthContext";
 
 // ─── Profile Avatars ──────────────────────────────────────────────────────────
+
+/** The logo row is black in both light and dark mode, with a white logo. */
+const BAR = "#000000";
+const ON_BAR = "#FFFFFF";
 
 /** Every rider gets the same gold badge: the gold the app already uses for first place. */
 const AVATAR_GOLD = "#f59e0b";
@@ -20,7 +25,6 @@ const CIRCLE = 24;
 
 function ProfileAvatars() {
   const { activeProfiles, isAuthenticated } = useRiderAuth();
-  const colors = useColors();
 
   if (!isAuthenticated || activeProfiles.length === 0) return null;
 
@@ -39,7 +43,7 @@ function ProfileAvatars() {
               pa.circle,
               {
                 backgroundColor: AVATAR_GOLD,
-                borderColor: colors.chrome,
+                borderColor: BAR,
                 marginLeft: idx === 0 ? 0 : -7,
                 zIndex: MAX - idx,
               },
@@ -53,7 +57,7 @@ function ProfileAvatars() {
         <View
           style={[
             pa.circle,
-            { backgroundColor: AVATAR_GOLD, borderColor: colors.chrome, marginLeft: -7, zIndex: 0 },
+            { backgroundColor: AVATAR_GOLD, borderColor: BAR, marginLeft: -7, zIndex: 0 },
           ]}
         >
           <Text style={pa.text}>+{overflow}</Text>
@@ -100,12 +104,25 @@ export function brandBarTop(insetTop: number) {
 export function BrandBar() {
   const colors = useColors();
   const router = useRouter();
+  const navigation = useNavigation();
+  const [focused, setFocused] = useState(navigation.isFocused());
+  useEffect(() => {
+    setFocused(navigation.isFocused());
+    const onFocus = navigation.addListener("focus", () => setFocused(true));
+    const onBlur = navigation.addListener("blur", () => setFocused(false));
+    return () => {
+      onFocus();
+      onBlur();
+    };
+  }, [navigation]);
   return (
     <View style={styles.row}>
+      {/* White clock and icons over the black bar, only while this screen is the one showing. */}
+      {focused ? <StatusBar style="light" /> : null}
       {/* Black backing for the logo row: bleeds to the screen's top and side edges. */}
-      <View pointerEvents="none" style={[styles.backing, { backgroundColor: colors.chrome }]} />
+      <View pointerEvents="none" style={[styles.backing, { backgroundColor: BAR }]} />
       <View style={styles.left}>
-        <RoostLogo height={46} color={colors.onChrome} />
+        <RoostLogo height={46} color={ON_BAR} />
       </View>
 
       <View style={styles.right}>
