@@ -15,7 +15,7 @@ export const ROCKY_QUICK_QUESTIONS: { label: string; icon: FeatherName; question
   { label: "Pre-race checklist", icon: "check-square", question: "What should be on my pre-race bike checklist?" },
 ];
 
-/** Rocky's badge: a wrench in a glowing red ring with an "online" dot. */
+/** Rocky's badge: a wrench on a solid red disc with an "online" dot. */
 export function RockyAvatar({ size = 40, online = true }: { size?: number; online?: boolean }) {
   const colors = useColors();
   const dot = Math.max(8, Math.round(size * 0.24));
@@ -24,8 +24,6 @@ export function RockyAvatar({ size = 40, online = true }: { size?: number; onlin
       <View style={{
         width: size, height: size, borderRadius: size / 2,
         backgroundColor: colors.primary, alignItems: "center", justifyContent: "center",
-        borderWidth: Math.max(2, size * 0.06), borderColor: colors.primaryTint,
-        shadowColor: colors.primary, shadowOpacity: 0.6, shadowRadius: size * 0.35, shadowOffset: { width: 0, height: 0 }, elevation: 8,
       }}>
         <Feather name="tool" size={size * 0.46} color="#fff" />
       </View>

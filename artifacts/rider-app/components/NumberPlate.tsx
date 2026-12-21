@@ -1,7 +1,6 @@
 import React from "react";
 import { Text, View } from "react-native";
 
-import { fonts } from "@/constants/fonts";
 
 import { PLATE_COLORS, PLATE_COLOR_NAMES } from "@workspace/rider-insights/plates";
 
@@ -20,7 +19,7 @@ export function NumberPlate({ number, color, size = 30 }: { number: string; colo
         alignItems: "center", justifyContent: "center",
       }}
     >
-      <Text style={{ color: c.fg, fontFamily: fonts.displayItalic, fontSize: size * 0.68, lineHeight: size * 0.8 }}>{number}</Text>
+      <Text style={{ color: c.fg, fontFamily: "Barlow_600SemiBold", fontSize: size * 0.68, lineHeight: size * 0.8 }}>{number}</Text>
     </View>
   );
 }

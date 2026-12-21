@@ -189,12 +189,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: "700",
+    fontFamily: "Barlow_600SemiBold",
+    textTransform: "uppercase",
     textAlign: "center",
     lineHeight: 40,
   },
   message: {
     fontSize: 16,
+    fontFamily: "Roboto_400Regular",
     textAlign: "center",
     lineHeight: 24,
   },
@@ -211,20 +213,12 @@ const styles = StyleSheet.create({
   },
   button: {
     paddingVertical: 16,
-    borderRadius: 6,
+    borderRadius: 999,
     paddingHorizontal: 24,
     minWidth: 200,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   buttonText: {
-    fontWeight: "600",
+    fontFamily: "Roboto_700Bold",
     textAlign: "center",
     fontSize: 16,
   },
@@ -250,7 +244,8 @@ const styles = StyleSheet.create({
   },
   modalTitle: {
     fontSize: 20,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
+    textTransform: "uppercase",
   },
   closeButton: {
     width: 44,

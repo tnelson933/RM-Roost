@@ -1,5 +1,7 @@
 import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { RiderAvatar } from "@/components/RiderPhoto";
 import { useBottomSpace } from "@/hooks/useBottomSpace";
 import { useRouter } from "expo-router";
@@ -159,9 +161,10 @@ export default function FollowScreen() {
   const s = styles(colors, { bottom: bottomSpace });
   return (
     <View style={s.root}>
+      <DirtBackground />
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onChrome} />
         </Pressable>
         <Text style={s.headerTitle}>Find riders</Text>
       </View>
@@ -169,20 +172,20 @@ export default function FollowScreen() {
           search key, or "Done" puts it away. */}
       <ScrollView contentContainerStyle={s.content} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
         <View style={s.searchBox}>
-          <Feather name="search" size={16} color={colors.mutedForeground} />
-          <TextInput value={q} onChangeText={setQ} placeholder="Search riders by name" placeholderTextColor={colors.mutedForeground}
+          <Feather name="search" size={16} color={colors.fieldHint} />
+          <TextInput value={q} onChangeText={setQ} placeholder="Search riders by name" placeholderTextColor={colors.fieldHint}
             style={s.searchInput} autoCorrect={false} returnKeyType="search"
             onFocus={() => setSearchFocused(true)} onBlur={() => setSearchFocused(false)} onSubmitEditing={() => Keyboard.dismiss()}
             accessibilityLabel="Search riders by name" />
-          {searching && <ActivityIndicator size="small" color={colors.mutedForeground} />}
+          {searching && <ActivityIndicator size="small" color={colors.fieldHint} />}
           {q.length > 0 && !searching && (
             <PressableDim onPress={() => setQ("")} hitSlop={8} accessibilityRole="button" accessibilityLabel="Clear search">
-              <Feather name="x-circle" size={16} color={colors.mutedForeground} />
+              <Feather name="x-circle" size={16} color={colors.fieldHint} />
             </PressableDim>
           )}
           {searchFocused && (
             <PressableDim onPress={() => Keyboard.dismiss()} hitSlop={8} accessibilityRole="button" accessibilityLabel="Hide keyboard">
-              <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Done</Text>
+              <Text style={{ fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_700Bold" }}>Done</Text>
             </PressableDim>
           )}
         </View>
@@ -192,7 +195,7 @@ export default function FollowScreen() {
           <RiderRow key={r.id} title={r.name} avatarUrl={r.avatarUrl} subtitle={[r.clubName, r.lastRaced && `Last raced ${displayDate(r.lastRaced).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`].filter(Boolean).join(" · ")}
             following={r.following} onToggle={() => toggle(r.id, !r.following)} onOpen={() => router.push(`/racer/${r.id}` as any)} colors={colors} />
         ))}
-        {searchError && q.trim().length >= 2 && !searching && <Text style={[s.muted, { color: colors.destructive }]}>{searchError}</Text>}
+        {searchError && q.trim().length >= 2 && !searching && <Text style={s.muted}>{searchError}</Text>}
         {q.trim().length >= 2 && !searching && !searchError && results.length === 0 && <Text style={s.muted}>No riders with results match "{q.trim()}".</Text>}
 
         {q.trim().length === 0 && SUGGESTION_SECTIONS.map(section => {
@@ -215,7 +218,7 @@ export default function FollowScreen() {
         {(following.length > 0 || followingError) && <Text style={s.section}>Following</Text>}
         {followingError && (
           <PressableDim onPress={() => { void loadFollowing(); }}>
-            <Text style={[s.muted, { color: colors.destructive }]}>{followingError} Tap to retry.</Text>
+            <Text style={s.muted}>{followingError} Tap to retry.</Text>
           </PressableDim>
         )}
         {following.map(f => (
@@ -237,42 +240,43 @@ function RiderRow({ title, subtitle, following, onToggle, onOpen, colors, avatar
   return (
     <PressableScale onPress={onOpen} scaleTo={0.98} accessibilityRole="button" accessibilityLabel={subtitle ? `${title}, ${subtitle}. Open profile` : `${title}. Open profile`}
       style={{
-        flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12,
-        backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border,
+        flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14,
+        backgroundColor: colors.cardOverlay, ...colors.glassEdge,
       }}>
-      <RiderAvatar url={avatarUrl} name={title} size={36} background={colors.muted} color={colors.mutedForeground} />
+      <GlassBlur />
+      <RiderAvatar url={avatarUrl} name={title} size={36} background={colors.chip} color={colors.onChip} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold" }} numberOfLines={1}>{title}</Text>
+        <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{title}</Text>
         {!!subtitle && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }} numberOfLines={1}>{subtitle}</Text>}
       </View>
       {onRaceAlerts && (
         <Pressable onPress={() => onRaceAlerts(!raceAlerts)} hitSlop={6} accessibilityRole="switch"
           accessibilityState={{ checked: !!raceAlerts }}
           accessibilityLabel={`Notify me when ${title} is about to race`}
-          style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1, backgroundColor: colors.muted })}>
-          <Feather name={raceAlerts ? "bell" : "bell-off"} size={16} color={raceAlerts ? colors.foreground : colors.mutedForeground} />
+          style={({ pressed }) => ({ width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1, backgroundColor: colors.chip })}>
+          <Feather name={raceAlerts ? "bell" : "bell-off"} size={16} color={colors.onChip} style={{ opacity: raceAlerts ? 1 : 0.6 }} />
         </Pressable>
       )}
       <PressableScale onPress={onToggle} hitSlop={6} scaleTo={0.94} accessibilityRole="button"
         accessibilityLabel={following ? `Unfollow ${title}` : `Follow ${title}`} accessibilityState={{ selected: following }}
         style={{
           paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999,
-          backgroundColor: following ? "transparent" : colors.primary, borderWidth: 1, borderColor: following ? colors.border : colors.primary,
+          backgroundColor: following ? colors.controlInset : colors.primary,
         }}>
-        <Text style={{ fontSize: 13, color: following ? colors.foreground : "#fff", fontFamily: "Roboto_700Bold" }}>{following ? "Following" : "Follow"}</Text>
+        <Text style={{ fontSize: 13, color: following ? colors.onControl : colors.primaryForeground, fontFamily: "Roboto_700Bold" }}>{following ? "Following" : "Follow"}</Text>
       </PressableScale>
     </PressableScale>
   );
 }
 
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: 12 },
+  root: { flex: 1, backgroundColor: colors.ground },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 12, backgroundColor: colors.chrome },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+  headerTitle: { flex: 1, fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   content: { padding: 16, paddingBottom: insets.bottom, gap: 10 },
-  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.card, borderRadius: 999, borderWidth: 1, borderColor: colors.border, paddingHorizontal: 14 },
-  searchInput: { flex: 1, paddingVertical: 12, color: colors.foreground, fontFamily: "Roboto_400Regular" },
-  section: { fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", marginTop: 10 },
-  muted: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 17 },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.field, ...colors.groundField, borderRadius: 999, paddingHorizontal: 14 },
+  searchInput: { flex: 1, paddingVertical: 12, color: colors.fieldInk, fontFamily: "Roboto_400Regular" },
+  section: { fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", marginTop: 10 },
+  muted: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
 });

@@ -10,6 +10,7 @@ import React, { useState } from "react";
 import { Image, Pressable, StyleSheet, Text, View } from "react-native";
 
 import { BarList, ChartCard, Legend, LineChart } from "@/components/charts";
+import { GlassBlur } from "@/components/GlassBlur";
 import type { MotoResult } from "@/components/RaceSubScreens";
 import { PositionBadge } from "@/components/RaceStats";
 import { PhotoFade, StockBackdrop } from "@/components/StockBackdrop";
@@ -53,7 +54,7 @@ export function RaceReportHero({
     place || null,
   ].filter(Boolean).join("  ·  ");
   return (
-    <View style={{ borderRadius: 20, overflow: "hidden", minHeight: 210, justifyContent: "flex-end", backgroundColor: "#161616" }}>
+    <View style={{ borderRadius: 16, overflow: "hidden", minHeight: 210, justifyContent: "flex-end", backgroundColor: "#242424" }}>
       {uri && !photoFailed
         ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" onError={() => setPhotoFailed(true)} accessibilityIgnoresInvertColors />
         : <StockBackdrop />}
@@ -74,9 +75,9 @@ export function RaceReportHero({
 }
 
 const hs = StyleSheet.create({
-  eyebrow: { fontSize: 13, color: "#E6E6E6", fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1.2 },
-  title: { flex: 1, fontSize: 28, lineHeight: 30, color: "#FFFFFF", fontFamily: fonts.displayItalic, textTransform: "uppercase" },
-  meta: { fontSize: 13, color: "#E6E6E6", fontFamily: fonts.medium },
+  eyebrow: { fontSize: 13, color: "#D1D1D1", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
+  title: { flex: 1, fontSize: 28, lineHeight: 30, color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
+  meta: { fontSize: 13, color: "#D1D1D1", fontFamily: fonts.medium },
 });
 
 /** Pill chips to pick a moto; hidden when there's only one. */
@@ -95,13 +96,12 @@ export function MotoChips({ motos, selected, onSelect }: { motos: MotoResult[]; 
             accessibilityRole="tab"
             accessibilityState={{ selected: on }}
             style={({ pressed }) => ({
-              paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999, borderWidth: 1,
-              borderColor: on ? colors.foreground : colors.border,
-              backgroundColor: on ? colors.foreground : "transparent",
+              paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+              backgroundColor: on ? colors.primary : colors.control,
               opacity: pressed ? 0.7 : 1,
             })}
           >
-            <Text style={{ fontSize: 14, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.8, color: on ? colors.background : colors.foreground }}>
+            <Text style={{ fontSize: 14, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8, color: on ? colors.onMark : colors.onControl }}>
               {m.motoName}{result ? `  ·  ${result}` : ""}
             </Text>
           </Pressable>
@@ -247,7 +247,8 @@ export function MotoReport({ moto, raceStyle, children }: { moto: MotoResult; ra
         );
       })()}
 
-      <View style={{ borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden" }}>
+      <View style={{ borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge, overflow: "hidden" }}>
+        <GlassBlur />
         <Pressable
           onPress={() => setOpen(o => !o)}
           accessibilityRole="button"
@@ -255,12 +256,12 @@ export function MotoReport({ moto, raceStyle, children }: { moto: MotoResult; ra
           disabled={nothing}
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", justifyContent: "space-between", padding: 14, opacity: pressed ? 0.7 : 1 })}
         >
-          <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1 }}>
+          <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1 }}>
             All laps and splits
           </Text>
           {!nothing && <Feather name={open ? "chevron-up" : "chevron-down"} size={18} color={colors.mutedForeground} />}
         </Pressable>
-        {(open || nothing) && <View style={{ borderTopWidth: 1, borderTopColor: colors.border }}>{children}</View>}
+        {(open || nothing) && <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>{children}</View>}
       </View>
     </View>
   );

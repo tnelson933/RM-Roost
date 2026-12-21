@@ -4,8 +4,8 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
 import { ResultCard } from "@/components/RaceCards";
-import { fonts } from "@/constants/fonts";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useBottomSpace } from "@/hooks/useBottomSpace";
 import { useColors } from "@/hooks/useColors";
@@ -87,13 +87,14 @@ export default function RacerHistoryScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onChrome} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={s.headerTitle} numberOfLines={1}>Results history</Text>
-          {name ? <Text style={s.muted} numberOfLines={1}>{name}</Text> : null}
+          {name ? <Text style={s.headerSub} numberOfLines={1}>{name}</Text> : null}
         </View>
       </View>
 
@@ -108,7 +109,7 @@ export default function RacerHistoryScreen() {
                   <Pressable key={option ?? "__all"} onPress={() => setFilters(f => ({ ...f, [row.key]: option }))}
                     accessibilityRole="button" accessibilityState={{ selected }}
                     style={({ pressed }) => [s.chip, selected ? s.chipOn : null, { opacity: pressed ? 0.7 : 1 }]}>
-                    <Text style={[s.chipText, selected ? { color: "#FFFFFF" } : null]} numberOfLines={1}>{option ?? "All"}</Text>
+                    <Text style={[s.chipText, selected ? { color: colors.onMark } : null]} numberOfLines={1}>{option ?? "All"}</Text>
                   </Pressable>
                 );
               })}
@@ -124,14 +125,14 @@ export default function RacerHistoryScreen() {
             </Pressable>
           </View>
         ) : !data ? (
-          <View style={s.center}><ActivityIndicator color={colors.primaryText} /></View>
+          <View style={s.center}><ActivityIndicator color={colors.onGroundAccent} /></View>
         ) : (
           <>
             <View style={s.countRow}>
               <Text style={s.muted}>
                 {filtered ? `${items.length} of ${total} ${total === 1 ? "result" : "results"}` : `${total} ${total === 1 ? "result" : "results"}`}
               </Text>
-              {loading ? <ActivityIndicator size="small" color={colors.mutedForeground} /> : null}
+              {loading ? <ActivityIndicator size="small" color={colors.onGroundMuted} /> : null}
             </View>
             {items.length === 0 ? (
               <View style={s.center}>
@@ -165,17 +166,18 @@ export default function RacerHistoryScreen() {
 }
 
 const styles = (colors: ReturnType<typeof useColors>) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: 12 },
+  root: { flex: 1, backgroundColor: colors.ground },
+  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 12, backgroundColor: colors.chrome },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
-  headerTitle: { fontSize: 17, color: colors.foreground, fontFamily: fonts.bold },
+  headerTitle: { fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
+  headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
   filterRow: { flexDirection: "row", alignItems: "center", paddingLeft: 16, marginBottom: 10 },
-  filterLabel: { width: 52, fontSize: 12, letterSpacing: 1, textTransform: "uppercase", color: colors.mutedForeground, fontFamily: fonts.display },
-  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card, maxWidth: 220 },
-  chipOn: { backgroundColor: colors.primary, borderColor: colors.primary },
-  chipText: { fontSize: 13, color: colors.foreground, fontFamily: fonts.semibold },
+  filterLabel: { width: 52, fontSize: 12, letterSpacing: 1, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold" },
+  chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.control, maxWidth: 220 },
+  chipOn: { backgroundColor: colors.primary },
+  chipText: { fontSize: 13, color: colors.onControl, fontFamily: "Roboto_700Bold" },
   countRow: { flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingTop: 2, paddingBottom: 10, minHeight: 30 },
   center: { alignItems: "center", justifyContent: "center", padding: 32 },
-  link: { color: colors.primaryText, fontFamily: fonts.semibold, fontSize: 14 },
-  muted: { fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 17 },
+  link: { color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 },
+  muted: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
 });

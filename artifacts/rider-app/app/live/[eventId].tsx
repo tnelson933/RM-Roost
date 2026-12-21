@@ -3,11 +3,13 @@ import { PressableDim } from "@/components/PressableDim";
 import { useQuery } from "@tanstack/react-query";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
+import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
 import { EmptyState } from "@/components/EmptyState";
+import { GlassBlur } from "@/components/GlassBlur";
 import {
   LineupList, LiveLeaderboard, ResultsStatusLabel, RiderLapSheet,
   type PublicLeaderEntry, type PublicLineupEntry,
@@ -191,10 +193,11 @@ export default function LiveEventScreen() {
 
   // ── Render ──
   const topBar = (
-    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.background }}>
+    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.chrome }}>
       <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
-        style={({ pressed }) => ({ width: 40, height: 40, borderRadius: 20, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1 })}>
-        <Feather name="arrow-left" size={19} color={colors.foreground} />
+        style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
+        <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
+        <Text style={{ fontSize: 15, color: colors.onChromeAccent, fontFamily: fonts.bold }}>Back</Text>
       </Pressable>
       {event ? <StatusChip chip={chip} colors={colors} /> : null}
     </View>
@@ -203,7 +206,8 @@ export default function LiveEventScreen() {
   if (!valid || (!event && scheduleQ.error)) {
     const notFound = !valid || scheduleQ.error instanceof NotFound;
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: colors.ground }}>
+        <DirtBackground />
         {topBar}
         <EmptyState
           icon={notFound ? "map-pin" : "wifi-off"}
@@ -219,7 +223,8 @@ export default function LiveEventScreen() {
 
   if (!event) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
+      <View style={{ flex: 1, backgroundColor: colors.ground }}>
+        <DirtBackground />
         {topBar}
         <LiveScreenSkeleton />
       </View>
@@ -232,27 +237,28 @@ export default function LiveEventScreen() {
   const nextUp = motos.find(m => m.status === "scheduled");
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {topBar}
       <ScrollView
         stickyHeaderIndices={[1]}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primaryText} colors={[colors.primary]} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGroundAccent} colors={[colors.primary]} />}
       >
         {/* 0: event header and the stream */}
         <View style={{ paddingHorizontal: 16, paddingTop: 4, paddingBottom: 14, gap: 4 }}>
-          <Text selectable style={{ fontSize: 28, lineHeight: 31, color: colors.foreground, fontFamily: fonts.displayHeavy, textTransform: "uppercase" }} numberOfLines={2}>
+          <Text selectable style={{ fontSize: 28, lineHeight: 31, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }} numberOfLines={2}>
             {event.name}
           </Text>
-          <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: fonts.regular }} numberOfLines={2}>
+          <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: fonts.regular }} numberOfLines={2}>
             {[clubName, where(event)].filter(Boolean).join("  ·  ")}
           </Text>
           {refreshFailed && (
             <PressableDim onPress={onRefresh} accessibilityRole="button" accessibilityLabel="Couldn't refresh. Try again."
-              style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.warningTint }}>
-              <Feather name="alert-circle" size={15} color={colors.foreground} />
-              <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: fonts.regular }}>Couldn't refresh. Showing the last update.</Text>
-              <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: fonts.bold }}>Try again</Text>
+              style={{ marginTop: 10, flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.control }}>
+              <Feather name="alert-circle" size={15} color={colors.warning} />
+              <Text style={{ flex: 1, fontSize: 13, color: colors.onControlMuted, fontFamily: fonts.regular }}>Couldn't refresh. Showing the last update.</Text>
+              <Text style={{ fontSize: 13, color: colors.onControl, fontFamily: fonts.bold }}>Try again</Text>
             </PressableDim>
           )}
           {stream && (
@@ -260,13 +266,14 @@ export default function LiveEventScreen() {
               onPress={() => router.push(`/live/watch/${eventId}` as any)}
               accessibilityRole="button"
               accessibilityLabel={`Watch the stream. ${stream.cameras.length} ${stream.cameras.length === 1 ? "camera" : "cameras"}, ${stream.viewers} watching.`}
-              style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, borderCurve: "continuous" }}
+              style={{ marginTop: 12, flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderCurve: "continuous" }}
             >
+              <GlassBlur />
               <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" }}>
-                <Feather name="play" size={20} color="#fff" style={{ marginLeft: 2 }} />
+                <Feather name="play" size={20} color={colors.onMark} style={{ marginLeft: 2 }} />
               </View>
               <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 16, color: colors.foreground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.4 }}>Watch the stream</Text>
+                <Text style={{ fontSize: 16, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.4 }}>Watch the stream</Text>
                 <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular }} numberOfLines={1}>
                   {[
                     `${stream.cameras.length} ${stream.cameras.length === 1 ? "camera" : "cameras"}`,
@@ -280,7 +287,7 @@ export default function LiveEventScreen() {
         </View>
 
         {/* 1 (sticky): today's races */}
-        <View style={{ backgroundColor: colors.background, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+        <View style={{ backgroundColor: colors.chrome, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
           {motos.length > 0 && (
             <ScrollView
               ref={chipsRef}
@@ -319,23 +326,23 @@ export default function LiveEventScreen() {
           ) : (
             <>
               <View style={{ paddingHorizontal: 16, paddingTop: 16, paddingBottom: 10, gap: 2 }}>
-                <Text selectable style={{ fontSize: 22, lineHeight: 26, color: colors.foreground, fontFamily: fonts.display }}>
+                <Text selectable style={{ fontSize: 22, lineHeight: 26, color: colors.onGround, fontFamily: "Barlow_600SemiBold" }}>
                   {selected.name}
                 </Text>
                 {selected.raceClass && selected.raceClass !== selected.name ? (
-                  <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: fonts.medium }}>{selected.raceClass}</Text>
+                  <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: fonts.medium }}>{selected.raceClass}</Text>
                 ) : null}
                 {isLive ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 4 }}>
-                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.primary }} />
-                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.foreground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.6 }}>
+                    <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.live }} />
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.6 }}>
                       {leaderLaps > 0 ? `Racing  ·  Lap ${leaderLaps}${detail?.lapCount ? ` of ${detail.lapCount}` : ""}` : "Racing  ·  Waiting for the first lap"}
                     </Text>
                   </View>
                 ) : status === "completed" ? (
                   detail ? <ResultsStatusLabel official={official} /> : null
                 ) : (
-                  <Text style={{ marginTop: 4, fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.6 }}>
+                  <Text style={{ marginTop: 4, fontSize: 12, color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.6 }}>
                     {selected.motoId === nextUp?.motoId ? "Up next  ·  Gate draw" : "Gate draw"}
                   </Text>
                 )}
@@ -346,8 +353,8 @@ export default function LiveEventScreen() {
                     accessibilityLabel={`Back to the race running now, ${running.name}`}
                     style={{ alignSelf: "flex-start", marginTop: 10, flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 14, borderRadius: 999, backgroundColor: colors.primary }}
                   >
-                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#fff" }} />
-                    <Text style={{ color: "#fff", fontSize: 13, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.6 }} numberOfLines={1}>
+                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.onMark }} />
+                    <Text style={{ color: colors.onMark, fontSize: 13, fontFamily: fonts.bold, textTransform: "uppercase", letterSpacing: 0.6 }} numberOfLines={1}>
                       Back to live  ·  {running.name}
                     </Text>
                   </PressableScale>
@@ -368,8 +375,8 @@ export default function LiveEventScreen() {
                 <LineupList rows={lineupRows} colors={colors} />
               ) : detail.leaderboard.length === 0 ? (
                 <View style={{ paddingVertical: 40, paddingHorizontal: 24, alignItems: "center", gap: 8 }}>
-                  <Feather name="clock" size={28} color={colors.mutedForeground} />
-                  <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: fonts.regular, textAlign: "center" }}>
+                  <Feather name="clock" size={28} color={colors.onGroundMuted} />
+                  <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: fonts.regular, textAlign: "center" }}>
                     {isLive ? "Riders show up here as they cross the line." : "Results aren't posted yet."}
                   </Text>
                 </View>
@@ -416,13 +423,13 @@ function StatusChip({ chip, colors }: { chip: EventChip; colors: Colors }) {
       accessibilityLabel={live ? "Live: a race is running" : chip.label}
       style={{
         flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
-        backgroundColor: live ? colors.primary : colors.muted,
+        backgroundColor: live ? colors.live : colors.control,
       }}
     >
       {live
-        ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#fff" }} />
-        : <Feather name={icon} size={12} color={colors.foreground} />}
-      <Text style={{ color: live ? "#fff" : colors.foreground, fontFamily: fonts.display, fontSize: 13, letterSpacing: live ? 1.2 : 0.4, textTransform: live ? "none" : "uppercase" }}>
+        ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.liveForeground }} />
+        : <Feather name={icon} size={12} color={colors.onControl} />}
+      <Text style={{ color: live ? colors.liveForeground : colors.onControl, fontFamily: "Barlow_600SemiBold", fontSize: 13, letterSpacing: live ? 1.2 : 0.4, textTransform: live ? "none" : "uppercase" }}>
         {chip.label}
       </Text>
     </View>
@@ -440,7 +447,7 @@ const MotoChip = React.memo(function MotoChip({
 }) {
   const live = moto.status === "in_progress";
   const done = moto.status === "completed";
-  const fg = selected ? "#fff" : done ? colors.mutedForeground : colors.foreground;
+  const fg = selected ? colors.onMark : done ? colors.onControlMuted : colors.onControl;
   return (
     <Pressable
       onPress={() => onPress(moto)}
@@ -451,17 +458,16 @@ const MotoChip = React.memo(function MotoChip({
       style={({ pressed }) => ({
         flexDirection: "row", alignItems: "center", gap: 6, minHeight: 36, maxWidth: 220,
         paddingHorizontal: 14, borderRadius: 999,
-        backgroundColor: selected ? colors.primary : colors.card,
-        borderWidth: 1, borderColor: selected ? colors.primary : colors.border,
+        backgroundColor: selected ? colors.primary : colors.control,
         opacity: pressed ? 0.75 : 1,
       })}
     >
       {live ? (
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: selected ? "#fff" : colors.primary }} />
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: selected ? colors.onMark : colors.live }} />
       ) : done ? (
         <Feather name="check" size={13} color={fg} />
       ) : null}
-      <Text numberOfLines={1} style={{ color: fg, fontFamily: fonts.display, fontSize: 14, letterSpacing: 0.2 }}>{moto.name}</Text>
+      <Text numberOfLines={1} style={{ color: fg, fontFamily: "Barlow_600SemiBold", fontSize: 14, letterSpacing: 0.2 }}>{moto.name}</Text>
     </Pressable>
   );
 });

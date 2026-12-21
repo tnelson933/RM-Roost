@@ -13,6 +13,8 @@ import { missingContact } from "@workspace/pricing/requiredContact";
 import { haptics } from "@/lib/haptics";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PdfViewer } from "@/components/PdfViewer";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { SignatureImage, WaiverSignModal, type WaiverSigning } from "@/components/WaiverSignModal";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
@@ -143,19 +145,19 @@ function Field({ colors, label, value, onChange, placeholder, keyboardType, auto
         value={value}
         onChangeText={onChange}
         placeholder={placeholder}
-        placeholderTextColor={colors.mutedForeground}
+        placeholderTextColor={colors.fieldHint}
         keyboardType={keyboardType}
         autoCapitalize={autoCapitalize ?? "words"}
         autoCorrect={false}
         maxLength={maxLength}
         editable={editable}
         style={{
-          fontSize: 16, color: colors.foreground, fontFamily: "Roboto_400Regular",
-          borderWidth: 1, borderColor: error ? colors.destructive : colors.border, borderRadius: 10,
-          paddingHorizontal: 12, paddingVertical: 11, backgroundColor: editable ? colors.background : colors.muted,
+          fontSize: 16, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
+          borderWidth: 1, borderColor: error ? colors.destructive : colors.outline, borderRadius: 10,
+          paddingHorizontal: 12, paddingVertical: 11, backgroundColor: colors.field, opacity: editable ? 1 : 0.6,
         }}
       />
-      {error ? <Text style={{ marginTop: 4, fontSize: 12, color: colors.destructive, fontFamily: "Roboto_400Regular" }}>{error}</Text>
+      {error ? <Text style={{ marginTop: 4, alignSelf: "flex-start", fontSize: 12, color: colors.errorText, backgroundColor: colors.errorFill, borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 2, fontFamily: "Roboto_400Regular" }}>{error}</Text>
         : hint ? <Text style={{ marginTop: 4, fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{hint}</Text> : null}
     </View>
   );
@@ -163,12 +165,13 @@ function Field({ colors, label, value, onChange, placeholder, keyboardType, auto
 
 function Card({ colors, title, children, action }: { colors: Colors; title?: string; children: React.ReactNode; action?: React.ReactNode }) {
   return (
-    <View style={{ backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, padding: 16, marginBottom: 14 }}>
+    <View style={{ backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 14, padding: 16, marginBottom: 14 }}>
+      <GlassBlur />
       {title ? (
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <View style={{ width: 4, height: 16, backgroundColor: colors.primary, transform: [{ skewX: "-18deg" }] }} />
-            <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase", letterSpacing: 0.5 }}>{title}</Text>
+            <View style={{ width: 4, height: 16, backgroundColor: colors.primary }} />
+            <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>{title}</Text>
           </View>
           {action}
         </View>
@@ -178,32 +181,36 @@ function Card({ colors, title, children, action }: { colors: Colors; title?: str
   );
 }
 
-function Check({ colors, checked, onPress, label, sub, disabled }: { colors: Colors; checked: boolean; onPress: () => void; label: string; sub?: string; disabled?: boolean }) {
+// Check and Radio rows sit inside a glass card (controlInset) or, with `onGround`, straight on the photo (control).
+function Check({ colors, checked, onPress, label, sub, disabled, onGround }: { colors: Colors; checked: boolean; onPress: () => void; label: string; sub?: string; disabled?: boolean; onGround?: boolean }) {
+  const ink = checked ? colors.onMark : colors.onControl;
   return (
     <Pressable disabled={disabled} onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked, disabled }} style={({ pressed }) => ({
-      flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, marginBottom: 8,
-      borderWidth: 1.5, borderColor: checked ? colors.primary : colors.border, backgroundColor: checked ? colors.primaryTint : pressed ? colors.muted : colors.background,
-      opacity: disabled ? 0.5 : 1,
+      flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10, marginBottom: 8,
+      borderWidth: 1.5, borderColor: colors.outline, backgroundColor: checked ? colors.primary : onGround ? colors.control : colors.controlInset,
+      opacity: disabled ? 0.5 : pressed ? 0.85 : 1,
     })}>
-      <Feather name={checked ? "check-square" : "square"} size={20} color={checked ? colors.primaryText : colors.mutedForeground} />
+      <Feather name={checked ? "check-square" : "square"} size={20} color={checked ? colors.onMark : colors.onControlMuted} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold" }}>{label}</Text>
-        {sub ? <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{sub}</Text> : null}
+        <Text style={{ fontSize: 15, color: ink, fontFamily: "Roboto_700Bold" }}>{label}</Text>
+        {sub ? <Text style={{ fontSize: 12, color: checked ? colors.onMark : colors.onControlMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{sub}</Text> : null}
       </View>
     </Pressable>
   );
 }
 
-function Radio({ colors, selected, onPress, label, sub }: { colors: Colors; selected: boolean; onPress: () => void; label: string; sub?: string }) {
+function Radio({ colors, selected, onPress, label, sub, onGround }: { colors: Colors; selected: boolean; onPress: () => void; label: string; sub?: string; onGround?: boolean }) {
+  const ink = selected ? colors.onMark : colors.onControl;
   return (
     <Pressable onPress={onPress} accessibilityRole="radio" accessibilityState={{ checked: selected }} style={({ pressed }) => ({
-      flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 12, marginBottom: 8,
-      borderWidth: 1.5, borderColor: selected ? colors.primary : colors.border, backgroundColor: selected ? colors.primaryTint : pressed ? colors.muted : colors.background,
+      flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, paddingHorizontal: 12, borderRadius: 10, marginBottom: 8,
+      borderWidth: 1.5, borderColor: colors.outline, backgroundColor: selected ? colors.primary : onGround ? colors.control : colors.controlInset,
+      opacity: pressed ? 0.85 : 1,
     })}>
-      <Feather name={selected ? "check-circle" : "circle"} size={20} color={selected ? colors.primaryText : colors.mutedForeground} />
+      <Feather name={selected ? "check-circle" : "circle"} size={20} color={selected ? colors.onMark : colors.onControlMuted} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold" }}>{label}</Text>
-        {sub ? <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{sub}</Text> : null}
+        <Text style={{ fontSize: 15, color: ink, fontFamily: "Roboto_700Bold" }}>{label}</Text>
+        {sub ? <Text style={{ fontSize: 12, color: selected ? colors.onMark : colors.onControlMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{sub}</Text> : null}
       </View>
     </Pressable>
   );
@@ -664,19 +671,24 @@ export default function RegisterScreen() {
 
   // ── Styles ──
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
-    header: { paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: colors.card, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
+    root: { flex: 1, backgroundColor: colors.ground },
+    header: { paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: colors.chrome, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.outline },
     backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
-    title: { fontSize: 18, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase", letterSpacing: 0.3 },
-    sub: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    title: { fontSize: 18, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.3 },
+    sub: { fontSize: 13, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular" },
     body: { padding: 16, paddingBottom: 40 },
-    footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: colors.card, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, gap: 8 },
+    footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: colors.chrome, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.outline, gap: 8 },
     primaryBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 15, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
-    btnText: { color: "#fff", fontSize: 16, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 1 },
+    btnText: { color: colors.primaryForeground, fontSize: 16, fontFamily: "Roboto_700Bold", letterSpacing: 0.4 },
+    // Notes and links inside a glass card; the `ground` pair is for text straight on the photo.
     note: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 19 },
-    err: { fontSize: 13, color: colors.destructive, fontFamily: "Roboto_500Medium", lineHeight: 19 },
-    chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, borderWidth: 1.5, marginRight: 8, marginBottom: 8 },
-    link: { color: colors.primaryText, fontFamily: "Roboto_600SemiBold", fontSize: 14 },
+    groundNote: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 19 },
+    err: { fontSize: 13, color: colors.errorText, backgroundColor: colors.errorFill, borderRadius: 6, overflow: "hidden", paddingHorizontal: 10, paddingVertical: 6, fontFamily: "Roboto_500Medium", lineHeight: 19 },
+    chip: { paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, marginRight: 8, marginBottom: 8 },
+    link: { color: colors.accentText, fontFamily: "Roboto_700Bold", fontSize: 14 },
+    groundLink: { color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 },
+    // A notice box straight on the photo.
+    notice: { flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, padding: 12, borderRadius: 10, backgroundColor: colors.control },
   });
 
   // ── Loading / errors / closed / done ──
@@ -684,10 +696,11 @@ export default function RegisterScreen() {
     // The header is real (Close works while loading); the rest is shaped like the rider picker.
     return (
       <View style={s.root}>
+        <DirtBackground />
         <View style={s.header}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <PressableScale style={s.backBtn} onPress={() => goBack(router)} hitSlop={8} accessibilityLabel="Close">
-              <Feather name="x" size={18} color={colors.foreground} />
+              <Feather name="x" size={18} color={colors.onChrome} />
             </PressableScale>
             <SkeletonGroup style={{ flex: 1, gap: 6 }}>
               <Skeleton width="70%" height={18} />
@@ -705,30 +718,33 @@ export default function RegisterScreen() {
   }
   const centered = (icon: keyof typeof Feather.glyphMap, title: string, message: string, extra?: React.ReactNode) => (
     <View style={[s.root, { alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }]}>
-      <Feather name={icon} size={40} color={colors.mutedForeground} />
-      <Text style={{ fontSize: 20, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase", textAlign: "center" }}>{title}</Text>
-      <Text style={[s.note, { textAlign: "center" }]}>{message}</Text>
+      <DirtBackground />
+      <Feather name={icon} size={40} color={colors.onGroundMuted} />
+      <Text style={{ fontSize: 20, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", textAlign: "center" }}>{title}</Text>
+      <Text style={[s.groundNote, { textAlign: "center" }]}>{message}</Text>
       {extra}
-      <PressableDim onPress={() => goBack(router)} style={{ marginTop: 10 }}><Text style={s.link}>Go back</Text></PressableDim>
+      <PressableDim onPress={() => goBack(router)} style={{ marginTop: 10 }}><Text style={s.groundLink}>Go back</Text></PressableDim>
     </View>
   );
-  if (!isAuthenticated) return centered("user", "Sign in to register", "Sign in or create a free rider account first.", <PressableDim onPress={() => router.push("/login" as any)}><Text style={s.link}>Sign in</Text></PressableDim>);
+  if (!isAuthenticated) return centered("user", "Sign in to register", "Sign in or create a free rider account first.", <PressableDim onPress={() => router.push("/login" as any)}><Text style={s.groundLink}>Sign in</Text></PressableDim>);
   if (!info) return centered("alert-circle", "Couldn't load registration", loadError ?? "Try again in a minute.",
-    <PressableDim onPress={() => { setLoading(true); setLoadError(null); setReloadKey(k => k + 1); }}><Text style={s.link}>Try again</Text></PressableDim>);
+    <PressableDim onPress={() => { setLoading(true); setLoadError(null); setReloadKey(k => k + 1); }}><Text style={s.groundLink}>Try again</Text></PressableDim>);
   if (!registrationIsOpen(info) && !done) return centered("clock", "Registration isn't open", "Entries for this race aren't being taken right now.");
 
   if (done) {
     return (
       <View style={[s.root, { paddingTop: insets.top + 40, paddingHorizontal: 20 }]}>
+        <DirtBackground />
         <View style={{ alignItems: "center", gap: 10, marginBottom: 24 }}>
           {/* Success moment: the check springs in, the title follows (static with reduced motion). */}
           <Animated.View entering={ZoomIn.springify().damping(12).reduceMotion(ReduceMotion.System)}
-            style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.successTint, alignItems: "center", justifyContent: "center" }}>
+            style={{ width: 72, height: 72, backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 36, alignItems: "center", justifyContent: "center" }}>
+            <GlassBlur />
             <Feather name="check" size={40} color={colors.success} />
           </Animated.View>
           <Animated.Text entering={FadeInDown.delay(120).duration(260).reduceMotion(ReduceMotion.System)}
-            style={{ fontSize: 26, color: colors.foreground, fontFamily: "Barlow_800ExtraBold_Italic", textTransform: "uppercase" }}>You're in!</Animated.Text>
-          <Text style={[s.note, { textAlign: "center" }]}>{done.riderName} is registered for {done.eventName}.</Text>
+            style={{ fontSize: 26, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>You're in!</Animated.Text>
+          <Text style={[s.groundNote, { textAlign: "center" }]}>{done.riderName} is registered for {done.eventName}.</Text>
         </View>
         <Card colors={colors}>
           <Row colors={colors} label="Confirmation" value={`REG-${String(done.registrationId).padStart(5, "0")}`} />
@@ -736,12 +752,12 @@ export default function RegisterScreen() {
           {done.amountPaid != null ? <Row colors={colors} label="Paid" value={dollars(Math.round(done.amountPaid * 100))} /> : null}
           {done.payAtGate ? <Row colors={colors} label="Fees" value="Pay at the gate" /> : null}
         </Card>
-        <Text style={[s.note, { textAlign: "center", marginBottom: 20 }]}>A confirmation email is on its way. Your race shows up in My Races.</Text>
+        <Text style={[s.groundNote, { textAlign: "center", marginBottom: 20 }]}>A confirmation email is on its way. Your race shows up in My Races.</Text>
         <PressableScale style={s.primaryBtn} onPress={() => (router.canGoBack() ? router.back() : router.replace(`/event/${eventId}` as any))}>
           <Text style={s.btnText}>Back to event</Text>
         </PressableScale>
         <PressableDim style={{ alignItems: "center", marginTop: 16 }} onPress={() => router.replace("/(tabs)/my-races" as any)}>
-          <Text style={s.link}>Go to My Races</Text>
+          <Text style={s.groundLink}>Go to My Races</Text>
         </PressableDim>
       </View>
     );
@@ -752,10 +768,11 @@ export default function RegisterScreen() {
   if (picking) {
     return (
       <View style={s.root}>
+        <DirtBackground />
         <View style={s.header}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <PressableScale style={s.backBtn} onPress={() => (f.firstName ? setPicking(false) : goBack(router))} hitSlop={8} accessibilityLabel="Back">
-              <Feather name="x" size={18} color={colors.foreground} />
+              <Feather name="x" size={18} color={colors.onChrome} />
             </PressableScale>
             <View style={{ flex: 1 }}>
               <Text style={s.title} numberOfLines={1}>{info.name}</Text>
@@ -764,21 +781,21 @@ export default function RegisterScreen() {
           </View>
         </View>
         <KeyboardAwareScrollViewCompat keyboardShouldPersistTaps="handled" style={{ flex: 1 }} contentContainerStyle={s.body}>
-          <Text style={[s.note, { marginBottom: 12 }]}>Pick a rider. Their details, numbers and usual classes are filled in for you.</Text>
+          <Text style={[s.groundNote, { marginBottom: 12 }]}>Pick a rider. Their details, numbers and usual classes are filled in for you.</Text>
           {(choices ?? []).map(c => {
             const all = (info.raceClasses ?? []).length > 0 && (info.raceClasses ?? []).every(cls => c.registeredClasses.includes(cls));
             const sub = all ? "Already registered for every class"
               : c.registeredClasses.length ? `Registered: ${c.registeredClasses.join(", ")}`
               : c.usualClasses.length ? `Usually races ${c.usualClasses.join(", ")}` : c.bibNumber ? `#${c.bibNumber}` : undefined;
             return (
-              <Radio key={c.riderId} colors={colors} selected={activeRiderId === c.riderId && !isNewRider}
+              <Radio key={c.riderId} colors={colors} onGround selected={activeRiderId === c.riderId && !isNewRider}
                 onPress={() => startWith(info, c)}
                 label={`${c.firstName} ${c.lastName}`.trim() || "Unnamed rider"} sub={sub} />
             );
           })}
-          <Pressable onPress={() => startWith(info, null)} style={({ pressed }) => ({ marginTop: 4, padding: 12, borderRadius: 12, borderWidth: 1, borderStyle: "dashed", borderColor: pressed ? colors.primary : colors.border, flexDirection: "row", alignItems: "center", gap: 8 })}>
-            <Feather name="user-plus" size={16} color={colors.primaryText} />
-            <Text style={{ fontSize: 15, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Someone else (new rider)</Text>
+          <Pressable onPress={() => startWith(info, null)} style={({ pressed }) => ({ marginTop: 4, padding: 12, borderRadius: 10, backgroundColor: colors.control, opacity: pressed ? 0.85 : 1, flexDirection: "row", alignItems: "center", gap: 8 })}>
+            <Feather name="user-plus" size={16} color={colors.onControl} />
+            <Text style={{ fontSize: 15, color: colors.onControl, fontFamily: "Roboto_700Bold" }}>Someone else (new rider)</Text>
           </Pressable>
         </KeyboardAwareScrollViewCompat>
       </View>
@@ -839,7 +856,7 @@ export default function RegisterScreen() {
               const missing = [!f.phone && "phone", !f.dateOfBirth && "birth date"].filter(Boolean) as string[];
               return missing.length ? (
                 <PressableDim onPress={() => setEditInfo(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
-                  <Feather name="plus-circle" size={14} color={colors.primaryText} />
+                  <Feather name="plus-circle" size={14} color={colors.accentText} />
                   <Text style={[s.link, { fontSize: 13, flex: 1 }]}>Add your {missing.join(", ").replace(/, ([^,]*)$/, " and $1")} (saved for next time)</Text>
                 </PressableDim>
               ) : null;
@@ -850,12 +867,12 @@ export default function RegisterScreen() {
         ) : (
           <>
             {prefilled ? (contactFirst ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, padding: 12, borderRadius: 12, borderWidth: 1, borderColor: colors.primary }}>
-                <Feather name="edit-3" size={16} color={colors.primaryText} />
-                <Text style={[s.note, { flex: 1, color: colors.foreground }]}>{f.firstName ? `${f.firstName}'s` : "This"} profile needs {contactFirst}. Fill it in here once, and it's saved for next time.</Text>
+              <View style={s.notice}>
+                <Feather name="edit-3" size={16} color={colors.onControl} />
+                <Text style={[s.note, { flex: 1, color: colors.onControl }]}>{f.firstName ? `${f.firstName}'s` : "This"} profile needs {contactFirst}. Fill it in here once, and it's saved for next time.</Text>
               </View>
             ) : null) : (
-              <Text style={[s.note, { marginBottom: 12 }]}>Anything you enter is saved to this rider's profile, so next time it's filled in for you.</Text>
+              <Text style={[s.groundNote, { marginBottom: 12 }]}>Anything you enter is saved to this rider's profile, so next time it's filled in for you.</Text>
             )}
             {contactFirst ? contactCard : null}
             <Card colors={colors} title={isNewRider ? "New rider" : "Rider"} action={switchRider}>
@@ -879,7 +896,7 @@ export default function RegisterScreen() {
             {contactFirst ? null : contactCard}
           </>
         )}
-        <Check colors={colors} checked={f.statsEmailOptIn} onPress={() => set("statsEmailOptIn", !f.statsEmailOptIn)} label="Email me my race stats" sub="Lap times and results after the race." />
+        <Check colors={colors} onGround checked={f.statsEmailOptIn} onPress={() => set("statsEmailOptIn", !f.statsEmailOptIn)} label="Email me my race stats" sub="Lap times and results after the race." />
       </>
     );
   };
@@ -961,8 +978,8 @@ export default function RegisterScreen() {
                     const on = f.transponder.trim().toUpperCase() === n;
                     return (
                       <PressableScale key={n} onPress={() => set("transponder", n)} accessibilityRole="button" accessibilityState={{ selected: on }}
-                        style={{ borderRadius: 999, borderWidth: 2, borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : "transparent", paddingHorizontal: 14, paddingVertical: 6 }}>
-                        <Text style={{ color: on ? "#FFFFFF" : colors.foreground, fontVariant: ["tabular-nums"], fontSize: 14 }}>{n}</Text>
+                        style={{ borderRadius: 999, backgroundColor: on ? colors.primary : colors.chip, paddingHorizontal: 14, paddingVertical: 8 }}>
+                        <Text style={{ color: on ? colors.onMark : colors.onChip, fontFamily: "Roboto_500Medium", fontVariant: ["tabular-nums"], fontSize: 14 }}>{n}</Text>
                       </PressableScale>
                     );
                   })}
@@ -1016,8 +1033,8 @@ export default function RegisterScreen() {
         {BIKE_BRANDS.map(b => {
           const on = f.bikeBrand.toLowerCase() === b.toLowerCase();
           return (
-            <PressableScale key={b} onPress={() => set("bikeBrand", on ? "" : b)} style={[s.chip, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primaryTint : colors.background }]}>
-              <Text style={{ fontSize: 14, color: on ? colors.primaryText : colors.foreground, fontFamily: "Roboto_600SemiBold" }}>{b}</Text>
+            <PressableScale key={b} onPress={() => set("bikeBrand", on ? "" : b)} style={[s.chip, { backgroundColor: on ? colors.primary : colors.chip }]}>
+              <Text style={{ fontSize: 14, color: on ? colors.onMark : colors.onChip, fontFamily: "Roboto_700Bold" }}>{b}</Text>
             </PressableScale>
           );
         })}
@@ -1041,7 +1058,7 @@ export default function RegisterScreen() {
           {info.waiverText ? <Text style={[s.note, { color: colors.foreground, marginBottom: 10 }]}>{info.waiverText}</Text> : null}
           {info.waiverPdfUrl ? (
             <PressableDim onPress={() => setPdf({ url: info.waiverPdfUrl!, title: "Rider acknowledgement" })} style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 12 }}>
-              <Feather name="file-text" size={16} color={colors.primaryText} />
+              <Feather name="file-text" size={16} color={colors.accentText} />
               <Text style={[s.link, { textDecorationLine: "underline" }]}>Read the full form</Text>
             </PressableDim>
           ) : null}
@@ -1064,7 +1081,7 @@ export default function RegisterScreen() {
                 {minorNow ? "This rider is under 18, so a parent or guardian reads and signs the waiver." : "Read the waiver, then sign it with your finger."}
               </Text>
               <Pressable onPress={() => setSigning(true)} accessibilityRole="button" style={({ pressed }) => [s.primaryBtn, { opacity: pressed ? 0.85 : 1 }]}>
-                <Feather name="edit-3" size={18} color="#fff" />
+                <Feather name="edit-3" size={18} color={colors.primaryForeground} />
                 <Text style={s.btnText}>Read and sign</Text>
               </Pressable>
             </>
@@ -1077,9 +1094,9 @@ export default function RegisterScreen() {
   const reviewStep = () => (
     <>
       {jumped ? (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginBottom: 12, padding: 12, borderRadius: 12, backgroundColor: colors.successTint }}>
-          <Feather name="zap" size={16} color={colors.success} />
-          <Text style={[s.note, { flex: 1, color: colors.foreground }]}>Filled in from {f.firstName ? `${f.firstName}'s` : "your"} profile and last race. Check it over, then {q?.payOnline ? "pay" : "register"}.</Text>
+        <View style={s.notice}>
+          <Feather name="zap" size={16} color={colors.onControl} />
+          <Text style={[s.note, { flex: 1, color: colors.onControl }]}>Filled in from {f.firstName ? `${f.firstName}'s` : "your"} profile and last race. Check it over, then {q?.payOnline ? "pay" : "register"}.</Text>
         </View>
       ) : null}
       <Card colors={colors} title="Rider" action={
@@ -1105,7 +1122,7 @@ export default function RegisterScreen() {
         </Card>
       ) : null}
       <Card colors={colors} title={f.classes.length > 1 ? "Classes" : "Class"} action={<PressableDim onPress={() => goTo(steps.indexOf("classes"))} hitSlop={10}><Text style={s.link}>Edit</Text></PressableDim>}>
-        <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold" }}>{f.classes.join(", ")}</Text>
+        <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{f.classes.join(", ")}</Text>
       </Card>
       {!info.groupRace && showsTransponder(info) ? (
         <Card colors={colors} title="Transponder" action={<PressableDim onPress={() => goTo(steps.indexOf("gear"))} hitSlop={10}><Text style={s.link}>Edit</Text></PressableDim>}>
@@ -1130,8 +1147,8 @@ export default function RegisterScreen() {
               <View style={{ flex: 1 }}>
                 <Field colors={colors} label="Code" value={compInput} onChange={v => { setCompInput(v); setCompError(null); }} autoCapitalize="characters" error={compError} />
               </View>
-              <PressableDim onPress={applyComp} disabled={compBusy || !compInput.trim()} style={{ marginTop: 22, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 10, backgroundColor: colors.muted, opacity: compInput.trim() ? 1 : 0.5 }}>
-                {compBusy ? <ActivityIndicator size="small" color={colors.foreground} /> : <Text style={{ color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Apply</Text>}
+              <PressableDim onPress={applyComp} disabled={compBusy || !compInput.trim()} style={{ marginTop: 22, paddingHorizontal: 16, paddingVertical: 12, borderRadius: 999, backgroundColor: colors.controlInset, opacity: compInput.trim() ? 1 : 0.5 }}>
+                {compBusy ? <ActivityIndicator size="small" color={colors.onControl} /> : <Text style={{ color: colors.onControl, fontFamily: "Roboto_700Bold" }}>Apply</Text>}
               </PressableDim>
             </View>
           )}
@@ -1144,10 +1161,10 @@ export default function RegisterScreen() {
             <Text style={{ fontSize: 14, color: l.cents < 0 ? colors.success : colors.foreground, fontFamily: "Roboto_500Medium" }}>{dollars(l.cents)}</Text>
           </View>
         ))}
-        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingTop: 10, marginTop: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "baseline", paddingTop: 10, marginTop: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
           {/* Paying at the gate: say so here, rather than "Due today $0.00" above a note. */}
-          <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase" }}>{q?.payOnline ? "Due now" : (q && q.totalCents > 0 && !info.paymentEnabled) ? "Due at the gate" : "Due today"}</Text>
-          <Text style={{ fontSize: 26, color: colors.foreground, fontFamily: "Barlow_800ExtraBold_Italic" }}>{dollars(q?.payOnline || (q && q.totalCents > 0 && !info.paymentEnabled) ? q!.totalCents : 0)}</Text>
+          <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>{q?.payOnline ? "Due now" : (q && q.totalCents > 0 && !info.paymentEnabled) ? "Due at the gate" : "Due today"}</Text>
+          <Text style={{ fontSize: 26, color: colors.foreground, fontFamily: "Barlow_600SemiBold", fontVariant: ["tabular-nums"] }}>{dollars(q?.payOnline || (q && q.totalCents > 0 && !info.paymentEnabled) ? q!.totalCents : 0)}</Text>
         </View>
         {q?.payOnline ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 10 }}>
@@ -1165,10 +1182,11 @@ export default function RegisterScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       <View style={s.header}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <PressableScale style={s.backBtn} onPress={confirmLeave} hitSlop={8} accessibilityLabel="Back">
-            <Feather name={stepIdx === 0 ? "x" : "arrow-left"} size={18} color={colors.foreground} />
+            <Feather name={stepIdx === 0 ? "x" : "arrow-left"} size={18} color={colors.onChrome} />
           </PressableScale>
           <View style={{ flex: 1 }}>
             <Text style={s.title} numberOfLines={1}>{info.name}</Text>
@@ -1177,7 +1195,7 @@ export default function RegisterScreen() {
         </View>
         <View style={{ flexDirection: "row", gap: 4, marginTop: 12 }}>
           {steps.map((id, i) => (
-            <Pressable key={id} disabled={i >= stepIdx || submitting} onPress={() => goTo(i)} hitSlop={{ top: 14, bottom: 14 }} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < stepIdx ? colors.foreground : i === stepIdx ? colors.primary : colors.muted }} accessibilityLabel={STEP_LABELS[id]} />
+            <Pressable key={id} disabled={i >= stepIdx || submitting} onPress={() => goTo(i)} hitSlop={{ top: 14, bottom: 14 }} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < stepIdx ? colors.onChrome : i === stepIdx ? colors.primary : colors.muted }} accessibilityLabel={STEP_LABELS[id]} />
           ))}
         </View>
       </View>
@@ -1207,11 +1225,11 @@ export default function RegisterScreen() {
           disabled={submitting}
           onPress={() => (pending && isReview ? pay(pending) : isReview ? submit() : next())}
         >
-          {submitting ? <ActivityIndicator color="#fff" /> : (
+          {submitting ? <ActivityIndicator color={colors.primaryForeground} /> : (
             <>
-              {isReview && (pending || q?.payOnline) ? <Feather name="credit-card" size={18} color="#fff" /> : null}
+              {isReview && (pending || q?.payOnline) ? <Feather name="credit-card" size={18} color={colors.primaryForeground} /> : null}
               <Text style={s.btnText}>{primaryLabel}</Text>
-              {!isReview ? <Feather name="arrow-right" size={18} color="#fff" /> : null}
+              {!isReview ? <Feather name="arrow-right" size={18} color={colors.primaryForeground} /> : null}
             </>
           )}
         </Pressable>

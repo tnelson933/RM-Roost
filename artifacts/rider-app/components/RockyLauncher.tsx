@@ -3,7 +3,7 @@ import { PressableDim } from "@/components/PressableDim";
 import { Feather } from "@expo/vector-icons";
 import { usePathname, useRouter, useSegments } from "expo-router";
 import React, { useEffect, useRef, useState } from "react";
-import { Animated, Easing, Keyboard, Platform, Pressable, Text, View } from "react-native";
+import { Keyboard, Platform, Pressable, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { RockyAvatar } from "@/components/RockyAvatar";
@@ -37,7 +37,6 @@ export function RockyLauncher() {
     const hide = Keyboard.addListener(Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide", () => setKeyboardUp(false));
     return () => { show.remove(); hide.remove(); };
   }, []);
-  const pulse = useRef(new Animated.Value(0)).current;
 
   // Registration has its own pay button where the launcher would sit; live
   // video (going live and watching) is full screen, with its own controls there.
@@ -73,17 +72,6 @@ export function RockyLauncher() {
     }).catch(() => {});
   }, [hidden, pathname]);
 
-  // Gentle pulse so the button reads as "live"
-  useEffect(() => {
-    const loop = Animated.loop(Animated.sequence([
-      Animated.timing(pulse, { toValue: 1, duration: 1400, easing: Easing.out(Easing.quad), useNativeDriver: true }),
-      Animated.timing(pulse, { toValue: 0, duration: 0, useNativeDriver: true }),
-      Animated.delay(1800),
-    ]));
-    loop.start();
-    return () => loop.stop();
-  }, [pulse]);
-
   if (hidden || keyboardUp) return null;
 
   const hasReply = messages.some(m => m.role === "user");
@@ -100,7 +88,7 @@ export function RockyLauncher() {
             I'm here on every screen. Tap me anytime you've got a question.
           </Text>
           <Feather name="x" size={14} color={colors.background} />
-          <View style={{ position: "absolute", right: 22, bottom: -6, width: 12, height: 12, backgroundColor: colors.foreground, transform: [{ rotate: "45deg" }] }} />
+          <View style={{ position: "absolute", right: 17, bottom: -6, width: 12, height: 12, backgroundColor: colors.foreground, transform: [{ rotate: "45deg" }] }} />
         </PressableDim>
       )}
       <Pressable
@@ -110,13 +98,7 @@ export function RockyLauncher() {
         hitSlop={8}
         style={({ pressed }) => ({ transform: [{ scale: pressed ? 0.92 : 1 }] })}
       >
-        <Animated.View pointerEvents="none" style={{
-          position: "absolute", top: -6, left: -6, right: -6, bottom: -6, borderRadius: 999,
-          borderWidth: 2, borderColor: colors.primary,
-          opacity: pulse.interpolate({ inputRange: [0, 1], outputRange: [0.7, 0] }),
-          transform: [{ scale: pulse.interpolate({ inputRange: [0, 1], outputRange: [1, 1.35] }) }],
-        }} />
-        <RockyAvatar size={58} online />
+        <RockyAvatar size={46} online />
         {(isTyping || hasReply) && (
           <View style={{
             position: "absolute", top: -4, left: -4, minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5,

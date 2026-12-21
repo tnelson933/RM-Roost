@@ -71,16 +71,16 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
 
   const button = (label: string, onPress: () => void, primary = true) => (
     <PressableScale disabled={busy} onPress={onPress}
-      style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 10, alignItems: "center", backgroundColor: primary ? colors.primary : "transparent", borderWidth: primary ? 0 : 1, borderColor: colors.border }}>
-      {busy ? <ActivityIndicator color={primary ? "#fff" : colors.foreground} size="small" />
-        : <Text style={{ color: primary ? "#fff" : colors.foreground, fontWeight: "700", fontFamily: "Roboto_700Bold", fontSize: 13 }}>{label}</Text>}
+      style={{ paddingHorizontal: 14, paddingVertical: 9, borderRadius: 999, alignItems: "center", backgroundColor: primary ? colors.primary : colors.control }}>
+      {busy ? <ActivityIndicator color={primary ? colors.primaryForeground : colors.onControl} size="small" />
+        : <Text style={{ color: primary ? colors.primaryForeground : colors.onControl, fontWeight: "700", fontFamily: "Roboto_700Bold", fontSize: 13 }}>{label}</Text>}
     </PressableScale>
   );
 
   const input = (placeholder: string) => (
     <TextInput value={value} onChangeText={t => { setValue(t); setError(null); }} placeholder={placeholder}
-      placeholderTextColor={colors.mutedForeground} autoCapitalize="characters" autoCorrect={false}
-      style={{ flex: 1, borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: colors.foreground, fontFamily: "Roboto_400Regular" }} />
+      placeholderTextColor={colors.fieldHint} autoCapitalize="characters" autoCorrect={false}
+      style={{ flex: 1, backgroundColor: colors.field, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }} />
   );
 
   let body: React.ReactNode = null;
@@ -151,28 +151,28 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
         setBusy(false);
       }
     }) : waiver && (
-      <View style={{ gap: 8, borderWidth: 1, borderColor: colors.border, borderRadius: 10, padding: 12 }}>
-        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_600SemiBold" }}>Rider acknowledgement</Text>
+      <View style={{ gap: 8, backgroundColor: colors.controlInset, borderRadius: 10, padding: 12 }}>
+        <Text style={{ fontSize: 12, color: colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>Rider acknowledgement</Text>
         {waiver.text ? (
           // The whole form, scrollable: it used to be cut off after 14 lines.
           <ScrollView keyboardShouldPersistTaps="handled" style={{ maxHeight: 220 }} nestedScrollEnabled>
-            <Text style={{ fontSize: 12, color: colors.foreground, fontFamily: "Roboto_400Regular", lineHeight: 17 }}>{waiver.text}</Text>
+            <Text style={{ fontSize: 12, color: colors.onControl, fontFamily: "Roboto_400Regular", lineHeight: 17 }}>{waiver.text}</Text>
           </ScrollView>
         ) : null}
         {waiver.pdfUrl ? (
           <PressableDim onPress={() => setPdfOpen(true)} style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Feather name="file-text" size={14} color={colors.primaryText} />
-            <Text style={{ color: colors.primaryText, fontFamily: "Roboto_600SemiBold", textDecorationLine: "underline" }}>Read the full form</Text>
+            <Feather name="file-text" size={14} color={colors.onControl} />
+            <Text style={{ color: colors.onControl, fontFamily: "Roboto_700Bold", textDecorationLine: "underline" }}>Read the full form</Text>
           </PressableDim>
         ) : null}
         {input("Type your full name to sign")}
         <PressableDim onPress={() => setAsGuardian(g => !g)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Feather name={asGuardian ? "check-square" : "square"} size={16} color={colors.foreground} />
-          <Text style={{ flex: 1, fontSize: 12, color: colors.foreground, fontFamily: "Roboto_400Regular" }}>I'm signing as parent/guardian for {waiver.riderName}</Text>
+          <Feather name={asGuardian ? "check-square" : "square"} size={16} color={colors.onControl} />
+          <Text style={{ flex: 1, fontSize: 12, color: colors.onControl, fontFamily: "Roboto_400Regular" }}>I'm signing as parent/guardian for {waiver.riderName}</Text>
         </PressableDim>
         <PressableDim onPress={() => setConsent(c => !c)} style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Feather name={consent ? "check-square" : "square"} size={16} color={colors.foreground} />
-          <Text style={{ flex: 1, fontSize: 12, color: colors.foreground, fontFamily: "Roboto_400Regular" }}>I have read and accept this form</Text>
+          <Feather name={consent ? "check-square" : "square"} size={16} color={colors.onControl} />
+          <Text style={{ flex: 1, fontSize: 12, color: colors.onControl, fontFamily: "Roboto_400Regular" }}>I have read and accept this form</Text>
         </PressableDim>
         <View style={{ flexDirection: "row", gap: 8 }}>
           <View style={{ flex: 1 }}>{button("Sign", async () => {
@@ -195,7 +195,7 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
         <WaiverSignModal visible={signing} text={waiver.text} pdfUrl={waiver.pdfUrl} riderName={waiver.riderName} minor={!!waiver.minor}
           onClose={() => setSigning(false)} onSave={signLiability} />
       ) : null}
-      {error && <Text style={{ fontSize: 12, color: colors.destructive, fontFamily: "Roboto_400Regular" }}>{error}</Text>}
+      {error && <Text style={{ fontSize: 12, color: colors.errorText, backgroundColor: colors.errorFill, fontFamily: "Roboto_400Regular", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 6, overflow: "hidden" }}>{error}</Text>}
     </View>
   );
 }

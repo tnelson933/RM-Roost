@@ -7,6 +7,7 @@ import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React from "react";
 import { StyleSheet, Text, View } from "react-native";
+import { GlassBlur } from "@/components/GlassBlur";
 import { PressableScale } from "@/components/PressableScale";
 
 import { ChartCard, LineChart } from "@/components/charts";
@@ -40,6 +41,7 @@ export interface NextRace {
 export function NextRaceHero({
   race, coverUrl, todayYmd, onOpen, onFind,
 }: { race: NextRace | null; coverUrl: string | null | undefined; todayYmd: string; onOpen: () => void; onFind: () => void }) {
+  const colors = useColors();
   const label = race ? countdownLabel(race, todayYmd) : null;
   const live = label === "Racing today";
   const date = race?.eventDate
@@ -51,7 +53,7 @@ export function NextRaceHero({
       onPress={race ? onOpen : onFind}
       accessibilityRole="button"
       accessibilityLabel={race ? `Next race: ${race.eventName}, ${label}. Open details.` : "No race booked. Find a race."}
-      style={{ marginHorizontal: 16, borderRadius: 20, overflow: "hidden", minHeight: 210, justifyContent: "flex-end", backgroundColor: "#161616" }}
+      style={{ marginHorizontal: 16, borderRadius: 16, overflow: "hidden", minHeight: 210, justifyContent: "flex-end", backgroundColor: "#161616" }}
     >
       <CoverBackdrop url={coverUrl} />
       <PhotoFade from={0.15} strength={0.92} />
@@ -69,13 +71,13 @@ export function NextRaceHero({
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, marginTop: 8 }}>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, flex: 1 }}>
             {(race?.classes ?? []).slice(0, 3).map(c => (
-              <View key={c} style={{ borderWidth: 1, borderColor: "rgba(255,255,255,0.5)", borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
-                <Text style={{ fontSize: 12, color: "#FFFFFF", fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.8 }}>{c}</Text>
+              <View key={c} style={{ backgroundColor: colors.chip, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                <Text style={{ fontSize: 12, color: colors.onChip, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8 }}>{c}</Text>
               </View>
             ))}
           </View>
-          <View style={{ backgroundColor: "#B30000", borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 }}>
-            <Text style={{ fontSize: 14, color: "#FFFFFF", fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1 }}>
+          <View style={{ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8 }}>
+            <Text style={{ fontSize: 14, color: colors.primaryForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1 }}>
               {race ? (live ? "Race day" : "Details") : "Find a race"}
             </Text>
           </View>
@@ -86,8 +88,8 @@ export function NextRaceHero({
 }
 
 const hs = StyleSheet.create({
-  eyebrow: { fontSize: 13, color: "#E6E6E6", fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1.2 },
-  title: { fontSize: 30, lineHeight: 32, color: "#FFFFFF", fontFamily: fonts.displayItalic, textTransform: "uppercase" },
+  eyebrow: { fontSize: 13, color: "#E6E6E6", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
+  title: { fontSize: 30, lineHeight: 32, color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
   meta: { fontSize: 14, color: "#E6E6E6", fontFamily: fonts.medium },
 });
 
@@ -97,9 +99,10 @@ export function FormStrip({ history, onOpen }: { history: EventHistory[]; onOpen
   const recent = [...history].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(-5);
   if (recent.length === 0) return null;
   return (
-    <View style={{ marginHorizontal: 16, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 10 }}>
+    <View style={{ marginHorizontal: 16, backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 14, padding: 12, gap: 10 }}>
+      <GlassBlur />
       <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center" }}>
-        <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1.2 }}>Recent form</Text>
+        <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 }}>Recent form</Text>
         <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.medium }}>Latest on the right</Text>
       </View>
       <View style={{ flexDirection: "row", gap: 8 }}>
@@ -144,7 +147,7 @@ export function FormTrendCard({ history }: { history: EventHistory[] }) {
       <View style={{ marginHorizontal: 16 }}>
         <ChartCard
           title="Pace vs the winner"
-          right={<Text style={{ fontSize: 24, color: colors.foreground, fontFamily: fonts.displayItalic }}>{last.toFixed(1)}%</Text>}
+          right={<Text style={{ fontSize: 24, color: colors.foreground, fontFamily: "Barlow_600SemiBold" }}>{last.toFixed(1)}%</Text>}
           takeaway={paceTakeaway(rounds, scope)}
         >
           <LineChart
@@ -188,12 +191,13 @@ export function RockyRow() {
       accessibilityLabel="Ask Rocky, your AI mechanic and riding coach"
       style={{
         marginHorizontal: 16, flexDirection: "row", alignItems: "center", gap: 12, padding: 12,
-        backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border,
+        backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 14,
       }}
     >
+      <GlassBlur />
       <RockyAvatar size={34} />
       <View style={{ flex: 1 }}>
-        <Text style={{ fontSize: 16, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" }}>Ask Rocky</Text>
+        <Text style={{ fontSize: 16, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Ask Rocky</Text>
         <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular }}>Setup, maintenance and riding tips</Text>
       </View>
       <Feather name="chevron-right" size={18} color={colors.mutedForeground} />

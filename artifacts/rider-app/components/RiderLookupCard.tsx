@@ -67,29 +67,29 @@ export function RiderLookupCard({ riderId, name, onBeforeOpen }: { riderId: numb
     card.podiums != null ? { v: card.podiums, l: card.podiums === 1 ? "Podium" : "Podiums" } : null,
   ].filter((t): t is { v: number; l: string } => !!t);
   const series = Array.isArray(card.series) ? card.series : [];
-  const muted = { fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 17 } as const;
+  const muted = { fontSize: 12, color: colors.onControlMuted, fontFamily: fonts.regular, lineHeight: 17 } as const;
 
   return (
-    <View style={{ marginTop: 10, gap: 10, padding: 12, borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
+    <View style={{ marginTop: 10, gap: 10, padding: 12, borderRadius: 14, backgroundColor: colors.controlInset }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
         <RiderAvatar url={card.avatarUrl} name={card.name ?? name} size={44} background={colors.muted} color={colors.mutedForeground} />
         <View style={{ flex: 1, minWidth: 0 }}>
-          <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: fonts.semibold }} numberOfLines={1}>{card.name ?? name}</Text>
+          <Text style={{ fontSize: 15, color: colors.onControl, fontFamily: fonts.bold }} numberOfLines={1}>{card.name ?? name}</Text>
           {sub ? <Text style={muted} numberOfLines={1}>{sub}</Text> : null}
         </View>
         {card.number ? <NumberPlate number={card.number} color={card.plateColor} size={26} /> : null}
       </View>
 
       {card.bike ? (
-        <Text style={muted} numberOfLines={1}><Text style={{ color: colors.foreground, fontFamily: fonts.bold }}>Bike  </Text>{card.bike}</Text>
+        <Text style={muted} numberOfLines={1}><Text style={{ color: colors.onControl, fontFamily: fonts.bold }}>Bike  </Text>{card.bike}</Text>
       ) : null}
 
       {tiles.length > 0 && (
         <View style={{ flexDirection: "row", gap: 8 }}>
           {tiles.map(t => (
-            <View key={t.l} style={{ flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 10, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }}>
-              <Text style={{ fontSize: 20, color: colors.foreground, fontFamily: fonts.displayItalic }}>{t.v}</Text>
-              <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1 }}>{t.l}</Text>
+            <View key={t.l} style={{ flex: 1, alignItems: "center", paddingVertical: 6, borderRadius: 10, backgroundColor: colors.chip }}>
+              <Text style={{ fontSize: 20, color: colors.onChip, fontFamily: "Barlow_600SemiBold" }}>{t.v}</Text>
+              <Text style={{ fontSize: 10, color: colors.onChip, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1 }}>{t.l}</Text>
             </View>
           ))}
         </View>
@@ -97,7 +97,7 @@ export function RiderLookupCard({ riderId, name, onBeforeOpen }: { riderId: numb
 
       {series.map(x => (
         <Text key={`${x.seriesId}-${x.raceClass}`} style={muted} numberOfLines={1}>
-          <Text style={{ color: colors.foreground, fontFamily: fonts.bold }}>P{x.position} of {x.riders}  ·  {x.points} pts  </Text>
+          <Text style={{ color: colors.onControl, fontFamily: fonts.bold }}>P{x.position} of {x.riders}  ·  {x.points} pts  </Text>
           {x.seriesName} ({x.raceClass})
         </Text>
       ))}
@@ -110,8 +110,8 @@ export function RiderLookupCard({ riderId, name, onBeforeOpen }: { riderId: numb
           backgroundColor: colors.primary, opacity: pressed ? 0.7 : 1,
         })}
       >
-        <Text style={{ fontSize: 14, color: "#FFFFFF", fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1 }}>View profile</Text>
-        <Feather name="chevron-right" size={15} color="#FFFFFF" />
+        <Text style={{ fontSize: 14, color: colors.primaryForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1 }}>View profile</Text>
+        <Feather name="chevron-right" size={15} color={colors.primaryForeground} />
       </Pressable>
     </View>
   );

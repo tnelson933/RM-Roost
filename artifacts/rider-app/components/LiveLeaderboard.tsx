@@ -8,11 +8,12 @@
 import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Pressable, ScrollView, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import Animated, {
   Easing, LinearTransition, ReduceMotion, useAnimatedStyle, useSharedValue, withDelay, withSequence, withTiming,
 } from "react-native-reanimated";
 
+import { GlassBlur } from "@/components/GlassBlur";
 import { NumberPlate } from "@/components/NumberPlate";
 import { fmtLap } from "@/components/RaceSubScreens";
 import { RiderLookupCard } from "@/components/RiderLookupCard";
@@ -63,7 +64,7 @@ interface LapRow {
 export function ResultsStatusLabel({ official }: { official: boolean | undefined }) {
   const colors = useColors();
   return (
-    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.6, marginTop: 4, color: official ? colors.success : colors.warning }}>
+    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 4, color: official ? colors.success : colors.warning }}>
       {official ? "Official results" : "Unofficial results"}
     </Text>
   );
@@ -170,15 +171,15 @@ const LeaderRow = React.memo(function LeaderRow({
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center", gap: 12,
           paddingLeft: 16, paddingRight: 16, paddingVertical: 10, minHeight: 60,
-          borderBottomWidth: 1, borderBottomColor: colors.border + "55",
+          borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
           borderLeftWidth: 3, borderLeftColor: isOwnRider ? colors.primary : "transparent",
-          backgroundColor: pressed && canOpen ? colors.muted : isOwnRider ? colors.primaryTint : "transparent",
+          backgroundColor: pressed && canOpen ? colors.muted : isOwnRider ? colors.tint(colors.primary, "12") : "transparent",
         })}
       >
-        <Animated.View style={[{ width: 40, alignItems: "center", borderRadius: 8, paddingVertical: 2 }, flashStyle]}>
+        <Animated.View style={[{ width: 40, alignItems: "center", borderRadius: 6, paddingVertical: 2 }, flashStyle]}>
           <Text style={out
-            ? { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.display, letterSpacing: 0.8 }
-            : { fontVariant: ["tabular-nums"], fontSize: 24, lineHeight: 28, color: isP1 ? colors.chartBest : colors.foreground, fontFamily: fonts.displayHeavy }}>
+            ? { fontSize: 13, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.8 }
+            : { fontVariant: ["tabular-nums"], fontSize: 24, lineHeight: 28, color: isP1 ? colors.podiumGold : colors.foreground, fontFamily: "Barlow_600SemiBold" }}>
             {pos}
           </Text>
         </Animated.View>
@@ -202,14 +203,14 @@ const LeaderRow = React.memo(function LeaderRow({
         </View>
         <View style={{ alignItems: "flex-end", gap: 2, maxWidth: 104 }}>
           {top ? (
-            <Text numberOfLines={1} style={{ fontVariant: ["tabular-nums"], fontSize: 14, color: top === "Leader" ? colors.chartBest : colors.foreground, fontFamily: fonts.semibold }}>
+            <Text numberOfLines={1} style={{ fontVariant: ["tabular-nums"], fontSize: 14, color: top === "Leader" ? colors.podiumGold : colors.foreground, fontFamily: "Roboto_700Bold" }}>
               {top}
             </Text>
           ) : out ? (
             <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular }}>{isDNS ? "Did not start" : "Did not finish"}</Text>
           ) : null}
           {bottom ? (
-            <Text numberOfLines={1} style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: bottom === "Leader" ? colors.chartBest : colors.mutedForeground, fontFamily: fonts.regular }}>
+            <Text numberOfLines={1} style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: bottom === "Leader" ? colors.podiumGold : colors.mutedForeground, fontFamily: fonts.regular }}>
               {bottom}
             </Text>
           ) : null}
@@ -235,11 +236,12 @@ export function LiveLeaderboard({
   const colors = useColors();
   const showPlate = useMemo(() => hasBikeNumbers(entries), [entries]);
   const fastestId = useMemo(() => fastestLapRiderId(entries), [entries]);
-  const head = { fontSize: 11, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 0.8 } as const;
+  const head = { fontSize: 11, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.8 } as const;
 
   return (
-    <View>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 19, paddingRight: 16, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+    <View style={{ marginHorizontal: 12, borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge, overflow: "hidden" }}>
+      <GlassBlur />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingLeft: 19, paddingRight: 16, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
         <Text style={[head, { width: 40, textAlign: "center" }]}>Pos</Text>
         {showPlate && <Text style={[head, { width: 46, textAlign: "center" }]}>No.</Text>}
         <Text style={[head, { flex: 1 }]}>Rider</Text>
@@ -266,28 +268,32 @@ export function LiveLeaderboard({
 // ─── Gate draw (a race that hasn't started) ──────────────────────────────────
 
 export function LineupList({ rows, colors }: { rows: PublicLineupEntry[]; colors: Colors }) {
+  // Used on the photo (live screen) and in the Results race sheet: a glass card either way.
+  const card = { marginHorizontal: 12, borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge, overflow: "hidden" } as const;
   if (rows.length === 0) {
     return (
-      <View style={{ paddingVertical: 36, alignItems: "center", gap: 8 }}>
+      <View style={[card, { paddingVertical: 36, alignItems: "center", gap: 8 }]}>
+        <GlassBlur />
         <Feather name="clock" size={28} color={colors.mutedForeground} />
         <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: fonts.regular }}>Gate draw not posted yet</Text>
       </View>
     );
   }
   return (
-    <>
+    <View style={card}>
+      <GlassBlur />
       {rows.map((entry, i) => (
         <View
           key={`${entry.gate}-${i}`}
           style={{
             flexDirection: "row", alignItems: "center", gap: 14,
-            paddingHorizontal: 20, paddingVertical: 11,
-            borderBottomWidth: 1, borderBottomColor: colors.border + "55",
+            paddingHorizontal: 16, paddingVertical: 11,
+            borderTopWidth: i ? StyleSheet.hairlineWidth : 0, borderTopColor: colors.border,
           }}
         >
-          <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase" }}>Gate</Text>
-            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 15, color: colors.foreground, fontFamily: fonts.bold, lineHeight: 17 }}>
+          <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.chip, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontSize: 11, color: colors.onChip, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Gate</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 15, color: colors.onChip, fontFamily: fonts.bold, lineHeight: 17 }}>
               #{entry.gate}
             </Text>
           </View>
@@ -301,7 +307,7 @@ export function LineupList({ rows, colors }: { rows: PublicLineupEntry[]; colors
           </View>
         </View>
       ))}
-    </>
+    </View>
   );
 }
 
@@ -364,7 +370,7 @@ export function RiderLapSheet({
       <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityLabel="Close" />
       <View style={{
         backgroundColor: colors.card,
-        borderTopLeftRadius: 22, borderTopRightRadius: 22,
+        borderTopLeftRadius: 16, borderTopRightRadius: 16,
         maxHeight: "82%",
         paddingBottom: bottomInset + 8,
       }}>
@@ -373,7 +379,7 @@ export function RiderLapSheet({
         </View>
         <View style={{
           paddingHorizontal: 20, paddingBottom: 14,
-          borderBottomWidth: 1, borderBottomColor: colors.border,
+          borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
           flexDirection: "row", alignItems: "flex-start", gap: 10,
         }}>
           <View style={{ flex: 1 }}>
@@ -396,7 +402,7 @@ export function RiderLapSheet({
         <ScrollView showsVerticalScrollIndicator={false}>
           {loading ? (
             <View style={{ paddingVertical: 44, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primaryText} />
+              <ActivityIndicator color={colors.accentText} />
             </View>
           ) : laps.length === 0 ? (
             <View style={{ paddingVertical: 44, alignItems: "center", gap: 8 }}>
@@ -406,9 +412,9 @@ export function RiderLapSheet({
           ) : (
             <>
               <View style={{ flexDirection: "row", paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 }}>
-                <Text style={{ width: 44, fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase" }}>Lap</Text>
-                <Text style={{ flex: 1, fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase" }}>Time</Text>
-                <Text style={{ width: 80, fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", textAlign: "right" }}>
+                <Text style={{ width: 44, fontSize: 12, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Lap</Text>
+                <Text style={{ flex: 1, fontSize: 12, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Time</Text>
+                <Text style={{ width: 80, fontSize: 12, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", textAlign: "right" }}>
                   {hasLeaderData ? "+Gap to Leader" : "+Gap to Best"}
                 </Text>
               </View>
@@ -437,8 +443,8 @@ export function RiderLapSheet({
                     style={{
                       flexDirection: "row", alignItems: "center",
                       paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 1, borderBottomColor: colors.border + "55",
-                      backgroundColor: isBest ? "#f59e0b0a" : "transparent",
+                      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+                      backgroundColor: isBest ? colors.tint(colors.chartBest, "0a") : "transparent",
                     }}
                   >
                     <Text style={{ fontVariant: ["tabular-nums"], width: 44, fontSize: 14, color: isBest ? colors.chartBest : colors.mutedForeground, fontFamily: fonts.bold }}>
@@ -448,7 +454,7 @@ export function RiderLapSheet({
                       {fmtLap(lap.lapTimeMs)}
                       {isBest ? "  Best" : ""}
                     </Text>
-                    <Text style={{ fontVariant: ["tabular-nums"], width: 80, fontSize: 12, color: isP1 ? colors.primaryText : colors.mutedForeground, fontFamily: isP1 ? fonts.bold : fonts.regular, textAlign: "right" }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], width: 80, fontSize: 12, color: isP1 ? colors.accentText : colors.mutedForeground, fontFamily: isP1 ? fonts.bold : fonts.regular, textAlign: "right" }}>
                       {gapDisplay}
                     </Text>
                   </View>

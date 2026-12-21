@@ -25,8 +25,8 @@ export function EventFlyer({ image, eventName }: { image: LoadedImage; eventName
         accessibilityLabel={`Flyer for ${eventName}`}
         accessibilityHint="Opens it full screen"
         style={{
-          marginHorizontal: 16, marginBottom: 12, maxHeight: 300, borderRadius: 18, overflow: "hidden",
-          backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border,
+          marginHorizontal: 16, marginBottom: 12, maxHeight: 300, borderRadius: 14,
+          backgroundColor: colors.cardOverlay, ...colors.glassEdge, overflow: "hidden",
         }}
       >
         <Image source={{ uri: image.uri }} style={{ width: "100%", aspectRatio: image.width / image.height }} resizeMode="cover" accessibilityIgnoresInvertColors />

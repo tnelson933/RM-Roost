@@ -3,10 +3,11 @@
  * screen. Moved here from the career stats screen.
  */
 import { Feather } from "@expo/vector-icons";
+import { GlassBlur } from "@/components/GlassBlur";
 import { PressableDim } from "@/components/PressableDim";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
@@ -94,11 +95,12 @@ export function ProfileManagers({
   // Couldn't tell who manages this profile: don't claim the owner is "only a manager".
   if (loadFailed) {
     return (
-      <View style={{ backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10, marginBottom: 16 }}>
-        <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" }}>Who can manage this profile</Text>
+      <View style={{ backgroundColor: colors.cardOverlay, borderRadius: 14, ...colors.glassEdge, padding: 14, gap: 10, marginBottom: 16 }}>
+        <GlassBlur />
+        <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Who can manage this profile</Text>
         <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 18 }}>Couldn't load this list. Check your signal.</Text>
         <PressableDim onPress={() => void load()} accessibilityRole="button" hitSlop={8}>
-          <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: fonts.semibold }}>Try again</Text>
+          <Text style={{ fontSize: 14, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Try again</Text>
         </PressableDim>
       </View>
     );
@@ -106,18 +108,19 @@ export function ProfileManagers({
   const muted = { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 18 };
 
   return (
-    <View style={{ backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10, marginBottom: 16 }}>
-      <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" }}>Who can manage this profile</Text>
+    <View style={{ backgroundColor: colors.cardOverlay, borderRadius: 14, ...colors.glassEdge, padding: 14, gap: 10, marginBottom: 16 }}>
+        <GlassBlur />
+      <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Who can manage this profile</Text>
       <Text style={muted}>
         {isOwner
           ? "Add a second parent or a coach. They'll see this rider's races, schedule and stats in their own RM Roost app."
           : "You're a manager of this profile. Only the profile owner can add people."}
       </Text>
       {managers.map(m => (
-        <View key={m.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <View key={m.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
           <Feather name={m.joined ? "user-check" : "mail"} size={16} color={colors.mutedForeground} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: fonts.semibold }} numberOfLines={1}>{m.email}{m.isYou ? " (you)" : ""}</Text>
+            <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{m.email}{m.isYou ? " (you)" : ""}</Text>
             <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: fonts.regular, marginTop: 2 }}>
               {m.joined ? "Has access" : "Invited: gets access after signing in with this email"}
             </Text>
@@ -133,13 +136,13 @@ export function ProfileManagers({
         <View style={{ flexDirection: "row", gap: 8 }}>
           <TextInput autoComplete="off"
             value={inviteEmail} onChangeText={setInviteEmail} placeholder="Their email address"
-            placeholderTextColor={colors.mutedForeground} autoCapitalize="none" keyboardType="email-address"
+            placeholderTextColor={colors.fieldHint} autoCapitalize="none" keyboardType="email-address"
             autoCorrect={false} onSubmitEditing={invite} returnKeyType="send" accessibilityLabel="Manager's email address"
-            style={{ flex: 1, borderRadius: 4, borderWidth: 2, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, color: colors.foreground, fontFamily: fonts.regular, fontSize: 15 }}
+            style={{ flex: 1, borderRadius: 6, backgroundColor: colors.field, paddingHorizontal: 12, paddingVertical: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15 }}
           />
           <Pressable onPress={invite} disabled={inviting || !inviteEmail.trim()} accessibilityRole="button"
             style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 20, alignItems: "center", justifyContent: "center", opacity: pressed || inviting || !inviteEmail.trim() ? 0.6 : 1 })}>
-            {inviting ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontFamily: fonts.display, fontSize: 15, textTransform: "uppercase", letterSpacing: 1 }}>Add</Text>}
+            {inviting ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontFamily: "Barlow_600SemiBold", fontSize: 15, textTransform: "uppercase", letterSpacing: 1 }}>Add</Text>}
           </Pressable>
         </View>
       )}
