@@ -44,7 +44,7 @@ export default function RmCashScreen() {
       backgroundColor: colors.background,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.primary, fontFamily: "Inter_600SemiBold" },
+    backText: { fontSize: 15, color: colors.primary, fontFamily: "Roboto_700Bold" },
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
@@ -54,17 +54,17 @@ export default function RmCashScreen() {
     },
     title: {
       fontSize: 22, fontWeight: "800", color: colors.foreground,
-      fontFamily: "Inter_700Bold", letterSpacing: -0.3,
+      fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.3,
       textAlign: "center",
     },
     subtitle: {
       fontSize: 13, color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular", textAlign: "center", marginTop: 4, marginBottom: 20,
+      fontFamily: "Roboto_400Regular", textAlign: "center", marginTop: 4, marginBottom: 20,
     },
     balanceCard: {
       borderRadius: 16,
       backgroundColor: colors.card,
-      borderWidth: 1,
+      borderWidth: 2,
       borderColor: "#bbf7d0",
       paddingVertical: 28,
       paddingHorizontal: 16,
@@ -73,32 +73,32 @@ export default function RmCashScreen() {
     },
     balanceLabel: {
       fontSize: 11, fontWeight: "700", color: colors.mutedForeground,
-      fontFamily: "Inter_700Bold", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6,
+      fontFamily: "Roboto_700Bold", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6,
     },
     balanceAmount: {
-      fontSize: 52, fontWeight: "800", color: "#16a34a",
-      fontFamily: "Inter_700Bold", letterSpacing: -1,
+      fontSize: 52, fontWeight: "800", color: "#015F2D",
+      fontFamily: "Barlow_800ExtraBold", letterSpacing: -1,
     },
     sectionRow: {
       flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10,
     },
     sectionTitle: {
       fontSize: 11, fontWeight: "700", color: colors.mutedForeground,
-      fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.8,
+      fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8,
     },
     emptyCard: {
       borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 1, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.border,
       paddingVertical: 40, paddingHorizontal: 24,
       alignItems: "center", gap: 10,
     },
     emptyText: {
       fontSize: 14, color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular", textAlign: "center",
+      fontFamily: "Roboto_400Regular", textAlign: "center",
     },
     txCard: {
       borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 1, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.border,
       overflow: "hidden",
     },
     txRow: {
@@ -111,18 +111,18 @@ export default function RmCashScreen() {
     },
     txName: {
       fontSize: 14, color: colors.foreground,
-      fontFamily: "Inter_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     txAmount: {
-      fontSize: 14, color: "#16a34a",
-      fontFamily: "Inter_700Bold",
+      fontSize: 14, color: "#015F2D",
+      fontFamily: "Roboto_700Bold",
     },
     useBtn: {
       marginBottom: insets.bottom + 20,
       marginTop: 16,
       marginHorizontal: 16,
-      backgroundColor: "#cf152d",
-      borderRadius: 14,
+      backgroundColor: "#B30000",
+      borderRadius: 999,
       paddingVertical: 16,
       flexDirection: "row",
       alignItems: "center",
@@ -131,7 +131,7 @@ export default function RmCashScreen() {
     },
     useBtnText: {
       color: "#fff", fontSize: 16, fontWeight: "800",
-      fontFamily: "Inter_700Bold", letterSpacing: 0.4,
+      fontFamily: "Roboto_700Bold", letterSpacing: 0.4,
     },
   });
 
@@ -146,7 +146,7 @@ export default function RmCashScreen() {
 
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={s.iconCircle}>
-          <Feather name="zap" size={30} color="#16a34a" />
+          <Feather name="zap" size={30} color="#015F2D" />
         </View>
         <Text style={s.title}>RM Cash</Text>
         <Text style={s.subtitle}>Your Rocky Mountain ATV/MC balance</Text>

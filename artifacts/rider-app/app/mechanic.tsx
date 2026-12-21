@@ -23,7 +23,7 @@ import { resolveFollowUpChips } from "@/utils/rockyFollowUps";
 
 const CONFIRM_CLEAR_LABEL = "Clear chat";
 
-const ACCENT = "#cf152d";
+const ACCENT = "#B30000";
 
 const URL_REGEX = /(https?:\/\/[^\s]+)/g;
 
@@ -79,13 +79,13 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
         styles.bubble,
         isUser
           ? { backgroundColor: ACCENT, maxWidth: "78%" }
-          : { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, maxWidth: "82%" },
+          : { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, maxWidth: "82%" },
       ]}>
         <LinkedText
           text={msg.content}
           textStyle={[
             styles.bubbleText,
-            { color: isUser ? "#fff" : colors.foreground, fontFamily: "Inter_400Regular" },
+            { color: isUser ? "#fff" : colors.foreground, fontFamily: "Roboto_400Regular" },
           ]}
           linkColor={isUser ? "#ffd0d6" : ACCENT}
         />
@@ -102,7 +102,7 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
       <View style={[styles.avatar, { backgroundColor: ACCENT + "22", borderColor: ACCENT + "44" }]}>
         <Text style={{ fontSize: 14 }}>🔧</Text>
       </View>
-      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }]}>
+      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border }]}>
         <ActivityIndicator size="small" color={ACCENT} />
       </View>
     </View>
@@ -143,12 +143,12 @@ function MemoryPanel({
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           <Feather name="cpu" size={13} color={ACCENT} />
-          <Text style={{ fontSize: 12, fontFamily: "Inter_700Bold", color: ACCENT, letterSpacing: 0.3 }}>
+          <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: ACCENT, letterSpacing: 0.3 }}>
             Rocky's Memory
           </Text>
           {memory.length > 0 && (
             <View style={[styles.memoryBadge, { backgroundColor: ACCENT + "20", borderColor: ACCENT + "40" }]}>
-              <Text style={{ fontSize: 10, color: ACCENT, fontFamily: "Inter_700Bold" }}>{memory.length}</Text>
+              <Text style={{ fontSize: 10, color: ACCENT, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
             </View>
           )}
         </View>
@@ -180,7 +180,7 @@ function MemoryPanel({
                     {
                       backgroundColor: colors.muted,
                       borderColor: colors.border,
-                      borderBottomWidth: i < memory.length - 1 ? 1 : 0,
+                      borderBottomWidth: i < memory.length - 1 ? 2 : 0,
                     },
                   ]}
                 >
@@ -197,17 +197,17 @@ function MemoryPanel({
             style={({ pressed }) => [
               styles.clearMemoryBtn,
               {
-                backgroundColor: confirmingClear ? "#FEE2E2" : colors.muted,
+                backgroundColor: confirmingClear ? "#FEDEDE" : colors.muted,
                 borderColor: confirmingClear ? "#FECACA" : colors.border,
                 opacity: pressed ? 0.7 : 1,
               },
             ]}
           >
-            <Feather name="trash-2" size={13} color={confirmingClear ? "#DC2626" : colors.mutedForeground} />
+            <Feather name="trash-2" size={13} color={confirmingClear ? "#B30000" : colors.mutedForeground} />
             <Text
               style={[
                 styles.clearMemoryLabel,
-                { color: confirmingClear ? "#DC2626" : colors.mutedForeground },
+                { color: confirmingClear ? "#B30000" : colors.mutedForeground },
               ]}
             >
               {confirmingClear ? "Tap again to confirm" : "Clear memory"}
@@ -279,12 +279,12 @@ export default function MechanicScreen() {
 
         <View style={{ flex: 1, alignItems: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Inter_700Bold" }}>Rocky</Text>
-            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: ACCENT + "22", borderWidth: 1, borderColor: ACCENT + "44" }}>
-              <Text style={{ fontSize: 9, fontWeight: "700", color: ACCENT, fontFamily: "Inter_700Bold", letterSpacing: 0.8 }}>AI</Text>
+            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
+            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: ACCENT + "22", borderWidth: 2, borderColor: ACCENT + "44" }}>
+              <Text style={{ fontSize: 9, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
             </View>
           </View>
-          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 1 }}>
+          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
             Mechanic & Riding Coach
           </Text>
         </View>
@@ -304,7 +304,7 @@ export default function MechanicScreen() {
           style={({ pressed }) => ({
             height: 36, borderRadius: 18,
             paddingHorizontal: 10,
-            backgroundColor: confirmingClear ? "#FEE2E2" : colors.muted,
+            backgroundColor: confirmingClear ? "#FEDEDE" : colors.muted,
             alignItems: "center", justifyContent: "center",
             opacity: pressed ? 0.6 : 1,
             flexDirection: "row", gap: 4,
@@ -313,10 +313,10 @@ export default function MechanicScreen() {
           <Feather
             name="trash-2"
             size={15}
-            color={confirmingClear ? "#DC2626" : colors.mutedForeground}
+            color={confirmingClear ? "#B30000" : colors.mutedForeground}
           />
           {confirmingClear && (
-            <Text style={{ fontSize: 11, color: "#DC2626", fontFamily: "Inter_700Bold" }}>
+            <Text style={{ fontSize: 11, color: "#B30000", fontFamily: "Roboto_700Bold" }}>
               {CONFIRM_CLEAR_LABEL}
             </Text>
           )}
@@ -327,19 +327,19 @@ export default function MechanicScreen() {
       {bikeStr.length > 0 && (
         <View style={[styles.contextBanner, { backgroundColor: ACCENT + "10", borderBottomColor: ACCENT + "25" }]}>
           <Feather name="settings" size={11} color={ACCENT} />
-          <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Inter_500Medium" }}>{bikeStr}</Text>
+          <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Roboto_500Medium" }}>{bikeStr}</Text>
           {storedInfo.rideExperience && (
             <>
               <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: ACCENT + "60" }} />
-              <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Inter_500Medium", textTransform: "capitalize" }}>{storedInfo.rideExperience}</Text>
+              <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Roboto_500Medium", textTransform: "capitalize" }}>{storedInfo.rideExperience}</Text>
             </>
           )}
         </View>
       )}
 
       {/* Disclaimer */}
-      <View style={{ paddingHorizontal: 14, paddingVertical: 7, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.background }}>
-        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 14 }}>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 7, borderBottomWidth: 2, borderBottomColor: colors.border, backgroundColor: colors.background }}>
+        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 14 }}>
           Rocky's advice is for informational purposes only. Always consult your owner's manual, a qualified mechanic for safety-critical repairs, and a certified riding coach before making technique changes.
         </Text>
       </View>
@@ -361,11 +361,11 @@ export default function MechanicScreen() {
 
       {/* Error banner */}
       {error && (
-        <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 8, backgroundColor: "#FEE2E2", flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Feather name="alert-circle" size={14} color="#DC2626" />
-          <Text style={{ flex: 1, fontSize: 12, color: "#DC2626", fontFamily: "Inter_400Regular" }}>{error}</Text>
+        <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 8, backgroundColor: "#FEDEDE", flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Feather name="alert-circle" size={14} color="#B30000" />
+          <Text style={{ flex: 1, fontSize: 12, color: "#B30000", fontFamily: "Roboto_400Regular" }}>{error}</Text>
           <Pressable onPress={() => setError(null)}>
-            <Feather name="x" size={14} color="#DC2626" />
+            <Feather name="x" size={14} color="#B30000" />
           </Pressable>
         </View>
       )}
@@ -434,7 +434,7 @@ export default function MechanicScreen() {
               backgroundColor: inputText.trim() && !isTyping ? ACCENT : colors.muted,
               alignItems: "center", justifyContent: "center",
               opacity: pressed ? 0.75 : 1,
-              borderWidth: 1,
+              borderWidth: 2,
               borderColor: inputText.trim() && !isTyping ? ACCENT : colors.border,
             })}
           >
@@ -453,16 +453,16 @@ const styles = StyleSheet.create({
   header: {
     flexDirection: "row", alignItems: "center",
     paddingHorizontal: 16, paddingBottom: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: 2,
     gap: 8,
   },
   contextBanner: {
     flexDirection: "row", alignItems: "center", gap: 6,
     paddingHorizontal: 16, paddingVertical: 7,
-    borderBottomWidth: 1,
+    borderBottomWidth: 2,
   },
   memoryContainer: {
-    borderBottomWidth: 1,
+    borderBottomWidth: 2,
   },
   memoryHeader: {
     flexDirection: "row",
@@ -473,7 +473,7 @@ const styles = StyleSheet.create({
   },
   memoryBadge: {
     borderRadius: 8,
-    borderWidth: 1,
+    borderWidth: 2,
     paddingHorizontal: 5,
     paddingVertical: 1,
   },
@@ -484,7 +484,7 @@ const styles = StyleSheet.create({
   },
   memoryEmpty: {
     fontSize: 12,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
     fontStyle: "italic",
     paddingVertical: 6,
     paddingHorizontal: 4,
@@ -501,7 +501,7 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 12,
     lineHeight: 17,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
   },
   clearMemoryBtn: {
     flexDirection: "row",
@@ -510,13 +510,13 @@ const styles = StyleSheet.create({
     alignSelf: "flex-start",
     paddingHorizontal: 12,
     paddingVertical: 7,
-    borderRadius: 16,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: 2,
     marginTop: 2,
   },
   clearMemoryLabel: {
     fontSize: 12,
-    fontFamily: "Inter_500Medium",
+    fontFamily: "Roboto_500Medium",
   },
   bubbleRow: {
     flexDirection: "row", marginHorizontal: 12, marginBottom: 12, alignItems: "flex-end", gap: 8,
@@ -526,7 +526,7 @@ const styles = StyleSheet.create({
   avatar: {
     width: 30, height: 30, borderRadius: 15,
     alignItems: "center", justifyContent: "center",
-    borderWidth: 1, flexShrink: 0,
+    borderWidth: 2, flexShrink: 0,
   },
   bubble: {
     borderRadius: 16, padding: 12,
@@ -535,13 +535,13 @@ const styles = StyleSheet.create({
   inputBar: {
     flexDirection: "row", alignItems: "flex-end",
     gap: 10, paddingHorizontal: 12, paddingTop: 10,
-    borderTopWidth: 1,
+    borderTopWidth: 2,
   },
   input: {
     flex: 1, borderRadius: 20, paddingHorizontal: 14, paddingVertical: 10,
     fontSize: 14, lineHeight: 20,
-    borderWidth: 1,
-    maxHeight: 120, fontFamily: "Inter_400Regular",
+    borderWidth: 2,
+    maxHeight: 120, fontFamily: "Roboto_400Regular",
   },
   followUpChipsRow: {
     paddingHorizontal: 12,
@@ -549,18 +549,18 @@ const styles = StyleSheet.create({
     paddingBottom: 8,
     gap: 8,
     flexDirection: "row",
-    borderTopWidth: 1,
+    borderTopWidth: 2,
   },
   followUpChip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: 2,
     flexShrink: 0,
   },
   followUpChipText: {
     fontSize: 12,
     fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Roboto_700Bold",
   },
 });

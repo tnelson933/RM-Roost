@@ -16,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
-const ACCENT = "#cf152d";
+const ACCENT = "#B30000";
 
 interface Organization {
   clubId: number;
@@ -113,7 +113,7 @@ export default function OrganizationsScreen() {
       alignItems: "center",
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
       gap: 12,
     },
@@ -130,7 +130,7 @@ export default function OrganizationsScreen() {
       fontSize: 17,
       fontWeight: "700",
       color: colors.foreground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
     content: {
@@ -142,13 +142,13 @@ export default function OrganizationsScreen() {
     description: {
       fontSize: 13,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       lineHeight: 18,
     },
     card: {
       backgroundColor: colors.card,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 2,
       borderColor: colors.border,
       overflow: "hidden",
     },
@@ -160,7 +160,7 @@ export default function OrganizationsScreen() {
       gap: 12,
     },
     divider: {
-      height: StyleSheet.hairlineWidth,
+      height: 2,
       backgroundColor: colors.border,
       marginLeft: 16,
     },
@@ -177,18 +177,18 @@ export default function OrganizationsScreen() {
       fontSize: 15,
       fontWeight: "700",
       color: colors.foreground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
     },
     orgState: {
       fontSize: 12,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       marginTop: 1,
     },
     notifLabel: {
       fontSize: 12,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
     },
     emptyBox: {
       backgroundColor: colors.card,
@@ -196,19 +196,19 @@ export default function OrganizationsScreen() {
       padding: 36,
       alignItems: "center",
       gap: 10,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 2,
       borderColor: colors.border,
     },
     emptyTitle: {
       fontSize: 16,
       fontWeight: "700",
       color: colors.foreground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
     },
     emptyText: {
       fontSize: 13,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       textAlign: "center",
       lineHeight: 18,
     },

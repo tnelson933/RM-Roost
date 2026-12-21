@@ -101,7 +101,7 @@ export default function NewRiderScreen() {
       alignItems: "center",
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
       gap: 12,
     },
@@ -118,18 +118,18 @@ export default function NewRiderScreen() {
       fontSize: 17,
       fontWeight: "700",
       color: colors.foreground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
     },
     createBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
       backgroundColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 999,
     },
     createBtnText: {
       fontSize: 13,
       color: "#fff",
-      fontFamily: "Inter_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
     scrollContent: {
@@ -141,7 +141,7 @@ export default function NewRiderScreen() {
     section: {
       backgroundColor: colors.card,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 2,
       borderColor: colors.border,
       overflow: "hidden",
     },
@@ -151,7 +151,7 @@ export default function NewRiderScreen() {
       gap: 8,
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
       backgroundColor: colors.muted + "60",
     },
@@ -159,14 +159,14 @@ export default function NewRiderScreen() {
       fontSize: 11,
       fontWeight: "700",
       color: colors.mutedForeground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
       textTransform: "uppercase",
       letterSpacing: 0.8,
     },
     fieldRow: {
       paddingHorizontal: 16,
       paddingVertical: 13,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
     },
     fieldRowLast: {
@@ -177,7 +177,7 @@ export default function NewRiderScreen() {
       fontSize: 10,
       fontWeight: "700",
       color: colors.mutedForeground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
       textTransform: "uppercase",
       letterSpacing: 0.6,
       marginBottom: 4,
@@ -185,17 +185,17 @@ export default function NewRiderScreen() {
     fieldInput: {
       fontSize: 15,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
+      fontFamily: "Roboto_400Regular",
+      borderWidth: 2,
       borderColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.background,
     },
     twoCol: { flexDirection: "row" },
     twoColField: { flex: 1, paddingHorizontal: 16, paddingVertical: 13 },
-    twoColDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+    twoColDivider: { width: 2, backgroundColor: colors.border },
     brandGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -214,16 +214,16 @@ export default function NewRiderScreen() {
     brandBtnText: {
       fontSize: 12,
       fontWeight: "800",
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
       letterSpacing: 0.4,
     },
     brandOtherInput: {
       fontSize: 14,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.border,
-      borderRadius: 8,
+      fontFamily: "Roboto_400Regular",
+      borderWidth: 2,
+      borderColor: colors.input,
+      borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.background,
@@ -231,7 +231,7 @@ export default function NewRiderScreen() {
       marginBottom: 14,
     },
     errorBanner: {
-      backgroundColor: "#FEE2E2",
+      backgroundColor: "#FEDEDE",
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -241,13 +241,13 @@ export default function NewRiderScreen() {
     errorText: {
       flex: 1,
       fontSize: 13,
-      color: "#DC2626",
-      fontFamily: "Inter_400Regular",
+      color: "#B30000",
+      fontFamily: "Roboto_400Regular",
     },
     note: {
       fontSize: 12,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       textAlign: "center",
       lineHeight: 18,
     },
@@ -281,7 +281,7 @@ export default function NewRiderScreen() {
         >
           {error && (
             <View style={s.errorBanner}>
-              <Feather name="alert-circle" size={15} color="#DC2626" />
+              <Feather name="alert-circle" size={15} color="#B30000" />
               <Text style={s.errorText}>{error}</Text>
             </View>
           )}
@@ -293,7 +293,7 @@ export default function NewRiderScreen() {
               <Text style={s.sectionTitle}>Personal</Text>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>First Name *</Text>
                 <TextInput
@@ -319,7 +319,7 @@ export default function NewRiderScreen() {
               </View>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Phone</Text>
                 <TextInput
@@ -370,7 +370,7 @@ export default function NewRiderScreen() {
               <Text style={s.sectionTitle}>Racing Info</Text>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bib / Plate #</Text>
                 <TextInput
@@ -397,7 +397,7 @@ export default function NewRiderScreen() {
             </View>
 
             {/* Bike brand */}
-            <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+            <View style={{ borderBottomWidth: 2, borderBottomColor: colors.border }}>
               <View style={{ paddingHorizontal: 16, paddingTop: 13, paddingBottom: 8 }}>
                 <Text style={s.fieldLabel}>Bike Brand</Text>
               </View>
@@ -444,7 +444,7 @@ export default function NewRiderScreen() {
               />
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bike Model</Text>
                 <TextInput

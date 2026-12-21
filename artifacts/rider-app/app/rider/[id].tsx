@@ -196,14 +196,14 @@ function StatePickerField({
       <Modal visible={open} animationType="slide" transparent>
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
           <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: "75%", paddingBottom: 24 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 2, borderBottomColor: colors.border }}>
               <Text style={{ fontSize: 16, fontWeight: "600", color: colors.foreground }}>Select State</Text>
               <Pressable onPress={() => setOpen(false)}>
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
             <TextInput
-              style={{ margin: 12, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
+              style={{ margin: 12, padding: 10, borderRadius: 8, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
               placeholder="Search state…"
               placeholderTextColor={colors.mutedForeground}
               value={query}
@@ -216,7 +216,7 @@ function StatePickerField({
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
                 <Pressable
-                  style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
+                  style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.border }}
                   onPress={() => {
                     onChangeText?.(item.code);
                     setOpen(false);
@@ -490,7 +490,7 @@ export default function RiderDetailScreen() {
       alignItems: "center",
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
       gap: 12,
     },
@@ -507,14 +507,14 @@ export default function RiderDetailScreen() {
       fontSize: 17,
       fontWeight: "700",
       color: colors.foreground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
     },
     editBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
       backgroundColor: colors.muted,
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: 999,
+      borderWidth: 2,
       borderColor: colors.border,
       flexDirection: "row",
       alignItems: "center",
@@ -523,31 +523,31 @@ export default function RiderDetailScreen() {
     editBtnText: {
       fontSize: 13,
       color: colors.foreground,
-      fontFamily: "Inter_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     saveBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
       backgroundColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 999,
     },
     saveBtnText: {
       fontSize: 13,
       color: "#fff",
-      fontFamily: "Inter_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     cancelBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
       backgroundColor: colors.muted,
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderRadius: 999,
+      borderWidth: 2,
       borderColor: colors.border,
     },
     cancelBtnText: {
       fontSize: 13,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
     },
     scroll: { flex: 1 },
     scrollContent: {
@@ -560,7 +560,7 @@ export default function RiderDetailScreen() {
       backgroundColor: colors.card,
       borderRadius: 16,
       padding: 20,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 2,
       borderColor: colors.border,
       alignItems: "center",
       gap: 4,
@@ -578,23 +578,23 @@ export default function RiderDetailScreen() {
       fontSize: 22,
       fontWeight: "800",
       color: colors.foreground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Barlow_800ExtraBold",
     },
     heroBib: {
       fontSize: 14,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
     },
     heroEmail: {
       fontSize: 12,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       marginTop: 2,
     },
     section: {
       backgroundColor: colors.card,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 2,
       borderColor: colors.border,
       overflow: "hidden",
     },
@@ -604,7 +604,7 @@ export default function RiderDetailScreen() {
       gap: 8,
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
       backgroundColor: colors.muted + "60",
     },
@@ -612,14 +612,14 @@ export default function RiderDetailScreen() {
       fontSize: 11,
       fontWeight: "700",
       color: colors.mutedForeground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
       textTransform: "uppercase",
       letterSpacing: 0.8,
     },
     fieldRow: {
       paddingHorizontal: 16,
       paddingVertical: 13,
-      borderBottomWidth: StyleSheet.hairlineWidth,
+      borderBottomWidth: 2,
       borderBottomColor: colors.border,
     },
     fieldRowLast: {
@@ -630,7 +630,7 @@ export default function RiderDetailScreen() {
       fontSize: 10,
       fontWeight: "700",
       color: colors.mutedForeground,
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
       textTransform: "uppercase",
       letterSpacing: 0.6,
       marginBottom: 4,
@@ -638,21 +638,21 @@ export default function RiderDetailScreen() {
     fieldValue: {
       fontSize: 15,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
     },
     fieldEmpty: {
       fontSize: 15,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       fontStyle: "italic",
     },
     fieldInput: {
       fontSize: 15,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
+      fontFamily: "Roboto_400Regular",
+      borderWidth: 2,
       borderColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.background,
@@ -660,10 +660,10 @@ export default function RiderDetailScreen() {
     fieldInputMulti: {
       fontSize: 14,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
+      fontFamily: "Roboto_400Regular",
+      borderWidth: 2,
       borderColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.background,
@@ -678,7 +678,7 @@ export default function RiderDetailScreen() {
       flex: 1,
     },
     twoColDivider: {
-      width: StyleSheet.hairlineWidth,
+      width: 2,
       backgroundColor: colors.border,
     },
     brandGrid: {
@@ -699,16 +699,16 @@ export default function RiderDetailScreen() {
     brandBtnText: {
       fontSize: 12,
       fontWeight: "800",
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
       letterSpacing: 0.4,
     },
     brandOtherInput: {
       fontSize: 14,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.border,
-      borderRadius: 8,
+      fontFamily: "Roboto_400Regular",
+      borderWidth: 2,
+      borderColor: colors.input,
+      borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.background,
@@ -728,7 +728,7 @@ export default function RiderDetailScreen() {
     brandBadgeText: {
       fontSize: 12,
       fontWeight: "800",
-      fontFamily: "Inter_700Bold",
+      fontFamily: "Roboto_700Bold",
     },
     rfidRow: {
       paddingHorizontal: 16,
@@ -749,10 +749,10 @@ export default function RiderDetailScreen() {
       flex: 1,
       fontSize: 14,
       color: colors.foreground,
-      fontFamily: "Inter_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
+      fontFamily: "Roboto_400Regular",
+      borderWidth: 2,
       borderColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 8,
       backgroundColor: colors.background,
@@ -760,23 +760,23 @@ export default function RiderDetailScreen() {
     },
     rfidSaveBtn: {
       backgroundColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 999,
       paddingHorizontal: 12,
       paddingVertical: 8,
     },
     rfidCancelBtn: {
       backgroundColor: colors.muted,
-      borderRadius: 8,
+      borderRadius: 999,
       paddingHorizontal: 12,
       paddingVertical: 8,
-      borderWidth: StyleSheet.hairlineWidth,
+      borderWidth: 2,
       borderColor: colors.border,
     },
     rfidEditBtn: {
       padding: 6,
     },
     errorBanner: {
-      backgroundColor: "#FEE2E2",
+      backgroundColor: "#FEDEDE",
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -786,8 +786,8 @@ export default function RiderDetailScreen() {
     errorText: {
       flex: 1,
       fontSize: 13,
-      color: "#DC2626",
-      fontFamily: "Inter_400Regular",
+      color: "#B30000",
+      fontFamily: "Roboto_400Regular",
     },
     savedBanner: {
       backgroundColor: "#DCFCE7",
@@ -799,13 +799,13 @@ export default function RiderDetailScreen() {
     },
     savedText: {
       fontSize: 13,
-      color: "#16A34A",
-      fontFamily: "Inter_600SemiBold",
+      color: "#1A8409",
+      fontFamily: "Roboto_700Bold",
     },
     emailNote: {
       fontSize: 12,
       color: colors.mutedForeground,
-      fontFamily: "Inter_400Regular",
+      fontFamily: "Roboto_400Regular",
       textAlign: "center",
       paddingHorizontal: 8,
       lineHeight: 18,
@@ -908,13 +908,13 @@ export default function RiderDetailScreen() {
           {/* Save feedback banners */}
           {saveError && (
             <View style={s.errorBanner}>
-              <Feather name="alert-circle" size={15} color="#DC2626" />
+              <Feather name="alert-circle" size={15} color="#B30000" />
               <Text style={s.errorText}>{saveError}</Text>
             </View>
           )}
           {savedOk && (
             <View style={s.savedBanner}>
-              <Feather name="check-circle" size={15} color="#16A34A" />
+              <Feather name="check-circle" size={15} color="#1A8409" />
               <Text style={s.savedText}>Profile saved successfully</Text>
             </View>
           )}
@@ -1214,7 +1214,7 @@ export default function RiderDetailScreen() {
             </View>
 
             {/* RFID transponder — always separate inline edit */}
-            <View style={[s.rfidRow, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.rfidRow, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
               <View style={s.rfidLeft}>
                 <Text style={s.fieldLabel}>RFID Transponder</Text>
                 {rfidEditing ? (

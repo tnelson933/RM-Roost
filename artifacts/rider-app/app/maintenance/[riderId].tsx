@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
-const ACCENT = "#cf152d";
+const ACCENT = "#B30000";
 
 interface MaintenanceItem {
   id: number;
@@ -57,22 +57,22 @@ function StatusBadge({ item }: { item: MaintenanceItem }) {
   const days = getDaysSince(item.lastServicedAt);
 
   const map = {
-    overdue:  { color: "#DC2626", bg: "#FEE2E2", label: "Overdue" },
+    overdue:  { color: "#B30000", bg: "#FEDEDE", label: "Overdue" },
     due_soon: { color: "#D97706", bg: "#FEF3C7", label: "Due Soon" },
-    ok:       { color: "#16A34A", bg: "#DCFCE7", label: "OK" },
+    ok:       { color: "#1A8409", bg: "#DCFCE7", label: "OK" },
     unknown:  { color: colors.mutedForeground, bg: colors.muted, label: "Not logged" },
   };
 
   const s = map[status];
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 10, backgroundColor: s.bg }}>
-        <Text style={{ fontSize: 10, fontWeight: "700", color: s.color, fontFamily: "Inter_700Bold" }}>
+      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: s.bg }}>
+        <Text style={{ fontSize: 10, fontWeight: "700", color: s.color, fontFamily: "Roboto_700Bold" }}>
           {s.label}
         </Text>
       </View>
       {days !== null && (
-        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>
+        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
           {days === 0 ? "Today" : `${days}d ago`}
         </Text>
       )}
@@ -213,12 +213,12 @@ export default function MaintenanceScreen() {
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
       paddingHorizontal: 16, paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+      borderBottomWidth: 2, borderBottomColor: colors.border,
     },
     backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" },
-    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
     historyBtn: {
       width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
@@ -226,45 +226,45 @@ export default function MaintenanceScreen() {
     },
     genBtn: {
       flexDirection: "row", alignItems: "center", gap: 6,
-      paddingHorizontal: 12, paddingVertical: 8, borderRadius: 10,
+      paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
       backgroundColor: ACCENT,
     },
-    genBtnText: { fontSize: 12, color: "#fff", fontFamily: "Inter_700Bold" },
+    genBtnText: { fontSize: 12, color: "#fff", fontFamily: "Roboto_700Bold" },
     scroll: { flex: 1 },
     content: { padding: 16, gap: 12, paddingBottom: insets.bottom + 32 },
     summaryRow: { flexDirection: "row", gap: 10 },
-    summaryBox: { flex: 1, borderRadius: 12, padding: 14, alignItems: "center", gap: 4, borderWidth: 1 },
-    summaryNum: { fontSize: 24, fontWeight: "800", fontFamily: "Inter_700Bold" },
-    summaryLabel: { fontSize: 10, fontWeight: "700", fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
+    summaryBox: { flex: 1, borderRadius: 12, padding: 14, alignItems: "center", gap: 4, borderWidth: 2 },
+    summaryNum: { fontSize: 24, fontWeight: "800", fontFamily: "Barlow_800ExtraBold" },
+    summaryLabel: { fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
-      alignItems: "center", gap: 10, borderWidth: 1, borderColor: colors.border,
+      alignItems: "center", gap: 10, borderWidth: 2, borderColor: colors.border,
     },
-    emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" },
-    emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 19 },
+    emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 },
     itemCard: {
       backgroundColor: colors.card, borderRadius: 14,
-      borderWidth: 1, borderColor: colors.border, overflow: "hidden",
+      borderWidth: 2, borderColor: colors.border, overflow: "hidden",
     },
     itemInner: { padding: 14, gap: 8 },
     itemTopRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
-    itemName: { fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold", flex: 1 },
-    itemInterval: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
-    itemNotes: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontStyle: "italic" },
+    itemName: { fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", flex: 1 },
+    itemInterval: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    itemNotes: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontStyle: "italic" },
     itemActions: { flexDirection: "row", alignItems: "center", gap: 8, marginTop: 4 },
     logBtn: {
       flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
-      paddingHorizontal: 12, paddingVertical: 7, borderRadius: 8,
+      paddingHorizontal: 12, paddingVertical: 7, borderRadius: 999,
       backgroundColor: colors.primary,
     },
-    logBtnText: { fontSize: 12, color: "#fff", fontFamily: "Inter_600SemiBold" },
+    logBtnText: { fontSize: 12, color: "#fff", fontFamily: "Roboto_700Bold" },
     shopBtn: {
       flexDirection: "row", alignItems: "center", gap: 5,
-      paddingHorizontal: 10, paddingVertical: 7, borderRadius: 8,
-      backgroundColor: colors.muted, borderWidth: 1, borderColor: colors.border,
+      paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999,
+      backgroundColor: colors.muted, borderWidth: 2, borderColor: colors.border,
     },
-    shopBtnText: { fontSize: 12, color: colors.foreground, fontFamily: "Inter_600SemiBold" },
-    deleteBtn: { padding: 8, borderRadius: 8, backgroundColor: colors.muted },
+    shopBtnText: { fontSize: 12, color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    deleteBtn: { padding: 8, borderRadius: 999, backgroundColor: colors.muted },
     // Log sheet modal
     modalOverlay: {
       flex: 1, justifyContent: "flex-end",
@@ -278,25 +278,25 @@ export default function MaintenanceScreen() {
       width: 36, height: 4, borderRadius: 2, backgroundColor: colors.border,
       alignSelf: "center", marginBottom: 4,
     },
-    sheetTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" },
-    sheetItemName: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular" },
-    notesLabel: { fontSize: 12, fontWeight: "600", color: colors.foreground, fontFamily: "Inter_600SemiBold" },
+    sheetTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    sheetItemName: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    notesLabel: { fontSize: 12, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     notesInput: {
-      backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
-      borderRadius: 10, padding: 12, fontSize: 13, color: colors.foreground,
-      fontFamily: "Inter_400Regular", minHeight: 80, textAlignVertical: "top",
+      backgroundColor: colors.background, borderWidth: 2, borderColor: colors.input,
+      borderRadius: 0, padding: 12, fontSize: 13, color: colors.foreground,
+      fontFamily: "Roboto_400Regular", minHeight: 80, textAlignVertical: "top",
     },
     sheetBtns: { flexDirection: "row", gap: 10 },
     sheetCancel: {
-      flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: "center",
+      flex: 1, paddingVertical: 12, borderRadius: 999, alignItems: "center",
       backgroundColor: colors.muted,
     },
-    sheetCancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Inter_600SemiBold" },
+    sheetCancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     sheetSave: {
-      flex: 1, paddingVertical: 12, borderRadius: 10, alignItems: "center",
+      flex: 1, paddingVertical: 12, borderRadius: 999, alignItems: "center",
       backgroundColor: colors.primary,
     },
-    sheetSaveText: { fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Inter_700Bold" },
+    sheetSaveText: { fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" },
   });
 
   return (
@@ -349,10 +349,10 @@ export default function MaintenanceScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
         >
           {/* Disclaimer */}
-          <View style={{ backgroundColor: colors.muted, borderRadius: 10, padding: 12, borderWidth: 1, borderColor: colors.border, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <View style={{ backgroundColor: colors.muted, borderRadius: 10, padding: 12, borderWidth: 2, borderColor: colors.border, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <Feather name="info" size={13} color={colors.mutedForeground} style={{ marginTop: 1 }} />
-            <Text style={{ flex: 1, fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular", lineHeight: 16 }}>
-              <Text style={{ fontFamily: "Inter_700Bold" }}>Suggested intervals only.</Text>
+            <Text style={{ flex: 1, fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 16 }}>
+              <Text style={{ fontFamily: "Roboto_700Bold" }}>Suggested intervals only.</Text>
               {" "}Maintenance recommendations are generated by AI and may not reflect exact manufacturer specifications. Always refer to your owner's manual and consult a qualified mechanic for safety-critical service.
             </Text>
           </View>
@@ -360,9 +360,9 @@ export default function MaintenanceScreen() {
           {/* Summary */}
           {items.length > 0 && (
             <View style={s.summaryRow}>
-              <View style={[s.summaryBox, { backgroundColor: overdueCount > 0 ? "#FEE2E2" : colors.card, borderColor: overdueCount > 0 ? "#FCA5A5" : colors.border }]}>
-                <Text style={[s.summaryNum, { color: overdueCount > 0 ? "#DC2626" : colors.mutedForeground }]}>{overdueCount}</Text>
-                <Text style={[s.summaryLabel, { color: overdueCount > 0 ? "#DC2626" : colors.mutedForeground }]}>Overdue</Text>
+              <View style={[s.summaryBox, { backgroundColor: overdueCount > 0 ? "#FEDEDE" : colors.card, borderColor: overdueCount > 0 ? "#FCA5A5" : colors.border }]}>
+                <Text style={[s.summaryNum, { color: overdueCount > 0 ? "#B30000" : colors.mutedForeground }]}>{overdueCount}</Text>
+                <Text style={[s.summaryLabel, { color: overdueCount > 0 ? "#B30000" : colors.mutedForeground }]}>Overdue</Text>
               </View>
               <View style={[s.summaryBox, { backgroundColor: dueSoonCount > 0 ? "#FEF3C7" : colors.card, borderColor: dueSoonCount > 0 ? "#FDE68A" : colors.border }]}>
                 <Text style={[s.summaryNum, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>{dueSoonCount}</Text>
@@ -392,9 +392,9 @@ export default function MaintenanceScreen() {
           {items.map(item => {
             const status = getStatus(item);
             const leftBorderColor =
-              status === "overdue" ? "#DC2626" :
+              status === "overdue" ? "#B30000" :
               status === "due_soon" ? "#D97706" :
-              status === "ok" ? "#16A34A" : colors.border;
+              status === "ok" ? "#1A8409" : colors.border;
 
             return (
               <View key={item.itemKey} style={[s.itemCard, { borderLeftWidth: 3, borderLeftColor: leftBorderColor }]}>
@@ -444,7 +444,7 @@ export default function MaintenanceScreen() {
                       style={s.deleteBtn}
                       onPress={() => handleDelete(item)}
                     >
-                      <Feather name="trash-2" size={15} color="#DC2626" />
+                      <Feather name="trash-2" size={15} color="#B30000" />
                     </Pressable>
                   </View>
                 </View>
@@ -453,7 +453,7 @@ export default function MaintenanceScreen() {
           })}
 
           {items.length > 0 && (
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 17 }}>
+            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 17 }}>
               Schedule generated by AI based on manufacturer guidelines.{"\n"}Always consult your owner's manual.
             </Text>
           )}

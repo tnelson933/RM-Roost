@@ -22,7 +22,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
-const ACCENT = "#cf152d";
+const ACCENT = "#B30000";
 
 interface HistoryEntry {
   id: number;
@@ -94,23 +94,23 @@ function EditModal({
       width: 40, height: 4, borderRadius: 2, backgroundColor: colors.border,
       alignSelf: "center", marginBottom: 16,
     },
-    title: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold", marginBottom: 20 },
-    label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Inter_600SemiBold", marginBottom: 6 },
+    title: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 20 },
+    label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", marginBottom: 6 },
     input: {
-      backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
-      borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11,
-      fontSize: 14, color: colors.foreground, fontFamily: "Inter_400Regular",
+      backgroundColor: colors.background, borderWidth: 2, borderColor: colors.input,
+      borderRadius: 0, paddingHorizontal: 14, paddingVertical: 11,
+      fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular",
     },
     inputArea: { height: 80, textAlignVertical: "top" },
     row: { flexDirection: "row", gap: 12, marginTop: 20 },
     cancelBtn: {
-      flex: 1, paddingVertical: 13, borderRadius: 12,
-      borderWidth: 1, borderColor: colors.border,
+      flex: 1, paddingVertical: 13, borderRadius: 999,
+      borderWidth: 2, borderColor: colors.border,
       alignItems: "center",
     },
-    cancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Inter_600SemiBold" },
-    saveBtn: { flex: 1, paddingVertical: 13, borderRadius: 12, backgroundColor: ACCENT, alignItems: "center" },
-    saveText: { fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Inter_700Bold" },
+    cancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    saveBtn: { flex: 1, paddingVertical: 13, borderRadius: 999, backgroundColor: ACCENT, alignItems: "center" },
+    saveText: { fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" },
   });
 
   return (
@@ -195,11 +195,11 @@ function HistoryRow({
           }}
         >
           <Feather name="edit-2" size={18} color="#fff" />
-          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Inter_600SemiBold", marginTop: 3 }}>Edit</Text>
+          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Edit</Text>
         </Pressable>
         <Pressable
           style={{
-            backgroundColor: "#EF4444",
+            backgroundColor: "#B30000",
             justifyContent: "center",
             alignItems: "center",
             width: 72,
@@ -212,7 +212,7 @@ function HistoryRow({
           }}
         >
           <Feather name="trash-2" size={18} color="#fff" />
-          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Inter_600SemiBold", marginTop: 3 }}>Delete</Text>
+          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Delete</Text>
         </Pressable>
       </View>
     );
@@ -231,26 +231,26 @@ function HistoryRow({
         style={({ pressed }) => ({
           backgroundColor: pressed ? colors.muted : colors.card,
           borderRadius: 12,
-          borderWidth: 1,
+          borderWidth: 2,
           borderColor: colors.border,
           padding: 14,
           gap: 4,
         })}
       >
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-          <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold", flex: 1 }}>
+          <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", flex: 1 }}>
             {entry.itemName}
           </Text>
           <Feather name="chevron-right" size={14} color={colors.mutedForeground} style={{ opacity: 0.5 }} />
         </View>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
           <Feather name="calendar" size={11} color={colors.mutedForeground} />
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>
+          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
             {formatDate(entry.servicedAt)}
           </Text>
         </View>
         {entry.notes ? (
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_400Regular", fontStyle: "italic", marginTop: 2 }}>
+          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontStyle: "italic", marginTop: 2 }}>
             {entry.notes}
           </Text>
         ) : null}
@@ -345,33 +345,33 @@ export default function MaintenanceHistoryScreen() {
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
       paddingHorizontal: 16, paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+      borderBottomWidth: 2, borderBottomColor: colors.border,
     },
     backBtn: {
       width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" },
-    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     hint: {
-      fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular",
+      fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 2, opacity: 0.7,
     },
     scroll: { flex: 1 },
     content: { padding: 16, gap: 10, paddingBottom: insets.bottom + 32 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 40,
-      alignItems: "center", gap: 12, borderWidth: 1, borderColor: colors.border,
+      alignItems: "center", gap: 12, borderWidth: 2, borderColor: colors.border,
       marginTop: 16,
     },
-    emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" },
+    emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: {
-      fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular",
+      fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
       textAlign: "center", lineHeight: 19,
     },
     countLabel: {
-      fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular",
+      fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 4,
     },
   });

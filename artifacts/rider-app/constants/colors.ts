@@ -1,23 +1,24 @@
 const colors = {
+  // Light palette follows the RMATV Atomic Design System (color tokens named in comments).
   light: {
-    text: "#171717",
-    tint: "#cf152d",
-    background: "#ffffff",
-    foreground: "#171717",
-    card: "#ffffff",
-    cardForeground: "#171717",
-    primary: "#cf152d",
-    primaryForeground: "#ffffff",
-    secondary: "#38683D",
-    secondaryForeground: "#ffffff",
-    muted: "#f5f5f5",
-    mutedForeground: "#737373",
-    accent: "#f0f0f0",
-    accentForeground: "#171717",
-    destructive: "#f03c3c",
-    destructiveForeground: "#ffffff",
-    border: "#e5e5e5",
-    input: "#e5e5e5",
+    text: "#333333", // Ink
+    tint: "#B30000", // RM Red
+    background: "#FFFFFF", // White
+    foreground: "#333333", // Ink
+    card: "#FFFFFF", // White
+    cardForeground: "#333333", // Ink
+    primary: "#B30000", // RM Red
+    primaryForeground: "#FFFFFF",
+    secondary: "#1A8409", // Checkout Green
+    secondaryForeground: "#FFFFFF",
+    muted: "#F2F2F2", // Panel Gray
+    mutedForeground: "#707070", // Muted
+    accent: "#F2F2F2", // Panel Gray
+    accentForeground: "#333333", // Ink
+    destructive: "#B30000", // RM Red
+    destructiveForeground: "#FFFFFF",
+    border: "#ECECEC", // Hairline
+    input: "#999999", // Gray 999 (field borders)
   },
   dark: {
     text: "#fafafa",

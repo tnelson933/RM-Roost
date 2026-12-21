@@ -24,7 +24,7 @@ import { RockyHomeWidget } from "@/components/RockyHomeWidget";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
-const ACCENT = "#cf152d";
+const ACCENT = "#B30000";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -68,37 +68,37 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
         backgroundColor: colors.card,
-        borderWidth: isLive ? 1.5 : 1,
-        borderColor: isLive ? "#ef4444" : colors.border,
+        borderWidth: isLive ? 2 : 2,
+        borderColor: isLive ? "#B30000" : colors.border,
         padding: 14,
         opacity: pressed ? 0.82 : 1,
       })}
     >
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" }} numberOfLines={1}>
+        <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>
           {event.eventName}
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {event.isRegistered && (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: ACCENT + "20" }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: ACCENT, fontFamily: "Inter_700Bold" }}>REG'D</Text>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: ACCENT + "20" }}>
+              <Text style={{ fontSize: 10, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
             </View>
           )}
           {isLive ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: "#ef444420" }}>
-              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#ef4444" }} />
-              <Text style={{ fontSize: 10, fontWeight: "700", color: "#ef4444", fontFamily: "Inter_700Bold" }}>LIVE</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#B3000020" }}>
+              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#B30000" }} />
+              <Text style={{ fontSize: 10, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold" }}>LIVE</Text>
             </View>
           ) : (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: "#22c55e20" }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: "#22c55e", fontFamily: "Inter_700Bold" }}>OPEN</Text>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#1A840920" }}>
+              <Text style={{ fontSize: 10, fontWeight: "700", color: "#1A8409", fontFamily: "Roboto_700Bold" }}>OPEN</Text>
             </View>
           )}
         </View>
       </View>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6 }}>
         <Feather name="calendar" size={11} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>
+        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
           {fmtDate(event.eventDate)}
           {event.eventLocation ? ` · ${event.eventLocation}` : event.eventState ? ` · ${event.eventState}` : ""}
         </Text>
@@ -107,13 +107,13 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
           {classes.map(cls => (
             <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: ACCENT + "18" }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: ACCENT, fontFamily: "Inter_600SemiBold" }}>{cls}</Text>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: ACCENT, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
             </View>
           ))}
         </View>
       )}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 8 }}>
-        <Text style={{ fontSize: 11, color: colors.mutedForeground + "90", fontFamily: "Inter_400Regular" }}>View details</Text>
+        <Text style={{ fontSize: 11, color: colors.mutedForeground + "90", fontFamily: "Roboto_400Regular" }}>View details</Text>
         <Feather name="chevron-right" size={11} color={colors.mutedForeground + "90"} />
       </View>
     </Pressable>
@@ -129,7 +129,7 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
         backgroundColor: colors.card,
-        borderWidth: 1, borderColor: colors.border,
+        borderWidth: 2, borderColor: colors.border,
         padding: 14, flexDirection: "row", alignItems: "center", gap: 12,
         opacity: pressed ? 0.82 : 1,
       })}
@@ -141,25 +141,25 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
           ? ACCENT + "20"
           : colors.muted,
         alignItems: "center", justifyContent: "center",
-        borderWidth: result.bestPosition != null && result.bestPosition <= 3 ? 1 : 0,
+        borderWidth: result.bestPosition != null && result.bestPosition <= 3 ? 2 : 0,
         borderColor: ACCENT + "44",
       }}>
         {result.bestPosition != null ? (
-          <Text style={{ fontSize: 14, fontWeight: "800", color: result.bestPosition <= 3 ? ACCENT : colors.foreground, fontFamily: "Inter_700Bold" }}>
+          <Text style={{ fontSize: 14, fontWeight: "800", color: result.bestPosition <= 3 ? ACCENT : colors.foreground, fontFamily: "Roboto_700Bold" }}>
             P{result.bestPosition}
           </Text>
         ) : (
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Inter_500Medium" }}>—</Text>
+          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>—</Text>
         )}
       </View>
 
       {/* Event info */}
       <View style={{ flex: 1 }}>
         {result.riderName && (
-          <Text style={{ fontSize: 10, fontWeight: "600", color: ACCENT, fontFamily: "Inter_600SemiBold", marginBottom: 1 }}>{result.riderName}</Text>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: ACCENT, fontFamily: "Roboto_700Bold", marginBottom: 1 }}>{result.riderName}</Text>
         )}
-        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold" }} numberOfLines={1}>{result.eventName}</Text>
-        <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Inter_400Regular", marginTop: 1 }}>
+        <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{result.eventName}</Text>
+        <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
           {fmtDate(result.eventDate)} · {result.raceClass}
         </Text>
       </View>
@@ -167,8 +167,8 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
       {/* Points */}
       {result.totalPoints > 0 && (
         <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ fontSize: 16, fontWeight: "800", color: colors.primary, fontFamily: "Inter_700Bold" }}>{result.totalPoints}</Text>
-          <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>pts</Text>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: colors.primary, fontFamily: "Roboto_700Bold" }}>{result.totalPoints}</Text>
+          <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>pts</Text>
         </View>
       )}
     </Pressable>
@@ -181,7 +181,7 @@ function SectionHeader({ icon, title, colors }: { icon: string; title: string; c
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginBottom: 10, marginTop: 4 }}>
       <Feather name={icon as any} size={12} color={ACCENT} />
-      <Text style={{ fontSize: 11, fontWeight: "700", color: ACCENT, fontFamily: "Inter_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
+      <Text style={{ fontSize: 11, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
     </View>
   );
 }
@@ -191,17 +191,17 @@ function SectionHeader({ icon, title, colors }: { icon: string; title: string; c
 function NoProfileCard({ colors }: { colors: ReturnType<typeof useColors> }) {
   const router = useRouter();
   return (
-    <View style={{ marginHorizontal: 16, marginBottom: 24, borderRadius: 14, backgroundColor: colors.card, padding: 20, alignItems: "center", gap: 8, borderWidth: 1, borderColor: colors.border }}>
+    <View style={{ marginHorizontal: 16, marginBottom: 24, borderRadius: 14, backgroundColor: colors.card, padding: 20, alignItems: "center", gap: 8, borderWidth: 2, borderColor: colors.border }}>
       <Feather name="user-x" size={32} color={colors.mutedForeground + "70"} />
-      <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Inter_700Bold", textAlign: "center" }}>No Rider Profile</Text>
-      <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center", lineHeight: 18 }}>
+      <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No Rider Profile</Text>
+      <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 }}>
         Register for an event with your email address to link a rider profile.
       </Text>
       <Pressable
         onPress={() => router.push("/(tabs)/profile" as any)}
-        style={{ marginTop: 4, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 10, backgroundColor: colors.primary }}
+        style={{ marginTop: 4, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.primary }}
       >
-        <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700", fontFamily: "Inter_700Bold" }}>Go to Profile</Text>
+        <Text style={{ color: "#fff", fontSize: 13, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Go to Profile</Text>
       </Pressable>
     </View>
   );
@@ -377,7 +377,7 @@ export default function HomeScreen() {
           paddingHorizontal: 20,
           paddingBottom: 24,
           backgroundColor: colors.card,
-          borderBottomWidth: 1,
+          borderBottomWidth: 2,
           borderBottomColor: colors.border,
           marginBottom: 20,
         }}>
@@ -385,11 +385,11 @@ export default function HomeScreen() {
 
           {/* Greeting */}
           <View style={{ marginTop: 14 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.foreground, fontFamily: "Inter_700Bold", letterSpacing: -0.5 }}>
+            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5 }}>
               {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome Back!"}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
-              <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular" }}>
+              <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                 {fmtToday()}{primaryProfile && hasStats ? " · Let's ride" : ""}
               </Text>
             </View>
@@ -411,9 +411,9 @@ export default function HomeScreen() {
             ) : upcoming.length > 0 ? (
               upcoming.map(e => <UpcomingEventCard key={e.eventId} event={e} colors={colors} onPress={() => router.push(`/event/${e.eventId}` as any)} />)
             ) : (
-              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: "center", gap: 6 }}>
+              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 12, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, alignItems: "center", gap: 6 }}>
                 <Feather name="calendar" size={24} color={colors.mutedForeground + "60"} />
-                <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center" }}>You're not registered for any upcoming events.</Text>
+                <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>You're not registered for any upcoming events.</Text>
               </View>
             )}
           </>
@@ -437,9 +437,9 @@ export default function HomeScreen() {
                 />
               ))
             ) : (
-              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 12, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border, alignItems: "center", gap: 6 }}>
+              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 12, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, alignItems: "center", gap: 6 }}>
                 <Feather name="award" size={24} color={colors.mutedForeground + "60"} />
-                <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Inter_400Regular", textAlign: "center" }}>Race results will appear here once events complete.</Text>
+                <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>Race results will appear here once events complete.</Text>
               </View>
             )}
           </>

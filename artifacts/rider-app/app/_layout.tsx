@@ -1,10 +1,4 @@
-import {
-  Inter_400Regular,
-  Inter_500Medium,
-  Inter_600SemiBold,
-  Inter_700Bold,
-  useFonts,
-} from "@expo-google-fonts/inter";
+import { useFonts } from "expo-font";
 import { setBaseUrl } from "@workspace/api-client-react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
@@ -56,11 +50,13 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
+  // RM design system type: Barlow 700/800 for display, Roboto for everything else.
   const [fontsLoaded, fontError] = useFonts({
-    Inter_400Regular,
-    Inter_500Medium,
-    Inter_600SemiBold,
-    Inter_700Bold,
+    Barlow_700Bold: require("../assets/fonts/Barlow_700Bold.ttf"),
+    Barlow_800ExtraBold: require("../assets/fonts/Barlow_800ExtraBold.ttf"),
+    Roboto_400Regular: require("../assets/fonts/Roboto_400Regular.ttf"),
+    Roboto_500Medium: require("../assets/fonts/Roboto_500Medium.ttf"),
+    Roboto_700Bold: require("../assets/fonts/Roboto_700Bold.ttf"),
   });
 
   useEffect(() => {

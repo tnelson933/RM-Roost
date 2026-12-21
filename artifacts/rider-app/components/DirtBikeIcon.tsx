@@ -7,7 +7,7 @@ type DirtBikeIconProps = {
 };
 
 /** Compact motocross-bike mark used for a rider's bike collection. */
-export function DirtBikeIcon({ size = 24, color = "#cf152d" }: DirtBikeIconProps) {
+export function DirtBikeIcon({ size = 24, color = "#B30000" }: DirtBikeIconProps) {
   return (
     <Svg width={size} height={size} viewBox="0 0 24 24" fill="none">
       <Circle cx="5.5" cy="17.5" r="3" stroke={color} strokeWidth="1.8" />

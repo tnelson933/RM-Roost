@@ -30,7 +30,7 @@ export function RmCashWidget() {
         { backgroundColor: colors.muted, borderColor: colors.border },
       ]}
     >
-      <Feather name="zap" size={10} color="#16a34a" />
+      <Feather name="zap" size={10} color="#015F2D" />
       <View>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>
           RM CASH
@@ -48,13 +48,13 @@ const styles = StyleSheet.create({
     gap: 5,
     paddingHorizontal: 9,
     paddingVertical: 5,
-    borderRadius: 10,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: 2,
   },
   label: {
     fontSize: 8,
     fontWeight: "700",
-    fontFamily: "Inter_700Bold",
+    fontFamily: "Roboto_700Bold",
     letterSpacing: 0.8,
     textTransform: "uppercase",
     lineHeight: 10,
@@ -62,8 +62,8 @@ const styles = StyleSheet.create({
   amount: {
     fontSize: 13,
     fontWeight: "800",
-    fontFamily: "Inter_700Bold",
+    fontFamily: "Roboto_700Bold",
     lineHeight: 15,
-    color: "#16a34a",
+    color: "#015F2D",
   },
 });

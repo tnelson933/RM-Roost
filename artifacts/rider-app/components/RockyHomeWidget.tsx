@@ -15,7 +15,7 @@ import { useRockyChat } from "@/context/RockyChatContext";
 import { useColors } from "@/hooks/useColors";
 import { resolveFollowUpChips } from "@/utils/rockyFollowUps";
 
-const ACCENT = "#cf152d";
+const ACCENT = "#B30000";
 
 // ─── Capability chips ─────────────────────────────────────────────────────────
 
@@ -174,10 +174,10 @@ export function RockyHomeWidget() {
       {/* ── Error banner ── */}
       {error && (
         <View style={styles.errorBanner}>
-          <Feather name="alert-circle" size={12} color="#DC2626" />
+          <Feather name="alert-circle" size={12} color="#B30000" />
           <Text style={styles.errorText} numberOfLines={2}>{error}</Text>
           <Pressable onPress={() => setError(null)} hitSlop={8}>
-            <Feather name="x" size={12} color="#DC2626" />
+            <Feather name="x" size={12} color="#B30000" />
           </Pressable>
         </View>
       )}
@@ -212,7 +212,7 @@ export function RockyHomeWidget() {
             height: 34,
             borderRadius: 17,
             backgroundColor: inputText.trim() && !isTyping ? ACCENT : colors.muted,
-            borderWidth: 1,
+            borderWidth: 2,
             borderColor: inputText.trim() && !isTyping ? ACCENT : colors.border,
             alignItems: "center",
             justifyContent: "center",
@@ -242,7 +242,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 24,
     borderRadius: 12,
-    borderWidth: 1,
+    borderWidth: 2,
     overflow: "hidden",
   },
   header: {
@@ -264,18 +264,18 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: "700",
-    fontFamily: "Inter_700Bold",
+    fontFamily: "Roboto_700Bold",
   },
   headerSubtitle: {
     fontSize: 13,
     fontWeight: "400",
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
   },
   exchangeArea: {
     paddingHorizontal: 12,
     paddingTop: 10,
     paddingBottom: 4,
-    borderTopWidth: 1,
+    borderTopWidth: 2,
     gap: 8,
   },
   userBubble: {
@@ -289,7 +289,7 @@ const styles = StyleSheet.create({
     fontSize: 13,
     lineHeight: 18,
     color: "#fff",
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
   },
   assistantBubble: {
     alignSelf: "flex-start",
@@ -297,12 +297,12 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     paddingHorizontal: 12,
     paddingVertical: 8,
-    borderWidth: 1,
+    borderWidth: 2,
   },
   assistantBubbleText: {
     fontSize: 13,
     lineHeight: 18,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
   },
   chipsRow: {
     paddingHorizontal: 12,
@@ -314,13 +314,13 @@ const styles = StyleSheet.create({
   chip: {
     paddingHorizontal: 12,
     paddingVertical: 6,
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: 2,
   },
   chipText: {
     fontSize: 12,
     fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Roboto_700Bold",
   },
   inputBar: {
     flexDirection: "row",
@@ -329,7 +329,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     paddingTop: 8,
     paddingBottom: 12,
-    borderTopWidth: 1,
+    borderTopWidth: 2,
   },
   input: {
     flex: 1,
@@ -338,9 +338,9 @@ const styles = StyleSheet.create({
     paddingVertical: 8,
     fontSize: 13,
     lineHeight: 18,
-    borderWidth: 1,
+    borderWidth: 2,
     maxHeight: 90,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
   },
   followUpChipsRow: {
     paddingHorizontal: 12,
@@ -352,13 +352,13 @@ const styles = StyleSheet.create({
   followUpChip: {
     paddingHorizontal: 11,
     paddingVertical: 5,
-    borderRadius: 20,
-    borderWidth: 1,
+    borderRadius: 999,
+    borderWidth: 2,
   },
   followUpChipText: {
     fontSize: 12,
     fontWeight: "600",
-    fontFamily: "Inter_600SemiBold",
+    fontFamily: "Roboto_700Bold",
   },
   errorBanner: {
     flexDirection: "row",
@@ -368,17 +368,17 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#FEE2E2",
+    backgroundColor: "#FEDEDE",
   },
   errorText: {
     flex: 1,
     fontSize: 11,
-    color: "#DC2626",
-    fontFamily: "Inter_400Regular",
+    color: "#B30000",
+    fontFamily: "Roboto_400Regular",
   },
   disclaimer: {
     fontSize: 10,
-    fontFamily: "Inter_400Regular",
+    fontFamily: "Roboto_400Regular",
     textAlign: "center",
     paddingHorizontal: 14,
     paddingBottom: 10,

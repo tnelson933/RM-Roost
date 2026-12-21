@@ -8,7 +8,7 @@ import { useRiderAuth } from "@/context/AuthContext";
 // ─── Profile Avatars ──────────────────────────────────────────────────────────
 
 const PALETTE = [
-  "#cf152d", "#2563eb", "#16a34a", "#d97706",
+  "#B30000", "#2563eb", "#1A8409", "#d97706",
   "#7c3aed", "#0891b2", "#be185d", "#b45309",
 ];
 
@@ -87,7 +87,7 @@ const pa = StyleSheet.create({
   text: {
     fontSize: 8,
     fontWeight: "800",
-    fontFamily: "Inter_700Bold",
+    fontFamily: "Roboto_700Bold",
     color: "#fff",
     letterSpacing: 0.2,
   },
@@ -156,14 +156,14 @@ const styles = StyleSheet.create({
   brand: {
     fontSize: 15,
     fontWeight: "800",
-    fontFamily: "Inter_700Bold",
+    fontFamily: "Roboto_700Bold",
     letterSpacing: 1,
     lineHeight: 17,
   },
   sub: {
     fontSize: 9,
     fontWeight: "700",
-    fontFamily: "Inter_700Bold",
+    fontFamily: "Roboto_700Bold",
     letterSpacing: 1.5,
     textTransform: "uppercase",
     lineHeight: 12,
