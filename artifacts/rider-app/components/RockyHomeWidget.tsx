@@ -75,7 +75,7 @@ export function RockyHomeWidget() {
       {/* ── Header ── */}
       <View style={styles.header}>
         <View style={styles.iconWrap}>
-          <Feather name="zap" size={14} color={colors.onMark} />
+          <Feather name="tool" size={14} color={colors.onMark} />
         </View>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>
           Rocky{" "}

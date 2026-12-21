@@ -74,7 +74,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
     ]}>
       {!isUser && (
         <View style={[styles.avatar, { ...colors.tintFill(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
-          <Text style={{ fontSize: 14 }}>🔧</Text>
+          <Feather name="tool" size={14} color={colors.onMark} />
         </View>
       )}
       <View style={[
@@ -102,7 +102,7 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
   return (
     <View style={[styles.bubbleRow, styles.bubbleRowLeft]}>
       <View style={[styles.avatar, { ...colors.tintFill(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
-        <Text style={{ fontSize: 14 }}>🔧</Text>
+        <Feather name="tool" size={14} color={colors.onMark} />
       </View>
       <View style={[styles.bubble, { backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge }]}><GlassBlur />
         <ActivityIndicator size="small" color={colors.accentText} />
