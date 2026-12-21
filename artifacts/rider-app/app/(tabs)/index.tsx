@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DirtBackground } from "@/components/DirtBackground";
+import { useLocalWeather } from "@/hooks/useLocalWeather";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import {
   EventDetailScreen,
@@ -35,6 +36,16 @@ function greeting(firstName: string): string {
   const h = new Date().getHours();
   const time = h < 12 ? "morning" : h < 17 ? "afternoon" : "evening";
   return `Good ${time}, ${firstName}!`;
+}
+
+/** Sun or moon for the greeting, by the phone's local time. */
+function timeOfDayIcon(): keyof typeof Feather.glyphMap {
+  const h = new Date().getHours();
+  if (h < 5) return "moon";
+  if (h < 8) return "sunrise";
+  if (h < 17) return "sun";
+  if (h < 20) return "sunset";
+  return "moon";
 }
 
 function fmtDate(iso: string | null | undefined): string {
@@ -213,6 +224,7 @@ function NoProfileCard({ colors }: { colors: ReturnType<typeof useColors> }) {
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
+  const weather = useLocalWeather();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
@@ -388,13 +400,45 @@ export default function HomeScreen() {
           borderBottomColor: colors.outline,
           marginBottom: 20,
         }}>
-          {/* Greeting */}
-          <View style={{ marginTop: 2 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
-              {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome Back!"}
-            </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
-              <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>
+          {/* Greeting: time-of-day icon with the weather under it, a divider, then the message. */}
+          <View style={{ marginTop: 2, flexDirection: "row", alignItems: "center", gap: 14 }}>
+            {primaryProfile ? (
+              <>
+                <View style={{ alignItems: "center", minWidth: 56 }}>
+                  <Feather name={timeOfDayIcon()} size={40} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
+                  {weather ? (
+                    <View style={{ alignItems: "center", marginTop: 4 }} accessible accessibilityLabel={`${weather.temperature} degrees${weather.conditions ? `, ${weather.conditions}` : ""}`}>
+                      <Text style={{ fontSize: 18, color: colors.onGround, fontFamily: "Barlow_600SemiBold", lineHeight: 20 }}>
+                        {weather.temperature}°F
+                      </Text>
+                      {weather.conditions ? (
+                        <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_500Medium", textAlign: "center", maxWidth: 84 }} numberOfLines={2}>
+                          {weather.conditions}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+                <View style={{ width: 2, alignSelf: "stretch", borderRadius: 1, backgroundColor: ACCENT }} />
+              </>
+            ) : null}
+            {/* Fills the divider's height: first line at its top, date at its bottom. */}
+            <View style={{ flex: 1, alignSelf: "stretch", justifyContent: "space-between" }}>
+              {primaryProfile ? (
+                <>
+                  <Text style={{ fontSize: 20, lineHeight: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
+                    {greeting(primaryProfile.firstName).split(", ")[0]},
+                  </Text>
+                  <Text style={{ fontSize: 34, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase", lineHeight: 36 }} numberOfLines={1} adjustsFontSizeToFit>
+                    {primaryProfile.firstName}!
+                  </Text>
+                </>
+              ) : (
+                <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
+                  Welcome Back!
+                </Text>
+              )}
+              <Text style={{ fontSize: 14, lineHeight: 18, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>
                 {fmtToday()}{primaryProfile && hasStats ? " · Let's ride" : ""}
               </Text>
             </View>
