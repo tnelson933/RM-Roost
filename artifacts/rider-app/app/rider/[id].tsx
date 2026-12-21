@@ -506,17 +506,15 @@ export default function RiderDetailScreen() {
     editBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       borderRadius: 999,
-      borderWidth: 2,
-      borderColor: colors.outline,
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
     },
     editBtnText: {
       fontSize: 13,
-      color: colors.foreground,
+      color: colors.onMark,
       fontFamily: "Roboto_700Bold",
     },
     saveBtn: {
@@ -533,15 +531,13 @@ export default function RiderDetailScreen() {
     cancelBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       borderRadius: 999,
-      borderWidth: 2,
-      borderColor: colors.outline,
     },
     cancelBtnText: {
       fontSize: 13,
-      color: colors.foreground,
-      fontFamily: "Roboto_400Regular",
+      color: colors.onMark,
+      fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
     scrollContent: {
@@ -892,7 +888,7 @@ export default function RiderDetailScreen() {
             </View>
           ) : (
             <PressableScale accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
-              <Feather name="edit-2" size={13} color={colors.foreground} />
+              <Feather name="edit-2" size={13} color={colors.onMark} />
               <Text style={s.editBtnText}>Edit</Text>
             </PressableScale>
           )}
