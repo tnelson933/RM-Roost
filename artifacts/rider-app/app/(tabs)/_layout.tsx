@@ -8,6 +8,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import palettes from "@/constants/colors";
 import { CheckerStrip } from "@/components/CheckerStrip";
 import { Spotlight } from "@/components/Spotlight";
+import { haptics } from "@/lib/haptics";
 
 // The bar is black in both light and dark mode, with the selected tab's icon and
 // label in RM Red, so it always draws from the dark palette.
@@ -64,6 +65,10 @@ function ClassicTabLayout() {
   return (
     <View style={{ flex: 1 }}>
     <Tabs
+      // A light tap when switching tabs (not when re-tapping the current one).
+      screenListeners={({ navigation }) => ({
+        tabPress: () => { if (!navigation.isFocused()) haptics.light(); },
+      })}
       screenOptions={{
         tabBarActiveTintColor: BAR.primary,
         tabBarInactiveTintColor: BAR.mutedForeground,

@@ -1,9 +1,12 @@
 import { Router } from "express";
+import { storedSecret } from "../lib/accountSecurity";
 import crypto from "crypto";
 import { db } from "@workspace/db";
 import { usersTable, passwordSetupTokensTable } from "@workspace/db";
 import { eq, and } from "drizzle-orm";
 import { sendSetupEmail } from "../lib/email";
+import { getAppUrl } from "../lib/appUrl";
+import { isEmailAddress, INVALID_EMAIL_MESSAGE } from "../lib/emailAddress";
 
 const VALID_PERMISSIONS = new Set([
   "dashboard",
@@ -27,22 +30,15 @@ function sanitizePermissions(raw: unknown): string[] {
 
 const router = Router();
 
-function getAppUrl(): string {
-  if (process.env.APP_URL) return process.env.APP_URL;
-  const domains = process.env.REPLIT_DOMAINS;
-  if (domains) return `https://${domains.split(",")[0]}`;
-  return "http://localhost:80";
-}
-
 async function requireOrganizerSession(req: any, res: any): Promise<{ userId: number; clubId: number } | null> {
   const sessionUserId = (req.session as any).userId;
   if (!sessionUserId) {
-    res.status(401).json({ error: "Not authenticated" });
+    res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
     return null;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, sessionUserId));
   if (!user || user.role !== "club_organizer" || !user.clubId) {
-    res.status(403).json({ error: "Forbidden" });
+    res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
     return null;
   }
   return { userId: user.id, clubId: user.clubId };
@@ -79,8 +75,9 @@ router.post("/organizer/team", async (req, res) => {
 
   const { name, email, permissions } = req.body;
   if (!name || !email) {
-    return res.status(400).json({ error: "name and email are required" });
+    return res.status(400).json({ error: "Enter a name and an email address." });
   }
+  if (!isEmailAddress(email)) return res.status(400).json({ error: INVALID_EMAIL_MESSAGE });
 
   const trimmedEmail = String(email).toLowerCase().trim();
   const [existing] = await db.select().from(usersTable).where(eq(usersTable.email, trimmedEmail));
@@ -113,7 +110,7 @@ router.post("/organizer/team", async (req, res) => {
 
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-  await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token, expiresAt });
+  await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token: storedSecret(token), expiresAt });
 
   const emailResult = await sendSetupEmail({
     to: newUser.email,
@@ -142,7 +139,7 @@ router.patch("/organizer/team/:userId", async (req, res) => {
     .where(and(eq(usersTable.id, userId), eq(usersTable.clubId, auth.clubId), eq(usersTable.role, "staff")));
 
   if (!member) {
-    return res.status(404).json({ error: "Team member not found" });
+    return res.status(404).json({ error: "This team member couldn't be found. It may have been deleted. Refresh the Team page." });
   }
 
   const { name, email, permissions, resendInvite } = req.body;
@@ -150,10 +147,11 @@ router.patch("/organizer/team/:userId", async (req, res) => {
   const updates: Partial<typeof usersTable.$inferInsert> = {};
   if (name !== undefined && String(name).trim()) updates.name = String(name).trim();
   if (email !== undefined) {
+    if (!isEmailAddress(email)) return res.status(400).json({ error: INVALID_EMAIL_MESSAGE });
     const trimmedEmail = String(email).toLowerCase().trim();
     if (trimmedEmail !== member.email) {
       const [dup] = await db.select().from(usersTable).where(eq(usersTable.email, trimmedEmail));
-      if (dup) return res.status(409).json({ error: "Email already in use" });
+      if (dup) return res.status(409).json({ error: "That email address already has an account. Use a different email, or sign in with it." });
       updates.email = trimmedEmail;
     }
   }
@@ -161,11 +159,14 @@ router.patch("/organizer/team/:userId", async (req, res) => {
     updates.permissions = sanitizePermissions(permissions);
   }
 
-  const [updated] = await db
-    .update(usersTable)
-    .set(updates)
-    .where(eq(usersTable.id, userId))
-    .returning();
+  // e.g. { resendInvite: true } alone: nothing to update, keep the member as is.
+  const [updated] = Object.keys(updates).length === 0
+    ? [member]
+    : await db
+      .update(usersTable)
+      .set(updates)
+      .where(eq(usersTable.id, userId))
+      .returning();
 
   let emailSent: boolean | undefined;
   let setupUrl: string | undefined;
@@ -173,7 +174,7 @@ router.patch("/organizer/team/:userId", async (req, res) => {
   if (resendInvite) {
     const token = crypto.randomBytes(32).toString("hex");
     const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-    await db.insert(passwordSetupTokensTable).values({ userId: updated.id, token, expiresAt });
+    await db.insert(passwordSetupTokensTable).values({ userId: updated.id, token: storedSecret(token), expiresAt });
     const emailResult = await sendSetupEmail({
       to: updated.email,
       name: updated.name,
@@ -196,7 +197,7 @@ router.delete("/organizer/team/:userId", async (req, res) => {
   const userId = Number(req.params.userId);
 
   if (userId === auth.userId) {
-    return res.status(400).json({ error: "Cannot remove your own account" });
+    return res.status(400).json({ error: "You can't remove your own account. Ask another owner to do it." });
   }
 
   const [member] = await db
@@ -205,7 +206,7 @@ router.delete("/organizer/team/:userId", async (req, res) => {
     .where(and(eq(usersTable.id, userId), eq(usersTable.clubId, auth.clubId), eq(usersTable.role, "staff")));
 
   if (!member) {
-    return res.status(404).json({ error: "Team member not found" });
+    return res.status(404).json({ error: "This team member couldn't be found. It may have been deleted. Refresh the Team page." });
   }
 
   await db.delete(usersTable).where(eq(usersTable.id, userId));

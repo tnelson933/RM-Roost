@@ -4,11 +4,24 @@
     "appVersionSource": "local"
   },
   "build": {
+    "development": {
+      "pnpm": "10.26.1",
+      "developmentClient": true,
+      "distribution": "internal",
+      "android": {
+        "buildType": "apk",
+        "credentialsSource": "remote"
+      },
+      "ios": {
+        "simulator": true
+      },
+      "channel": "development"
+    },
     "preview": {
       "pnpm": "10.26.1",
       "distribution": "internal",
       "env": {
-        "EXPO_PUBLIC_DOMAIN": "rmmx-tracker.replit.app"
+        "EXPO_PUBLIC_DOMAIN": "www.rmroost.com"
       },
       "android": {
         "buildType": "apk",
@@ -17,25 +30,27 @@
       "ios": {
         "simulator": false,
         "credentialsSource": "remote"
-      }
+      },
+      "channel": "preview"
     },
     "production": {
-      "node": "20.19.4",
+      "node": "22.23.3",
       "pnpm": "10.26.1",
       "env": {
-        "EXPO_PUBLIC_DOMAIN": "rmmx-tracker.replit.app"
+        "EXPO_PUBLIC_DOMAIN": "www.rmroost.com"
       },
       "android": {
         "autoIncrement": true,
         "buildType": "app-bundle",
-        "image": "sdk-54",
+        "image": "sdk-58",
         "credentialsSource": "remote"
       },
       "ios": {
         "autoIncrement": true,
-        "image": "macos-sequoia-15.6-xcode-26.0",
-        "credentialsSource": "remote"
-      }
+        "image": "sdk-58",
+        "credentialsSource": "local"
+      },
+      "channel": "production"
     }
   },
   "submit": {

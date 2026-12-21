@@ -1,7 +1,10 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { PressableScale } from "@/components/PressableScale";
+import { BrandButton, BrandSheet, SheetActions } from "@/components/BrandSheet";
+import { localDateString } from "@/lib/format";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
-import * as Linking from "expo-linking";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
 import {
   ActivityIndicator,
@@ -23,8 +26,12 @@ import { useRiderAuth } from "@/context/AuthContext";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
-
-const ACCENT = "#B30000";
+import { EmptyState } from "@/components/EmptyState";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
+import { goBack } from "@/lib/navigation";
+import { openInApp } from "@/lib/inAppBrowser";
+import { riderBikeLabel } from "@/lib/bike";
+import { daysSinceService } from "@/lib/profileCard";
 
 interface MaintenanceItem {
   id: number;
@@ -41,8 +48,9 @@ interface MaintenanceItem {
 
 function getDaysSince(dateStr: string | null): number | null {
   if (!dateStr) return null;
-  const ms = Date.now() - new Date(dateStr).getTime();
-  return Math.floor(ms / (1000 * 60 * 60 * 24));
+  // Calendar days on this phone (a service logged this evening is "today", not "1d ago").
+  const days = daysSinceService(dateStr, Date.now());
+  return Number.isFinite(days) ? Math.max(0, days) : null;
 }
 
 function getStatus(item: MaintenanceItem): "overdue" | "due_soon" | "ok" | "unknown" {
@@ -60,8 +68,8 @@ function StatusBadge({ item }: { item: MaintenanceItem }) {
 
   const map = {
     overdue:  { color: colors.errorText, bg: colors.errorFill, label: "Overdue" },
-    due_soon: { color: "#D97706", bg: "#FEF3C7", label: "Due Soon" },
-    ok:       { color: colors.success, bg: "#DCFCE7", label: "OK" },
+    due_soon: { color: colors.warning, bg: colors.warningTint, label: "Due Soon" },
+    ok:       { color: colors.success, bg: colors.successTint, label: "OK" },
     unknown:  { color: colors.mutedForeground, bg: colors.muted, label: "Not logged" },
   };
 
@@ -85,17 +93,18 @@ function StatusBadge({ item }: { item: MaintenanceItem }) {
 export default function MaintenanceScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const colors = useColors();
   const { riderId: riderIdParam } = useLocalSearchParams<{ riderId: string }>();
   const riderId = parseInt(riderIdParam ?? "", 10);
   const { riderFetch, profiles, bikeInfoMap } = useRiderAuth();
 
   const profile = profiles.find(p => p.id === riderId);
-  const bikeStr = [profile?.bikeYear, profile?.bikeManufacturer, profile?.bikeModel]
-    .filter(Boolean).join(" ");
+  const bikeStr = riderBikeLabel(profile);
 
   const [items, setItems] = useState<MaintenanceItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [loggingKey, setLoggingKey] = useState<string | null>(null);
@@ -108,13 +117,22 @@ export default function MaintenanceScreen() {
   const load = useCallback(async () => {
     try {
       const res = await riderFetch(`/api/rider/maintenance/${riderId}`);
-      if (res.ok) setItems(await res.json());
-    } catch { /* ignore */ }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setLoadError((d as any).error ?? `Couldn't load your maintenance schedule (error ${res.status}).`);
+        return;
+      }
+      setItems(await res.json());
+      setLoadError(null);
+    } catch {
+      setLoadError(NETWORK_ERROR_MESSAGE);
+    }
   }, [riderFetch, riderId]);
 
-  useEffect(() => {
-    load().finally(() => setLoading(false));
-  }, [load]);
+  // Reload on every visit, so edits made in History show here (QA APP-PRO-X24).
+  useFocusEffect(useCallback(() => {
+    void load().finally(() => setLoading(false));
+  }, [load]));
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -133,14 +151,15 @@ export default function MaintenanceScreen() {
       });
       if (!res.ok) {
         const d = await res.json().catch(() => ({}));
-        Alert.alert("Error", (d as any).error ?? "Could not generate schedule");
+        Alert.alert("Couldn't create schedule", (d as any).error ?? "Try again in a moment.");
         return;
       }
       const data: MaintenanceItem[] = await res.json();
       setItems(data);
+      await load();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch {
-      Alert.alert("Error", "Network error. Please try again.");
+      Alert.alert("Couldn't create schedule", NETWORK_ERROR_MESSAGE);
     } finally {
       setGenerating(false);
     }
@@ -155,7 +174,7 @@ export default function MaintenanceScreen() {
     if (!logSheetItem) return;
     setLogSheetSaving(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = localDateString();
     // serviceNotes = what the user typed for this specific log entry (null if blank)
     // notes = the item's standing notes; only updated if user typed something
     const serviceNotes = logSheetNotes.trim() || null;
@@ -172,24 +191,33 @@ export default function MaintenanceScreen() {
           sortOrder: logSheetItem.sortOrder,
         }),
       });
-      if (res.ok) {
-        const updated: MaintenanceItem = await res.json();
-        setItems(prev => prev.map(i => i.itemKey === logSheetItem.itemKey ? updated : i));
-        await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        setLogSheetItem(null);
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        Alert.alert("Service not logged", (d as any).error ?? `Couldn't save this service (error ${res.status}).`);
+        return;
       }
-    } catch { /* ignore */ }
-    setLogSheetSaving(false);
+      const updated: MaintenanceItem = await res.json();
+      setItems(prev => prev.map(i => i.itemKey === logSheetItem.itemKey ? updated : i));
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setLogSheetItem(null);
+    } catch {
+      Alert.alert("Service not logged", NETWORK_ERROR_MESSAGE);
+    } finally {
+      setLogSheetSaving(false);
+    }
   }
 
   function handleShop(item: MaintenanceItem) {
-    const url = `https://www.rockymountainatvmc.com/search#q=${encodeURIComponent(item.itemName)}`;
-    Linking.openURL(url);
+    // The store's current search address, with the bike so results fit it (QA APP-PRO-X26).
+    const part = item.itemName.replace(/\b(change|replace(ment)?|service|inspect(ion)?|check|adjust(ment)?|clean(ing)?)\b/gi, "").replace(/\s+/g, " ").trim();
+    const q = `${part || item.itemName} ${bikeStr ?? ""}`.trim();
+    const url = `https://www.rockymountainatvmc.com/search/go?w=${encodeURIComponent(q)}`;
+    void openInApp(url);
   }
 
   async function handleDelete(item: MaintenanceItem) {
     Alert.alert(
-      "Remove Item",
+      "Remove item?",
       `Remove "${item.itemName}" from your schedule?`,
       [
         { text: "Cancel", style: "cancel" },
@@ -197,10 +225,18 @@ export default function MaintenanceScreen() {
           text: "Remove", style: "destructive",
           onPress: async () => {
             try {
-              await riderFetch(`/api/rider/maintenance/${riderId}/${item.itemKey}`, { method: "DELETE" });
+              const res = await riderFetch(`/api/rider/maintenance/${riderId}/${item.itemKey}`, { method: "DELETE" });
+              if (!res.ok) {
+                const d = await res.json().catch(() => ({}));
+                Alert.alert("Item not removed", (d as any).error ?? `Couldn't remove this item (error ${res.status}).`);
+                return;
+              }
+              // Only drop the row once the server confirms the delete.
               setItems(prev => prev.filter(i => i.itemKey !== item.itemKey));
               await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
-            } catch { /* ignore */ }
+            } catch {
+              Alert.alert("Item not removed", NETWORK_ERROR_MESSAGE);
+            }
           },
         },
       ],
@@ -230,11 +266,11 @@ export default function MaintenanceScreen() {
     genBtn: {
       flexDirection: "row", alignItems: "center", gap: 6,
       paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
-      backgroundColor: ACCENT,
+      backgroundColor: colors.primary,
     },
     genBtnText: { fontSize: 12, color: "#fff", fontFamily: "Roboto_700Bold" },
     scroll: { flex: 1 },
-    content: { padding: 16, gap: 12, paddingBottom: insets.bottom + 32 },
+    content: { padding: 16, gap: 12, paddingBottom: bottomSpace },
     summaryRow: { flexDirection: "row", gap: 10 },
     summaryBox: { flex: 1, borderRadius: 14, padding: 14, alignItems: "center", gap: 4, borderWidth: 2 },
     summaryNum: { fontSize: 24, fontWeight: "800", fontFamily: "Barlow_600SemiBold" },
@@ -306,9 +342,9 @@ export default function MaintenanceScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
+        <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
           <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
+        </PressableScale>
         <View style={s.headerCenter}>
           <Text style={s.headerTitle}>Maintenance</Text>
           {bikeStr ? (
@@ -318,16 +354,28 @@ export default function MaintenanceScreen() {
           )}
         </View>
         <View style={s.headerActions}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Service history"
+          <PressableScale
+            accessibilityRole="button"
+            accessibilityLabel="Service history"
             style={s.historyBtn}
             onPress={() => router.push(`/maintenance/history/${riderId}` as any)}
           >
             <Feather name="clock" size={18} color={colors.foreground} />
-          </Pressable>
-          <Pressable accessibilityRole="button"
-            style={[s.genBtn, generating && { opacity: 0.6 }]}
-            onPress={handleGenerate}
+          </PressableScale>
+          <Pressable
+            style={({ pressed }) => [s.genBtn, { opacity: generating || !bikeStr ? 0.5 : pressed ? 0.85 : 1 }]}
+            onPress={() => {
+              if (items.length === 0) { void handleGenerate(); return; }
+              // Refresh rebuilds the schedule, so ask first (QA APP-PRO-X25).
+              Alert.alert("Refresh schedule?", "Rocky rebuilds the service intervals and tips for your bike. Your service dates are kept.", [
+                { text: "Cancel", style: "cancel" },
+                { text: "Refresh", onPress: () => void handleGenerate() },
+              ]);
+            }}
             disabled={generating || !bikeStr}
+            accessibilityRole="button"
+            accessibilityLabel={items.length > 0 ? "Refresh maintenance schedule" : "Generate a maintenance schedule"}
+            accessibilityState={{ disabled: generating || !bikeStr, busy: generating }}
           >
             {generating ? (
               <ActivityIndicator color="#fff" size="small" />
@@ -346,7 +394,7 @@ export default function MaintenanceScreen() {
           <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
-        <ScrollView
+        <ScrollView keyboardShouldPersistTaps="handled"
           style={s.scroll}
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
@@ -368,9 +416,9 @@ export default function MaintenanceScreen() {
                 <Text style={[s.summaryNum, { color: overdueCount > 0 ? colors.errorText : colors.mutedForeground }]}>{overdueCount}</Text>
                 <Text style={[s.summaryLabel, { color: overdueCount > 0 ? colors.errorText : colors.mutedForeground }]}>Overdue</Text>
               </View>
-              <View style={[s.summaryBox, { backgroundColor: dueSoonCount > 0 ? "#FEF3C7" : colors.card, borderColor: colors.outline }]}>
-                <Text style={[s.summaryNum, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>{dueSoonCount}</Text>
-                <Text style={[s.summaryLabel, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>Due Soon</Text>
+              <View style={[s.summaryBox, { backgroundColor: dueSoonCount > 0 ? colors.warningTint : colors.card, borderColor: colors.outline }]}>
+                <Text style={[s.summaryNum, { color: dueSoonCount > 0 ? colors.warning : colors.mutedForeground }]}>{dueSoonCount}</Text>
+                <Text style={[s.summaryLabel, { color: dueSoonCount > 0 ? colors.warning : colors.mutedForeground }]}>Due Soon</Text>
               </View>
               <View style={[s.summaryBox, { backgroundColor: colors.cardOverlay, ...colors.glassEdge }]}><GlassBlur />
                 <Text style={[s.summaryNum, { color: colors.accentText }]}>{items.length}</Text>
@@ -379,16 +427,39 @@ export default function MaintenanceScreen() {
             </View>
           )}
 
-          {/* Empty state */}
-          {items.length === 0 && (
+          {/* Load error (kept separate from the genuinely empty schedule) */}
+          {loadError && (
             <View style={s.emptyBox}><GlassBlur />
-              <Feather name="tool" size={36} color={colors.mutedForeground} />
-              <Text style={s.emptyTitle}>No Maintenance Schedule</Text>
-              <Text style={s.emptyText}>
-                {bikeStr
-                  ? `Tap "AI Generate" to build a maintenance schedule for your ${bikeStr} using AI.`
-                  : "Add your bike make and model to your profile first, then generate a maintenance schedule."}
-              </Text>
+              <Feather name="wifi-off" size={36} color={colors.mutedForeground} />
+              <Text style={s.emptyTitle}>Couldn't load your schedule</Text>
+              <Text style={s.emptyText}>{loadError}</Text>
+              <Pressable accessibilityRole="button" onPress={handleRefresh} style={({ pressed }) => ({ marginTop: 4, opacity: pressed ? 0.6 : 1 })}>
+                <Text style={{ color: colors.accentText, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Try again</Text>
+              </Pressable>
+            </View>
+          )}
+
+          {/* Empty state */}
+          {items.length === 0 && !loadError && (
+            // EmptyState's card variant brings its own side margin; the list already has it.
+            <View style={{ marginHorizontal: -16, marginBottom: -24 }}>
+              {bikeStr ? (
+                <EmptyState
+                  variant="card"
+                  icon="tool"
+                  title="No maintenance schedule"
+                  message={`Build a maintenance schedule for your ${bikeStr}.`}
+                  primary={{ label: generating ? "Generating…" : "Generate schedule", icon: "zap", onPress: () => { if (!generating) void handleGenerate(); } }}
+                />
+              ) : (
+                <EmptyState
+                  variant="card"
+                  icon="tool"
+                  title="No bike on file"
+                  message="Add your bike's make and model, then build a maintenance schedule for it."
+                  primary={{ label: "Add your bike", icon: "plus", onPress: () => router.push(`/rider/${riderId}` as any) }}
+                />
+              )}
             </View>
           )}
 
@@ -427,29 +498,31 @@ export default function MaintenanceScreen() {
                   {item.notes && <Text style={s.itemNotes}>{item.notes}</Text>}
 
                   <View style={s.itemActions}>
-                    <Pressable accessibilityRole="button"
+                    <PressableScale accessibilityRole="button"
                       style={[s.logBtn, loggingKey === item.itemKey && { opacity: 0.6 }]}
                       onPress={() => openLogSheet(item)}
                       disabled={loggingKey !== null}
                     >
                       <Feather name="check" size={13} color="#fff" />
                       <Text style={s.logBtnText}>Log Service Today</Text>
-                    </Pressable>
+                    </PressableScale>
 
-                    <Pressable accessibilityRole="button"
+                    <PressableScale accessibilityRole="button"
                       style={s.shopBtn}
                       onPress={() => handleShop(item)}
                     >
                       <Feather name="shopping-bag" size={13} color={colors.foreground} />
                       <Text style={s.shopBtnText}>Shop</Text>
-                    </Pressable>
+                    </PressableScale>
 
-                    <Pressable accessibilityRole="button" accessibilityLabel="Delete maintenance item"
+                    <PressableScale
                       style={s.deleteBtn}
+                      accessibilityRole="button"
+                      accessibilityLabel={`Remove ${item.itemName}`}
                       onPress={() => handleDelete(item)}
                     >
                       <Feather name="trash-2" size={15} color={colors.errorText} />
-                    </Pressable>
+                    </PressableScale>
                   </View>
                 </View>
               </View>
@@ -465,25 +538,7 @@ export default function MaintenanceScreen() {
       )}
 
       {/* Log Service bottom sheet */}
-      <Modal
-        visible={logSheetItem !== null}
-        animationType="slide"
-        transparent
-        onRequestClose={() => setLogSheetItem(null)}
-      >
-        <KeyboardAvoidingView
-          style={s.modalOverlay}
-          behavior={Platform.OS === "ios" ? "padding" : "height"}
-        >
-          <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={() => setLogSheetItem(null)} />
-          <View style={s.sheet}>
-            <View style={s.sheetHandle} />
-            <View style={{ gap: 4 }}>
-              <Text style={s.sheetTitle}>Log Service Today</Text>
-              {logSheetItem && (
-                <Text style={s.sheetItemName}>{logSheetItem.itemName}</Text>
-              )}
-            </View>
+      <BrandSheet visible={logSheetItem !== null} onClose={() => setLogSheetItem(null)} title="Log service today" subtitle={logSheetItem?.itemName} dismissable={!logSheetSaving}>
             <View style={{ gap: 6 }}>
               <Text style={s.notesLabel}>Notes (optional)</Text>
               <TextInput accessibilityLabel="Notes, optional"
@@ -497,25 +552,11 @@ export default function MaintenanceScreen() {
                 autoFocus
               />
             </View>
-            <View style={s.sheetBtns}>
-              <Pressable accessibilityRole="button" style={s.sheetCancel} onPress={() => setLogSheetItem(null)}>
-                <Text style={s.sheetCancelText}>Cancel</Text>
-              </Pressable>
-              <Pressable accessibilityRole="button"
-                style={[s.sheetSave, logSheetSaving && { opacity: 0.6 }]}
-                onPress={handleSaveLog}
-                disabled={logSheetSaving}
-              >
-                {logSheetSaving ? (
-                  <ActivityIndicator color="#fff" size="small" />
-                ) : (
-                  <Text style={s.sheetSaveText}>Save</Text>
-                )}
-              </Pressable>
-            </View>
-          </View>
-        </KeyboardAvoidingView>
-      </Modal>
+            <SheetActions>
+              <BrandButton variant="secondary" label="Cancel" onPress={() => setLogSheetItem(null)} disabled={logSheetSaving} />
+              <BrandButton label="Save" onPress={handleSaveLog} loading={logSheetSaving} />
+            </SheetActions>
+      </BrandSheet>
     </View>
   );
 }

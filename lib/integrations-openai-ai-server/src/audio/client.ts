@@ -6,21 +6,15 @@ import { randomUUID } from "crypto";
 import { tmpdir } from "os";
 import { join } from "path";
 
-if (!process.env.AI_INTEGRATIONS_OPENAI_BASE_URL) {
-  throw new Error(
-    "AI_INTEGRATIONS_OPENAI_BASE_URL must be set. Did you forget to provision the OpenAI AI integration?",
-  );
-}
-
-if (!process.env.AI_INTEGRATIONS_OPENAI_API_KEY) {
-  throw new Error(
-    "AI_INTEGRATIONS_OPENAI_API_KEY must be set. Did you forget to provision the OpenAI AI integration?",
-  );
-}
+// Replit's AI proxy vars are honored for compatibility; off Replit set
+// OPENAI_API_KEY (base URL defaults to OpenAI's API). A missing key no longer
+// crashes server boot — OpenAI requests fail with an auth error instead.
+const apiKey =
+  process.env.AI_INTEGRATIONS_OPENAI_API_KEY || process.env.OPENAI_API_KEY;
 
 export const openai = new OpenAI({
-  apiKey: process.env.AI_INTEGRATIONS_OPENAI_API_KEY,
-  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL,
+  apiKey: apiKey || "not-configured",
+  baseURL: process.env.AI_INTEGRATIONS_OPENAI_BASE_URL || undefined,
 });
 
 export type AudioFormat = "wav" | "mp3" | "webm" | "mp4" | "ogg" | "unknown";
@@ -189,6 +183,41 @@ export async function textToSpeech(
   });
   const audioData = (response.choices[0]?.message as any)?.audio?.data ?? "";
   return Buffer.from(audioData, "base64");
+}
+
+/**
+ * Speech for scripted lines: the TTS model reads the text exactly as written
+ * (a chat model asked to "read" it may paraphrase) and follows a delivery
+ * style per call. Falls back to gpt-audio if the speech endpoint isn't
+ * available (e.g. through an integrations proxy).
+ */
+export async function speakScript(
+  text: string,
+  options: {
+    voice?: "alloy" | "ash" | "ballad" | "coral" | "echo" | "fable" | "onyx" | "nova" | "sage" | "shimmer" | "verse";
+    instructions?: string;
+    format?: "mp3" | "wav" | "opus";
+  } = {},
+): Promise<Buffer> {
+  const voice = options.voice ?? "onyx";
+  const format = options.format ?? "mp3";
+  try {
+    const response = await openai.audio.speech.create({
+      model: "gpt-4o-mini-tts",
+      voice,
+      input: text,
+      instructions: options.instructions,
+      response_format: format,
+    } as Parameters<typeof openai.audio.speech.create>[0]);
+    return Buffer.from(await response.arrayBuffer());
+  } catch (err) {
+    const fallbackVoice = (["alloy", "echo", "fable", "onyx", "nova", "shimmer"] as const).find(v => v === voice) ?? "onyx";
+    try {
+      return await textToSpeech(text, fallbackVoice, format === "opus" ? "mp3" : format, options.instructions);
+    } catch {
+      throw err;
+    }
+  }
 }
 
 /** Streaming Text-to-Speech. */

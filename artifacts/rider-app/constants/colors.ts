@@ -65,6 +65,20 @@ const light = {
   chipStrong: "#D7D7D7",
   onChip: "#666666",
   cardBorder: "#F2F2F2", // same as the card: boxes have no visible outline
+  // Tokens the developers' screens use (from main). `primaryText` is our `accentText`.
+  primaryText: "#242424", // Charcoal: accent text and icons are dark, not red
+  successTint: "#dcfce7",
+  warning: "#d97706",
+  warningTint: "#fef3c7",
+  dangerTint: "#fee2e2",
+  primaryTint: "#ECECEC", // Hairline: a neutral quiet fill, not pink
+  /** Charts: the rider's own line, the rest of the field, their best, a teammate. */
+  chartYou: "#242424",
+  chartField: "#A3A3A0",
+  chartBest: "#B8860B",
+  chartTeammate: "#2F6FD6",
+  chartArea: "rgba(179,0,0,0.14)",
+  chartGrid: "#E4E4E2",
 };
 
 // Values marked "RM Rides" are that app's on-dark colors; the storefront design
@@ -120,6 +134,18 @@ const dark: typeof light = {
   chipStrong: "#000000",
   onChip: "#FFFFFF",
   cardBorder: "#242424", // same as the card: charcoal boxes have no visible outline on black
+  primaryText: "#FFFFFF",
+  successTint: "rgba(34,197,94,0.15)",
+  warning: "#f59e0b",
+  warningTint: "rgba(245,158,11,0.15)",
+  dangerTint: "rgba(239,68,68,0.15)",
+  primaryTint: "rgba(179,0,0,0.22)",
+  chartYou: "#FFFFFF",
+  chartField: "#7A7A7A",
+  chartBest: "#F5B700",
+  chartTeammate: "#7FB2FF",
+  chartArea: "rgba(179,0,0,0.35)",
+  chartGrid: "#3A3A3A",
 };
 
 const colors = {

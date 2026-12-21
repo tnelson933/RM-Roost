@@ -1,4 +1,12 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { birthDateProblem } from "@/lib/clock";
+import { PressableScale } from "@/components/PressableScale";
+import { PressableDim } from "@/components/PressableDim";
+import { BrandSheet } from "@/components/BrandSheet";
 import { Feather } from "@expo/vector-icons";
+import { RacerProfileSettings } from "@/components/RacerProfileSettings";
+import { ProfileManagers } from "@/components/ProfileManagers";
+import { RiderTransponders } from "@/components/RiderTransponders";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useState } from "react";
@@ -9,7 +17,6 @@ import {
   KeyboardAvoidingView,
   Modal,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -24,6 +31,8 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
+import { goBack } from "@/lib/navigation";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,6 +40,14 @@ interface RiderFull {
   id: number;
   firstName: string;
   lastName: string;
+  /** Racer profile (GET /rider/profiles/:id). */
+  bio?: string | null;
+  plateColor?: string | null;
+  profileVisibility?: "public" | "private" | null;
+  avatarUrl?: string | null;
+  coverUrl?: string | null;
+  effectiveVisibility?: "public" | "private";
+  isMinor?: boolean;
   email: string | null;
   phone: string | null;
   dateOfBirth: string | null;
@@ -180,7 +197,7 @@ function StatePickerField({
     <>
       <Text style={s.fieldLabel}>{label}</Text>
       {isEdit ? (
-        <Pressable accessibilityRole="button"
+        <PressableDim accessibilityRole="button"
           onPress={() => { setQuery(""); setOpen(true); }}
           style={[
             s.fieldInput,
@@ -190,22 +207,14 @@ function StatePickerField({
           <Text style={{ color: selected ? colors.foreground : colors.mutedForeground, fontSize: 14 }}>
             {selected ? `${selected.code} — ${selected.name}` : "Select state…"}
           </Text>
-        </Pressable>
+        </PressableDim>
       ) : value ? (
         <Text style={s.fieldValue}>{value}</Text>
       ) : (
         <Text style={s.fieldEmpty}>Not set</Text>
       )}
 
-      <Modal visible={open} animationType="slide" transparent>
-        <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
-          <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: "75%", paddingBottom: 24 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-              <Text style={{ fontSize: 16, fontWeight: "600", color: colors.foreground }}>Select State</Text>
-              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)}>
-                <Feather name="x" size={20} color={colors.mutedForeground} />
-              </Pressable>
-            </View>
+      <BrandSheet visible={open} onClose={() => { setOpen(false); setQuery(""); }} title="Select state" maxHeight="80%" scrollable>
             <TextInput accessibilityLabel="Search state"
               style={{ margin: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.field, color: colors.fieldInk, fontSize: 14 }}
               placeholder="Search state…"
@@ -219,7 +228,7 @@ function StatePickerField({
               keyExtractor={(item) => item.code}
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
-                <Pressable accessibilityRole="button"
+                <PressableDim accessibilityRole="button"
                   style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.outline }}
                   onPress={() => {
                     onChangeText?.(item.code);
@@ -232,12 +241,10 @@ function StatePickerField({
                   {(editValue ?? "").toUpperCase() === item.code && (
                     <Feather name="check" size={16} color={colors.accentText} />
                   )}
-                </Pressable>
+                </PressableDim>
               )}
             />
-          </View>
-        </View>
-      </Modal>
+      </BrandSheet>
     </>
   );
 }
@@ -334,6 +341,7 @@ export default function RiderDetailScreen() {
   const riderId = parseInt(id ?? "", 10);
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const colors = useColors();
   const { riderFetch, refreshProfiles } = useRiderAuth();
 
@@ -347,13 +355,13 @@ export default function RiderDetailScreen() {
   const [saveError, setSaveError] = useState<string | null>(null);
   const [savedOk, setSavedOk] = useState(false);
 
-  // RFID edit state
-  const [rfidEditing, setRfidEditing] = useState(false);
-  const [rfidValue, setRfidValue] = useState("");
-  const [rfidSaving, setRfidSaving] = useState(false);
-
   useEffect(() => {
-    if (isNaN(riderId)) return;
+    if (isNaN(riderId)) {
+      // Bad link: show the error state rather than spinning forever.
+      setLoadError("This rider link isn't valid.");
+      setLoading(false);
+      return;
+    }
     loadRider();
   }, [riderId]);
 
@@ -364,13 +372,12 @@ export default function RiderDetailScreen() {
       const res = await riderFetch(`/api/rider/profiles/${riderId}`);
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error((data as any).error ?? `Error ${res.status}`);
+        throw new Error((data as any).error ?? `Couldn't load this rider (error ${res.status}).`);
       }
       const data: RiderFull = await res.json();
       setRider(data);
-      setRfidValue(data.rfidNumber ?? "");
     } catch (e: any) {
-      setLoadError(e.message);
+      setLoadError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : e.message);
     } finally {
       setLoading(false);
     }
@@ -418,6 +425,12 @@ export default function RiderDetailScreen() {
       setSaveError("First and last name are required");
       return;
     }
+    // The field is typed as MM/DD/YYYY; the check reads the stored YYYY-MM-DD shape.
+    const dobProblem = birthDateProblem(birthDateToStored(form.dateOfBirth ?? ""));
+    if (dobProblem) {
+      setSaveError(dobProblem.startsWith("Enter the birth date") ? "Enter the birth date as MM/DD/YYYY, for example 04/30/2012." : dobProblem);
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -436,7 +449,6 @@ export default function RiderDetailScreen() {
           bikeModel: form.bikeModel?.trim() || null,
           bikeYear: form.bikeYear?.trim() || null,
           sponsors: form.sponsors?.trim() || null,
-          myLapsTransponderNumber: form.myLapsTransponderNumber?.trim() || null,
           streetAddress: form.streetAddress?.trim() || null,
           city: form.city?.trim() || null,
           homeState: form.homeState?.trim() || null,
@@ -445,45 +457,24 @@ export default function RiderDetailScreen() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error((data as any).error ?? `Error ${res.status}`);
+        throw new Error((data as any).error ?? `Couldn't save your changes (error ${res.status}). Try again.`);
       }
       const updated: RiderFull = await res.json();
-      setRider({ ...updated, rfidNumber: rider.rfidNumber });
+      // Servers before this release left isMinor out of this reply: keep what we had.
+      setRider({ ...updated, rfidNumber: rider.rfidNumber, isMinor: updated.isMinor ?? rider.isMinor });
       setEditing(false);
       setSavedOk(true);
       await refreshProfiles();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTimeout(() => setSavedOk(false), 3000);
     } catch (e: any) {
-      setSaveError(e.message);
+      setSaveError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : e.message);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setSaving(false);
     }
   }
 
-  async function saveRfid() {
-    if (!rider) return;
-    setRfidSaving(true);
-    try {
-      const res = await riderFetch(`/api/rider/profiles/${riderId}/rfid`, {
-        method: "PATCH",
-        body: JSON.stringify({ rfidNumber: rfidValue.trim() || null }),
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error((data as any).error ?? `Error ${res.status}`);
-      }
-      const data = await res.json();
-      setRider((r) => r ? { ...r, rfidNumber: data.rfidNumber } : r);
-      setRfidEditing(false);
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-    } catch (e: any) {
-      Alert.alert("Error", e.message);
-    } finally {
-      setRfidSaving(false);
-    }
-  }
 
   // ─── Styles ──────────────────────────────────────────────────────────────
 
@@ -559,7 +550,7 @@ export default function RiderDetailScreen() {
     scrollContent: {
       paddingHorizontal: 16,
       paddingTop: 16,
-      paddingBottom: insets.bottom + 32,
+      paddingBottom: bottomSpace,
       gap: 16,
     },
     heroCard: {
@@ -795,7 +786,7 @@ export default function RiderDetailScreen() {
       fontFamily: "Roboto_400Regular",
     },
     savedBanner: {
-      backgroundColor: "#DCFCE7",
+      backgroundColor: colors.successTint,
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -829,9 +820,9 @@ export default function RiderDetailScreen() {
       <View style={s.root}>
         <DirtBackground />
         <View style={s.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
+          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
-          </Pressable>
+          </PressableScale>
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
@@ -846,21 +837,21 @@ export default function RiderDetailScreen() {
       <View style={s.root}>
         <DirtBackground />
         <View style={s.header}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
+          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
-          </Pressable>
+          </PressableScale>
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
           <Text style={{ color: colors.onGroundMuted, textAlign: "center" }}>
             {loadError ?? "Could not load profile."}
           </Text>
-          <Pressable accessibilityRole="button"
+          <PressableScale accessibilityRole="button"
             style={[s.editBtn, { marginTop: 16 }]}
             onPress={loadRider}
           >
             <Text style={s.editBtnText}>Retry</Text>
-          </Pressable>
+          </PressableScale>
         </View>
       </View>
     );
@@ -875,30 +866,30 @@ export default function RiderDetailScreen() {
       <DirtBackground />
       {/* Header */}
       <View style={s.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
+        </PressableScale>
         <Text style={s.headerTitle} numberOfLines={1}>
           {rider.firstName} {rider.lastName}
         </Text>
         {editing ? (
           <View style={s.headerBtnRow}>
-            <Pressable accessibilityRole="button" style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
+            <PressableScale accessibilityRole="button" style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
               <Text style={s.cancelBtnText}>Cancel</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" style={s.saveBtn} onPress={saveProfile} disabled={saving}>
+            </PressableScale>
+            <PressableScale accessibilityRole="button" style={s.saveBtn} onPress={saveProfile} disabled={saving}>
               {saving ? (
                 <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
               ) : (
                 <Text style={s.saveBtnText}>Save</Text>
               )}
-            </Pressable>
+            </PressableScale>
           </View>
         ) : (
-          <Pressable accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
+          <PressableScale accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
             <Feather name="edit-2" size={13} color={colors.foreground} />
             <Text style={s.editBtnText}>Edit</Text>
-          </Pressable>
+          </PressableScale>
         )}
       </View>
 
@@ -944,6 +935,34 @@ export default function RiderDetailScreen() {
             )}
             <Text style={s.heroEmail}>{rider.email}</Text>
           </View>
+
+          {/* ── Racer profile: visibility, plate colour, bio ─────────────── */}
+          {/* Hidden (not removed) while editing, so what was just saved here, such as
+              "Only us" or a new photo, is still shown after Edit then Cancel. */}
+          <View style={{ display: editing ? "none" : "flex" }}>
+            <RacerProfileSettings
+              key={`${rider.id}-${rider.bibNumber ?? ""}`}
+              riderId={rider.id}
+              riderFetch={riderFetch}
+              initial={{
+                bio: rider.bio ?? null,
+                plateColor: rider.plateColor ?? null,
+                profileVisibility: rider.profileVisibility ?? null,
+                effectiveVisibility: rider.effectiveVisibility ?? "public",
+                isMinor: rider.isMinor ?? false,
+                bibNumber: rider.bibNumber ?? null,
+                avatarUrl: rider.avatarUrl ?? null,
+                coverUrl: rider.coverUrl ?? null,
+              }}
+              name={`${rider.firstName} ${rider.lastName}`.trim()}
+              onPhotosChanged={() => { void refreshProfiles(); }}
+            />
+          </View>
+
+          {/* ── Who can manage this profile (moved from Career stats) ───── */}
+          {/* Timing numbers: every RM TrackR / sticker the rider owns (one per bike). */}
+          {!editing && <RiderTransponders riderId={rider.id} riderFetch={riderFetch} fallback={{ trackr: rider.myLapsTransponderNumber ?? null, rfid: rider.rfidNumber ?? null }} />}
+          {!editing && <ProfileManagers riderId={rider.id} riderFetch={riderFetch} />}
 
           {/* ── Personal Info ─────────────────────────────────────────────── */}
           <View style={s.section}><GlassBlur />
@@ -1133,7 +1152,7 @@ export default function RiderDetailScreen() {
                   {BIKE_BRANDS.map((brand) => {
                     const selected = form.bikeManufacturer === brand.name;
                     return (
-                      <Pressable accessibilityRole="button" accessibilityState={{ selected: selected }}
+                      <PressableScale accessibilityRole="button" accessibilityState={{ selected: selected }}
                         key={brand.name}
                         style={[
                           s.brandBtn,
@@ -1154,7 +1173,7 @@ export default function RiderDetailScreen() {
                         >
                           {brand.name}
                         </Text>
-                      </Pressable>
+                      </PressableScale>
                     );
                   })}
                 </View>
@@ -1201,78 +1220,6 @@ export default function RiderDetailScreen() {
                 />
               }
             />
-
-            {/* Active Timing transponder */}
-            <View style={s.fieldRow}>
-              <Text style={s.fieldLabel}>Active Timing Transponder #</Text>
-              {editing && form ? (
-                <TextInput accessibilityLabel="Active Timing Transponder #"
-                  style={s.fieldInput}
-                  value={form.myLapsTransponderNumber ?? ""}
-                  onChangeText={(v) => setField("myLapsTransponderNumber", v)}
-                  placeholder="e.g. 4012345"
-                  placeholderTextColor={colors.fieldHint}
-                  keyboardType="numeric"
-                  autoCorrect={false}
-                />
-              ) : rider.myLapsTransponderNumber ? (
-                <Text style={[s.fieldValue, { fontVariant: ["tabular-nums"] }]}>
-                  {rider.myLapsTransponderNumber}
-                </Text>
-              ) : (
-                <Text style={s.fieldEmpty}>Not set</Text>
-              )}
-            </View>
-
-            {/* RFID transponder — always separate inline edit */}
-            <View style={[s.rfidRow, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
-              <View style={s.rfidLeft}>
-                <Text style={s.fieldLabel}>RFID Transponder</Text>
-                {rfidEditing ? (
-                  <View style={s.rfidEditRow}>
-                    <TextInput accessibilityLabel="RFID Transponder"
-                      style={s.rfidInput}
-                      value={rfidValue}
-                      onChangeText={setRfidValue}
-                      placeholder="e.g. AB12CD34"
-                      placeholderTextColor={colors.fieldHint}
-                      autoCorrect={false}
-                      autoCapitalize="characters"
-                      autoFocus
-                      onSubmitEditing={saveRfid}
-                    />
-                    <Pressable accessibilityRole="button" accessibilityLabel="Save transponder number" style={s.rfidSaveBtn} onPress={saveRfid} disabled={rfidSaving}>
-                      {rfidSaving ? (
-                        <ActivityIndicator color="#fff" size="small" />
-                      ) : (
-                        <Feather name="check" size={16} color="#fff" />
-                      )}
-                    </Pressable>
-                    <Pressable accessibilityRole="button" accessibilityLabel="Cancel"
-                      style={s.rfidCancelBtn}
-                      onPress={() => { setRfidEditing(false); setRfidValue(rider.rfidNumber ?? ""); }}
-                      disabled={rfidSaving}
-                    >
-                      <Feather name="x" size={16} color={colors.foreground} />
-                    </Pressable>
-                  </View>
-                ) : rider.rfidNumber ? (
-                  <Text style={[s.fieldValue, { fontVariant: ["tabular-nums"] }]}>
-                    {rider.rfidNumber}
-                  </Text>
-                ) : (
-                  <Text style={s.fieldEmpty}>No transponder set</Text>
-                )}
-              </View>
-              {!rfidEditing && (
-                <Pressable accessibilityRole="button" accessibilityLabel="Edit transponder number"
-                  style={s.rfidEditBtn}
-                  onPress={() => { setRfidValue(rider.rfidNumber ?? ""); setRfidEditing(true); }}
-                >
-                  <Feather name="edit-2" size={14} color={colors.mutedForeground} />
-                </Pressable>
-              )}
-            </View>
 
             {/* Sponsors */}
             <View style={s.fieldRowLast}>

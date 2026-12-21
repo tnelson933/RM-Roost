@@ -1,8 +1,9 @@
-import React, { useEffect, useState } from "react";
-import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
-import { useNavigation, useRouter } from "expo-router";
+import React from "react";
+import { View, Text, Image, StyleSheet } from "react-native";
+import { useIsFocused, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColors } from "@/hooks/useColors";
+import { photoUri } from "@/components/RiderPhoto";
 import { RoostLogo } from "@/components/RoostLogo";
 import { RmCashWidget } from "@/components/RmCashWidget";
 import { useRiderAuth } from "@/context/AuthContext";
@@ -49,7 +50,9 @@ function ProfileAvatars() {
               },
             ]}
           >
-            <Text style={pa.text}>{ini}</Text>
+            {p.avatarUrl
+              ? <Image source={{ uri: photoUri(p.avatarUrl)! }} style={{ width: "100%", height: "100%", borderRadius: CIRCLE / 2 }} accessibilityLabel={`Photo of ${p.firstName}`} />
+              : <Text style={pa.text}>{ini}</Text>}
           </View>
         );
       })}
@@ -77,6 +80,7 @@ const pa = StyleSheet.create({
     width: CIRCLE,
     height: CIRCLE,
     borderRadius: CIRCLE / 2,
+    overflow: "hidden",
     alignItems: "center",
     justifyContent: "center",
     borderWidth: 2,
@@ -104,17 +108,7 @@ export function brandBarTop(insetTop: number) {
 export function BrandBar() {
   const colors = useColors();
   const router = useRouter();
-  const navigation = useNavigation();
-  const [focused, setFocused] = useState(navigation.isFocused());
-  useEffect(() => {
-    setFocused(navigation.isFocused());
-    const onFocus = navigation.addListener("focus", () => setFocused(true));
-    const onBlur = navigation.addListener("blur", () => setFocused(false));
-    return () => {
-      onFocus();
-      onBlur();
-    };
-  }, [navigation]);
+  const focused = useIsFocused();
   return (
     <View style={styles.row}>
       {/* White clock and icons over the black bar, only while this screen is the one showing. */}
@@ -127,12 +121,11 @@ export function BrandBar() {
 
       <View style={styles.right}>
         <ProfileAvatars />
-        <View>
+        {/* The pill only shows once the rider has RM Cash; the box keeps its place so the stripe does not move. */}
+        <View style={styles.cash}>
           {/* Red racing stripe: leans 18 degrees to the right, runs under RM Cash and off the screen edge. */}
           <View pointerEvents="none" style={[styles.stripe, { backgroundColor: colors.primary }]} />
-          <TouchableOpacity accessibilityRole="button" accessibilityLabel="RM Cash balance" onPress={() => router.push("/rm-cash")} activeOpacity={0.7}>
-            <RmCashWidget />
-          </TouchableOpacity>
+          <RmCashWidget onPress={() => router.push("/rm-cash")} />
         </View>
       </View>
     </View>
@@ -166,6 +159,12 @@ const styles = StyleSheet.create({
   right: {
     flexDirection: "row",
     alignItems: "center",
+  },
+  cash: {
+    minWidth: 96,
+    minHeight: 37,
+    alignItems: "flex-end",
+    justifyContent: "center",
   },
   stripe: {
     position: "absolute",

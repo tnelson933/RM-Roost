@@ -1,5 +1,10 @@
+import { localDateString } from "@/lib/eventDates";
+import { confirmAction } from "@/components/ConfirmHost";
+import { startPracticeEndingRace } from "@/lib/timingConflict";
+import { activateOnKey } from "@/lib/activateOnKey";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { useLocation } from "wouter";
 import { useListClubs } from "@workspace/api-client-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -21,7 +26,10 @@ import {
   ChevronRight,
   LayoutList,
   Activity,
+  Monitor,
 } from "lucide-react";
+import { PracticeClock, usePracticeTimeLeft } from "@/components/PracticeClock";
+import { responseErrorMessage, errorText } from "@/lib/friendlyErrors";
 
 function formatMs(ms: number | null | undefined): string {
   if (!ms || ms <= 0) return "—";
@@ -41,6 +49,10 @@ type PracticeSession = {
   startedAt: string | null;
   endedAt: string | null;
   createdAt: string;
+  /** Countdown length (null: no timer). */
+  durationMs?: number | null;
+  /** Time left when the server sent this (the race clock ends the session at 0). */
+  timeRemainingMs?: number | null;
 };
 
 type PracticeRiderRow = {
@@ -53,16 +65,22 @@ type PracticeRiderRow = {
   lastLapMs: number | null;
   lastCrossingTime: string;
   laps: { lapNumber: number; lapTimeMs: number | null; crossingTime: string }[];
+  /** Sector times per timed lap (track with split readers only). */
+  sectorLaps?: Array<{ lapNumber: number; sectorsMs: Array<number | null>; complete: boolean }>;
+  bestSectors?: Array<number | null>;
 };
 
 type LiveBoard = {
   session: PracticeSession;
   riders: PracticeRiderRow[];
+  /** "Finish → Whoops", … — empty when the track has no split readers. */
+  sectorNames?: string[];
 };
 
 export default function StandalonePractice() {
   const { user } = useAuth();
   const { toast } = useToast();
+  const [, setLocation] = useLocation();
   const isSuperAdmin = user?.role === "super_admin";
 
   const [sessions, setSessions] = useState<PracticeSession[]>([]);
@@ -72,14 +90,22 @@ export default function StandalonePractice() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [newName, setNewName] = useState("");
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const [showNewForm, setShowNewForm] = useState(false);
   const [selectedClubId, setSelectedClubId] = useState<number | "">("");
   const [expandedRfids, setExpandedRfids] = useState<Set<string>>(new Set());
   const [mobilePanel, setMobilePanel] = useState<"sidebar" | "board">("board");
-  const [expandedDates, setExpandedDates] = useState<Set<string>>(() => new Set([new Date().toISOString().slice(0, 10)]));
+  const [expandedDates, setExpandedDates] = useState<Set<string>>(() => new Set([localDateString()]));
   const [tracks, setTracks] = useState<{ id: number; name: string }[]>([]);
   const [selectedVenue, setSelectedVenue] = useState("");
+  const [newDurationMin, setNewDurationMin] = useState("");
   const esRef = useRef<EventSource | null>(null);
+  // The active session seen on the last poll: follow a newly started session,
+  // but let the organizer stay on an ended one they chose to review.
+  const lastActiveIdRef = useRef<number | null>(null);
+  const [sessionsLoaded, setSessionsLoaded] = useState(false);
+  // Board data arrives over SSE; until the first message, don't claim "no crossings".
+  const [boardLoaded, setBoardLoaded] = useState(false);
 
   const { data: clubs = [] } = useListClubs({ query: { enabled: isSuperAdmin } as any });
 
@@ -93,17 +119,16 @@ export default function StandalonePractice() {
       const data: PracticeSession[] = await res.json();
       setLoadError(null);
       setSessions(data);
+      setSessionsLoaded(true);
       const active = data.find((s: PracticeSession) => s.status === "active");
+      const newlyActive = active && active.id !== lastActiveIdRef.current ? active : null;
+      lastActiveIdRef.current = active?.id ?? null;
       setSelectedId(prev => {
         if (!prev && data.length > 0) {
           return (active ?? data[0]).id;
         }
-        if (active && prev) {
-          const current = data.find((s: PracticeSession) => s.id === prev);
-          if (current && current.status !== "active") {
-            return active.id;
-          }
-        }
+        // Jump to a session only when it has just gone live.
+        if (newlyActive) return newlyActive.id;
         return prev;
       });
     } catch {
@@ -131,6 +156,7 @@ export default function StandalonePractice() {
     esRef.current = null;
     setSseConnected(false);
     setLiveBoard(null);
+    setBoardLoaded(false);
 
     if (!selectedId) return;
 
@@ -143,6 +169,7 @@ export default function StandalonePractice() {
       try {
         const data: LiveBoard = JSON.parse(e.data);
         setLiveBoard(data);
+        setBoardLoaded(true);
         setSseConnected(true);
         setSessions(prev =>
           prev.map(s => s.id === data.session.id ? data.session : s)
@@ -157,34 +184,58 @@ export default function StandalonePractice() {
   }, [selectedId]);
 
   async function createSession() {
+    // Same guards as the Create button, so Enter can't bypass them or double-submit.
+    if (creating || creatingRef.current) return;
     if (!newName.trim()) return;
+    if (!selectedVenue.trim()) {
+      toast({ title: "Select a venue first", variant: "destructive" });
+      return;
+    }
     if (isSuperAdmin && !selectedClubId) {
       toast({ title: "Select a club first", variant: "destructive" });
       return;
     }
+    creatingRef.current = true;
     setCreating(true);
     try {
-      const res = await fetch("/api/practice", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newName.trim(),
-          ...(selectedVenue ? { venueName: selectedVenue } : {}),
-          ...(isSuperAdmin && selectedClubId ? { clubId: selectedClubId } : {}),
-        }),
+      // A running race is finished first, if the organizer agrees.
+      const session = await startPracticeEndingRace(async (): Promise<PracticeSession> => {
+        const res = await fetch("/api/practice", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: newName.trim(),
+            ...(selectedVenue ? { venueName: selectedVenue } : {}),
+            ...(newDurationMin.trim() ? { durationMinutes: Number(newDurationMin) } : {}),
+            ...(isSuperAdmin && selectedClubId ? { clubId: selectedClubId } : {}),
+          }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw Object.assign(new Error(responseErrorMessage(res.status, body)), { status: res.status, data: body });
+        }
+        return res.json();
       });
-      if (!res.ok) throw new Error();
-      const session: PracticeSession = await res.json();
+      if (session === false) return;
       setSessions(prev => [session, ...prev]);
+      lastActiveIdRef.current = session.id;
       setSelectedId(session.id);
+      // The server ended the club's other live session: refresh the list.
+      void loadSessions();
       setNewName("");
+      setNewDurationMin("");
       setShowNewForm(false);
       setMobilePanel("board");
       toast({ title: "Practice session created" });
-    } catch {
-      toast({ title: "Failed to create session", variant: "destructive" });
+    } catch (err) {
+      toast({
+        title: "Couldn't create session",
+        description: err instanceof Error && err.message ? err.message : undefined,
+        variant: "destructive",
+      });
     } finally {
+      creatingRef.current = false;
       setCreating(false);
     }
   }
@@ -196,7 +247,10 @@ export default function StandalonePractice() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    if (!res.ok) throw new Error();
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      throw Object.assign(new Error(responseErrorMessage(res.status, body)), { status: res.status, data: body });
+    }
     const session: PracticeSession = await res.json();
     setSessions(prev => prev.map(s => s.id === id ? session : s));
     return session;
@@ -204,10 +258,27 @@ export default function StandalonePractice() {
 
   async function startSession(id: number) {
     try {
-      await patchSession(id, { status: "active" });
+      const started = await startPracticeEndingRace(() => patchSession(id, { status: "active" }));
+      if (started === false) return;
       toast({ title: "Practice session started" });
-    } catch {
-      toast({ title: "Failed to start session", variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Couldn't start session", description: errorText(err), variant: "destructive" });
+    }
+  }
+
+  // A new tab on the website; the desktop app opens no extra windows, so the screen replaces this page there.
+  function openTvScreen(id: number) {
+    const path = `/practice/${id}/display`;
+    if ((window as any).electronAPI) setLocation(path);
+    else window.open(`${import.meta.env.BASE_URL.replace(/\/$/, "")}${path}`, "_blank", "noopener");
+  }
+
+  async function addFiveMinutes(s: PracticeSession) {
+    try {
+      await patchSession(s.id, { durationMinutes: Math.round(((s.durationMs ?? 0) + 5 * 60_000) / 60_000) });
+      toast({ title: "5 minutes added" });
+    } catch (err) {
+      toast({ title: "Couldn't change the timer", description: errorText(err), variant: "destructive" });
     }
   }
 
@@ -215,12 +286,14 @@ export default function StandalonePractice() {
     try {
       await patchSession(id, { status: "ended" });
       toast({ title: "Practice session ended" });
-    } catch {
-      toast({ title: "Failed to end session", variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Couldn't end session", description: errorText(err), variant: "destructive" });
     }
   }
 
   async function deleteSession(id: number) {
+    // Ask first: deleting removes the session's lap times (QA WEB-ORG-X02).
+    if (!(await confirmAction({ title: "Delete this practice session?", description: "Its lap times will be removed. This can't be undone.", confirmLabel: "Delete", destructive: true }))) return;
     try {
       const res = await fetch(`/api/practice/${id}`, { method: "DELETE", credentials: "include" });
       if (!res.ok) throw new Error();
@@ -230,8 +303,8 @@ export default function StandalonePractice() {
         setSelectedId(remaining[0]?.id ?? null);
       }
       toast({ title: "Session deleted" });
-    } catch {
-      toast({ title: "Failed to delete session", variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Couldn't delete session", description: errorText(err), variant: "destructive" });
     }
   }
 
@@ -250,6 +323,7 @@ export default function StandalonePractice() {
   }
 
   const selectedSession = sessions.find(s => s.id === selectedId);
+  const timeLeft = usePracticeTimeLeft(selectedSession);
   const riders: PracticeRiderRow[] = liveBoard?.riders ?? [];
 
   function statusBadgeProps(status: string) {
@@ -301,7 +375,7 @@ export default function StandalonePractice() {
           <div className="px-4 py-4 border-b border-sidebar-border">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Timer size={16} className="text-primary" />
+                <Timer size={16} className="text-white" />
                 <span className="font-heading font-bold uppercase tracking-wider text-white text-sm">
                   Practice Sessions
                 </span>
@@ -309,7 +383,7 @@ export default function StandalonePractice() {
               <Button
                 size="icon"
                 variant="ghost"
-                className="h-7 w-7 text-sidebar-foreground/60 hover:text-white hover:bg-sidebar-accent"
+                className="h-7 w-7 text-sidebar-foreground/60 hover:text-white hover:bg-sidebar-accent tap-target"
                 onClick={() => setShowNewForm(v => !v)}
                 title="New session"
               >
@@ -334,7 +408,7 @@ export default function StandalonePractice() {
                 <Input
                   value={newName}
                   onChange={e => setNewName(e.target.value)}
-                  onKeyDown={e => { if (e.key === "Enter" && newName.trim()) createSession(); if (e.key === "Escape") setShowNewForm(false); }}
+                  onKeyDown={e => { if (e.key === "Enter") createSession(); if (e.key === "Escape") setShowNewForm(false); }}
                   placeholder="Session name…"
                   className="h-8 text-sm bg-sidebar-accent border-sidebar-border text-white placeholder:text-sidebar-foreground/40 w-full"
                   autoFocus
@@ -358,6 +432,20 @@ export default function StandalonePractice() {
                     className="h-8 text-sm bg-sidebar-accent border-sidebar-border text-white placeholder:text-sidebar-foreground/40 w-full"
                   />
                 )}
+                <label className="block text-xs text-sidebar-foreground/70">
+                  Practice length in minutes (optional)
+                  <Input
+                    type="number"
+                    min={1}
+                    max={240}
+                    inputMode="numeric"
+                    value={newDurationMin}
+                    onChange={e => setNewDurationMin(e.target.value)}
+                    placeholder="No timer"
+                    className="mt-1 h-8 text-sm bg-sidebar-accent border-sidebar-border text-white placeholder:text-sidebar-foreground/40 w-full"
+                  />
+                  <span className="mt-1 block text-sidebar-foreground/50">When time runs out, the practice ends by itself.</span>
+                </label>
                 <Button
                   size="sm"
                   className="h-8 w-full font-heading uppercase text-xs"
@@ -376,12 +464,15 @@ export default function StandalonePractice() {
                 {loadError}
               </div>
             )}
-            {!loadError && sessions.length === 0 && (
+            {!loadError && !sessionsLoaded && (
+              <div className="p-4 text-sm text-white/60">Loading sessions…</div>
+            )}
+            {!loadError && sessionsLoaded && sessions.length === 0 && (
               <div className="p-6 text-center text-sidebar-foreground/40 text-sm">
                 No sessions yet.
                 <br />
                 <button
-                  className="text-primary mt-1 hover:underline text-xs"
+                  className="text-white underline mt-1 hover:text-white/80 text-xs"
                   onClick={() => setShowNewForm(true)}
                 >
                   Create one
@@ -389,11 +480,12 @@ export default function StandalonePractice() {
               </div>
             )}
             {(() => {
-              const today = new Date().toISOString().slice(0, 10);
-              const yesterday = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+              const today = localDateString();
+              const yesterday = localDateString(new Date(Date.now() - 86400000));
               const groups: Map<string, PracticeSession[]> = new Map();
               for (const s of sessions) {
-                const key = s.createdAt.slice(0, 10);
+                // Group by the organizer's local day, not the UTC date.
+                const key = localDateString(new Date(s.createdAt));
                 if (!groups.has(key)) groups.set(key, []);
                 groups.get(key)!.push(s);
               }
@@ -430,7 +522,7 @@ export default function StandalonePractice() {
                       const bp = statusBadgeProps(s.status);
                       const isSelected = s.id === selectedId;
                       return (
-                        <div
+                        <div role="button" tabIndex={0} onKeyDown={activateOnKey}
                           key={s.id}
                           className={`px-4 py-3 border-b border-sidebar-border/30 cursor-pointer hover:bg-sidebar-accent/30 transition-colors ${
                             isSelected ? "bg-sidebar-accent/40 border-l-2 border-l-primary" : "pl-[1.125rem]"
@@ -494,7 +586,27 @@ export default function StandalonePractice() {
                   )}
                 </div>
 
-                <div className="flex items-center gap-2 shrink-0">
+                <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                  {selectedSession.status === "active" && timeLeft != null && (
+                    <div className="text-right mr-1">
+                      <div className="text-[10px] uppercase tracking-widest text-sidebar-foreground/60">Time left</div>
+                      <PracticeClock msLeft={timeLeft} className="text-2xl font-bold text-white" />
+                    </div>
+                  )}
+                  {selectedSession.status === "active" && selectedSession.durationMs != null && (
+                    <Button variant="outline" size="sm" className="h-10 text-xs bg-transparent border-white/40 text-white hover:bg-white/10 hover:text-white" onClick={() => addFiveMinutes(selectedSession)}>
+                      +5 min
+                    </Button>
+                  )}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-10 text-xs bg-transparent border-white/40 text-white hover:bg-white/10 hover:text-white"
+                    onClick={() => openTvScreen(selectedSession.id)}
+                    title="Open a full-screen board for a TV or second screen"
+                  >
+                    <Monitor size={14} className="mr-1.5" /> TV screen
+                  </Button>
                   {selectedSession.status === "active" && (
                     <Button
                       variant="outline"
@@ -512,6 +624,7 @@ export default function StandalonePractice() {
                       className="h-10 w-10 text-muted-foreground hover:text-destructive shrink-0"
                       onClick={() => deleteSession(selectedSession.id)}
                       title="Delete session"
+                      aria-label="Delete session"
                     >
                       <Trash2 size={15} />
                     </Button>
@@ -521,7 +634,12 @@ export default function StandalonePractice() {
 
               {/* Board */}
               <div className="flex-1 overflow-y-auto p-4 md:p-6">
-                {riders.length === 0 && (
+                {riders.length === 0 && !boardLoaded && (
+                  <div className="flex items-center justify-center h-full text-sm text-muted-foreground">
+                    {sseConnected ? "Loading laps…" : "Connecting to live timing…"}
+                  </div>
+                )}
+                {riders.length === 0 && boardLoaded && (
                   <div className="flex flex-col items-center justify-center h-full gap-4 text-center">
                     <div className="w-20 h-20 rounded-full bg-primary/10 border border-primary/20 flex items-center justify-center">
                       <Tag size={32} className="text-primary/60" />
@@ -659,7 +777,7 @@ export default function StandalonePractice() {
                                 <span />
                               </div>
                               <div className="space-y-1">
-                                {lapsWithTime.map(lap => {
+                                {lapsWithTime.map((lap, lapIdx) => {
                                   const isBest = lap.lapTimeMs === rider.bestLapMs;
                                   return (
                                     <div
@@ -668,7 +786,8 @@ export default function StandalonePractice() {
                                         isBest ? "bg-primary/10 text-primary" : "text-foreground"
                                       }`}
                                     >
-                                      <span className="font-mono font-bold text-muted-foreground">{lap.lapNumber}</span>
+                                      {/* Timed lap number (the first pass only starts the clock). */}
+                                      <span className="font-mono font-bold text-muted-foreground">{lapIdx + 1}</span>
                                       <span className={`font-mono font-bold ${isBest ? "text-primary" : ""}`}>
                                         {formatMs(lap.lapTimeMs)}
                                       </span>
@@ -682,6 +801,9 @@ export default function StandalonePractice() {
                                   );
                                 })}
                               </div>
+                              {(liveBoard?.sectorNames?.length ?? 0) > 0 && (rider.sectorLaps?.length ?? 0) > 0 && (
+                                <SectorTable names={liveBoard!.sectorNames!} laps={rider.sectorLaps!} best={rider.bestSectors ?? []} />
+                              )}
                             </div>
                           )}
                         </div>
@@ -714,6 +836,45 @@ export default function StandalonePractice() {
           )}
         </div>
       </div>
+    </div>
+  );
+}
+
+/** Segment times per lap from the track's split readers, best per segment highlighted. */
+function SectorTable({ names, laps, best }: {
+  names: string[];
+  laps: Array<{ lapNumber: number; sectorsMs: Array<number | null>; complete: boolean }>;
+  best: Array<number | null>;
+}) {
+  const fmt = (ms: number | null) => (ms == null ? "—" : (ms / 1000).toFixed(3));
+  return (
+    <div className="mt-3 overflow-x-auto">
+      <p className="text-xs font-bold uppercase tracking-widest text-muted-foreground mb-1 px-1">Segments</p>
+      <table className="text-xs font-mono w-max">
+        <thead>
+          <tr className="text-muted-foreground">
+            <th className="text-left px-1 py-1 font-bold">Lap</th>
+            {names.map((n, i) => <th key={i} className="text-right px-2 py-1 font-bold" title={n}>Seg {i + 1}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {laps.map(l => (
+            <tr key={l.lapNumber} className={l.complete ? "" : "text-muted-foreground/60"}>
+              <td className="px-1 py-0.5 font-bold text-muted-foreground">{l.lapNumber}</td>
+              {names.map((_, i) => {
+                const v = l.sectorsMs[i] ?? null;
+                const isBest = v != null && v === best[i];
+                return <td key={i} className={`text-right px-2 py-0.5 ${isBest ? "text-primary font-bold" : ""}`}>{fmt(v)}</td>;
+              })}
+            </tr>
+          ))}
+          <tr className="border-t border-border/50">
+            <td className="px-1 py-1 font-bold text-primary">Best</td>
+            {names.map((_, i) => <td key={i} className="text-right px-2 py-1 font-bold text-primary">{fmt(best[i] ?? null)}</td>)}
+          </tr>
+        </tbody>
+      </table>
+      <p className="text-[11px] text-muted-foreground mt-1 px-1">{names.map((n, i) => `Seg ${i + 1} ${n}`).join(" · ")}</p>
     </div>
   );
 }

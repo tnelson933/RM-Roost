@@ -1,6 +1,7 @@
 import { Feather } from "@expo/vector-icons";
+import { PressableScale } from "@/components/PressableScale";
+import { PressableDim } from "@/components/PressableDim";
 import { useRouter } from "expo-router";
-import * as Linking from "expo-linking";
 import React, { useEffect, useState } from "react";
 import {
   Pressable,
@@ -16,25 +17,32 @@ import { RmCashIcon } from "@/components/RmCashIcon";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
+import { goBack } from "@/lib/navigation";
+import { openInApp } from "@/lib/inAppBrowser";
 
 export default function RmCashScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const router = useRouter();
-  const { isAuthenticated, riderFetch, account } = useRiderAuth();
-  const [balance, setBalance] = useState<number>(0);
+  const { isAuthenticated, riderFetch } = useRiderAuth();
+  // null until the balance is known: a failed request must not read as "$0.00".
+  const [balance, setBalance] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     if (!isAuthenticated) { setLoading(false); return; }
+    let cancelled = false;
+    setLoading(true);
     riderFetch("/api/rider/rm-cash-balance")
       .then(r => (r.ok ? r.json() : null))
       .then((d: { balance: number } | null) => {
-        if (d != null && typeof d.balance === "number") setBalance(d.balance);
+        if (!cancelled) setBalance(d != null && typeof d.balance === "number" ? d.balance : null);
       })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [isAuthenticated, riderFetch]);
+      .catch(() => { if (!cancelled) setBalance(null); })
+      .finally(() => { if (!cancelled) setLoading(false); });
+    return () => { cancelled = true; };
+  }, [isAuthenticated, riderFetch, attempt]);
 
   const s = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
@@ -100,27 +108,6 @@ export default function RmCashScreen() {
       fontSize: 14, color: colors.mutedForeground,
       fontFamily: "Roboto_400Regular", textAlign: "center",
     },
-    txCard: {
-      borderRadius: 14, backgroundColor: colors.cardOverlay,
-      borderWidth: 2, ...colors.glassEdge,
-      overflow: "hidden",
-    },
-    txRow: {
-      flexDirection: "row", alignItems: "center",
-      justifyContent: "space-between",
-      paddingVertical: 14, paddingHorizontal: 16,
-    },
-    txDivider: {
-      height: 1, backgroundColor: colors.outline, marginHorizontal: 16,
-    },
-    txName: {
-      fontSize: 14, color: colors.foreground,
-      fontFamily: "Roboto_700Bold",
-    },
-    txAmount: {
-      fontSize: 14, color: colors.rmCash,
-      fontFamily: "Roboto_700Bold",
-    },
     useBtn: {
       marginBottom: insets.bottom + 20,
       marginTop: 16,
@@ -143,10 +130,10 @@ export default function RmCashScreen() {
     <View style={s.container}>
       <DirtBackground />
       <View style={s.topBar}>
-        <Pressable accessibilityRole="button" style={s.backBtn} onPress={() => router.back()}>
+        <PressableScale style={s.backBtn} onPress={() => goBack(router)}>
           <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
           <Text style={s.backText}>Back</Text>
-        </Pressable>
+        </PressableScale>
       </View>
 
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 16 }}>
@@ -159,47 +146,36 @@ export default function RmCashScreen() {
         <View style={s.balanceCard}><GlassBlur />
           <Text style={s.balanceLabel}>Available Balance</Text>
           <Text style={s.balanceAmount}>
-            {loading ? "—" : `$${balance.toFixed(2)}`}
+            {loading || balance == null ? "—" : `$${balance.toFixed(2)}`}
           </Text>
+          {!loading && balance == null && isAuthenticated ? (
+            <PressableDim onPress={() => setAttempt(a => a + 1)} accessibilityRole="button" hitSlop={8} style={{ marginTop: 8 }}>
+              <Text style={{ fontSize: 13, color: colors.primaryText, fontFamily: "Roboto_600SemiBold", textAlign: "center" }}>
+                Couldn't load your balance. Tap to try again.
+              </Text>
+            </PressableDim>
+          ) : null}
         </View>
 
         <View style={s.sectionRow}>
           <Feather name="clock" size={13} color={colors.onGroundMuted} />
-          <Text style={s.sectionTitle}>Transaction History</Text>
+          <Text style={s.sectionTitle}>History</Text>
         </View>
 
-        {account?.email === "tnelson933@gmail.com" ? (
-          <View style={s.txCard}><GlassBlur />
-            {[
-              { name: "RM Fantasy Cash", amount: "+$15.47" },
-              { name: "Race Gas", amount: "+$15.00" },
-              { name: "RM Quick Cash", amount: "+$17.03" },
-            ].map((tx, i, arr) => (
-              <React.Fragment key={tx.name}>
-                <View style={s.txRow}>
-                  <Text style={s.txName}>{tx.name}</Text>
-                  <Text style={s.txAmount}>{tx.amount}</Text>
-                </View>
-                {i < arr.length - 1 && <View style={s.txDivider} />}
-              </React.Fragment>
-            ))}
-          </View>
-        ) : (
-          <View style={s.emptyCard}><GlassBlur />
-            <Feather name="inbox" size={32} color={colors.mutedForeground} style={{ opacity: 0.4 }} />
-            <Text style={s.emptyText}>
-              Your RM Cash history will appear here once you've earned credits
-            </Text>
-          </View>
-        )}
+        <View style={s.emptyCard}><GlassBlur />
+          <Feather name="inbox" size={32} color={colors.mutedForeground} style={{ opacity: 0.4 }} />
+          <Text style={s.emptyText}>
+            History isn't available yet. Your current balance is shown above.
+          </Text>
+        </View>
       </ScrollView>
 
       <Pressable accessibilityRole="button"
         style={({ pressed }) => [s.useBtn, pressed && { opacity: 0.85 }]}
-        onPress={() => Linking.openURL("https://www.rockymountainatvmc.com")}
+        onPress={() => void openInApp("https://www.rockymountainatvmc.com")}
       >
         <Text style={s.useBtnText}>Use your cash</Text>
-        <Feather name="external-link" size={16} color="#fff" />
+        <Feather name="shopping-bag" size={16} color="#fff" />
       </Pressable>
     </View>
   );

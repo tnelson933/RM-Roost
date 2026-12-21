@@ -7,62 +7,32 @@
 import { safeStorage, app } from "electron";
 import path from "path";
 import fs from "fs";
-import { migrateLegacyFeibotAddress } from "./settings-migrations";
+import { migrateSettings, type ConnectorSettings } from "./settings-migrations";
+import { builtInCloudUrl, migrateCloudUrl } from "./cloud-url";
+
+export type { ConnectorSettings, ReaderConfig, Hardware, ActiveTimingConfig } from "./settings-migrations";
 
 const SETTINGS_FILE = () => path.join(app.getPath("userData"), "connector-settings.json");
+const LAPTOP_KEY_FILE = () => path.join(app.getPath("userData"), "laptop.enc");
+// Older releases stored an organizer password and session; both are retired.
 const PASSWORD_FILE = () => path.join(app.getPath("userData"), "credentials.enc");
 const SESSION_FILE = () => path.join(app.getPath("userData"), "session.enc");
 
-export interface ConnectorSettings {
-  cloudUrl: string;
-  email: string;
-  clubId: number | null;
-  readerId: number | null;
-  readerToken: string | null;
-  readerName: string | null;
-  hardware: "impinj" | "zebra" | "generic" | "active_transponder" | null;
-  /** Impinj: last 6 MAC chars OR a full hostname/IP. Feibot: host/IP[:port]. */
-  hardwareAddress: string;
-  /** Reconnect hardware + cloud automatically when the app launches. */
-  autoConnect: boolean;
-  /** F2000 V3.2 active-transponder configuration. */
-  feibotChannel: number;
-  feibotPower: number;
-  feibotLoop1Enabled: boolean;
-  feibotLoop2Enabled: boolean;
+function defaultSettings(): ConnectorSettings {
+  return { cloudUrl: builtInCloudUrl(), email: "", clubId: null, clubName: "", readers: [], autoConnect: true };
 }
-
-const DEFAULT_SETTINGS: ConnectorSettings = {
-  cloudUrl: "",
-  email: "",
-  clubId: null,
-  readerId: null,
-  readerToken: null,
-  readerName: null,
-  hardware: null,
-  hardwareAddress: "",
-  autoConnect: true,
-  feibotChannel: 0,
-  feibotPower: 100,
-  feibotLoop1Enabled: true,
-  feibotLoop2Enabled: true,
-};
 
 export function loadSettings(): ConnectorSettings {
   try {
-    if (!fs.existsSync(SETTINGS_FILE())) return { ...DEFAULT_SETTINGS };
+    if (!fs.existsSync(SETTINGS_FILE())) return defaultSettings();
     const raw = JSON.parse(fs.readFileSync(SETTINGS_FILE(), "utf8"));
-    // Preserve existing installations while migrating both the former decoder
-    // hardware kind and its obsolete F2000 TCP port.
-    const hardware = raw.hardware === "mylaps" ? "active_transponder" : raw.hardware;
-    const hardwareAddress = migrateLegacyFeibotAddress(hardware, raw.hardwareAddress);
-    const migrated = hardware !== raw.hardware || hardwareAddress !== raw.hardwareAddress
-      ? { ...raw, hardware, hardwareAddress }
-      : raw;
-    if (migrated !== raw) fs.writeFileSync(SETTINGS_FILE(), JSON.stringify({ ...DEFAULT_SETTINGS, ...migrated }, null, 2), "utf8");
-    return { ...DEFAULT_SETTINGS, ...migrated };
+    // Empty or retired (former Replit) URLs move to the built-in cloud URL,
+    // and a single-reader file from an older release becomes a reader list.
+    const normalized = migrateSettings(raw, migrateCloudUrl);
+    fs.writeFileSync(SETTINGS_FILE(), JSON.stringify(normalized, null, 2), "utf8");
+    return normalized;
   } catch {
-    return { ...DEFAULT_SETTINGS };
+    return defaultSettings();
   }
 }
 
@@ -72,12 +42,13 @@ export function saveSettings(settings: ConnectorSettings): void {
 
 // ── Encrypted secrets ─────────────────────────────────────────────────────────
 
-function saveEncrypted(file: string, value: string): void {
-  if (!safeStorage.isEncryptionAvailable() || !value) return;
+function saveEncrypted(file: string, value: string): boolean {
+  if (!safeStorage.isEncryptionAvailable() || !value) return false;
   try {
     fs.writeFileSync(file, safeStorage.encryptString(value));
+    return true;
   } catch {
-    // non-fatal
+    return false;
   }
 }
 
@@ -90,22 +61,27 @@ function loadEncrypted(file: string): string | null {
   }
 }
 
-export function savePassword(password: string): void {
-  saveEncrypted(PASSWORD_FILE(), password);
+/** This laptop's key from pairing, encrypted with the OS keychain. */
+/** False when the OS keychain can't store it (the pairing wouldn't survive a restart). */
+export function saveLaptopKey(key: string): boolean {
+  return saveEncrypted(LAPTOP_KEY_FILE(), key);
 }
-export function loadPassword(): string | null {
-  return loadEncrypted(PASSWORD_FILE());
+export function loadLaptopKey(): string | null {
+  return loadEncrypted(LAPTOP_KEY_FILE());
+}
+export function clearLaptopKey(): void {
+  try { if (fs.existsSync(LAPTOP_KEY_FILE())) fs.unlinkSync(LAPTOP_KEY_FILE()); } catch { /* ignore */ }
 }
 
-export function saveSessionCookie(cookie: string): void {
-  saveEncrypted(SESSION_FILE(), cookie);
-}
-export function loadSessionCookie(): string | null {
-  return loadEncrypted(SESSION_FILE());
+/** Delete the organizer password and session older releases saved. */
+export function clearLegacyCredentials(): void {
+  for (const f of [PASSWORD_FILE(), SESSION_FILE()]) {
+    try { if (fs.existsSync(f)) fs.unlinkSync(f); } catch { /* ignore */ }
+  }
 }
 
 export function clearAll(): void {
-  for (const f of [PASSWORD_FILE(), SESSION_FILE(), SETTINGS_FILE()]) {
+  for (const f of [LAPTOP_KEY_FILE(), PASSWORD_FILE(), SESSION_FILE(), SETTINGS_FILE()]) {
     try {
       if (fs.existsSync(f)) fs.unlinkSync(f);
     } catch {

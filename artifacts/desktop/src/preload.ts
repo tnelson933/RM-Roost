@@ -6,6 +6,18 @@ import type {
   ActiveTransponderStatus,
   ActiveTransponderConfiguration,
   CloudCredentials,
+  NetworkInfo,
+  NetworkScanResult,
+  NetworkProbeResult,
+  RfidNetworkStatus,
+  RfidNetworkSettings,
+  RfidHardware,
+  ReaderStatus,
+  ReaderInput,
+  ReaderChanges,
+  TagWriterStatus,
+  TagWriterPort,
+  TagWriteResult,
 } from "./ipc-types";
 
 const electronAPI = {
@@ -55,6 +67,65 @@ const electronAPI = {
       const handler = (_: unknown, status: ActiveTransponderStatus) => cb(status);
       ipcRenderer.on("active-transponder:status", handler);
       return () => ipcRenderer.off("active-transponder:status", handler);
+    },
+  },
+
+  // USB tag writer: reads transponders set on it and changes their numbers.
+  tagWriter: {
+    listPorts: (): Promise<TagWriterPort[]> => ipcRenderer.invoke("tag-writer:listPorts"),
+    connect: (portPath: string): Promise<void> => ipcRenderer.invoke("tag-writer:connect", portPath),
+    disconnect: (): Promise<void> => ipcRenderer.invoke("tag-writer:disconnect"),
+    getStatus: (): Promise<TagWriterStatus> => ipcRenderer.invoke("tag-writer:getStatus"),
+    write: (from: string, to: string): Promise<TagWriteResult> => ipcRenderer.invoke("tag-writer:write", from, to),
+    onStatus: (cb: (status: TagWriterStatus) => void): (() => void) => {
+      const handler = (_: unknown, status: TagWriterStatus) => cb(status);
+      ipcRenderer.on("tag-writer:status", handler);
+      return () => ipcRenderer.off("tag-writer:status", handler);
+    },
+  },
+
+  // Several timing readers at once, each with its own id and name.
+  readers: {
+    list: (): Promise<ReaderStatus[]> => ipcRenderer.invoke("readers:list"),
+    add: (input: ReaderInput): Promise<ReaderStatus> => ipcRenderer.invoke("readers:add", input),
+    update: (id: string, changes: ReaderChanges): Promise<ReaderStatus> =>
+      ipcRenderer.invoke("readers:update", id, changes),
+    remove: (id: string): Promise<void> => ipcRenderer.invoke("readers:remove", id),
+    connect: (id: string): Promise<void> => ipcRenderer.invoke("readers:connect", id),
+    disconnect: (id: string): Promise<void> => ipcRenderer.invoke("readers:disconnect", id),
+    startTest: (id: string): Promise<void> => ipcRenderer.invoke("readers:startTest", id),
+    stopTest: (id: string): Promise<void> => ipcRenderer.invoke("readers:stopTest", id),
+    configure: (id: string, configuration: ActiveTransponderConfiguration): Promise<void> =>
+      ipcRenderer.invoke("readers:configure", id, configuration),
+    syncClock: (id: string): Promise<void> => ipcRenderer.invoke("readers:syncClock", id),
+    onStatus: (cb: (status: ReaderStatus) => void): (() => void) => {
+      const handler = (_: unknown, status: ReaderStatus) => cb(status);
+      ipcRenderer.on("readers:status", handler);
+      return () => ipcRenderer.off("readers:status", handler);
+    },
+    onChanged: (cb: (readers: ReaderStatus[]) => void): (() => void) => {
+      const handler = (_: unknown, readers: ReaderStatus[]) => cb(readers);
+      ipcRenderer.on("readers:changed", handler);
+      return () => ipcRenderer.off("readers:changed", handler);
+    },
+  },
+
+  network: {
+    getInfo: (): Promise<NetworkInfo> => ipcRenderer.invoke("network:getInfo"),
+    scan: (): Promise<NetworkScanResult> => ipcRenderer.invoke("network:scan"),
+    probe: (host: string): Promise<NetworkProbeResult> => ipcRenderer.invoke("network:probe", host),
+  },
+
+  rfidNetwork: {
+    getSettings: (): Promise<RfidNetworkSettings> => ipcRenderer.invoke("rfid-network:getSettings"),
+    getStatus: (): Promise<RfidNetworkStatus> => ipcRenderer.invoke("rfid-network:getStatus"),
+    connect: (address: string, hardware: RfidHardware): Promise<void> =>
+      ipcRenderer.invoke("rfid-network:connect", address, hardware),
+    disconnect: (): Promise<void> => ipcRenderer.invoke("rfid-network:disconnect"),
+    onStatus: (cb: (status: RfidNetworkStatus) => void): (() => void) => {
+      const handler = (_: unknown, status: RfidNetworkStatus) => cb(status);
+      ipcRenderer.on("rfid-network:status", handler);
+      return () => ipcRenderer.off("rfid-network:status", handler);
     },
   },
 

@@ -1,10 +1,43 @@
 import { Router } from "express";
+import { compCodeCheckLimit } from "../lib/routeLimits";
 import { db } from "@workspace/db";
-import { compCodesTable, eventsTable, ridersTable, clubsTable } from "@workspace/db";
-import { eq, and, isNull, sql } from "drizzle-orm";
+import { compCodesTable, eventsTable, ridersTable, clubsTable, registrationsTable } from "@workspace/db";
+import { eq, and, isNull } from "drizzle-orm";
 import crypto from "crypto";
 
 const router = Router();
+
+/** The club the caller is limited to (set by accessControl for organizers and staff; null = super_admin). */
+function scopedClubId(res: any): number | null {
+  const v = res.locals?.staffClubId;
+  return typeof v === "number" ? v : null;
+}
+
+/** 403s and returns false when the caller may not manage codes for this club. */
+function canManageClub(res: any, clubId: number | null | undefined): boolean {
+  const scope = scopedClubId(res);
+  if (scope !== null && clubId !== scope) {
+    res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+    return false;
+  }
+  return true;
+}
+
+/**
+ * True when the rider is visible to this club: added by the club (riders.club_id)
+ * or registered for any of the club's events. Mirrors getClubRiderIds in riders.ts.
+ */
+async function riderBelongsToClub(riderId: number, clubId: number): Promise<boolean> {
+  const [direct] = await db.select({ id: ridersTable.id }).from(ridersTable)
+    .where(and(eq(ridersTable.id, riderId), eq(ridersTable.clubId, clubId)))
+    .limit(1);
+  if (direct) return true;
+  const [reg] = await db.select({ id: registrationsTable.id }).from(registrationsTable)
+    .innerJoin(eventsTable, eq(registrationsTable.eventId, eventsTable.id))
+    .where(and(eq(registrationsTable.riderId, riderId), eq(eventsTable.clubId, clubId)))
+    .limit(1);
+  return !!reg;
+}
 
 function generateCode(): string {
   const chars = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
@@ -19,16 +52,16 @@ function generateCode(): string {
 // ── Organizer: generate discount codes for an event ──────────────────────────
 router.post("/events/:eventId/comp-codes", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const eventId = Number(req.params.eventId);
   const { amount, count, discountType = "fixed", maxUses, expiresAt, code: customCode } = req.body;
 
   if (!amount || Number(amount) <= 0) {
-    return res.status(400).json({ error: "amount required and must be > 0" });
+    return res.status(400).json({ error: "Enter an amount greater than $0." });
   }
   if (discountType === "percentage" && Number(amount) > 100) {
-    return res.status(400).json({ error: "Percentage discount cannot exceed 100%" });
+    return res.status(400).json({ error: "A percentage discount can't be more than 100%." });
   }
 
   const maxUsesNum = maxUses === -1 ? 999999 : Math.max(1, Number(maxUses) || 1);
@@ -38,12 +71,13 @@ router.post("/events/:eventId/comp-codes", async (req, res) => {
     .select({ id: eventsTable.id, clubId: eventsTable.clubId })
     .from(eventsTable)
     .where(eq(eventsTable.id, eventId));
-  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  if (!canManageClub(res, event.clubId)) return;
 
   // Custom code — create exactly one with the specified string
   if (customCode) {
     const codeStr = String(customCode).trim().toUpperCase();
-    if (!codeStr) return res.status(400).json({ error: "Code string cannot be empty" });
+    if (!codeStr) return res.status(400).json({ error: "Enter a code." });
     try {
       const [row] = await db.insert(compCodesTable).values({
         eventId,
@@ -57,7 +91,8 @@ router.post("/events/:eventId/comp-codes", async (req, res) => {
       }).returning({ code: compCodesTable.code });
       return res.status(201).json({ codes: row ? [row.code] : [], amount: Number(amount), discountType });
     } catch (err: any) {
-      if (err?.code === "23505") return res.status(409).json({ error: "A code with that string already exists" });
+      // The driver's error may be wrapped by the query builder.
+      if ((err?.code ?? err?.cause?.code) === "23505") return res.status(409).json({ error: "That code is already in use. Pick a different code." });
       throw err;
     }
   }
@@ -92,9 +127,12 @@ router.post("/events/:eventId/comp-codes", async (req, res) => {
 // ── Organizer: list discount codes for event ─────────────────────────────────
 router.get("/events/:eventId/comp-codes", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const eventId = Number(req.params.eventId);
+  const [ownerEvent] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!ownerEvent) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  if (!canManageClub(res, ownerEvent.clubId)) return;
   const codes = await db
     .select({
       id: compCodesTable.id,
@@ -135,7 +173,7 @@ router.get("/events/:eventId/comp-codes", async (req, res) => {
 // ── Shared helper: validate a resolved discount code row ──────────────────────
 function validateCodeRow(
   row: typeof compCodesTable.$inferSelect,
-  categoryId: number | null | undefined,
+  entryFeeCategoryId: number | null | undefined,
 ): { valid: false; error: string; status: number } | { valid: true; amount: number; discountType: string } {
   if (row.isActive === false) {
     return { valid: false, error: "This discount code is no longer active", status: 409 };
@@ -147,34 +185,35 @@ function validateCodeRow(
     return { valid: false, error: "This discount code has already been used", status: 409 };
   }
 
-  // Category check only applies when the caller passes a specific categoryId.
-  // When categoryId is null/undefined (e.g. entry-fee validation on the registration
-  // page), skip category enforcement — the entry fee has no purchase-option category.
-  if (categoryId != null) {
-    const catIds = (row.categoryIds as number[]) ?? [];
-    if (catIds.length > 0 && !catIds.includes(Number(categoryId))) {
-      return { valid: false, error: "This discount code is not valid for the selected category", status: 409 };
-    }
+  // Codes discount entry fees, so a code limited to categories is valid only when
+  // the event's entry-fee category is one of them (same rule as registration).
+  // The category comes from the event on the server, never from the request.
+  const catIds = ((row.categoryIds as number[]) ?? []).map(Number);
+  if (catIds.length > 0 && (entryFeeCategoryId == null || !catIds.includes(Number(entryFeeCategoryId)))) {
+    return { valid: false, error: "This discount code is not valid for this event's entry fee", status: 409 };
   }
 
   return { valid: true, amount: Number(row.amount), discountType: row.discountType };
 }
 
 // ── Public: validate discount code ───────────────────────────────────────────
-router.post("/public/events/:eventId/validate-comp-code", async (req, res) => {
+router.post("/public/events/:eventId/validate-comp-code", compCodeCheckLimit, async (req, res) => {
   const eventId = Number(req.params.eventId);
-  const { code, categoryId } = req.body;
-  if (!code) return res.status(400).json({ error: "code required" });
+  const { code } = req.body;
+  if (!code) return res.status(400).json({ error: "Enter a code." });
 
   const codeStr = String(code).trim().toUpperCase();
+
+  const [event] = await db.select({ clubId: eventsTable.clubId, entryFeeCategoryId: eventsTable.entryFeeCategoryId })
+    .from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event) return res.status(404).json({ valid: false, error: "That discount code isn't valid. Check the spelling and try again." });
 
   let [row] = await db.select().from(compCodesTable).where(
     and(eq(compCodesTable.eventId, eventId), eq(compCodesTable.code, codeStr))
   );
 
   if (!row) {
-    const [event] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
-    if (event?.clubId) {
+    if (event.clubId) {
       [row] = await db.select().from(compCodesTable).where(
         and(
           eq(compCodesTable.clubId, event.clubId),
@@ -185,9 +224,9 @@ router.post("/public/events/:eventId/validate-comp-code", async (req, res) => {
     }
   }
 
-  if (!row) return res.status(404).json({ valid: false, error: "Invalid discount code" });
+  if (!row) return res.status(404).json({ valid: false, error: "That discount code isn't valid. Check the spelling and try again." });
 
-  const result = validateCodeRow(row, categoryId);
+  const result = validateCodeRow(row, event.entryFeeCategoryId);
   if (!result.valid) {
     return res.status(result.status).json({ valid: false, error: result.error });
   }
@@ -197,14 +236,15 @@ router.post("/public/events/:eventId/validate-comp-code", async (req, res) => {
 // ── Organizer: get rider's current discount code ──────────────────────────────
 router.get("/clubs/:clubId/riders/:riderId/discount-code", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const clubId = Number(req.params.clubId);
+  if (!canManageClub(res, clubId)) return;
   const riderId = Number(req.params.riderId);
 
   const [rider] = await db.select({ firstName: ridersTable.firstName, lastName: ridersTable.lastName })
     .from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const [codeRow] = await db.select().from(compCodesTable).where(
     and(
@@ -231,20 +271,25 @@ router.get("/clubs/:clubId/riders/:riderId/discount-code", async (req, res) => {
 // ── Organizer: generate a rider-specific discount code ────────────────────────
 router.post("/clubs/:clubId/riders/:riderId/discount-code", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const clubId = Number(req.params.clubId);
+  if (!canManageClub(res, clubId)) return;
   const riderId = Number(req.params.riderId);
   const { amount } = req.body;
 
-  if (!amount || Number(amount) <= 0) return res.status(400).json({ error: "amount required and must be > 0" });
+  if (!amount || Number(amount) <= 0) return res.status(400).json({ error: "Enter an amount greater than $0." });
 
   const [club] = await db.select({ id: clubsTable.id }).from(clubsTable).where(eq(clubsTable.id, clubId));
-  if (!club) return res.status(404).json({ error: "Club not found" });
+  if (!club) return res.status(404).json({ error: "This club couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const [rider] = await db.select({ id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName })
     .from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const scope = scopedClubId(res);
+  if (scope !== null && !(await riderBelongsToClub(riderId, scope))) {
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
 
   // Check if an active (unused) code already exists
   const [existing] = await db.select().from(compCodesTable).where(
@@ -289,15 +334,16 @@ router.post("/clubs/:clubId/riders/:riderId/discount-code", async (req, res) => 
     }
   }
 
-  return res.status(500).json({ error: "Failed to generate a unique code, please try again" });
+  return res.status(500).json({ error: "Couldn't create a unique code. Try again." });
 });
 
 // ── Organizer: delete a rider's discount code ─────────────────────────────────
 router.delete("/clubs/:clubId/riders/:riderId/discount-code", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const clubId = Number(req.params.clubId);
+  if (!canManageClub(res, clubId)) return;
   const riderId = Number(req.params.riderId);
 
   const [existing] = await db.select({ id: compCodesTable.id }).from(compCodesTable).where(
@@ -308,7 +354,7 @@ router.delete("/clubs/:clubId/riders/:riderId/discount-code", async (req, res) =
     )
   );
 
-  if (!existing) return res.status(404).json({ error: "No discount code found for this rider" });
+  if (!existing) return res.status(404).json({ error: "This rider doesn't have a discount code yet. Generate one first." });
 
   await db.delete(compCodesTable).where(eq(compCodesTable.id, existing.id));
 

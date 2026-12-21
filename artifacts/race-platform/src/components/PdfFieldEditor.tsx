@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from "react";
 import { Button } from "@/components/ui/button";
-import { Save, User, Mail, Calendar, PenLine, Trash2, MousePointer } from "lucide-react";
+import { Save, User, Mail, Calendar, PenLine, Trash2, MousePointer, Flag } from "lucide-react";
 import { loadPdfJs, PDF_JS_WORKER_URL } from "@/lib/pdfJs";
+import { responseErrorMessage } from "@/lib/friendlyErrors";
 
-export type FieldType = "name" | "email" | "date" | "signature";
+export type FieldType = "name" | "email" | "date" | "signature" | "event_name";
 
 export interface WaiverField {
   id: string;
@@ -13,6 +14,8 @@ export interface WaiverField {
   y: number;
   width: number;
   height: number;
+  /** Set on a signed copy: what was filled in when it was signed (event name). */
+  value?: string;
 }
 
 const FIELD_META: Record<FieldType, { label: string; color: string; icon: React.ReactNode }> = {
@@ -20,6 +23,7 @@ const FIELD_META: Record<FieldType, { label: string; color: string; icon: React.
   email:     { label: "Rider Email",  color: "#8b5cf6", icon: <Mail size={12} /> },
   date:      { label: "Date Signed",  color: "#10b981", icon: <Calendar size={12} /> },
   signature: { label: "Signature",    color: "#ef4444", icon: <PenLine size={12} /> },
+  event_name: { label: "Event Name",  color: "#d97706", icon: <Flag size={12} /> },
 };
 
 const DEFAULT_SIZES: Record<FieldType, { w: number; h: number }> = {
@@ -27,6 +31,7 @@ const DEFAULT_SIZES: Record<FieldType, { w: number; h: number }> = {
   email:     { w: 0.30, h: 0.038 },
   date:      { w: 0.18, h: 0.038 },
   signature: { w: 0.30, h: 0.065 },
+  event_name: { w: 0.40, h: 0.038 },
 };
 
 interface PageDim { width: number; height: number }
@@ -64,7 +69,7 @@ export function PdfFieldEditor({ url, initialFields = [], onSave, onCancel }: Pr
         if (!lib.GlobalWorkerOptions.workerSrc)
           lib.GlobalWorkerOptions.workerSrc = PDF_JS_WORKER_URL;
         const resp = await fetch(url, { credentials: "include" });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        if (!resp.ok) throw new Error(responseErrorMessage(resp.status));
         const data = await resp.arrayBuffer();
         if (dead) return;
         const doc = await lib.getDocument({ data }).promise;
@@ -73,7 +78,7 @@ export function PdfFieldEditor({ url, initialFields = [], onSave, onCancel }: Pr
         setNumPages(doc.numPages);
         setLoading(false);
       } catch (e: any) {
-        if (!dead) { setPdfError("Could not load PDF."); setLoading(false); }
+        if (!dead) { setPdfError(navigator.onLine === false ? "The PDF viewer needs an internet connection. Connect to the internet, then open this again." : "Could not load PDF."); setLoading(false); }
       }
     })();
     return () => { dead = true; };

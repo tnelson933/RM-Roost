@@ -1,3 +1,6 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { birthDateProblem } from "@/lib/clock";
+import { PressableScale } from "@/components/PressableScale";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -6,7 +9,6 @@ import {
   ActivityIndicator,
   KeyboardAvoidingView,
   Platform,
-  Pressable,
   ScrollView,
   StyleSheet,
   Text,
@@ -21,6 +23,8 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
+import { goBack } from "@/lib/navigation";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 
 const BIKE_BRANDS = [
   { name: "KTM",       color: "#FF6600", text: "#ffffff" },
@@ -36,6 +40,7 @@ const BIKE_BRANDS = [
 export default function NewRiderScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const colors = useColors();
   const { riderFetch, refreshProfiles } = useRiderAuth();
 
@@ -64,6 +69,12 @@ export default function NewRiderScreen() {
       setError("First and last name are required");
       return;
     }
+    // The field is typed as MM/DD/YYYY; the check reads the stored YYYY-MM-DD shape.
+    const dobProblem = birthDateProblem(birthDateToStored(form.dateOfBirth));
+    if (dobProblem) {
+      setError(dobProblem.startsWith("Enter the birth date") ? "Enter the birth date as MM/DD/YYYY, for example 04/30/2012." : dobProblem);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -85,13 +96,13 @@ export default function NewRiderScreen() {
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error((data as any).error ?? `Error ${res.status}`);
+        throw new Error((data as any).error ?? `Couldn't create this rider (error ${res.status}). Try again.`);
       }
       await refreshProfiles();
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-      router.back();
+      goBack(router);
     } catch (e: any) {
-      setError(e.message);
+      setError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : e.message);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setSaving(false);
@@ -141,7 +152,7 @@ export default function NewRiderScreen() {
     scrollContent: {
       paddingHorizontal: 16,
       paddingTop: 16,
-      paddingBottom: insets.bottom + 32,
+      paddingBottom: bottomSpace,
       gap: 16,
     },
     section: {
@@ -262,17 +273,17 @@ export default function NewRiderScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()} disabled={saving}>
+        <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)} disabled={saving}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
+        </PressableScale>
         <Text style={s.headerTitle}>New Rider Profile</Text>
-        <Pressable accessibilityRole="button" style={s.createBtn} onPress={handleCreate} disabled={saving}>
+        <PressableScale accessibilityRole="button" style={s.createBtn} onPress={handleCreate} disabled={saving}>
           {saving ? (
             <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
           ) : (
             <Text style={s.createBtnText}>Create</Text>
           )}
-        </Pressable>
+        </PressableScale>
       </View>
 
       <KeyboardAvoidingView
@@ -415,7 +426,7 @@ export default function NewRiderScreen() {
                 {BIKE_BRANDS.map((brand) => {
                   const selected = form.bikeManufacturer === brand.name;
                   return (
-                    <Pressable accessibilityRole="button" accessibilityState={{ selected: selected }}
+                    <PressableScale accessibilityRole="button" accessibilityState={{ selected: selected }}
                       key={brand.name}
                       style={[
                         s.brandBtn,
@@ -436,7 +447,7 @@ export default function NewRiderScreen() {
                       >
                         {brand.name}
                       </Text>
-                    </Pressable>
+                    </PressableScale>
                   );
                 })}
               </View>
@@ -498,7 +509,7 @@ export default function NewRiderScreen() {
 
           <Text style={s.note}>
             After creating the profile, you can add your address, emergency contact,
-            RFID transponder, and Active Timing transponder number from the profile detail screen.
+            RFID transponder, and RM TrackR Transponder number from the profile detail screen.
           </Text>
         </KeyboardAwareScrollView>
       </KeyboardAvoidingView>

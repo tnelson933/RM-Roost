@@ -1,13 +1,28 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { seriesTable, seriesPointsTable, raceResultsTable, ridersTable, eventsTable, motosTable, registrationsTable, pointsTablesTable, clubsTable, eventPublicationTable } from "@workspace/db";
+import { seriesTable, eventsTable, registrationsTable, clubsTable } from "@workspace/db";
 import { eq, inArray, and } from "drizzle-orm";
+import { computeSeriesStandings } from "../lib/seriesStandings";
+import { scoringTableUsable } from "../lib/scoringTables";
+import { recalculateSeriesPoints } from "../services/scoring/points";
+import { SCORING_STYLE_MISMATCH, seriesMismatchesEvents } from "../lib/seriesScoringMatch";
+import { getStaffClubId } from "../middleware/staffClub";
 
 const router = Router();
 
-function getStaffClubId(res: any): number | null {
-  const v = res.locals?.staffClubId;
-  return typeof v === "number" ? v : null;
+/** Event ids without duplicates (a duplicate would count an event twice). */
+function uniqueIds(ids: unknown): number[] {
+  return Array.isArray(ids) ? [...new Set(ids.map(Number).filter(Number.isFinite))] : [];
+}
+
+/** Event IDs from `eventIds` that don't belong to `clubId` (a series may only use its own club's events). */
+async function foreignEventIds(eventIds: unknown, clubId: number): Promise<number[]> {
+  if (!Array.isArray(eventIds) || eventIds.length === 0) return [];
+  const ids = eventIds.map(Number);
+  const rows = await db.select({ id: eventsTable.id, clubId: eventsTable.clubId })
+    .from(eventsTable).where(inArray(eventsTable.id, ids));
+  const own = new Set(rows.filter(r => r.clubId === clubId).map(r => r.id));
+  return ids.filter(id => !own.has(id));
 }
 
 router.get("/series", async (req, res) => {
@@ -22,7 +37,13 @@ router.post("/series", async (req, res) => {
   const staffCId = getStaffClubId(res);
   const { name, clubId: rawClubId, season, classes, pointsSystem, scoringTableId, eventIds } = req.body;
   const clubId = staffCId !== null ? staffCId : rawClubId;
-  if (!name || !clubId || !season) return res.status(400).json({ error: "name, clubId, season required" });
+  if (!name || !clubId || !season) return res.status(400).json({ error: "Enter a series name and season." });
+  if (!(await scoringTableUsable(scoringTableId, Number(clubId)))) return res.status(400).json({ error: "That scoring table isn't available to this club." });
+  const foreignOnCreate = await foreignEventIds(eventIds, Number(clubId));
+  if (foreignOnCreate.length > 0) return res.status(400).json({ error: `Events ${foreignOnCreate.join(", ")} don't belong to this club.` });
+  if (await seriesMismatchesEvents(null, Number(clubId), scoringTableId, uniqueIds(eventIds))) {
+    return res.status(400).json({ error: SCORING_STYLE_MISMATCH });
+  }
   const [series] = await db.insert(seriesTable).values({
     name,
     clubId,
@@ -30,7 +51,7 @@ router.post("/series", async (req, res) => {
     classes: classes || [],
     pointsSystem: pointsSystem || "standard",
     scoringTableId: scoringTableId ?? null,
-    eventIds: eventIds || [],
+    eventIds: uniqueIds(eventIds),
   }).returning();
   return res.status(201).json({ ...series, createdAt: series.createdAt.toISOString() });
 });
@@ -39,27 +60,27 @@ router.patch("/series/:seriesId", async (req, res) => {
   const seriesId = Number(req.params.seriesId);
 
   const [existingSeries] = await db.select().from(seriesTable).where(eq(seriesTable.id, seriesId));
-  if (!existingSeries) return res.status(404).json({ error: "Not found" });
+  if (!existingSeries) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const staffCId = getStaffClubId(res);
-  if (staffCId !== null && existingSeries.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+  if (staffCId !== null && existingSeries.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
 
   const { name, season, classes, scoringTableId, eventIds } = req.body;
 
-  // Validate events match scoring format when eventIds is being updated
-  if (eventIds !== undefined && eventIds.length > 0) {
-    const tableId = scoringTableId !== undefined ? (scoringTableId ?? null) : existingSeries.scoringTableId;
+  const foreignOnUpdate = await foreignEventIds(eventIds, existingSeries.clubId);
+  if (foreignOnUpdate.length > 0) return res.status(400).json({ error: `Events ${foreignOnUpdate.join(", ")} don't belong to this club.` });
 
-    if (tableId) {
-      const events = await db.select({ id: eventsTable.id, scoringTableId: eventsTable.scoringTableId })
-        .from(eventsTable).where(inArray(eventsTable.id, eventIds));
-      const mismatched = events.filter(e => e.scoringTableId !== tableId);
-      if (mismatched.length > 0) {
-        const mismatchedIds = mismatched.map(e => e.id).join(", ");
-        return res.status(400).json({
-          error: `Events ${mismatchedIds} use a different scoring format than this series. All events in a series must use the same scoring format.`,
-        });
-      }
+  if (scoringTableId !== undefined && !(await scoringTableUsable(scoringTableId, existingSeries.clubId))) {
+    return res.status(400).json({ error: "That scoring table isn't available to this club." });
+  }
+
+  // Every event that counts toward the series (listed or linked per class)
+  // must be scored the same way, whether the events or the table change.
+  if (eventIds !== undefined || scoringTableId !== undefined) {
+    const nextTable = scoringTableId !== undefined ? (scoringTableId ?? null) : existingSeries.scoringTableId;
+    const nextEvents = eventIds !== undefined ? uniqueIds(eventIds) : uniqueIds(existingSeries.eventIds);
+    if (await seriesMismatchesEvents(seriesId, existingSeries.clubId, nextTable, nextEvents)) {
+      return res.status(400).json({ error: SCORING_STYLE_MISMATCH });
     }
   }
 
@@ -68,148 +89,25 @@ router.patch("/series/:seriesId", async (req, res) => {
   if (season !== undefined) updates.season = season;
   if (classes !== undefined) updates.classes = classes;
   if (scoringTableId !== undefined) updates.scoringTableId = scoringTableId ?? null;
-  if (eventIds !== undefined) updates.eventIds = eventIds;
+  if (eventIds !== undefined) updates.eventIds = uniqueIds(eventIds);
 
   const [updated] = await db.update(seriesTable).set(updates as any).where(eq(seriesTable.id, seriesId)).returning();
-  if (!updated) return res.status(404).json({ error: "Not found" });
+  if (!updated) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  // Events or scoring changed: rebuild the stored series points.
+  if (eventIds !== undefined || scoringTableId !== undefined || classes !== undefined) {
+    await recalculateSeriesPoints([seriesId]);
+  }
   return res.json({ ...updated, createdAt: updated.createdAt.toISOString() });
 });
 
 router.get("/series/:seriesId/leaderboard", async (req, res) => {
   const seriesId = Number(req.params.seriesId);
   const [series] = await db.select().from(seriesTable).where(eq(seriesTable.id, seriesId));
-  if (!series) return res.status(404).json({ error: "Not found" });
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
-  const staffCId = getStaffClubId(res);
-  if (staffCId !== null && series.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
-
-  const eventIds = series.eventIds as number[];
-  if (eventIds.length === 0) return res.json([]);
-
-  const events = await db.select({ id: eventsTable.id, name: eventsTable.name })
-    .from(eventsTable)
-    .where(inArray(eventsTable.id, eventIds));
-  const eventNameMap: Record<number, string> = {};
-  events.forEach(e => { eventNameMap[e.id] = e.name; });
-
-  const allMotos = await db.select()
-    .from(motosTable)
-    .where(and(inArray(motosTable.eventId, eventIds), eq(motosTable.status, "completed")));
-
-  if (allMotos.length === 0) return res.json([]);
-
-  const motoIds = allMotos.map(m => m.id);
-
-  const allResults = await db.select({
-    motoId: raceResultsTable.motoId,
-    riderId: raceResultsTable.riderId,
-    riderName: ridersTable.firstName,
-    riderLastName: ridersTable.lastName,
-    raceClass: raceResultsTable.raceClass,
-    position: raceResultsTable.position,
-    points: raceResultsTable.points,
-    dnf: raceResultsTable.dnf,
-    dns: raceResultsTable.dns,
-  })
-    .from(raceResultsTable)
-    .leftJoin(ridersTable, eq(raceResultsTable.riderId, ridersTable.id))
-    .where(inArray(raceResultsTable.motoId, motoIds));
-
-  type MotoEntry = { moto: typeof allMotos[0]; results: typeof allResults };
-  const classByEvent: Record<string, Record<number, MotoEntry[]>> = {};
-
-  for (const moto of allMotos) {
-    const cls = moto.raceClass ?? "";
-    if (!classByEvent[cls]) classByEvent[cls] = {};
-    if (!classByEvent[cls][moto.eventId]) classByEvent[cls][moto.eventId] = [];
-    const motoResults = allResults.filter(r => r.motoId === moto.id);
-    classByEvent[cls][moto.eventId].push({ moto, results: motoResults });
-  }
-
-  const standings: Array<{
-    position: number;
-    riderId: number;
-    riderName: string;
-    raceClass: string;
-    totalScore: number;
-    eventsEntered: number;
-    events: Array<{ eventId: number; eventName: string; eventScore: number; attended: boolean; motos: number[] }>;
-  }> = [];
-
-  for (const [raceClass, eventMap] of Object.entries(classByEvent)) {
-    const riderNames: Record<number, string> = {};
-    for (const motoEntries of Object.values(eventMap)) {
-      for (const { results } of motoEntries) {
-        for (const r of results) {
-          riderNames[r.riderId] = `${r.riderName ?? ""} ${r.riderLastName ?? ""}`.trim();
-        }
-      }
-    }
-    const allRiderIds = Object.keys(riderNames).map(Number);
-
-    const classRows: typeof standings = [];
-
-    for (const riderId of allRiderIds) {
-      let totalScore = 0;
-      let eventsEntered = 0;
-      const eventBreakdowns: typeof standings[0]["events"] = [];
-
-      for (const eventId of eventIds) {
-        const motoEntries = eventMap[eventId];
-        if (!motoEntries || motoEntries.length === 0) continue;
-
-        const sortedMotos = [...motoEntries].sort((a, b) => (a.moto.motoNumber ?? 0) - (b.moto.motoNumber ?? 0));
-
-        let eventScore = 0;
-        const motoPositions: number[] = [];
-        let attended = false;
-
-        for (const { results } of sortedMotos) {
-          const result = results.find(r => r.riderId === riderId);
-          if (result) {
-            attended = true;
-            const pts = (result.dnf || result.dns) ? 0 : (result.points ?? 0);
-            eventScore += pts;
-            motoPositions.push(pts);
-          } else {
-            motoPositions.push(0);
-          }
-        }
-
-        if (attended) eventsEntered++;
-        totalScore += eventScore;
-        eventBreakdowns.push({
-          eventId,
-          eventName: eventNameMap[eventId] ?? `Event ${eventId}`,
-          eventScore,
-          attended,
-          motos: motoPositions,
-        });
-      }
-
-      classRows.push({
-        position: 0,
-        riderId,
-        riderName: riderNames[riderId],
-        raceClass,
-        totalScore,
-        eventsEntered,
-        events: eventBreakdowns,
-      });
-    }
-
-    classRows.sort((a, b) => b.totalScore - a.totalScore);
-    classRows.forEach((row, idx) => {
-      if (idx > 0 && row.totalScore === classRows[idx - 1].totalScore) {
-        row.position = classRows[idx - 1].position;
-      } else {
-        row.position = idx + 1;
-      }
-    });
-
-    standings.push(...classRows);
-  }
-
+  // Public (embed widgets): finished races count, each class flagged official
+  // once all its races are finalized. Same rules as the stored series points.
+  const { standings } = await computeSeriesStandings(series);
   return res.json(standings);
 });
 
@@ -218,8 +116,9 @@ router.post("/series/:seriesId/recalculate", async (req, res) => {
   const staffCId = getStaffClubId(res);
   if (staffCId !== null) {
     const [series] = await db.select({ clubId: seriesTable.clubId }).from(seriesTable).where(eq(seriesTable.id, seriesId));
-    if (!series || series.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+    if (!series || series.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   }
+  await recalculateSeriesPoints([seriesId]);
   return res.json({ ok: true });
 });
 
@@ -258,21 +157,12 @@ router.get("/public/series", async (req, res) => {
 router.get("/public/series/:seriesId", async (req, res) => {
   const seriesId = Number(req.params.seriesId);
   const [series] = await db.select().from(seriesTable).where(eq(seriesTable.id, seriesId));
-  if (!series) return res.status(404).json({ error: "Not found" });
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const allEventIds = series.eventIds as number[];
 
-  // Only expose events that have been published
-  const publishedRows = allEventIds.length > 0
-    ? await db.select({ eventId: eventPublicationTable.eventId })
-        .from(eventPublicationTable)
-        .where(and(
-          inArray(eventPublicationTable.eventId, allEventIds),
-          eq(eventPublicationTable.published, true),
-        ))
-    : [];
-  const publishedIds = new Set(publishedRows.map(r => r.eventId));
-  const eventIds = allEventIds.filter(id => publishedIds.has(id));
+  // Every event in the series is listed; results inside are marked official or not.
+  const eventIds = allEventIds;
 
   const eventsData = eventIds.length > 0
     ? await db.select({
@@ -282,10 +172,12 @@ router.get("/public/series/:seriesId", async (req, res) => {
         status: eventsTable.status,
         location: eventsTable.location,
         state: eventsTable.state,
+        isTest: eventsTable.isTest,
       }).from(eventsTable).where(inArray(eventsTable.id, eventIds))
     : [];
 
-  const eventMap = new Map(eventsData.map(e => [e.id, e]));
+  // Draft events aren't announced yet and test events never are: keep them off the public page.
+  const eventMap = new Map(eventsData.filter(e => e.status !== "draft" && !e.isTest).map(({ isTest: _t, ...e }) => [e.id, e]));
   const sortedEvents = eventIds.map(id => eventMap.get(id)).filter(Boolean);
 
   return res.json({
@@ -302,109 +194,10 @@ router.get("/public/series/:seriesId", async (req, res) => {
 router.get("/public/series/:seriesId/standings", async (req, res) => {
   const seriesId = Number(req.params.seriesId);
   const [series] = await db.select().from(seriesTable).where(eq(seriesTable.id, seriesId));
-  if (!series) return res.status(404).json({ error: "Not found" });
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
-  const allEventIds = series.eventIds as number[];
-  if (allEventIds.length === 0) return res.json([]);
-
-  // Only include events that have been published
-  const publishedRows = await db.select({ eventId: eventPublicationTable.eventId })
-    .from(eventPublicationTable)
-    .where(and(
-      inArray(eventPublicationTable.eventId, allEventIds),
-      eq(eventPublicationTable.published, true),
-    ));
-  const publishedIds = new Set(publishedRows.map(r => r.eventId));
-  const eventIds = allEventIds.filter(id => publishedIds.has(id));
-  if (eventIds.length === 0) return res.json([]);
-
-  const events = await db.select({ id: eventsTable.id, name: eventsTable.name })
-    .from(eventsTable).where(inArray(eventsTable.id, eventIds));
-  const eventNameMap: Record<number, string> = {};
-  events.forEach(e => { eventNameMap[e.id] = e.name; });
-
-  const allMotos = await db.select().from(motosTable)
-    .where(and(inArray(motosTable.eventId, eventIds), eq(motosTable.status, "completed")));
-
-  if (allMotos.length === 0) return res.json([]);
-
-  const motoIds = allMotos.map(m => m.id);
-  const allResults = await db.select({
-    motoId: raceResultsTable.motoId,
-    riderId: raceResultsTable.riderId,
-    riderName: ridersTable.firstName,
-    riderLastName: ridersTable.lastName,
-    raceClass: raceResultsTable.raceClass,
-    position: raceResultsTable.position,
-    points: raceResultsTable.points,
-    dnf: raceResultsTable.dnf,
-    dns: raceResultsTable.dns,
-  }).from(raceResultsTable)
-    .leftJoin(ridersTable, eq(raceResultsTable.riderId, ridersTable.id))
-    .where(inArray(raceResultsTable.motoId, motoIds));
-
-  type MotoEntry = { moto: typeof allMotos[0]; results: typeof allResults };
-  const classByEvent: Record<string, Record<number, MotoEntry[]>> = {};
-
-  for (const moto of allMotos) {
-    const cls = moto.raceClass ?? "";
-    if (!classByEvent[cls]) classByEvent[cls] = {};
-    if (!classByEvent[cls][moto.eventId]) classByEvent[cls][moto.eventId] = [];
-    classByEvent[cls][moto.eventId].push({ moto, results: allResults.filter(r => r.motoId === moto.id) });
-  }
-
-  const standings: Array<{
-    position: number; riderId: number; riderName: string; raceClass: string;
-    totalScore: number; eventsEntered: number; amaNumber: string | null; bikeBrand: string | null;
-    events: Array<{ eventId: number; eventName: string; eventScore: number; attended: boolean; motos: number[]; finishPositions: (number | null)[] }>;
-  }> = [];
-
-  for (const [raceClass, eventMap] of Object.entries(classByEvent)) {
-    const riderNames: Record<number, string> = {};
-    for (const motoEntries of Object.values(eventMap)) {
-      for (const { results } of motoEntries) {
-        for (const r of results) {
-          riderNames[r.riderId] = `${r.riderName ?? ""} ${r.riderLastName ?? ""}`.trim();
-        }
-      }
-    }
-    const allRiderIds = Object.keys(riderNames).map(Number);
-    const classRows: typeof standings = [];
-
-    for (const riderId of allRiderIds) {
-      let totalScore = 0; let eventsEntered = 0;
-      const eventBreakdowns: typeof standings[0]["events"] = [];
-      for (const eventId of eventIds) {
-        const motoEntries = eventMap[eventId];
-        if (!motoEntries?.length) continue;
-        const sortedMotos = [...motoEntries].sort((a, b) => (a.moto.motoNumber ?? 0) - (b.moto.motoNumber ?? 0));
-        let eventScore = 0; const motoPositions: number[] = []; const finishPositions: (number | null)[] = []; let attended = false;
-        for (const { results } of sortedMotos) {
-          const result = results.find(r => r.riderId === riderId);
-          if (result) {
-            attended = true;
-            const pts = (result.dnf || result.dns) ? 0 : (result.points ?? 0);
-            eventScore += pts;
-            motoPositions.push(pts);
-            finishPositions.push(result.dnf || result.dns ? null : (result.position ?? null));
-          } else {
-            motoPositions.push(0);
-            finishPositions.push(null);
-          }
-        }
-        if (attended) eventsEntered++;
-        totalScore += eventScore;
-        eventBreakdowns.push({ eventId, eventName: eventNameMap[eventId] ?? `Event ${eventId}`, eventScore, attended, motos: motoPositions, finishPositions });
-      }
-      classRows.push({ position: 0, riderId, riderName: riderNames[riderId], raceClass, totalScore, eventsEntered, amaNumber: null, bikeBrand: null, events: eventBreakdowns });
-    }
-
-    classRows.sort((a, b) => b.totalScore - a.totalScore);
-    classRows.forEach((row, idx) => {
-      row.position = (idx > 0 && row.totalScore === classRows[idx - 1].totalScore) ? classRows[idx - 1].position : idx + 1;
-    });
-    standings.push(...classRows);
-  }
+  const { standings: rows, eventIds } = await computeSeriesStandings(series);
+  const standings = rows.map(row => ({ ...row, amaNumber: null as string | null, bikeBrand: null as string | null }));
 
   const allRiderIds = [...new Set(standings.map(s => s.riderId))];
   if (allRiderIds.length > 0) {

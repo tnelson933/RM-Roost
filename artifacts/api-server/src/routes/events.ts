@@ -1,60 +1,52 @@
-import { Router, type Response } from "express";
+import { geocodeTrack } from "../lib/geocodeTrack";
+import { EVENT_COORDS_INVALID, eventLocationProblem, readCoordsInput } from "../lib/eventLocation";
+import { copyTrackCourseToEvent, resolveTrackId } from "../lib/trackCourse";
+import { scoringTableUsable } from "../lib/scoringTables";
+import { checkEventName, validateEventInput } from "../lib/validateInput";
+import { normalizeRidersPerGroup } from "../lib/teams";
+import { advanceEventStatuses } from "../lib/eventStatus";
+import { eventToday, registrationCloseToSave } from "@workspace/api-zod";
+import { Router } from "express";
 import { db } from "@workspace/db";
-import { eventsTable, clubsTable, registrationsTable, ridersTable, raceResultsTable, motosTable, eventPublicationTable, discountCategoriesTable, checkinsTable, rfidAssignmentsTable, lapCrossingsTable, compCodesTable, enduroTimeChecksTable } from "@workspace/db";
-import { eq, and, sql, inArray } from "drizzle-orm";
-import { sendStatsEmail } from "../lib/email";
-import { normalizeState } from "../utils/normalizeState";
+import { eventsTable, clubsTable, registrationsTable, raceResultsTable, motosTable, eventPublicationTable, discountCategoriesTable, checkinsTable, rfidAssignmentsTable, lapCrossingsTable, splitCrossingsTable, compCodesTable, enduroTimeChecksTable, enduroCheckpointArrivalsTable, eventReaderAssignmentsTable, liabilityWaiverSignaturesTable } from "@workspace/db";
+import { eq, and, sql, inArray, isNull, ne, desc } from "drizzle-orm";
+import { normalizeEventPurchaseOptions } from "../lib/rmTrackr";
+import { clubBuiltInPrice, eventTrackrPrice } from "../lib/sellItems";
+import { normalizeState } from "../lib/normalizeState";
+import { quickCheckinRequirements } from "../lib/quickCheckinRequirements";
+import { missingWaiverSetup } from "../lib/waiverSettings";
+import { callerOwnsClub } from "../middleware/accessControl";
+import { defaultTimingTechnology, eventTimingTags, eventsTimingTags, normalizeTimingTechnology } from "../lib/eventTimingTags";
+import { cardPaymentsBlocked } from "../lib/stripePayments";
+import { scoringFormatChanged } from "@workspace/race-day-engine/points";
+import { eventMismatchesSeries, seriesIdsInMap, seriesOfEvent } from "../lib/seriesScoringMatch";
+
+// Named after the event form's own fields, so the organizer knows what to change (QA WEB-SER-02).
+const EVENT_SCORING_MISMATCH =
+  "This event's Scoring Format doesn't match a series its classes count toward. Set Scoring Format to the one the series uses, or untick that series on the classes, then save again.";
+import { getStaffClubId } from "../middleware/staffClub";
 
 const router = Router();
-const normalizeTimingTechnology = (value: unknown) =>
-  value === "mylaps" || value === "active_transponder" ? "active_transponder" : "rfid";
-
-/** Returns the staff user's club restriction, or null for organizer/admin. */
-function getStaffClubId(res: Response): number | null {
-  const id = res.locals.staffClubId;
-  return typeof id === "number" ? id : null;
+/** A new event's timing technology: the club's most recent event's, else RM TrackR. */
+async function clubDefaultTimingTechnology(clubId: number) {
+  const [last] = await db.select({ timingTechnology: eventsTable.timingTechnology })
+    .from(eventsTable).where(eq(eventsTable.clubId, clubId))
+    .orderBy(desc(eventsTable.createdAt), desc(eventsTable.id)).limit(1);
+  return defaultTimingTechnology(last?.timingTechnology);
 }
 
-type EventRow = { id: number; date: string; endDate?: string | null; status: string; registrationOpen: string | null; registrationClose: string | null };
-
-function computeAutoStatus(event: EventRow): string | null {
-  const now = new Date();
-  const { status, registrationOpen, registrationClose } = event;
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
-  // Never regress from completed
-  if (status === "completed") return null;
-
-  // Auto-complete race_day events whose last day has already passed
-  if (status === "race_day") {
-    const lastDayStr = event.endDate ? String(event.endDate).substring(0, 10) : (event.date ? String(event.date).substring(0, 10) : null);
-    if (lastDayStr && lastDayStr < todayStr) return "completed";
-    return null;
-  }
-
-  // If today is on or after the event start date, jump straight to race_day.
-  // An event on race day should never stay stuck in registration_open/closed.
-  const eventDateStr = event.date ? String(event.date).substring(0, 10) : null;
-  if (eventDateStr && eventDateStr <= todayStr) return "race_day";
-
-  // Pre-race: manage the registration window
-  if (status === "draft") {
-    if (registrationOpen && now >= new Date(registrationOpen)) return "registration_open";
-  }
-  if (status === "registration_open") {
-    if (registrationClose && now >= new Date(registrationClose)) return "registration_closed";
-  }
-
-  return null;
-}
+type EventRow = { id: number; date: string; endDate?: string | null; status: string; registrationOpen: string | null; registrationClose: string | null; state?: string | null; trackLat?: number | null; trackLng?: number | null };
 
 // Recompute the correct status from scratch based on date + registration window.
-function computeCorrectStatus(event: EventRow): string | null {
+function computeCorrectStatus(event: EventRow, rescheduled = false): string | null {
   const { status, registrationOpen, registrationClose } = event;
-  if (!["draft", "registration_open", "registration_closed", "race_day"].includes(status)) return null;
+  // A completed event only reopens when the organizer moves its date: e.g. a
+  // test event, or a rain-out rescheduled for a later day.
+  const recheckable = rescheduled ? ["draft", "registration_open", "registration_closed", "race_day", "completed"] : ["draft", "registration_open", "registration_closed", "race_day"];
+  if (!recheckable.includes(status)) return null;
 
   const now = new Date();
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+  const todayStr = eventToday(event, now);
   const eventDateStr = event.date ? String(event.date).substring(0, 10) : null;
   const lastDayStr = event.endDate ? String(event.endDate).substring(0, 10) : eventDateStr;
 
@@ -72,28 +64,14 @@ function computeCorrectStatus(event: EventRow): string | null {
       correct = "registration_closed";
     }
   } else {
-    correct = "draft";
+    // A rescheduled, already-published event stays visible to its riders.
+    correct = status === "completed" ? "registration_closed" : "draft";
   }
 
   return correct !== status ? correct : null;
 }
 
-async function advanceStatuses(events: EventRow[]): Promise<Map<number, string>> {
-  const updates = new Map<number, string>();
-  for (const e of events) {
-    const next = computeAutoStatus(e);
-    if (next) updates.set(e.id, next);
-  }
-  if (updates.size > 0) {
-    const ids = [...updates.keys()];
-    await Promise.all(
-      ids.map((id) =>
-        db.update(eventsTable).set({ status: updates.get(id)! }).where(eq(eventsTable.id, id))
-      )
-    );
-  }
-  return updates;
-}
+const advanceStatuses = advanceEventStatuses;
 
 router.get("/events", async (req, res) => {
   const { state, status } = req.query;
@@ -121,6 +99,8 @@ router.get("/events", async (req, res) => {
     requireClubId: eventsTable.requireClubId,
     requireWaiver: eventsTable.requireWaiver,
     requireTransponder: eventsTable.requireTransponder,
+    groupRace: eventsTable.groupRace,
+    ridersPerGroup: eventsTable.ridersPerGroup,
     entryFee: eventsTable.entryFee,
     earlyBirdFee: eventsTable.earlyBirdFee,
     earlyBirdEndsAt: eventsTable.earlyBirdEndsAt,
@@ -132,6 +112,8 @@ router.get("/events", async (req, res) => {
     rfidStickerFee: eventsTable.rfidStickerFee,
     purchaseOptions: eventsTable.purchaseOptions,
     scoringTableId: eventsTable.scoringTableId,
+    trackId: eventsTable.trackId,
+    courseSource: eventsTable.courseSource,
     entryFeeCategoryId: eventsTable.entryFeeCategoryId,
     minLapMs: eventsTable.minLapMs,
     amaEventId: eventsTable.amaEventId,
@@ -139,10 +121,13 @@ router.get("/events", async (req, res) => {
     raceStyle: eventsTable.raceStyle,
     enduroPenaltyConfig: eventsTable.enduroPenaltyConfig,
     quickCheckinEnabled: eventsTable.quickCheckinEnabled,
+    quickCheckinRequirements: eventsTable.quickCheckinRequirements,
     trackLat: eventsTable.trackLat,
     trackLng: eventsTable.trackLng,
+    trackCoordsManual: eventsTable.trackCoordsManual,
     streetAddress: eventsTable.streetAddress,
     zip: eventsTable.zip,
+    isTest: eventsTable.isTest,
     createdAt: eventsTable.createdAt,
     clubName: clubsTable.name,
     clubLogoUrl: clubsTable.logoUrl,
@@ -158,9 +143,13 @@ router.get("/events", async (req, res) => {
     : await query.orderBy(eventsTable.date);
 
   const advanced = await advanceStatuses(events);
-  return res.json(events.map(e => ({
+  // Drafts and test events are the owning club's only; the public lists never show them.
+  const visible = events.filter(e => ((advanced.get(e.id) ?? e.status) !== "draft" && !e.isTest) || callerOwnsClub(res, e.clubId));
+  const tagsByEvent = await eventsTimingTags(visible.map(e => e.id));
+  return res.json(visible.map(e => ({
     ...e,
     timingTechnology: normalizeTimingTechnology(e.timingTechnology),
+    timingTags: tagsByEvent.get(e.id),
     status: advanced.get(e.id) ?? e.status,
     entryFee: e.entryFee ? Number(e.entryFee) : null,
     earlyBirdFee: e.earlyBirdFee ? Number(e.earlyBirdFee) : null,
@@ -171,22 +160,41 @@ router.get("/events", async (req, res) => {
 });
 
 router.post("/events", async (req, res) => {
-  const { name, date, state, location, trackName, raceClasses, raceClassLimits, raceClassSeriesMap, registrationOpen, registrationClose, paymentEnabled, requireAma, entryFee, earlyBirdFee, earlyBirdEndsAt, maxRiders, timingTechnology, transponderRentalEnabled, transponderRentalFee, rfidStickerFee, purchaseOptions, scoringTableId, endDate, requireWaiver, requireLiabilityWaiver, requireTransponder, raceStyle } = req.body;
+  const invalid = validateEventInput(req.body ?? {}) ?? checkEventName(req.body?.name);
+  if (invalid) return res.status(400).json({ error: invalid });
+  const { name, date, state, location, trackName, raceClasses, raceClassLimits, raceClassSeriesMap, registrationOpen, registrationClose, paymentEnabled, requireAma, entryFee, earlyBirdFee, earlyBirdEndsAt, maxRiders, timingTechnology, transponderRentalEnabled, transponderRentalFee, rfidStickerFee, purchaseOptions, scoringTableId, endDate, requireWaiver, requireLiabilityWaiver, requireTransponder, groupRace, ridersPerGroup, raceStyle, quickCheckinEnabled, streetAddress, zip, requireClubId, noDuplicateBibs, raceClassDetails, contingencyBrands, isTest } = req.body;
   // Staff are always scoped to their own club; ignore any caller-supplied clubId.
   const staffCId = getStaffClubId(res);
   const clubId: number = staffCId ?? Number(req.body.clubId);
   const isDraftCreate = req.body.draft === true;
-  if (!clubId || !name) return res.status(400).json({ error: "clubId and name are required" });
-  if (!isDraftCreate && (!date || !state)) return res.status(400).json({ error: "date and state are required for a full save" });
+  if (!clubId || !name) return res.status(400).json({ error: "Enter an event name." });
+  if (!(await scoringTableUsable(scoringTableId, clubId))) return res.status(400).json({ error: "That scoring table isn't available to this club." });
+  // A race only counts toward a series scored the same way.
+  if (await eventMismatchesSeries(scoringTableId, seriesIdsInMap(raceClassSeriesMap))) return res.status(400).json({ error: EVENT_SCORING_MISMATCH, field: "scoringTableId" });
+  const waiverSetupProblem = await missingWaiverSetup(clubId, { requireWaiver, requireLiabilityWaiver });
+  if (waiverSetupProblem) return res.status(400).json({ error: waiverSetupProblem });
+  if (paymentEnabled) {
+    const blocked = await cardPaymentsBlocked(clubId);
+    if (blocked) return res.status(400).json({ error: blocked });
+  }
+  if (!isDraftCreate && (!date || !state)) return res.status(400).json({ error: "Enter the event date and choose a state." });
+  // Where it is: a street address or the organizer's own GPS coordinates (a draft may wait).
+  const givenCoords = readCoordsInput(req.body);
+  if (givenCoords.kind === "invalid") return res.status(400).json({ error: EVENT_COORDS_INVALID, field: "trackLat" });
+  const manualCoords = givenCoords.kind === "set" ? givenCoords : null;
+  if (!isDraftCreate) {
+    const where = eventLocationProblem({ streetAddress, trackLat: manualCoords?.lat, trackLng: manualCoords?.lng, trackCoordsManual: !!manualCoords });
+    if (where) return res.status(400).json({ error: where, field: "streetAddress" });
+  }
 
   // For draft saves, default date to today and state to "TBD"
   const now0 = new Date();
-  const todayFallback = `${now0.getFullYear()}-${String(now0.getMonth() + 1).padStart(2, "0")}-${String(now0.getDate()).padStart(2, "0")}`;
+  const todayFallback = eventToday({ state }, now0);
   // Strip any time component — always store as plain YYYY-MM-DD
   const cleanDate = isDraftCreate ? (date ? String(date).substring(0, 10) : todayFallback) : String(date).substring(0, 10);
   const cleanState = normalizeState(isDraftCreate ? (state || "TBD") : state);
   const cleanEndDate = endDate ? String(endDate).substring(0, 10) : undefined;
-  if (cleanEndDate && cleanEndDate < cleanDate) return res.status(400).json({ error: "endDate must be on or after date" });
+  if (cleanEndDate && cleanEndDate < cleanDate) return res.status(400).json({ error: "The end date must be on or after the start date." });
 
   // Determine the correct initial status based on the registration window
   const initialStatus = isDraftCreate ? "draft" : (() => {
@@ -204,6 +212,10 @@ router.post("/events", async (req, res) => {
     .where(and(eq(discountCategoriesTable.clubId, clubId), eq(discountCategoriesTable.name, "Entry Fees")));
 
   const { amaEventId } = req.body;
+  // Quick Check-In needs the track's coordinates for the 1-mile check.
+  const trackCoords = manualCoords ?? (quickCheckinEnabled
+    ? await geocodeTrack({ streetAddress, trackName, location, state: cleanState, zip })
+    : null);
   const [event] = await db.insert(eventsTable).values({
     clubId, name, date: cleanDate, state: cleanState, location, trackName,
     raceClasses: raceClasses || [],
@@ -216,21 +228,39 @@ router.post("/events", async (req, res) => {
     requireWaiver: requireWaiver || false,
     requireLiabilityWaiver: requireLiabilityWaiver || false,
     requireTransponder: requireTransponder || false,
+    groupRace: !!groupRace,
+    ridersPerGroup: groupRace ? normalizeRidersPerGroup(ridersPerGroup) : null,
+    requireClubId: !!requireClubId,
+    noDuplicateBibs: !!noDuplicateBibs,
+    raceClassDetails: raceClassDetails && typeof raceClassDetails === "object" && !Array.isArray(raceClassDetails) ? raceClassDetails : {},
+    contingencyBrands: Array.isArray(contingencyBrands) ? contingencyBrands.map(String) : null,
+    quickCheckinRequirements: req.body.quickCheckinRequirements ? quickCheckinRequirements(req.body.quickCheckinRequirements) : null,
     entryFee: entryFee ? String(entryFee) : null,
     earlyBirdFee: earlyBirdFee ? String(earlyBirdFee) : null,
     earlyBirdEndsAt: earlyBirdEndsAt ? String(earlyBirdEndsAt).substring(0, 10) : null,
     maxRiders,
-    timingTechnology: normalizeTimingTechnology(timingTechnology),
+    // Not sent: what the club used last time (RM TrackR for its first event).
+    timingTechnology: timingTechnology == null || timingTechnology === "" ? await clubDefaultTimingTechnology(clubId) : normalizeTimingTechnology(timingTechnology),
     raceStyle: raceStyle || "motocross",
     transponderRentalEnabled: transponderRentalEnabled || false,
     transponderRentalFee: transponderRentalFee ? String(transponderRentalFee) : null,
     rfidStickerFee: rfidStickerFee ? String(rfidStickerFee) : null,
-    purchaseOptions: purchaseOptions || [],
+    purchaseOptions: normalizeEventPurchaseOptions(purchaseOptions, await clubBuiltInPrice(clubId, "rm_trackr") ?? undefined),
     scoringTableId: scoringTableId ?? null,
     entryFeeCategoryId: entryFeeCat?.id ?? null,
     amaEventId: amaEventId ?? null,
     endDate: cleanEndDate ?? null,
+    quickCheckinEnabled: !!quickCheckinEnabled,
+    isTest: isTest === true,
+    streetAddress: streetAddress || null,
+    zip: zip || null,
+    trackLat: trackCoords?.lat ?? null,
+    trackLng: trackCoords?.lng ?? null,
+    trackCoordsManual: !!manualCoords,
+    // The library track (picked, or matched by name): its course map comes along.
+    trackId: await resolveTrackId(clubId, req.body.trackId, trackName),
   }).returning();
+  if (event.trackId) await copyTrackCourseToEvent(event.id);
 
   return res.status(201).json({
     ...event,
@@ -242,6 +272,17 @@ router.post("/events", async (req, res) => {
     createdAt: event.createdAt.toISOString(),
     clubName: null,
   });
+});
+
+// GET /events-place-lookup?streetAddress=&location=&state=&zip= - organizers only:
+// where to open the pin map (the address, else the city). 404 when nothing matched.
+router.get("/events-place-lookup", async (req, res) => {
+  const text = (v: unknown) => (typeof v === "string" ? v.trim().slice(0, 200) : "");
+  const place = { streetAddress: text(req.query.streetAddress), location: text(req.query.location), state: text(req.query.state), zip: text(req.query.zip) };
+  if (!place.streetAddress && !place.location && !place.state && !place.zip) return res.status(400).json({ error: "Enter a city or address first." });
+  const found = await geocodeTrack(place);
+  if (!found) return res.status(404).json({ error: "We couldn't find that place on the map. Move the map to the track yourself." });
+  return res.json(found);
 });
 
 router.get("/events/:eventId", async (req, res) => {
@@ -267,6 +308,8 @@ router.get("/events/:eventId", async (req, res) => {
     requireWaiver: eventsTable.requireWaiver,
     requireLiabilityWaiver: eventsTable.requireLiabilityWaiver,
     requireTransponder: eventsTable.requireTransponder,
+    groupRace: eventsTable.groupRace,
+    ridersPerGroup: eventsTable.ridersPerGroup,
     entryFee: eventsTable.entryFee,
     earlyBirdFee: eventsTable.earlyBirdFee,
     earlyBirdEndsAt: eventsTable.earlyBirdEndsAt,
@@ -278,6 +321,8 @@ router.get("/events/:eventId", async (req, res) => {
     rfidStickerFee: eventsTable.rfidStickerFee,
     purchaseOptions: eventsTable.purchaseOptions,
     scoringTableId: eventsTable.scoringTableId,
+    trackId: eventsTable.trackId,
+    courseSource: eventsTable.courseSource,
     entryFeeCategoryId: eventsTable.entryFeeCategoryId,
     minLapMs: eventsTable.minLapMs,
     amaEventId: eventsTable.amaEventId,
@@ -285,24 +330,32 @@ router.get("/events/:eventId", async (req, res) => {
     raceStyle: eventsTable.raceStyle,
     enduroPenaltyConfig: eventsTable.enduroPenaltyConfig,
     quickCheckinEnabled: eventsTable.quickCheckinEnabled,
+    quickCheckinRequirements: eventsTable.quickCheckinRequirements,
     trackLat: eventsTable.trackLat,
     trackLng: eventsTable.trackLng,
+    trackCoordsManual: eventsTable.trackCoordsManual,
     streetAddress: eventsTable.streetAddress,
     zip: eventsTable.zip,
+    isTest: eventsTable.isTest,
     createdAt: eventsTable.createdAt,
     clubName: clubsTable.name,
     clubLogoUrl: clubsTable.logoUrl,
+    // Public (club profile); the contact email and phone are not sent here.
+    clubWebsite: clubsTable.website,
     published: eventPublicationTable.published,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))
     .leftJoin(eventPublicationTable, eq(eventPublicationTable.eventId, eventsTable.id))
     .where(eq(eventsTable.id, id));
 
-  if (!events[0]) return res.status(404).json({ error: "Not found" });
+  if (!events[0]) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   const staffCId = getStaffClubId(res);
-  if (staffCId !== null && events[0].clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+  if (staffCId !== null && events[0].clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   const advanced = await advanceStatuses(events);
   const e = events[0];
+  if ((advanced.get(e.id) ?? e.status) === "draft" && !callerOwnsClub(res, e.clubId)) {
+    return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  }
 
   // For enduro events, expose per-class start times from time-check targets (public info).
   let classStartTimes: Record<string, string | null> = {};
@@ -323,6 +376,9 @@ router.get("/events/:eventId", async (req, res) => {
   return res.json({
     ...e,
     timingTechnology: normalizeTimingTechnology(e.timingTechnology),
+    quickCheckinRequirements: quickCheckinRequirements(e.quickCheckinRequirements),
+    // Which kinds of tag the event's readers use (RM TrackR, RFID or both).
+    timingTags: await eventTimingTags(id),
     classStartTimes,
     status: advanced.get(e.id) ?? e.status,
     entryFee: e.entryFee ? Number(e.entryFee) : null,
@@ -334,28 +390,104 @@ router.get("/events/:eventId", async (req, res) => {
 });
 
 router.patch("/events/:eventId", async (req, res) => {
+  const invalid = validateEventInput(req.body ?? {});
+  if (invalid) return res.status(400).json({ error: invalid });
   const id = Number(req.params.eventId);
 
   // Capture previous status before update; also check club ownership for staff.
-  const [before] = await db.select({ status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip }).from(eventsTable).where(eq(eventsTable.id, id));
+  const [before] = await db.select({ name: eventsTable.name, status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, trackLat: eventsTable.trackLat, trackLng: eventsTable.trackLng, trackCoordsManual: eventsTable.trackCoordsManual, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
   const previousStatus = before?.status;
+  // Name length only when the name changes, so an older long name doesn't block other edits.
+  if (req.body?.name !== undefined && req.body.name !== before?.name) {
+    const badName = checkEventName(req.body.name);
+    if (badName) return res.status(400).json({ error: badName });
+  }
   const staffCId = getStaffClubId(res);
   if (staffCId !== null) {
-    if (!before || before.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+    if (!before || before.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
+
+  if (req.body.scoringTableId !== undefined && before && !(await scoringTableUsable(req.body.scoringTableId, before.clubId))) {
+    return res.status(400).json({ error: "That scoring table isn't available to this club." });
+  }
+  // Changing the scoring style or the series links: the event must still be
+  // scored the same way as every series it counts toward.
+  if (before) {
+    const styleChanged = req.body.scoringTableId !== undefined && scoringFormatChanged(before.scoringTableId, req.body.scoringTableId);
+    const linksChanged = req.body.raceClassSeriesMap !== undefined
+      && JSON.stringify(req.body.raceClassSeriesMap ?? {}) !== JSON.stringify(before.raceClassSeriesMap ?? {});
+    if (styleChanged || linksChanged) {
+      const nextTable = req.body.scoringTableId !== undefined ? req.body.scoringTableId : before.scoringTableId;
+      const nextMap = req.body.raceClassSeriesMap !== undefined ? req.body.raceClassSeriesMap : before.raceClassSeriesMap;
+      if (await eventMismatchesSeries(nextTable, await seriesOfEvent(id, before.clubId, nextMap))) {
+        return res.status(400).json({ error: EVENT_SCORING_MISMATCH, field: "scoringTableId" });
+      }
+    }
+  }
+
+  if (before) {
+    const waiverSetupProblem = await missingWaiverSetup(before.clubId, req.body);
+    if (waiverSetupProblem) return res.status(400).json({ error: waiverSetupProblem });
+    // Turning card payments on (not keeping them on) needs the club on its own Stripe account after the deadline.
+    if (req.body.paymentEnabled === true && !before.paymentEnabled) {
+      const blocked = await cardPaymentsBlocked(before.clubId);
+      if (blocked) return res.status(400).json({ error: blocked });
+    }
+  }
+
+  // Where it is: coordinates the organizer typed or pinned are theirs; an
+  // event out of draft needs them or a street address.
+  const givenCoords = readCoordsInput(req.body);
+  if (givenCoords.kind === "invalid") return res.status(400).json({ error: EVENT_COORDS_INVALID, field: "trackLat" });
+  // Checked when the location is edited or a draft goes out; never on a bare
+  // status change (Race Day, Mark Completed), so older events keep running.
+  const publishing = req.body.status !== undefined && req.body.status !== "draft" && before?.status === "draft";
+  const touchesLocation = givenCoords.kind !== "absent" || req.body.streetAddress !== undefined || publishing;
+  if (before && touchesLocation) {
+    const nextStatus = req.body.status ?? before.status;
+    const manualAfter = givenCoords.kind === "set" ? true : givenCoords.kind === "clear" ? false : before.trackCoordsManual;
+    const where = nextStatus === "draft" ? null : eventLocationProblem({
+      streetAddress: req.body.streetAddress !== undefined ? req.body.streetAddress : before.streetAddress,
+      trackLat: givenCoords.kind === "set" ? givenCoords.lat : before.trackLat,
+      trackLng: givenCoords.kind === "set" ? givenCoords.lng : before.trackLng,
+      trackCoordsManual: manualAfter,
+    });
+    if (where) return res.status(400).json({ error: where, field: "streetAddress" });
   }
 
   const patchDate = req.body.date ?? before?.date;
   if (req.body.endDate && patchDate && req.body.endDate < patchDate) {
-    return res.status(400).json({ error: "endDate must be on or after date" });
+    return res.status(400).json({ error: "The end date must be on or after the start date." });
   }
 
   const updates: Record<string, unknown> = {};
-  const fields = ["name", "date", "state", "location", "trackName", "raceClasses", "raceClassLimits", "raceClassSeriesMap", "raceClassDetails", "registrationOpen", "registrationClose", "status", "paymentEnabled", "requireAma", "noDuplicateBibs", "requireClubId", "requireWaiver", "requireLiabilityWaiver", "requireTransponder", "earlyBirdEndsAt", "maxRiders", "imageUrl", "timingTechnology", "transponderRentalEnabled", "purchaseOptions", "scoringTableId", "entryFeeCategoryId", "minLapMs", "amaEventId", "defaultGateConfigId", "endDate", "raceStyle", "enduroPenaltyConfig", "classOrder", "contingencyBrands", "quickCheckinEnabled", "streetAddress", "zip"];
+  const fields = ["name", "date", "state", "location", "trackName", "raceClasses", "raceClassLimits", "raceClassSeriesMap", "raceClassDetails", "registrationOpen", "registrationClose", "status", "paymentEnabled", "requireAma", "noDuplicateBibs", "requireClubId", "requireWaiver", "requireLiabilityWaiver", "requireTransponder", "groupRace", "ridersPerGroup", "earlyBirdEndsAt", "maxRiders", "imageUrl", "timingTechnology", "transponderRentalEnabled", "purchaseOptions", "scoringTableId", "entryFeeCategoryId", "minLapMs", "amaEventId", "defaultGateConfigId", "endDate", "raceStyle", "enduroPenaltyConfig", "classOrder", "contingencyBrands", "quickCheckinEnabled", "streetAddress", "zip", "isTest"];
   for (const f of fields) {
     if (req.body[f] !== undefined) updates[f] = req.body[f];
   }
+  if (updates.isTest !== undefined) updates.isTest = updates.isTest === true;
+  // Closing or opening registration by hand moves the close time with it.
+  const closeTime = registrationCloseToSave({
+    status: req.body.status,
+    previousStatus,
+    sentClose: req.body.registrationClose,
+    storedClose: before?.registrationClose,
+    opens: req.body.registrationOpen !== undefined ? req.body.registrationOpen : before?.registrationOpen,
+  });
+  if (closeTime !== undefined) updates.registrationClose = closeTime;
+  if (updates.groupRace !== undefined) updates.groupRace = !!updates.groupRace;
+  if (updates.ridersPerGroup !== undefined) updates.ridersPerGroup = normalizeRidersPerGroup(updates.ridersPerGroup);
+  if (updates.groupRace === false) updates.ridersPerGroup = null;
   if (updates.timingTechnology !== undefined) {
     updates.timingTechnology = normalizeTimingTechnology(updates.timingTechnology);
+  }
+  if (updates.purchaseOptions !== undefined) {
+    // An event that already offers the RM TrackR keeps its price; newly added, it takes the club's.
+    const trackrPrice = eventTrackrPrice(before?.purchaseOptions) ?? (before ? await clubBuiltInPrice(before.clubId, "rm_trackr") : null);
+    updates.purchaseOptions = normalizeEventPurchaseOptions(updates.purchaseOptions, trackrPrice ?? undefined);
+  }
+  if (req.body.quickCheckinRequirements !== undefined) {
+    updates.quickCheckinRequirements = req.body.quickCheckinRequirements === null ? null : quickCheckinRequirements(req.body.quickCheckinRequirements);
   }
   // Always store date fields as plain YYYY-MM-DD — strip any time component that
   // may arrive from a datetime-local input or ISO timestamp (e.g. "2026-06-23T18:00:00.000Z").
@@ -372,8 +504,21 @@ router.patch("/events/:eventId", async (req, res) => {
   const addressFieldsChanged = updates.streetAddress !== undefined || updates.zip !== undefined
     || updates.location !== undefined || updates.state !== undefined || updates.trackName !== undefined;
   const alreadyEnabled = before?.quickCheckinEnabled === true;
-  const shouldGeocode = updates.quickCheckinEnabled === true
-    || (alreadyEnabled && updates.quickCheckinEnabled !== false && addressFieldsChanged);
+  // The organizer's own coordinates win over the address lookup.
+  const keepsManual = givenCoords.kind === "set" || (givenCoords.kind === "absent" && before?.trackCoordsManual === true);
+  if (givenCoords.kind === "set") {
+    updates.trackLat = givenCoords.lat;
+    updates.trackLng = givenCoords.lng;
+    updates.trackCoordsManual = true;
+  } else if (givenCoords.kind === "clear") {
+    updates.trackLat = null;
+    updates.trackLng = null;
+    updates.trackCoordsManual = false;
+  }
+  const quickCheckinOn = updates.quickCheckinEnabled === true || (alreadyEnabled && updates.quickCheckinEnabled !== false);
+  const shouldGeocode = !keepsManual && (updates.quickCheckinEnabled === true
+    || (alreadyEnabled && updates.quickCheckinEnabled !== false && addressFieldsChanged)
+    || (givenCoords.kind === "clear" && quickCheckinOn));
 
   if (shouldGeocode) {
     const eventRow = before ?? (await db.select().from(eventsTable).where(eq(eventsTable.id, id)))[0];
@@ -382,144 +527,112 @@ router.patch("/events/:eventId", async (req, res) => {
     const location = (updates.location as string | undefined) ?? eventRow?.location;
     const state = (updates.state as string | undefined) ?? eventRow?.state;
     const zip = (updates.zip as string | undefined) ?? eventRow?.zip;
-    // Try most-specific query first (street address), then fall back progressively
-    const queries = [
-      [streetAddress, location, state, zip].filter(Boolean).join(", "),
-      [streetAddress, location, state].filter(Boolean).join(", "),
-      [trackName, location, state].filter(Boolean).join(", "),
-      [location, state].filter(Boolean).join(", "),
-    ].filter(q => q.length > 0);
-    for (const query of queries) {
-      try {
-        const geoRes = await fetch(
-          `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=1`,
-          { headers: { "User-Agent": "RMTracker/1.0 (race-platform)" } }
-        );
-        const geoJson = await geoRes.json() as Array<{ lat: string; lon: string }>;
-        if (geoJson[0]) {
-          updates.trackLat = parseFloat(geoJson[0].lat);
-          updates.trackLng = parseFloat(geoJson[0].lon);
-          break;
-        }
-      } catch {
-        req.log?.warn("Nominatim geocoding failed for quick check-in");
-      }
+    const coords = await geocodeTrack({ streetAddress, trackName, location, state, zip });
+    if (coords) {
+      updates.trackLat = coords.lat;
+      updates.trackLng = coords.lng;
     }
-  } else if (updates.quickCheckinEnabled === false) {
+  } else if (updates.quickCheckinEnabled === false && !keepsManual) {
     updates.trackLat = null;
     updates.trackLng = null;
   }
 
-  const [event] = await db.update(eventsTable).set(updates as any).where(eq(eventsTable.id, id)).returning();
-  if (!event) return res.status(404).json({ error: "Not found" });
+  // Changing the track links the event to that library track.
+  let trackChanged = false;
+  if (before && (req.body.trackId !== undefined || req.body.trackName !== undefined)) {
+    const nextTrackId = await resolveTrackId(before.clubId, req.body.trackId, req.body.trackName ?? before.trackName);
+    const [current] = await db.select({ trackId: eventsTable.trackId }).from(eventsTable).where(eq(eventsTable.id, id));
+    if ((current?.trackId ?? null) !== nextTrackId) {
+      updates.trackId = nextTrackId;
+      trackChanged = true;
+    }
+  }
 
-  // Recompute status from the updated registration window (bidirectional)
-  const nextStatus = computeCorrectStatus({
+  const [event] = await db.update(eventsTable).set(updates as any).where(eq(eventsTable.id, id)).returning();
+  if (!event) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  // A new track brings its course map (unless this event's course is custom).
+  if (trackChanged && event.trackId) await copyTrackCourseToEvent(event.id);
+
+  // Recompute status from the updated registration window (bidirectional),
+  // unless the organizer changed the status themselves (the edit form always
+  // sends the current one back). A new date also reopens a completed event.
+  const day10 = (v: unknown) => (v ? String(v).substring(0, 10) : null);
+  const statusPicked = req.body.status !== undefined && req.body.status !== previousStatus;
+  const rescheduled = !statusPicked && !!before
+    && (day10(event.date) !== day10(before.date) || day10(event.endDate) !== day10(before.endDate));
+  // Only a new date or registration window moves the status; other edits keep it
+  // (an early Race Day stays on when the organizer fixes a typo).
+  const stamp = (v: unknown) => (v ? new Date(v as string).getTime() : null);
+  const windowChanged = !before || rescheduled
+    || stamp(event.registrationOpen) !== stamp(before.registrationOpen)
+    || stamp(event.registrationClose) !== stamp(before.registrationClose);
+  // A status the organizer picked is kept: dates only decide the status when
+  // nobody chose one (e.g. starting Race Day before the event date).
+  const nextStatus = statusPicked || !windowChanged ? null : computeCorrectStatus({
     id: event.id,
     date: event.date,
     endDate: event.endDate,
     status: event.status,
     registrationOpen: event.registrationOpen,
     registrationClose: event.registrationClose,
-  });
+    state: event.state,
+    trackLat: event.trackLat,
+    trackLng: event.trackLng,
+  }, rescheduled);
   if (nextStatus) {
     await db.update(eventsTable).set({ status: nextStatus }).where(eq(eventsTable.id, id));
     event.status = nextStatus;
   }
+  // Off Race Day: an enduro's activated readers go off with it.
+  if (event.status !== "race_day" && event.readersActiveAt) {
+    await db.update(eventsTable).set({ readersActiveAt: null }).where(eq(eventsTable.id, id));
+    event.readersActiveAt = null;
+    const { disarmEventReaders } = await import("../lib/enduroReaders");
+    await disarmEventReaders(id);
+  }
 
-  // Fire stats emails when an event transitions to completed for the first time
-  if (event.status === "completed" && previousStatus !== "completed") {
-    fireStatsEmails(event.id, event.name, event.date).catch(err =>
-      req.log?.error({ err: err?.message }, "[stats-email] Failed to send stats emails")
-    );
+  // A different Scoring Format: the races already finished are scored again
+  // with it (in the background), so stored points match the table now shown.
+  if (before && scoringFormatChanged(before.scoringTableId, event.scoringTableId)) {
+    const { rescoreEvents } = await import("./points-tables");
+    rescoreEvents([event.id]);
   }
 
   return res.json({ ...event, timingTechnology: normalizeTimingTechnology(event.timingTechnology), entryFee: event.entryFee ? Number(event.entryFee) : null, earlyBirdFee: event.earlyBirdFee ? Number(event.earlyBirdFee) : null, rfidStickerFee: event.rfidStickerFee ? Number(event.rfidStickerFee) : null, createdAt: event.createdAt.toISOString(), clubName: null });
 });
-
-async function fireStatsEmails(eventId: number, eventName: string, eventDate: string): Promise<void> {
-  const domains = process.env.REPLIT_DOMAINS;
-  const appUrl = process.env.APP_URL ?? (domains ? `https://${domains.split(",")[0]}` : "http://localhost:80");
-  const resultsUrl = `${appUrl}/results/${eventId}`;
-
-  // Find all opted-in confirmed registrations for this event
-  const optedIn = await db.select({
-    riderId: registrationsTable.riderId,
-    email: ridersTable.email,
-    firstName: ridersTable.firstName,
-    lastName: ridersTable.lastName,
-  }).from(registrationsTable)
-    .leftJoin(ridersTable, eq(registrationsTable.riderId, ridersTable.id))
-    .where(and(
-      eq(registrationsTable.eventId, eventId),
-      eq(registrationsTable.statsEmailOptIn, true),
-      eq(registrationsTable.status, "confirmed"),
-    ));
-
-  // Deduplicate by riderId (rider may have multiple class registrations)
-  const unique = new Map<number, { email: string; firstName: string; lastName: string }>();
-  for (const row of optedIn) {
-    if (row.riderId && row.email && !unique.has(row.riderId)) {
-      unique.set(row.riderId, { email: row.email, firstName: row.firstName ?? "", lastName: row.lastName ?? "" });
-    }
-  }
-
-  if (unique.size === 0) return;
-
-  // Fetch all results for this event (joined with moto names)
-  const allResults = await db.select({
-    riderId: raceResultsTable.riderId,
-    motoName: motosTable.name,
-    raceClass: raceResultsTable.raceClass,
-    position: raceResultsTable.position,
-    totalTime: raceResultsTable.totalTime,
-    lapTimes: raceResultsTable.lapTimes,
-    points: raceResultsTable.points,
-    dnf: raceResultsTable.dnf,
-    dns: raceResultsTable.dns,
-  }).from(raceResultsTable)
-    .leftJoin(motosTable, eq(raceResultsTable.motoId, motosTable.id))
-    .where(eq(raceResultsTable.eventId, eventId));
-
-  const formattedDate = new Date(eventDate).toLocaleDateString("en-US", {
-    weekday: "long", year: "numeric", month: "long", day: "numeric",
-  });
-
-  for (const [riderId, rider] of unique) {
-    const riderResults = allResults
-      .filter(r => r.riderId === riderId)
-      .map(r => ({
-        motoName: r.motoName ?? "",
-        raceClass: r.raceClass,
-        position: r.position,
-        totalTime: r.totalTime,
-        lapTimes: Array.isArray(r.lapTimes) ? (r.lapTimes as string[]) : [],
-        points: r.points,
-        dnf: r.dnf,
-        dns: r.dns,
-      }));
-
-    await sendStatsEmail({
-      to: rider.email,
-      riderName: `${rider.firstName} ${rider.lastName}`,
-      eventName,
-      eventDate: formattedDate,
-      results: riderResults,
-      resultsUrl,
-    });
-  }
-}
 
 router.delete("/events/:eventId", async (req, res) => {
   const id = Number(req.params.eventId);
   const staffCId = getStaffClubId(res);
   if (staffCId !== null) {
     const [ev] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, id));
-    if (!ev || ev.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+    if (!ev || ev.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
+  // Signed liability waivers are legal records and must be kept, so an event that
+  // has any can't be deleted (they reference it). Say so instead of failing on the FK.
+  const [signedWaiver] = await db.select({ id: liabilityWaiverSignaturesTable.id })
+    .from(liabilityWaiverSignaturesTable)
+    .where(eq(liabilityWaiverSignaturesTable.eventId, id))
+    .limit(1);
+  if (signedWaiver) {
+    return res.status(409).json({
+      error: "This event has signed liability waivers, which must be kept, so it can't be deleted. Set its status to Completed instead, or move the Registration Opens date to the future to make it private.",
+    });
+  }
+  // An event keeps its results: once any race has finished it can't be deleted.
+  const [finishedRace] = await db.select({ id: motosTable.id }).from(motosTable)
+    .where(and(eq(motosTable.eventId, id), eq(motosTable.status, "completed")))
+    .limit(1);
+  if (finishedRace) {
+    return res.status(409).json({ error: "This event has a finished race, so it can't be deleted: its results are kept. To hide it from riders, move the Registration Opens date to the future." });
   }
   await db.transaction(async (tx) => {
     // Delete deepest dependents first to satisfy FK constraints
+    await tx.delete(eventReaderAssignmentsTable).where(eq(eventReaderAssignmentsTable.eventId, id));
+    await tx.delete(enduroCheckpointArrivalsTable).where(eq(enduroCheckpointArrivalsTable.eventId, id));
+    await tx.delete(enduroTimeChecksTable).where(eq(enduroTimeChecksTable.eventId, id));
     await tx.delete(raceResultsTable).where(eq(raceResultsTable.eventId, id));
+    await tx.delete(splitCrossingsTable).where(eq(splitCrossingsTable.eventId, id));
     await tx.delete(lapCrossingsTable).where(eq(lapCrossingsTable.eventId, id));
     await tx.delete(motosTable).where(eq(motosTable.eventId, id));
     await tx.delete(checkinsTable).where(eq(checkinsTable.eventId, id));
@@ -532,17 +645,29 @@ router.delete("/events/:eventId", async (req, res) => {
   return res.status(204).send();
 });
 
+// ── The timing technology a new event starts with ───────────────────────────────
+// The club's most recent event's choice, else RM TrackR (its first event).
+router.get("/clubs/:clubId/timing-technology-default", async (req, res) => {
+  const clubId = Number(req.params.clubId);
+  if (!Number.isInteger(clubId) || clubId <= 0) return res.status(400).json({ error: "Pick a club first." });
+  const staffCId = getStaffClubId(res);
+  if (staffCId !== null && clubId !== staffCId) {
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
+  return res.json({ timingTechnology: await clubDefaultTimingTechnology(clubId) });
+});
+
 // ── Completed events with unpublished results (>24h after race day) ────────────
 router.get("/clubs/:clubId/unpublished-completed-events", async (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const clubId = Number(req.params.clubId);
 
   // Staff can only query their own club's unpublished events
   const staffCId = getStaffClubId(res);
   if (staffCId !== null && clubId !== staffCId) {
-    return res.status(403).json({ error: "Forbidden" });
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   }
 
   const cutoff = new Date(Date.now() - 24 * 60 * 60 * 1000);
@@ -567,19 +692,19 @@ router.get("/clubs/:clubId/unpublished-completed-events", async (req, res) => {
 
   if (completedEvents.length === 0) return res.json([]);
 
+  // Events with finished motos whose results aren't finalized (official) yet.
   const eventIds = completedEvents.map(e => e.id);
-  const published = await db
-    .select({ eventId: eventPublicationTable.eventId })
-    .from(eventPublicationTable)
-    .where(
-      and(
-        inArray(eventPublicationTable.eventId, eventIds),
-        eq(eventPublicationTable.published, true),
-      )
-    );
-
-  const publishedSet = new Set(published.map(p => p.eventId));
-  const unpublished = completedEvents.filter(e => !publishedSet.has(e.id));
+  const pending = await db
+    .select({ eventId: motosTable.eventId })
+    .from(motosTable)
+    .where(and(
+      inArray(motosTable.eventId, eventIds),
+      eq(motosTable.status, "completed"),
+      ne(motosTable.type, "practice"),
+      isNull(motosTable.resultsFinalizedAt),
+    ));
+  const pendingSet = new Set(pending.map(p => p.eventId));
+  const unpublished = completedEvents.filter(e => pendingSet.has(e.id));
 
   return res.json(unpublished.map(e => ({
     ...e,

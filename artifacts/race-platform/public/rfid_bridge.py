@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-RMMX Tracker — Local RFID Bridge
+RM Roost — Local RFID Bridge
 =================================
 Run this script on your scoring laptop at the track.
 
@@ -97,6 +97,10 @@ Compatible software: Race Monitor, Orbits, and any RMonitor TCP client.
 
 ────────────────────────────────────────────────────────────────────────────────
 Optional flags (all readers):
+  --reader-token TOKEN    This reader's token from Reader Setup. Sent to the
+                          cloud as "Authorization: Bearer TOKEN" on every
+                          crossing. Required once your club enforces timing
+                          ingest authentication.
   --port   5555           Local port (default 5555)
   --db     cache.sqlite3  Local cache file path
   --retry  10             Seconds between offline retry attempts
@@ -116,6 +120,7 @@ RMonitor output flags:
 
 Environment variables (alternative to flags):
   RMMX_API_URL      Cloud API base URL
+  RMMX_READER_TOKEN Reader token (same as --reader-token)
   RMMX_PORT         Local port
   RMMX_DB           Cache file path
   RMMX_READER       Reader mode
@@ -138,6 +143,10 @@ import http.server
 import urllib.request
 import urllib.error
 from datetime import datetime, timezone, timedelta
+try:
+    from zoneinfo import ZoneInfo
+except ImportError:  # Python 3.8 fallback
+    ZoneInfo = None
 
 
 # ── Logging ────────────────────────────────────────────────────────────────────
@@ -147,6 +156,10 @@ logging.basicConfig(
     datefmt="%H:%M:%S",
 )
 log = logging.getLogger("rfid-bridge")
+
+# Reader token sent as a Bearer credential on every cloud crossing post. It is
+# added at send time, so crossings queued before an upgrade replay with it.
+READER_TOKEN = ""
 
 # ── SSL context (skips cert verification — readers use self-signed certs) ──────
 import ssl as _ssl
@@ -317,10 +330,13 @@ def forward_to_cloud(api_url: str, cloud_path: str, payload: dict, timeout: int 
     """
     url = f"{api_url.rstrip('/')}{cloud_path}"
     data = json.dumps(payload).encode()
+    headers = {"Content-Type": "application/json"}
+    if READER_TOKEN:
+        headers["Authorization"] = f"Bearer {READER_TOKEN}"
     req = urllib.request.Request(
         url,
         data=data,
-        headers={"Content-Type": "application/json"},
+        headers=headers,
         method="POST",
     )
     try:
@@ -331,6 +347,13 @@ def forward_to_cloud(api_url: str, cloud_path: str, payload: dict, timeout: int 
             # Permanent rejection (bad payload or no active moto) — don't retry
             log.warning("Cloud rejected crossing with HTTP %d — marking done (no retry)", e.code)
             return True
+        if e.code in (401, 403):
+            # Missing, wrong or revoked reader token. Keep the crossing queued so
+            # it replays once the token is fixed and the bridge restarted.
+            log.error("Cloud refused the crossing (HTTP %d): %s. Check --reader-token; "
+                      "the crossing stays queued.", e.code,
+                      "no reader token set" if not READER_TOKEN else "reader token rejected")
+            return False
         log.debug("Cloud HTTP %d — will retry later", e.code)
         return False
     except (urllib.error.URLError, OSError, TimeoutError) as e:
@@ -382,113 +405,6 @@ def retry_loop(api_url: str, db: sqlite3.Connection, db_lock: threading.Lock,
 
 def _now() -> str:
     return datetime.now(timezone.utc).isoformat()
-
-
-# ── Legacy active timing decoder TCP protocol ───────────────────────────────────
-# Record format for compatible decoders on port 3601 (13 bytes each):
-#   [0]     Record type  — 0x02 = transponder crossing; others = status/ignored
-#   [1..6]  Transponder  — 48-bit big-endian integer (decoder serial number)
-#   [7..10] Time         — 32-bit big-endian uint, centiseconds since midnight UTC
-#   [11]    Loop/antenna — antenna number (informational)
-#   [12]    RSSI/battery — signal quality (informational)
-#
-# Compatible: legacy active timing decoders that emit the standard
-#             13-byte crossing record.
-# NOTE: a small number of older decoders use 10-byte records; contact support
-# if crossings aren't appearing and we can adjust AMB_RECORD_SIZE for your model.
-AMB_DECODER_PORT  = 3601
-AMB_RECORD_SIZE   = 13
-AMB_TYPE_CROSSING = 0x02
-
-
-def _parse_amb_crossing(record: bytes):
-    """Parse a single AMB binary record.
-    Returns (transponder_id: str, crossing_time: datetime) for crossing events,
-    or None for status/heartbeat records."""
-    if len(record) < AMB_RECORD_SIZE:
-        return None
-    if record[0] != AMB_TYPE_CROSSING:
-        return None
-
-    transponder_id = str(int.from_bytes(record[1:7], "big"))
-
-    centiseconds = int.from_bytes(record[7:11], "big")
-    now_utc = datetime.now(timezone.utc)
-    midnight = now_utc.replace(hour=0, minute=0, second=0, microsecond=0)
-    crossing_time = midnight + timedelta(seconds=centiseconds / 100.0)
-    # Guard against day-boundary wrap (decoder clock slightly behind wall clock)
-    if crossing_time > now_utc + timedelta(minutes=5):
-        crossing_time -= timedelta(days=1)
-
-    return transponder_id, crossing_time
-
-
-def run_mylaps_bridge(decoder_ip: str, api_url: str, club_id: str,
-                       db: sqlite3.Connection, db_lock: threading.Lock,
-                       stop: threading.Event, retry: int = 10):
-    """Connect to a legacy active timing decoder via TCP and stream crossings to the API.
-
-    Opens a persistent TCP connection to port 3601 on the decoder.  Each
-    transponder crossing is cached locally and forwarded to the cloud API.
-    On disconnect the bridge reconnects automatically after `retry` seconds.
-    """
-    cloud_path = f"/api/timing/active/crossing?clubId={club_id}"
-
-    while not stop.is_set():
-        try:
-            log.info("Active Timing: connecting to decoder at %s:%d…", decoder_ip, AMB_DECODER_PORT)
-            with socket.create_connection((decoder_ip, AMB_DECODER_PORT), timeout=10) as sock:
-                sock.settimeout(2.0)
-                log.info("Active Timing: connected — streaming crossings from %s", decoder_ip)
-                buf = b""
-                while not stop.is_set():
-                    try:
-                        chunk = sock.recv(4096)
-                        if not chunk:
-                            log.warning("Active Timing: decoder closed connection — reconnecting")
-                            break
-                        buf += chunk
-                        while len(buf) >= AMB_RECORD_SIZE:
-                            record = buf[:AMB_RECORD_SIZE]
-                            buf = buf[AMB_RECORD_SIZE:]
-                            result = _parse_amb_crossing(record)
-                            if result is None:
-                                continue
-                            transponder_id, crossing_time = result
-                            payload = {
-                                "transponder": transponder_id,
-                                "passingTime": crossing_time.isoformat(),
-                            }
-                            log.info("Active Timing: crossing — transponder=%-10s  time=%s",
-                                     transponder_id, crossing_time.strftime("%H:%M:%S"))
-                            with db_lock:
-                                cursor = db.execute(
-                                    "INSERT INTO crossings (payload, cloud_path, received_at) "
-                                    "VALUES (?, ?, ?)",
-                                    (json.dumps(payload), cloud_path, _now()),
-                                )
-                                row_id = cursor.lastrowid
-                                db.commit()
-                            if forward_to_cloud(api_url, cloud_path, payload):
-                                with db_lock:
-                                    db.execute("UPDATE crossings SET sent_at=? WHERE id=?",
-                                               (_now(), row_id))
-                                    db.commit()
-                    except socket.timeout:
-                        continue
-                    except OSError as e:
-                        log.warning("Active Timing: socket error: %s — reconnecting", e)
-                        break
-        except (OSError, ConnectionRefusedError) as e:
-            log.warning("Active Timing: could not reach %s — %s (retry in %ds)",
-                        decoder_ip, e, retry)
-        except Exception as e:
-            log.error("Active Timing: unexpected error: %s (retry in %ds)", e, retry)
-
-        if not stop.is_set():
-            stop.wait(retry)
-
-    log.info("Active Timing bridge stopped.")
 
 
 # ── HTTP request handler ────────────────────────────────────────────────────────
@@ -1007,15 +923,8 @@ def main():
         "--club-id",
         default=os.getenv("RMMX_CLUB_ID", ""),
         metavar="N",
-        help="Club ID — required with --mylaps and --mode practice. "
+        help="Club ID — required with --mode practice. "
              "Find yours in the organizer portal URL (e.g. /organizer → clubs/3 → ID is 3).",
-    )
-    parser.add_argument(
-        "--mylaps",
-        default=os.getenv("RMMX_MYLAPS_IP", ""),
-        metavar="DECODER_IP",
-        help="Run in MyLaps/AMB TCP mode — connect to decoder at this IP on port 3601. "
-             "Requires --club-id.  Example: --mylaps 192.168.1.50",
     )
     parser.add_argument(
         "--rmonitor",
@@ -1025,7 +934,16 @@ def main():
         help="Enable RMonitor TCP server on this local port (default 0 = disabled). "
              "Scoreboards/announcers connect to tcp://YOUR-IP:PORT. Requires --event-id.",
     )
+    parser.add_argument(
+        "--reader-token",
+        default=os.getenv("RMMX_READER_TOKEN", ""),
+        metavar="TOKEN",
+        help="This reader's token from Reader Setup, sent as a Bearer credential on "
+             "every cloud crossing. Env: RMMX_READER_TOKEN.",
+    )
     args = parser.parse_args()
+    global READER_TOKEN
+    READER_TOKEN = args.reader_token.strip()
 
     if not args.api_url:
         print()
@@ -1033,20 +951,6 @@ def main():
         print()
         print("Example:")
         print("  python rfid_bridge.py --api-url https://your-app.replit.app")
-        print()
-        sys.exit(1)
-
-    if args.mylaps and not args.club_id:
-        print()
-        print("ERROR: --club-id is required when using --mylaps")
-        print()
-        print("Find your Club ID in the organizer portal URL")
-        print("(e.g. your-app.replit.app/organizer → clubs/3 → Club ID is 3).")
-        print()
-        print("Example:")
-        print(f"  python rfid_bridge.py --mylaps {args.mylaps} \\")
-        print(f"                        --club-id 1 \\")
-        print(f"                        --api-url {args.api_url or 'https://your-app.replit.app'}")
         print()
         sys.exit(1)
 
@@ -1099,35 +1003,24 @@ def main():
         local_endpoint = f"http://localhost:{args.port}/timing/crossing"
 
     log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
-    if args.mylaps:
-        log.info("  RMMX MyLaps / AMB TCP Bridge")
-    else:
-        log.info("  RMMX Local RFID Bridge")
+    log.info("  RMMX Local RFID Bridge")
     log.info("━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━")
     log.info("  Cloud API  : %s", args.api_url)
-    if args.mylaps:
-        log.info("  Mode       : MyLaps / AMB TCP")
-        log.info("  Decoder IP : %s:%d", args.mylaps, AMB_DECODER_PORT)
+    log.info("  Bridge mode: %s", args.mode.upper())
+    log.info("  Reader mode: %s", reader_labels.get(args.reader, args.reader))
+    if args.mode == "practice":
         log.info("  Club ID    : %s", args.club_id)
-        log.info("  → Crossings routed to active moto for club %s", args.club_id)
-    else:
-        log.info("  Bridge mode: %s", args.mode.upper())
-        log.info("  Reader mode: %s", reader_labels.get(args.reader, args.reader))
-        if args.mode == "practice":
-            log.info("  Club ID    : %s", args.club_id)
-            log.info("  → Crossings route to active practice session for club %s", args.club_id)
-        elif args.event_id:
-            log.info("  Event ID   : %s", args.event_id)
+        log.info("  → Crossings route to active practice session for club %s", args.club_id)
+    elif args.event_id:
+        log.info("  Event ID   : %s", args.event_id)
+    log.info("  Reader token: %s", "set" if READER_TOKEN else "NOT SET (required once your club enforces ingest auth)")
     log.info("  Local port : %d", args.port)
     log.info("  Cache file : %s", args.db)
     log.info("  Retry every: %ds", args.retry)
     if args.rmonitor:
         log.info("  RMonitor   : tcp://YOUR-LAPTOP-IP:%d  (scoreboards / Race Monitor)", args.rmonitor)
     log.info("")
-    if args.mylaps:
-        log.info("  Decoder TCP → connecting to %s:%d", args.mylaps, AMB_DECODER_PORT)
-    else:
-        log.info("  Reader endpoint → %s", local_endpoint)
+    log.info("  Reader endpoint → %s", local_endpoint)
     log.info("  Status page     → http://localhost:%d", args.port)
     if args.rmonitor:
         log.info("  RMonitor TCP    → connect scoreboard to tcp://YOUR-LAPTOP-IP:%d", args.rmonitor)
@@ -1150,16 +1043,6 @@ def main():
         name="retry-loop",
     )
     retry_thread.start()
-
-    # ── Start MyLaps / AMB TCP bridge thread (if --mylaps) ────────────────────
-    if args.mylaps:
-        mylaps_thread = threading.Thread(
-            target=run_mylaps_bridge,
-            args=(args.mylaps, args.api_url, args.club_id, db, db_lock, stop_event, args.retry),
-            daemon=True,
-            name="mylaps-bridge",
-        )
-        mylaps_thread.start()
 
     BridgeHandler.api_url = args.api_url
     BridgeHandler.local_port = args.port

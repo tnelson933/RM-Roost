@@ -1,26 +1,15 @@
 {
   "expo": {
-    "name": "RM Tracker",
+    "name": "RM Roost",
     "slug": "rider-app",
-    "version": "1.0.18",
-    "orientation": "portrait",
+    "version": "1.0.27",
+    "orientation": "default",
     "icon": "./assets/images/icon.png",
     "scheme": "rider-app",
     "userInterfaceStyle": "automatic",
     "backgroundColor": "#000000",
-    "newArchEnabled": true,
-    "splash": {
-      "image": "./assets/images/icon.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#000000"
-    },
     "ios": {
       "supportsTablet": false,
-      "splash": {
-        "image": "./assets/images/splash-full.png",
-        "resizeMode": "cover",
-        "backgroundColor": "#000000"
-      },
       "bundleIdentifier": "com.rockymountain.riderapp",
       "appleTeamId": "3ZTSW3FGZ3",
       "entitlements": {
@@ -31,13 +20,17 @@
           "remote-notification"
         ],
         "ITSAppUsesNonExemptEncryption": false,
-        "NSFaceIDUsageDescription": "Use Face ID to sign in to RM Tracker quickly and securely."
-      }
+        "NSFaceIDUsageDescription": "Use Face ID to sign in to RM Roost quickly and securely."
+      },
+      "buildNumber": "17"
     },
     "android": {
       "package": "com.rockymountain.riderapp",
-      "versionCode": 18,
-      "googleServicesFile": "./google-services.json"
+      "versionCode": 32,
+      "googleServicesFile": "./google-services.json",
+      "blockedPermissions": [
+        "android.permission.ACCESS_BACKGROUND_LOCATION"
+      ]
     },
     "web": {
       "favicon": "./assets/images/icon.png"
@@ -46,7 +39,18 @@
       [
         "expo-router",
         {
-          "origin": "https://replit.com/"
+          "origin": "https://www.rmroost.com/"
+        }
+      ],
+      [
+        "expo-splash-screen",
+        {
+          "image": "./assets/images/splash-full.png",
+          "resizeMode": "cover",
+          "backgroundColor": "#000000",
+          "ios": {
+            "enableFullScreenImage_legacy": true
+          }
         }
       ],
       "expo-font",
@@ -54,10 +58,45 @@
       "expo-local-authentication",
       "expo-secure-store",
       [
+        "expo-image-picker",
+        {
+          "photosPermission": "RM Roost uses your photos so you can choose a profile photo and a background photo for your racer profile.",
+          "cameraPermission": "RM Roost uses the camera for your racer profile photos and to stream your races live when you tap Go Live.",
+          "microphonePermission": "RM Roost uses the microphone for the sound in live video you stream from Go Live."
+        }
+      ],
+      [
+        "expo-location",
+        {
+          "locationWhenInUsePermission": "RM Roost uses your location to show races near you and to confirm you're at the track for Quick Check-In.",
+          "locationAlwaysAndWhenInUsePermission": "RM Roost uses your location in the background on race day to notify you when you arrive at the track, so you can check in from your phone and skip the line.",
+          "locationAlwaysPermission": "RM Roost uses your location in the background on race day to notify you when you arrive at the track, so you can check in from your phone and skip the line.",
+          "isIosBackgroundLocationEnabled": true,
+          "isAndroidBackgroundLocationEnabled": false,
+          "isAndroidForegroundServiceEnabled": true
+        }
+      ],
+      [
         "expo-notifications",
         {
-          "icon": "./assets/images/icon.png",
+          "icon": "./assets/images/notification-icon.png",
           "color": "#B30000"
+        }
+      ],
+      [
+        "@stripe/stripe-react-native",
+        {
+          "enableGooglePay": true,
+          "disableSPM": true
+        }
+      ],
+      "./plugins/withoutReleaseLintVital",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "extraProguardRules": "# Stripe push provisioning (Tap to Add cards) is compile-only and unused here.\n-dontwarn com.stripe.android.pushProvisioning.**"
+          }
         }
       ]
     ],
@@ -70,6 +109,14 @@
       "typedRoutes": true,
       "reactCompiler": true,
       "baseUrl": "/rider-app"
+    },
+    "runtimeVersion": {
+      "policy": "fingerprint"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/97b8d6d6-ed00-43d6-8c64-128a8c2b6800",
+      "checkAutomatically": "ON_LOAD",
+      "fallbackToCacheTimeout": 0
     }
   }
 }

@@ -1,11 +1,13 @@
+import { API_BASE_URL } from "@/lib/apiBase";
+import { PressableDim } from "@/components/PressableDim";
+import { BrandButton, BrandSheet, SheetActions } from "@/components/BrandSheet";
+import { useBottomSpace } from "@/hooks/useBottomSpace";
 import { Feather } from "@expo/vector-icons";
-import * as Linking from "expo-linking";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Modal,
-  Platform,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -13,15 +15,29 @@ import {
   Text,
   View,
 } from "react-native";
+import { PressableScale } from "@/components/PressableScale";
+import { EventPageSkeleton } from "@/components/Skeleton";
+import { haptics } from "@/lib/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
+import { useVisibleInterval } from "@/hooks/useVisibleInterval";
 import { RmCashWidget } from "@/components/RmCashWidget";
+import { EventLiveButton } from "@/components/LiveNowBanner";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
+import { EmptyState } from "@/components/EmptyState";
+import { EventFlyer } from "@/components/EventFlyer";
+import { EventHost } from "@/components/EventHost";
+import { eventImageUri } from "@/components/RaceReport";
+import { useLoadedImage } from "@/hooks/useLoadedImage";
+import { clubWebsiteUrl } from "@/lib/clubWebsite";
+import { eventDay, placeLabel } from "@/lib/format";
+import { goBack } from "@/lib/navigation";
 
-const BASE_URL = `https://${process.env.EXPO_PUBLIC_DOMAIN ?? ""}`;
+const BASE_URL = API_BASE_URL;
 
 interface EventDetail {
   id: number;
@@ -35,8 +51,14 @@ interface EventDetail {
   entryFee: number | null;
   raceClasses: string[];
   clubName: string | null;
+  clubLogoUrl?: string | null;
+  /** Missing from servers before December 2026. */
+  clubWebsite?: string | null;
+  /** The flyer. */
+  imageUrl?: string | null;
   clubId: number;
   paymentEnabled: boolean;
+  registrationOpen?: string | null;
   registrationClose: string | null;
   classStartTimes: Record<string, string | null>;
 }
@@ -70,8 +92,7 @@ interface MyRegistration {
 }
 
 function fmtDate(iso: string) {
-  const normalized = iso.includes("T") ? iso : iso + "T12:00:00";
-  return new Date(normalized).toLocaleDateString("en-US", {
+  return eventDay(iso).toLocaleDateString("en-US", {
     weekday: "long", month: "long", day: "numeric", year: "numeric",
   });
 }
@@ -86,14 +107,14 @@ function fmtStartTime(t: string | null | undefined): string {
   return `${displayH}:${String(m).padStart(2, "0")} ${ampm}`;
 }
 
-function openRegistration(eventId: number, email?: string | null) {
-  const emailParam = email ? `?email=${encodeURIComponent(email)}` : "";
-  const path = `/register/${eventId}${emailParam}`;
-  if (Platform.OS === "web") {
-    if (typeof window !== "undefined") window.open(window.location.origin + path, "_blank");
-  } else {
-    void Linking.openURL(`${BASE_URL}${path}`);
-  }
+/**
+ * Registration always happens on the app's own screen (every build from 1.0.23
+ * has the in-app payment form). That screen loads the account's rider profiles
+ * itself and asks who's racing (automatic with one profile), so this screen's
+ * profile list still loading can never start a blank "new rider" form.
+ */
+function startRegistration(router: ReturnType<typeof useRouter>, eventId: number) {
+  router.push(`/register/${eventId}` as any);
 }
 
 export default function EventDetailScreen() {
@@ -101,9 +122,10 @@ export default function EventDetailScreen() {
   const router    = useRouter();
   const colors    = useColors();
   const insets    = useSafeAreaInsets();
-  const { profiles, isAuthenticated, riderFetch, account } = useRiderAuth();
+  const bottomSpace = useBottomSpace();
+  const { profiles, isAuthenticated, riderFetch } = useRiderAuth();
 
-  const scrollViewRef = useRef<ScrollView>(null);
+  const scrollViewRef = useRef<React.ComponentRef<typeof ScrollView>>(null);
   const [scheduleY,  setScheduleY]  = useState<number | null>(null);
 
   const [event,   setEvent]   = useState<EventDetail | null>(null);
@@ -111,7 +133,6 @@ export default function EventDetailScreen() {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error,   setError]   = useState<string | null>(null);
-  const [showRegisterModal, setShowRegisterModal] = useState(false);
   const [registeredClasses, setRegisteredClasses] = useState<Set<string>>(new Set());
   const [myRegistrations, setMyRegistrations] = useState<MyRegistration[]>([]);
   const [showChangeClassModal, setShowChangeClassModal] = useState(false);
@@ -119,24 +140,31 @@ export default function EventDetailScreen() {
   const [changeClassLoading, setChangeClassLoading] = useState(false);
   const [changeClassError, setChangeClassError] = useState<string | null>(null);
 
+  // Nothing is drawn for a logo or flyer that is missing or fails to load; pull to refresh tries again.
+  const [imageAttempt, setImageAttempt] = useState(0);
+  const logo = useLoadedImage(eventImageUri(event?.clubLogoUrl), imageAttempt);
+  const flyer = useLoadedImage(eventImageUri(event?.imageUrl), imageAttempt);
+  const clubWebsite = clubWebsiteUrl(event?.clubWebsite);
+
   const familyRiderIds = (profiles ?? []).map(p => p.id);
 
   const load = useCallback(async () => {
     if (!id) return;
-    setError(null);
     try {
       const [evtRes, motoRes] = await Promise.all([
         fetch(`${BASE_URL}/api/events/${id}`),
         fetch(`${BASE_URL}/api/events/${id}/motos`),
       ]);
-      if (!evtRes.ok) throw new Error("Event not found");
+      if (!evtRes.ok) throw new Error(evtRes.status === 404 ? "Event not found" : `Couldn't load this event (error ${evtRes.status}).`);
       setEvent(await evtRes.json());
+      setError(null);
       if (motoRes.ok) {
         const raw: any[] = await motoRes.json();
         setMotos(raw.map(m => ({ ...m, lineup: Array.isArray(m.lineup) ? m.lineup : [] })));
       }
     } catch (e: any) {
-      setError(e.message ?? "Failed to load event");
+      // A failed background refresh keeps the loaded event; the screen shows a banner instead.
+      setError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e?.message ?? "Couldn't load this race"));
     } finally {
       setLoading(false);
     }
@@ -144,17 +172,21 @@ export default function EventDetailScreen() {
 
   useEffect(() => { load(); }, [load]);
 
-  // Fetch which classes this rider is already registered for
-  useEffect(() => {
+  // Which classes this rider is already registered for. Checked again each time
+  // the screen comes back into view, so it's right after registering.
+  useFocusEffect(useCallback(() => {
     if (!isAuthenticated || !id) { setRegisteredClasses(new Set()); setMyRegistrations([]); return; }
+    let cancelled = false;
     riderFetch(`/api/rider/events/${id}/my-registrations`)
       .then(r => r.ok ? r.json() : null)
       .then((data: { registeredClasses: string[]; registrations?: MyRegistration[] } | null) => {
+        if (cancelled) return;
         if (data?.registeredClasses) setRegisteredClasses(new Set(data.registeredClasses));
         if (data?.registrations) setMyRegistrations(data.registrations);
       })
       .catch(() => {});
-  }, [isAuthenticated, id, riderFetch]);
+    return () => { cancelled = true; };
+  }, [isAuthenticated, id, riderFetch]));
 
   async function handleChangeClass(reg: MyRegistration, newClass: string) {
     setChangeClassLoading(true);
@@ -167,7 +199,7 @@ export default function EventDetailScreen() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({})) as { error?: string };
-        throw new Error(err.error ?? "Failed to change class");
+        throw new Error(err.error ?? "Couldn't change your class");
       }
       setMyRegistrations(prev => prev.map(r => r.id === reg.id ? { ...r, raceClass: newClass } : r));
       setRegisteredClasses(prev => {
@@ -179,18 +211,16 @@ export default function EventDetailScreen() {
       setShowChangeClassModal(false);
       setChangingReg(null);
     } catch (e: unknown) {
-      setChangeClassError(e instanceof Error ? e.message : "Failed to change class");
+      setChangeClassError(e instanceof Error ? e.message : "Couldn't change your class");
     } finally {
       setChangeClassLoading(false);
     }
   }
 
+  const loadFailed = error !== null;
   // Auto-poll every 15 s while the event is live so riders see race updates instantly
-  useEffect(() => {
-    if (!event || event.status !== "race_day") return;
-    const timer = setInterval(() => { void load(); }, 15_000);
-    return () => clearInterval(timer);
-  }, [event?.status, load]);
+  // Also retry after a failed refresh so the "Offline, retrying" banner clears itself.
+  useVisibleInterval(load, 15_000, !!event && (event.status === "race_day" || loadFailed));
 
   // Auto-scroll to Race Schedule when arriving from a live event tap
   useEffect(() => {
@@ -203,13 +233,18 @@ export default function EventDetailScreen() {
   }, [loading, schedule, scheduleY]);
 
   const onRefresh = useCallback(async () => {
+    haptics.selection();
     setRefreshing(true);
+    setImageAttempt(n => n + 1);
     await load();
     setRefreshing(false);
   }, [load]);
 
   // ── Schedule helpers ─────────────────────────────────────────────────────
   const raceMotos      = motos.filter(m => m.type !== "practice");
+  // Races are numbered among races only, so practice doesn't take #1 (QA APP-X05).
+  const raceNo = new Map(raceMotos.map((m, i) => [m.id, i + 1]));
+  const raceNum = (m: Moto) => raceNo.get(m.id) ?? m.motoNumber;
   const inProgressMoto = raceMotos.find(m => m.status === "in_progress") ?? null;
   const scheduledMotos = raceMotos.filter(m => m.status === "scheduled");
 
@@ -229,7 +264,7 @@ export default function EventDetailScreen() {
     return isAuthenticated && moto.lineup.some(e => familyRiderIds.includes(e.riderId));
   }
   function raceLabel(moto: Moto) {
-    return `Race #${moto.motoNumber}`;
+    return `Race #${raceNum(moto)}`;
   }
 
   // ── Styles ───────────────────────────────────────────────────────────────
@@ -253,6 +288,7 @@ export default function EventDetailScreen() {
       borderBottomWidth: 2,
       borderBottomColor: colors.outline,
     },
+    statusRow: { flexDirection: "row", gap: 8, minHeight: 4 },
     liveBadge: {
       flexDirection: "row", alignItems: "center", gap: 4,
       backgroundColor: colors.tint(colors.live, "20"), paddingHorizontal: 10, paddingVertical: 4,
@@ -343,8 +379,8 @@ export default function EventDetailScreen() {
       margin: 16, borderRadius: 14, backgroundColor: colors.cardOverlay,
       borderWidth: 2, ...colors.glassEdge, padding: 16,
     },
-    primaryBtn: { marginTop: 14, backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14, alignItems: "center" },
-    mutedBtn:   { marginTop: 14, backgroundColor: colors.muted,   borderRadius: 999, paddingVertical: 14, alignItems: "center" },
+    primaryBtn: { marginTop: 14, backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
+    mutedBtn:   { marginTop: 14, backgroundColor: colors.muted,   borderRadius: 999, paddingVertical: 14, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
     btnText:    { color: "#fff", fontSize: 16, fontWeight: "700", fontFamily: "Roboto_700Bold" },
 
     // Modal
@@ -357,27 +393,49 @@ export default function EventDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[s.container, { alignItems: "center", justifyContent: "center" }]}>
-        <ActivityIndicator color={colors.onGround} size="large" />
+      <View style={s.container}>
+        <DirtBackground />
+        <View style={s.topBar}>
+          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back to events" hitSlop={8}>
+            <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
+            <Text style={s.backText}>Events</Text>
+          </PressableScale>
+        </View>
+        <EventPageSkeleton />
       </View>
     );
   }
 
-  if (error || !event) {
+  if (!event) {
     return (
       <View style={[s.container, { alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }]}>
         <Feather name="alert-circle" size={36} color={colors.onGroundMuted} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Event not found</Text>
-        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{error}</Text>
-        <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ marginTop: 8 }}>
+        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>
+          {error === "Event not found" || !error ? "Event not found" : "Couldn't load event"}
+        </Text>
+        {error && error !== "Event not found" && (
+          <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{error}</Text>
+        )}
+        {error && error !== "Event not found" && (
+          <PressableDim onPress={() => { setLoading(true); void load(); }} style={{ marginTop: 8 }}>
+            <Text style={{ color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Try again</Text>
+          </PressableDim>
+        )}
+        <PressableDim onPress={() => goBack(router)} style={{ marginTop: 8 }}>
           <Text style={{ color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Go back</Text>
-        </Pressable>
+        </PressableDim>
       </View>
     );
   }
 
   const isRaceDay = event.status === "race_day";
-  const isRegOpen = event.status === "registration_open";
+  // Open by status and inside the registration window (the same test the register screen and server use).
+  const nowMs = Date.now();
+  // Race day counts: registration runs until 11:59 PM on the last event day.
+  const isRegOpen = (event.status === "registration_open" || event.status === "race_day")
+    && !(event.registrationOpen && new Date(event.registrationOpen).getTime() > nowMs)
+    && !(event.registrationClose && new Date(event.registrationClose).getTime() < nowMs);
+  const isFinished = event.status === "completed";
 
   const chipFor = (status: string) => {
     const map: Record<string, { label: string; color: string }> = {
@@ -397,30 +455,53 @@ export default function EventDetailScreen() {
         ref={scrollViewRef}
         style={[s.container, { backgroundColor: "transparent" }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{ paddingBottom: bottomSpace }}
       >
         {/* Top bar */}
         <View style={s.topBar}>
-          <Pressable accessibilityRole="button" style={s.backBtn} onPress={() => router.back()}>
+          <PressableScale accessibilityRole="button" style={s.backBtn} onPress={() => goBack(router)}>
             <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
             <Text style={s.backText}>Events</Text>
-          </Pressable>
+          </PressableScale>
           <RmCashWidget />
         </View>
 
+        {/* This event is streaming right now */}
+        <EventLiveButton eventId={Number(id)} />
+
+        {/* Background refresh failed: keep showing the last data */}
+        {error && (
+          <View style={{
+            flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "center",
+            backgroundColor: colors.control, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6,
+            marginTop: 8, marginBottom: 8,
+          }}>
+            <Feather name="wifi-off" size={12} color={colors.onControlMuted} />
+            <Text style={{ fontSize: 12, color: colors.onControl, fontFamily: "Roboto_500Medium" }}>Offline, retrying</Text>
+          </View>
+        )}
+
         {/* Event header */}
         <View style={s.eventHeader}>
-          {isRaceDay && (
-            <View style={s.liveBadge}>
-              <View style={s.liveDot} />
-              <Text style={s.liveText}>LIVE NOW</Text>
-            </View>
-          )}
-          {isRegOpen && (
-            <View style={s.openBadge}>
-              <Text style={s.openText}>REGISTRATION OPEN</Text>
-            </View>
-          )}
+          <View style={s.statusRow}>
+            {isRaceDay && (
+              <View style={s.liveBadge}>
+                <View style={s.liveDot} />
+                {/* "Live" only while a race is on track; otherwise it is just race day. */}
+                <Text style={s.liveText}>{inProgressMoto ? "LIVE NOW" : "RACE DAY"}</Text>
+              </View>
+            )}
+            {isRegOpen && (
+              <View style={s.openBadge}>
+                <Text style={s.openText}>REGISTRATION OPEN</Text>
+              </View>
+            )}
+            {isFinished && (
+              <View style={[s.openBadge, { backgroundColor: colors.control }]}>
+                <Text style={[s.openText, { color: colors.onControl }]}>FINISHED</Text>
+              </View>
+            )}
+          </View>
           <Text style={s.eventName}>{event.name}</Text>
           <View style={s.metaRow}>
             <Feather name="calendar" size={13} color={colors.onGroundMuted} />
@@ -429,7 +510,7 @@ export default function EventDetailScreen() {
           {(event.location || event.state) && (
             <View style={s.metaRow}>
               <Feather name="map-pin" size={13} color={colors.onGroundMuted} />
-              <Text style={s.metaText}>{[event.location, event.state].filter(Boolean).join(", ")}</Text>
+              <Text style={s.metaText}>{placeLabel(event.location, event.state)}</Text>
             </View>
           )}
           {event.trackName && (
@@ -438,13 +519,19 @@ export default function EventDetailScreen() {
               <Text style={s.metaText}>{event.trackName}</Text>
             </View>
           )}
-          {event.clubName && (
+          {/* Shown by the Hosted by card instead when there is one. */}
+          {event.clubName && !logo && !clubWebsite && (
             <View style={s.metaRow}>
               <Feather name="users" size={13} color={colors.onGroundMuted} />
               <Text style={s.metaText}>{event.clubName}</Text>
             </View>
           )}
         </View>
+
+        <EventHost clubName={event.clubName} logo={logo} website={clubWebsite} />
+
+        {/* The flyer sells the race; on race day the schedule comes first and it moves to the end. */}
+        {flyer && !isRaceDay && <EventFlyer image={flyer} eventName={event.name} />}
 
         {/* ── RACE DAY view ── */}
         {isRaceDay && (
@@ -466,7 +553,7 @@ export default function EventDetailScreen() {
                     <View style={s.gateChip}>
                       <Feather name="flag" size={14} color={colors.accentText} />
                       <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                        {myGateIn(inProgressMoto) != null ? `Your Gate: #${myGateIn(inProgressMoto)}` : "You're in this race!"}
+                        {myGateIn(inProgressMoto) != null ? `Your Gate: #${myGateIn(inProgressMoto)}` : "You're in this race"}
                       </Text>
                     </View>
                   )}
@@ -555,7 +642,7 @@ export default function EventDetailScreen() {
                       {/* Race # badge */}
                       <View style={[s.raceNumBadge, { backgroundColor: badgeBg }]}>
                         <Text style={[s.raceNumText, { color: badgeFg }]}>RACE</Text>
-                        <Text style={[s.raceNumValue, { color: badgeFg }]}>#{moto.motoNumber}</Text>
+                        <Text style={[s.raceNumValue, { color: badgeFg }]}>#{raceNum(moto)}</Text>
                       </View>
 
                       {/* Moto info */}
@@ -575,7 +662,7 @@ export default function EventDetailScreen() {
                         )}
                         {mine && (event?.raceStyle !== "enduro" ? gate == null : true) && (
                           <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_700Bold", marginTop: 3 }}>
-                            ★ {event?.raceStyle === "enduro" ? "Your test" : "Your race"}
+                            {event?.raceStyle === "enduro" ? "Your test" : "Your race"}
                           </Text>
                         )}
                       </View>
@@ -602,6 +689,39 @@ export default function EventDetailScreen() {
               </View>
             )}
           </>
+        )}
+
+        {/* ── My registrations: shown whenever the rider has entries; Change class only while open (QA APP-RACES-03) ── */}
+        {isAuthenticated && myRegistrations.length > 0 && (
+          <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.tint(colors.success, "10"), borderWidth: 2, borderColor: colors.tint(colors.success, "30") }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+              {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
+            </Text>
+            {myRegistrations.map(reg => (
+              <View key={reg.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                    {reg.raceClass}
+                  </Text>
+                  {myRegistrations.length > 1 && (
+                    <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                      {reg.riderName}
+                    </Text>
+                  )}
+                </View>
+                {isRegOpen && (
+                  <Pressable
+                    onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
+                    hitSlop={8}
+                    accessibilityRole="button"
+                    style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: colors.muted })}
+                  >
+                    <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Change class ›</Text>
+                  </Pressable>
+                )}
+              </View>
+            ))}
+          </View>
         )}
 
         {/* ── REGISTRATION view ── */}
@@ -637,44 +757,16 @@ export default function EventDetailScreen() {
                 </View>
               </>
             )}
-            {/* ── My registrations (view + change class) ── */}
-            {isAuthenticated && myRegistrations.length > 0 && (
-              <View style={{ marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.tint(colors.success, "10"), borderWidth: 2, borderColor: colors.tint(colors.success, "30") }}>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
-                  {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
-                </Text>
-                {myRegistrations.map(reg => (
-                  <View key={reg.id} style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                        {reg.raceClass}
-                      </Text>
-                      {myRegistrations.length > 1 && (
-                        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                          {reg.riderName}
-                        </Text>
-                      )}
-                    </View>
-                    <Pressable accessibilityRole="button"
-                      onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
-                      style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.muted })}
-                    >
-                      <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Change Class ›</Text>
-                    </Pressable>
-                  </View>
-                ))}
-              </View>
-            )}
-
             {isAuthenticated ? (
-              <Pressable accessibilityRole="button" style={s.primaryBtn} onPress={() => setShowRegisterModal(true)}>
-                <Text style={s.btnText}>{myRegistrations.length > 0 ? "Register for Another Class" : "Register Now"}</Text>
-              </Pressable>
+              <PressableScale style={s.primaryBtn} onPress={() => startRegistration(router, event.id)} accessibilityRole="button">
+                <Text style={s.btnText}>{myRegistrations.length > 0 ? "Add another class" : "Register now"}</Text>
+                <Feather name="arrow-right" size={18} color="#fff" />
+              </PressableScale>
             ) : (
               <>
-                <Pressable accessibilityRole="button" style={s.mutedBtn} onPress={() => router.push("/rider" as any)}>
+                <PressableScale style={s.mutedBtn} onPress={() => router.push("/login" as any)} accessibilityRole="button">
                   <Text style={[s.btnText, { color: colors.mutedForeground }]}>Sign in to Register</Text>
-                </Pressable>
+                </PressableScale>
                 <Text style={{ marginTop: 8, fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
                   Create a free rider account to register for this event.
                 </Text>
@@ -682,102 +774,43 @@ export default function EventDetailScreen() {
             )}
           </View>
         )}
+        {/* ── FINISHED view ── */}
+        {isFinished && (
+          <EmptyState
+            variant="card"
+            icon="flag"
+            title="Checkered flag"
+            message={myRegistrations.length > 0 || registeredClasses.size > 0
+              ? "This race is in the books. See how you did, moto by moto."
+              : "This race is in the books. Check the full results, or find your next race."}
+            primary={myRegistrations.length > 0 || registeredClasses.size > 0
+              ? { label: "Your results", icon: "award", onPress: () => router.push(`/result/${event.id}` as any) }
+              : { label: "Full results", icon: "list", onPress: () => router.push(`/(tabs)/results?eventId=${event.id}` as any) }}
+            secondary={myRegistrations.length > 0 || registeredClasses.size > 0
+              ? { label: "Full results", onPress: () => router.push(`/(tabs)/results?eventId=${event.id}` as any) }
+              : { label: "Find your next race", onPress: () => router.push("/(tabs)/my-races?filter=near_me" as any) }}
+          />
+        )}
+
+        {/* ── Not open yet / closed ── */}
+        {!isRaceDay && !isRegOpen && !isFinished && (
+          <EmptyState
+            variant="card"
+            icon="clock"
+            title={myRegistrations.length > 0 ? "Registration is closed" : "Registration isn't open"}
+            message={myRegistrations.length > 0
+              ? "You're entered (above). To change classes now, contact the event organizer."
+              : "Entries for this race aren't open right now. We'll show the Register button here as soon as they are."}
+            secondary={{ label: "Find another race", onPress: () => router.push("/(tabs)/my-races?filter=near_me" as any) }}
+          />
+        )}
+
+        {flyer && isRaceDay && <EventFlyer image={flyer} eventName={event.name} />}
       </ScrollView>
 
-      {/* Register modal */}
-      <Modal visible={showRegisterModal} transparent animationType="slide" onRequestClose={() => setShowRegisterModal(false)}>
-        <Pressable accessibilityRole="button" style={s.modalOverlay} onPress={() => setShowRegisterModal(false)}>
-          <Pressable accessibilityRole="button" style={s.modalBox} onPress={() => {}}>
-            <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 4 }}>
-              Register for {event.name}
-            </Text>
-            <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 16, lineHeight: 18 }}>
-              {fmtDate(event.date)}
-            </Text>
-            {/* Already-registered class badges */}
-            {registeredClasses.size > 0 && (
-              <View style={{ marginBottom: 14, padding: 10, borderRadius: 6, backgroundColor: colors.tint(colors.success, "18"), borderWidth: 2, borderColor: colors.tint(colors.success, "40") }}>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>
-                  Already registered
-                </Text>
-                <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
-                  {Array.from(registeredClasses).map(cls => (
-                    <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.success, "22") }}>
-                      <Text style={{ fontSize: 12, color: colors.success, fontFamily: "Roboto_500Medium" }}>{cls}</Text>
-                    </View>
-                  ))}
-                </View>
-              </View>
-            )}
-
-            {(profiles ?? []).length === 0 ? (
-              <>
-                <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 20, marginBottom: 16 }}>
-                  No rider profiles linked. Register for an event through the club website first to link your profile.
-                </Text>
-                <Pressable accessibilityRole="button"
-                  style={[s.primaryBtn, { marginTop: 4 }]}
-                  onPress={() => { setShowRegisterModal(false); openRegistration(event.id, account?.email); }}
-                >
-                  <Text style={s.btnText}>Register Online</Text>
-                </Pressable>
-              </>
-            ) : (event.raceClasses ?? []).length > 0 && (event.raceClasses ?? []).every(cls => registeredClasses.has(cls)) ? (
-              <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 20 }}>
-                You're already registered for all available classes at this event.
-              </Text>
-            ) : (
-              <>
-                <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 10 }}>
-                  {registeredClasses.size > 0
-                    ? "Tap a profile to register for additional classes."
-                    : "Tap a profile to open the registration form with your details pre-filled."}
-                </Text>
-                {(profiles ?? []).map(p => (
-                  <Pressable accessibilityRole="button"
-                    key={p.id}
-                    onPress={() => { setShowRegisterModal(false); openRegistration(event.id, p.email ?? account?.email); }}
-                    style={({ pressed }) => ({
-                      marginBottom: 10,
-                      padding: 12,
-                      borderRadius: 10,
-                      backgroundColor: pressed ? colors.tint(colors.primary, "18") : colors.background,
-                      borderWidth: 2,
-                      borderColor: pressed ? colors.primary : colors.outline,
-                      flexDirection: "row",
-                      alignItems: "center",
-                      justifyContent: "space-between",
-                    })}
-                  >
-                    <View>
-                      <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                        {p.firstName} {p.lastName}
-                      </Text>
-                      {p.bibNumber && (
-                        <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                          #{p.bibNumber}
-                        </Text>
-                      )}
-                    </View>
-                    <Text style={{ fontSize: 18, color: colors.accentText }}>›</Text>
-                  </Pressable>
-                ))}
-              </>
-            )}
-            <Pressable accessibilityRole="button" style={[s.mutedBtn, { marginTop: 4 }]} onPress={() => setShowRegisterModal(false)}>
-              <Text style={[s.btnText, { color: colors.mutedForeground }]}>Close</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
-
       {/* ── Change Class modal ── */}
-      <Modal visible={showChangeClassModal} transparent animationType="slide" onRequestClose={() => setShowChangeClassModal(false)}>
-        <Pressable accessibilityRole="button" style={s.modalOverlay} onPress={() => { if (!changeClassLoading) setShowChangeClassModal(false); }}>
-          <Pressable accessibilityRole="button" style={s.modalBox} onPress={() => {}}>
-            <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 4 }}>
-              Change Class
-            </Text>
+      <BrandSheet visible={showChangeClassModal} onClose={() => setShowChangeClassModal(false)} title="Change class" dismissable={!changeClassLoading}>
+          <ScrollView style={{ flexGrow: 0 }} keyboardShouldPersistTaps="handled">
             {changingReg && (
               <View style={{ marginBottom: 14 }}>
                 <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
@@ -839,16 +872,11 @@ export default function EventDetailScreen() {
                 No other classes available at this event.
               </Text>
             )}
-            <Pressable accessibilityRole="button"
-              style={[s.mutedBtn, { marginTop: 4 }]}
-              disabled={changeClassLoading}
-              onPress={() => setShowChangeClassModal(false)}
-            >
-              <Text style={[s.btnText, { color: colors.mutedForeground }]}>Cancel</Text>
-            </Pressable>
-          </Pressable>
-        </Pressable>
-      </Modal>
+          </ScrollView>
+          <SheetActions>
+            <BrandButton variant="secondary" label="Cancel" disabled={changeClassLoading} onPress={() => setShowChangeClassModal(false)} />
+          </SheetActions>
+      </BrandSheet>
     </>
   );
 }

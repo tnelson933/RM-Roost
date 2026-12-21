@@ -20,22 +20,20 @@ jobs:
         run: |
           version="${GITHUB_REF_NAME#desktop-v}"
           gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || \
-            gh release create "$GITHUB_REF_NAME" --title "RM Tracker $version" --generate-notes
+            gh release create "$GITHUB_REF_NAME" --title "RM Roost $version" --generate-notes
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
   build-mac:
     name: Build macOS installer
     needs: create-release
-    runs-on: macos-14
+    runs-on: macos-15
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -45,7 +43,9 @@ jobs:
 
       - name: Remove Replit platform-exclusion overrides
         run: |
-          sed -i '' '/": "-"/d' pnpm-workspace.yaml
+          # Either quote style ("-" or '-'): the workspace file switched to single quotes on 2026-11-30.
+          sed -i '' -E "/:[[:space:]]*['\"]-['\"][[:space:]]*$/d" pnpm-workspace.yaml
+          if grep -Eq ":[[:space:]]*['\"]-['\"][[:space:]]*$" pnpm-workspace.yaml; then echo "platform exclusions still present"; exit 1; fi
 
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
@@ -87,7 +87,7 @@ jobs:
       - name: Flatten local-server node_modules with npm (resolves pnpm transitive dep symlinks)
         working-directory: artifacts/local-server
         run: |
-          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));delete p.devDependencies;fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));delete p.devDependencies;for(const k of ['dependencies','optionalDependencies','peerDependencies']){for(const [n,v] of Object.entries(p[k]||{})){if(String(v).startsWith('workspace:')){console.log('Dropping esbuild-bundled workspace dependency',n);delete p[k][n];}}}fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
           rm -rf node_modules
           npm install --omit=dev --no-package-lock --ignore-scripts
 
@@ -107,7 +107,9 @@ jobs:
 
       - name: Package macOS installer
         working-directory: artifacts/desktop
-        run: ./node_modules/.bin/electron-builder --mac --x64 --arm64
+        # --publish never: electron-builder.yml names the update feed (served by the
+        # RM Roost API); uploads are done below with gh.
+        run: ./node_modules/.bin/electron-builder --mac --x64 --arm64 --publish never
 
       - name: List release artifacts
         if: always()
@@ -118,8 +120,8 @@ jobs:
       - name: Upload macOS installers to release
         run: |
           gh release upload "${{ github.ref_name }}" \
-            "artifacts/desktop/release/RM-Tracker-arm64.dmg" \
-            "artifacts/desktop/release/RM-Tracker-x64.dmg" \
+            "artifacts/desktop/release/RM-Roost-arm64.dmg" \
+            "artifacts/desktop/release/RM-Roost-x64.dmg" \
             --clobber
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -134,8 +136,6 @@ jobs:
 
       - name: Install pnpm
         uses: pnpm/action-setup@v4
-        with:
-          version: 10
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -146,7 +146,9 @@ jobs:
       - name: Remove Replit platform-exclusion overrides
         shell: pwsh
         run: |
-          (Get-Content pnpm-workspace.yaml) | Where-Object { $_ -notmatch '": "-"' } | Set-Content pnpm-workspace.yaml
+          # Either quote style ("-" or '-'): the workspace file switched to single quotes on 2026-11-30.
+          (Get-Content pnpm-workspace.yaml) | Where-Object { $_ -notmatch ':\s*[''"]-[''"]\s*$' } | Set-Content pnpm-workspace.yaml
+          if (Select-String -Path pnpm-workspace.yaml -Pattern ':\s*[''"]-[''"]\s*$' -Quiet) { Write-Error "platform exclusions still present"; exit 1 }
 
       - name: Install dependencies
         run: pnpm install --no-frozen-lockfile
@@ -179,7 +181,7 @@ jobs:
         working-directory: artifacts/local-server
         shell: pwsh
         run: |
-          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));delete p.devDependencies;fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
+          node -e "const fs=require('fs');const p=JSON.parse(fs.readFileSync('package.json','utf8'));delete p.devDependencies;for(const k of ['dependencies','optionalDependencies','peerDependencies']){for(const [n,v] of Object.entries(p[k]||{})){if(String(v).startsWith('workspace:')){console.log('Dropping esbuild-bundled workspace dependency',n);delete p[k][n];}}}fs.writeFileSync('package.json',JSON.stringify(p,null,2));"
           if (Test-Path node_modules) { Remove-Item -Recurse -Force node_modules }
           npm install --omit=dev --no-package-lock --ignore-scripts
 
@@ -192,7 +194,7 @@ jobs:
       - name: Package Windows installer
         working-directory: artifacts/desktop
         shell: pwsh
-        run: ./node_modules/.bin/electron-builder --win --x64
+        run: ./node_modules/.bin/electron-builder --win --x64 --publish never
 
       - name: List release artifacts
         if: always()
@@ -205,9 +207,18 @@ jobs:
             Write-Host "release directory does not exist - build likely failed"
           }
 
-      - name: Upload Windows installer to release
+      # Installed RM Roost apps update from latest.yml (served by the RM Roost API at
+      # /api/updates/desktop/latest.yml). Upload it last so the feed never names an
+      # installer that isn't there yet. The .blockmap lets the next update
+      # download only the changed parts.
+      - name: Upload Windows installer and update feed to release
         shell: pwsh
         run: |
-          gh release upload "${{ github.ref_name }}" "artifacts/desktop/release/RM-Tracker-Setup.exe" --clobber
+          foreach ($f in @("RM-Roost-Setup.exe", "RM-Roost-Setup.exe.blockmap", "latest.yml")) {
+            $path = "artifacts/desktop/release/$f"
+            if (-not (Test-Path $path)) { throw "Missing $path (needs publish: in electron-builder.yml)" }
+            gh release upload "${{ github.ref_name }}" $path --clobber
+            if ($LASTEXITCODE -ne 0) { throw "Upload of $f failed" }
+          }
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

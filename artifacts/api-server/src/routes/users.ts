@@ -1,28 +1,24 @@
 import { Router } from "express";
+import { storedSecret } from "../lib/accountSecurity";
 import crypto from "crypto";
 import { db } from "@workspace/db";
 import { usersTable, clubsTable, passwordSetupTokensTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendSetupEmail } from "../lib/email";
+import { getAppUrl } from "../lib/appUrl";
+import { isEmailAddress, INVALID_EMAIL_MESSAGE } from "../lib/emailAddress";
 
 const router = Router();
-
-function getAppUrl(): string {
-  if (process.env.APP_URL) return process.env.APP_URL;
-  const domains = process.env.REPLIT_DOMAINS;
-  if (domains) return `https://${domains.split(",")[0]}`;
-  return "http://localhost:80";
-}
 
 async function requireSuperAdmin(req: any, res: any): Promise<boolean> {
   const sessionUserId = (req.session as any).userId;
   if (!sessionUserId) {
-    res.status(401).json({ error: "Not authenticated" });
+    res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
     return false;
   }
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, sessionUserId));
   if (!user || user.role !== "super_admin") {
-    res.status(403).json({ error: "Forbidden" });
+    res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
     return false;
   }
   return true;
@@ -64,7 +60,12 @@ router.post("/users", async (req, res) => {
 
   const { email, name, role, clubId } = req.body;
   if (!email || !name || !role) {
-    return res.status(400).json({ error: "email, name, and role are required" });
+    return res.status(400).json({ error: "Enter a name and email address, and choose a role." });
+  }
+  if (!isEmailAddress(email)) return res.status(400).json({ error: INVALID_EMAIL_MESSAGE });
+  // Only the roles this page offers (audit S-21); club organizers are made from the Clubs page.
+  if (!["staff", "super_admin", "club_organizer"].includes(String(role))) {
+    return res.status(400).json({ error: "Choose a role from the list." });
   }
 
   const trimmedEmail = String(email).toLowerCase().trim();
@@ -73,7 +74,7 @@ router.post("/users", async (req, res) => {
     .from(usersTable)
     .where(eq(usersTable.email, trimmedEmail));
   if (existing[0]) {
-    return res.status(409).json({ error: "An account with this email already exists" });
+    return res.status(409).json({ error: "That email address already has an account. Sign in instead, or use Forgot password." });
   }
 
   const [newUser] = await db
@@ -89,7 +90,7 @@ router.post("/users", async (req, res) => {
 
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-  await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token, expiresAt });
+  await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token: storedSecret(token), expiresAt });
 
   const emailResult = await sendSetupEmail({ to: newUser.email, name: newUser.name, token, appUrl: getAppUrl(), isNew: true });
 
@@ -113,7 +114,7 @@ router.delete("/users/:userId", async (req, res) => {
   const sessionUserId = (req.session as any).userId;
   const userId = Number(req.params.userId);
   if (userId === sessionUserId) {
-    return res.status(400).json({ error: "Cannot delete your own account" });
+    return res.status(400).json({ error: "You can't delete your own account here. Ask another owner to do it." });
   }
 
   await db.delete(usersTable).where(eq(usersTable.id, userId));
@@ -125,16 +126,16 @@ router.post("/users/:userId/resend-invite", async (req, res) => {
 
   const userId = Number(req.params.userId);
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
-  if (!user) return res.status(404).json({ error: "User not found" });
+  if (!user) return res.status(404).json({ error: "This account couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-  await db.insert(passwordSetupTokensTable).values({ userId: user.id, token, expiresAt });
+  await db.insert(passwordSetupTokensTable).values({ userId: user.id, token: storedSecret(token), expiresAt });
 
   const emailResult = await sendSetupEmail({ to: user.email, name: user.name, token, appUrl: getAppUrl(), isNew: !user.passwordHash });
 
-  const url = `${getAppUrl()}/setup-account?token=${token}`;
-  return res.json({ ok: true, emailSent: emailResult.ok, setupUrl: emailResult.setupUrl ?? url });
+  // The link goes by email; it's only shown here when the email couldn't be sent (audit S-21).
+  return res.json({ ok: true, emailSent: emailResult.ok, setupUrl: emailResult.ok ? undefined : emailResult.setupUrl });
 });
 
 export default router;

@@ -1,13 +1,35 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useDocumentTitle } from "@/hooks/useDocumentTitle";
 import { useRoute, Link } from "wouter";
-import { Radio, WifiOff, ChevronLeft, ExternalLink, Volume2, VolumeX, Flag, CheckCircle2, Eye } from "lucide-react";
+import { Radio, WifiOff, ChevronLeft, ExternalLink, Volume2, VolumeX, Flag, CheckCircle2, Eye, Plus, Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { useListMotos, useListResults } from "@workspace/api-client-react";
-import { SplitView360 } from "@/components/SplitView360";
+import { useGetEvent, useListMotos, useListResults } from "@workspace/api-client-react";
+import { SplitView360 } from "@/components/SplitView360Lazy";
 import { StackedSplitView } from "@/components/StackedSplitView";
-import { getPublicOrigin } from "@/lib/publicOrigin";
+import {
+  isAnnouncementStale,
+  queueAnnouncement,
+  type QueuedAnnouncement,
+  appendAnnouncementTask,
+  isCurrentAnnouncementGeneration,
+  sharedAnnouncerMotoId,
+  shouldAcceptAnnouncement,
+  shouldQueueAnnouncementAudio,
+  type SharedAnnouncement,
+} from "@/lib/sharedAnnouncer";
+import { LiveRaceViews, type LeaderboardData } from "./LiveLeaderboard";
+import { RiderLookupHost, RiderLookupName } from "@/components/RiderLookup";
+import { isPlaybackStalled, isVideoQueueOverLimit } from "@/lib/videoPlaybackPolicy";
+import { SideCameraPlayer, getWatchWsUrl, type LiveCamera } from "@/components/SideCameraPlayer";
 
-type ViewerState = "connecting" | "buffering" | "playing" | "offline" | "ended" | "error";
+// "reconnecting": the camera's connection dropped and it may come back.
+// "unsupported": this browser has no MediaSource (older iPhones).
+type ViewerState = "connecting" | "buffering" | "playing" | "reconnecting" | "offline" | "ended" | "error" | "unsupported";
+
+// iPhones (iOS 17.1+) only offer ManagedMediaSource.
+const MediaSourceImpl: typeof MediaSource | undefined = typeof window === "undefined"
+  ? undefined
+  : (window.MediaSource ?? (window as unknown as { ManagedMediaSource?: typeof MediaSource }).ManagedMediaSource);
 
 function WatchLiveCountdown({ startedAt, timeLimitMs, plusLaps }: { startedAt: string; timeLimitMs: number; plusLaps: number | null }) {
   const [remaining, setRemaining] = useState(0);
@@ -27,29 +49,15 @@ function WatchLiveCountdown({ startedAt, timeLimitMs, plusLaps }: { startedAt: s
     <span className={`flex items-center gap-1 text-[10px] font-bold uppercase ${color}`}>
       <Flag size={9} />
       {minutes}:{String(seconds).padStart(2, "0")}
-      {plusLaps != null && plusLaps > 0 && <span className="text-white/40 font-normal">+{plusLaps}L</span>}
+      {plusLaps != null && plusLaps > 0 && <span className="text-white/60 font-normal">+{plusLaps}L</span>}
     </span>
   );
 }
 
-function getWsUrl(eventId: number): string {
-  const origin = getPublicOrigin();
-  const proto = origin.startsWith("https:") ? "wss:" : "ws:";
-  const host = origin.replace(/^https?:\/\//, "");
-  return `${proto}//${host}/api/video/watch/${eventId}`;
-}
+/** Most cameras shown at once (main + side by side); each is its own stream. */
+const MAX_CAMERAS_AT_ONCE = 4;
 
-interface LeaderboardEntry {
-  position: number;
-  riderId: number;
-  riderName: string;
-  bibNumber: string | null;
-  laps: number;
-  lastLap: string | null;
-  gap: string;
-  dnf: boolean;
-  dns: boolean;
-}
+type LeaderboardEntry = LeaderboardData["leaderboard"][number];
 
 export default function WatchLive() {
   const [, params] = useRoute("/watch/:eventId");
@@ -61,6 +69,15 @@ export default function WatchLive() {
   const [connectingSlow, setConnectingSlow] = useState(false);
 
   const [viewerCount, setViewerCount] = useState<number | null>(null);
+  // Every live camera of the event, and the one being watched.
+  const [cameraList, setCameraList] = useState<LiveCamera[]>([]);
+  const [currentCamera, setCurrentCamera] = useState<LiveCamera | null>(null);
+  // Cameras watched beside the main one (side by side), in the order added.
+  const [sideCameraIds, setSideCameraIds] = useState<string[]>([]);
+  // The camera the viewer picked; null lets the relay choose.
+  const selectedCameraRef = useRef<string | null>(null);
+  // Delay before the next reconnect; set to 0 to switch cameras at once.
+  const nextReconnectDelayRef = useRef<number | null>(null);
   const [is360, setIs360] = useState(false);
   const [isDualFisheye, setIsDualFisheye] = useState(false);
   const [videoNaturalDims, setVideoNaturalDims] = useState({ w: 0, h: 0 });
@@ -68,7 +85,13 @@ export default function WatchLive() {
   const [audioUnlocked, setAudioUnlocked] = useState(false);
   const [announcerOn, setAnnouncerOn] = useState(true);
   const [announcerLabel, setAnnouncerLabel] = useState<string | null>(null);
+  const [announcerConnected, setAnnouncerConnected] = useState(false);
+  const [announcerError, setAnnouncerError] = useState(false);
   const [sseLeaderboard, setSseLeaderboard] = useState<LeaderboardEntry[] | null>(null);
+  const [liveSnapshot, setLiveSnapshot] = useState<LeaderboardData | null>(null);
+  const [timingConnected, setTimingConnected] = useState(false);
+  const [timingCorrectionVisible, setTimingCorrectionVisible] = useState(false);
+  const correctionTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const audioUnlockedRef = useRef(false);
   // Once a 360 format is confirmed, lock it so MSE reconnects can't reset the detection.
   const formatLockedRef = useRef(false);
@@ -78,6 +101,7 @@ export default function WatchLive() {
   const msRef = useRef<MediaSource | null>(null);
   const sbRef = useRef<SourceBuffer | null>(null);
   const queueRef = useRef<ArrayBuffer[]>([]);
+  const queuedBytesRef = useRef(0);
   const reconnectTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const stallTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const lastTimeRef = useRef<number>(-1);
@@ -91,18 +115,18 @@ export default function WatchLive() {
 
   // Announcer refs
   const announcerOnRef = useRef(true);
-  const audioQueueRef = useRef<string[]>([]);
+  const audioQueueRef = useRef<QueuedAnnouncement[]>([]);
   const annPlayingRef = useRef(false);
-  const prevLapsRef = useRef<Map<number, number>>(new Map());
-  const prevPositionsRef = useRef<Map<number, number>>(new Map());
-  // Tracks the last lap number that actually triggered an announcement.
-  // Separate from prevLapsRef (which updates on every SSE message) so the
-  // "wait for 3 riders" threshold can still fire after prevLapsRef has
-  // already advanced past the leader's crossing.
-  const lastAnnouncedLapRef = useRef<number>(0);
+  const lastAnnouncementSequenceRef = useRef(0);
+  const announcementFetchRef = useRef<Promise<void>>(Promise.resolve());
+  const announcementGenerationRef = useRef(0);
   const esRef = useRef<EventSource | null>(null);
+  const announcerEsRef = useRef<EventSource | null>(null);
   const activeMotoIdRef = useRef<number | null>(null);
   const prevSseStatusRef = useRef<string | null>(null);
+
+  const { data: eventInfo } = useGetEvent(eventId, { query: { enabled: !!eventId, staleTime: 5 * 60_000 } as any });
+  useDocumentTitle(eventInfo?.name ? `Watch Live: ${eventInfo.name}` : null);
 
   // Live moto + results — poll every 5 s so moto start/complete is detected quickly
   const { data: motos } = useListMotos(eventId, {
@@ -116,6 +140,7 @@ export default function WatchLive() {
   const activeMoto =
     motos?.find(m => m.status === "in_progress") ??
     [...(motos ?? [])].filter(m => m.status === "completed").pop();
+  const announcerMotoId = sharedAnnouncerMotoId(activeMoto);
 
   // All motos sorted for the schedule panel
   const scheduleMotos = [...(motos ?? [])]
@@ -132,12 +157,11 @@ export default function WatchLive() {
     : [];
 
   const motoTypeLabel = (t: string) =>
-    t === "main" ? "Main Event" : t === "lcq" ? "LCQ" : t === "heat" ? "Heat" : "Practice";
+    t === "main" ? "Main Event" : t === "lcq" ? "LCQ" : t === "heat" ? "Heat" : t === "moto" ? "Moto" : t === "enduro_test" ? "Test" : "Practice";
+  // Neutral like the rider app's moto-type badges; red is kept for "live" only.
+  // White on the dark panel stays well above 4.5:1; the Main Event is the filled one.
   const motoTypeColor = (t: string) =>
-    t === "main" ? "bg-amber-500/20 text-amber-400" :
-    t === "lcq"  ? "bg-purple-500/20 text-purple-400" :
-    t === "heat" ? "bg-blue-500/20 text-blue-400" :
-                   "bg-white/10 text-white/40";
+    t === "main" ? "bg-white text-[#242424]" : "bg-white/10 text-white/85";
 
   const logEvent = (msg: string) => {
     lastErrRef.current = msg;
@@ -160,7 +184,7 @@ export default function WatchLive() {
       }
       annPlayingRef.current = false;
       // Revoke and discard all queued URLs
-      for (const url of audioQueueRef.current) URL.revokeObjectURL(url);
+      for (const item of audioQueueRef.current) URL.revokeObjectURL(item.url);
       audioQueueRef.current = [];
     }
   }, [announcerOn]);
@@ -169,7 +193,13 @@ export default function WatchLive() {
   const drainQueue = useCallback(() => {
     if (annPlayingRef.current || audioQueueRef.current.length === 0) return;
     if (!announcerOnRef.current) { audioQueueRef.current = []; return; }
-    const url = audioQueueRef.current.shift()!;
+    const { url, announcement } = audioQueueRef.current.shift()!;
+    // Too late to be worth hearing: skip it rather than talk over what's happening now.
+    if (isAnnouncementStale(announcement)) {
+      URL.revokeObjectURL(url);
+      drainQueue();
+      return;
+    }
     annPlayingRef.current = true;
     const audio = new Audio(url);
     currentAudioRef.current = audio;
@@ -184,153 +214,140 @@ export default function WatchLive() {
     audio.play().catch(() => { annPlayingRef.current = false; drainQueue(); });
   }, []);
 
-  const enqueueAudio = useCallback((blob: Blob) => {
+  const enqueueAudio = useCallback((blob: Blob, announcement: SharedAnnouncement) => {
     if (!announcerOnRef.current) return;   // discard if muted after fetch resolved
     const url = URL.createObjectURL(blob);
-    audioQueueRef.current.push(url);
+    // Always start a call from its beginning; a newer call replaces ones still waiting.
+    const { queue, dropped } = queueAnnouncement(audioQueueRef.current, { url, announcement });
+    for (const item of dropped) URL.revokeObjectURL(item.url);
+    audioQueueRef.current = queue;
     drainQueue();
   }, [drainQueue]);
 
-  // ── Moto-start hype intro ────────────────────────────────────────────────
-  const triggerStartAnnouncement = useCallback(async (moto: typeof activeMoto) => {
-    if (!announcerOnRef.current || !moto) return;
-    try {
-      setAnnouncerLabel("Race starting!");
-      const res = await fetch("/api/timing/announce-moto-start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          motoName: moto.name,
-          motoType: moto.type,
-          raceClass: moto.raceClass ?? null,
-          lineup: ((moto.lineup ?? []) as Array<{ bibNumber?: string | null; riderName?: string | null }>)
-            .map(r => ({ bibNumber: r.bibNumber ?? null, riderName: r.riderName ?? null })),
-        }),
-      });
-      if (!res.ok) { setAnnouncerLabel(null); return; }
-      enqueueAudio(await res.blob());
-      setTimeout(() => setAnnouncerLabel(null), 6_000);
-    } catch { setAnnouncerLabel(null); }
-  }, [enqueueAudio]);
-
-  // ── Full AI TTS announcement (OpenAI voice — used for race-complete only) ────
-  const triggerAnnouncement = useCallback(async (
-    lapCompleted: number,
-    top5: LeaderboardEntry[],
-    positionChanges: Array<{ riderName: string; from: number; to: number }>,
-    isComplete: boolean
+  const receiveAnnouncement = useCallback((
+    announcement: SharedAnnouncement | null | undefined,
+    generation: number,
   ) => {
-    if (!announcerOnRef.current) return;
-    try {
-      setAnnouncerLabel(isComplete ? "Race complete!" : `Lap ${lapCompleted} announced`);
-      const res = await fetch("/api/timing/announce", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          lapCompleted,
-          top5: top5.slice(0, 5).map(e => ({
-            position: e.position, riderName: e.riderName, laps: e.laps,
-            lastLap: e.lastLap, gap: e.gap, dnf: e.dnf, dns: e.dns,
-          })),
-          positionChanges,
-          isComplete,
-        }),
-      });
-      if (!res.ok) return;
-      enqueueAudio(await res.blob());
-    } catch { /* skip silently */ }
+    if (!shouldAcceptAnnouncement(lastAnnouncementSequenceRef.current, announcement)) return;
+    if (!announcement) return;
+    lastAnnouncementSequenceRef.current = announcement.sequence;
+    announcementFetchRef.current = appendAnnouncementTask(announcementFetchRef.current, async () => {
+      if (!isCurrentAnnouncementGeneration(announcementGenerationRef.current, generation)) return;
+      if (!shouldQueueAnnouncementAudio(announcerOnRef.current)) return;
+      try {
+        setAnnouncerLabel(announcement.label);
+        setAnnouncerError(false);
+        let blob: Blob | null = null;
+        for (let attempt = 0; attempt < 3 && !blob; attempt++) {
+          if (attempt > 0) await new Promise(resolve => setTimeout(resolve, 500 * 2 ** attempt));
+          const res = await fetch(announcement.audioUrl).catch(() => null);
+          if (res?.ok) blob = await res.blob();
+        }
+        if (!blob) {
+          if (isCurrentAnnouncementGeneration(announcementGenerationRef.current, generation)) {
+            setAnnouncerError(true);
+            setAnnouncerLabel(null);
+          }
+          return;
+        }
+        if (!isCurrentAnnouncementGeneration(announcementGenerationRef.current, generation)) return;
+        enqueueAudio(blob, announcement);
+        setTimeout(() => setAnnouncerLabel(null), 6_000);
+      } catch { setAnnouncerLabel(null); }
+    });
   }, [enqueueAudio]);
 
   // ── SSE: real-time timing data + announcer ────────────────────────────────
   useEffect(() => {
-    const motoId = activeMoto?.status === "in_progress" ? activeMoto.id : null;
+    const motoId = announcerMotoId;
+    const generation = ++announcementGenerationRef.current;
+    announcementFetchRef.current = Promise.resolve();
+    if (currentAudioRef.current) {
+      currentAudioRef.current.pause();
+      currentAudioRef.current.src = "";
+      currentAudioRef.current = null;
+    }
+    annPlayingRef.current = false;
+    for (const item of audioQueueRef.current) URL.revokeObjectURL(item.url);
+    audioQueueRef.current = [];
+    setAnnouncerLabel(null);
     if (!motoId) {
       esRef.current?.close();
+      announcerEsRef.current?.close();
+      announcerEsRef.current = null;
       esRef.current = null;
       activeMotoIdRef.current = null;
       prevSseStatusRef.current = null;
       setSseLeaderboard(null);
+      setLiveSnapshot(null);
+      setTimingConnected(false);
+      setAnnouncerConnected(false);
+      setAnnouncerError(false);
+      setTimingCorrectionVisible(false);
+      if (correctionTimerRef.current) clearTimeout(correctionTimerRef.current);
       return;
     }
     if (activeMotoIdRef.current === motoId) return; // already connected
 
     esRef.current?.close();
     activeMotoIdRef.current = motoId;
-    prevLapsRef.current = new Map();
-    prevPositionsRef.current = new Map();
     prevSseStatusRef.current = null;
-
-    // Fire the race-start hype intro whenever we connect to a new in_progress moto.
-    triggerStartAnnouncement(activeMoto);
+    lastAnnouncementSequenceRef.current = 0;
+    setTimingCorrectionVisible(false);
 
     const es = new EventSource(`/api/timing/live/${motoId}`);
     esRef.current = es;
+    es.onopen = () => setTimingConnected(true);
+    es.onerror = () => setTimingConnected(false);
+    const announcerEs = new EventSource(`/api/timing/announcer-live/${motoId}`);
+    announcerEsRef.current = announcerEs;
+    announcerEs.onopen = () => {
+      if (announcementGenerationRef.current === generation) {
+        setAnnouncerConnected(true);
+      }
+    };
+    announcerEs.onerror = () => {
+      if (announcementGenerationRef.current === generation) setAnnouncerConnected(false);
+    };
 
     es.onmessage = (evt) => {
       try {
         const payload = JSON.parse(evt.data);
         if (payload.error) return;
-
+        // crossing_accepted acknowledgements share this stream with complete
+        // leaderboard snapshots. Ignore non-snapshot messages; the updated
+        // leaderboard arrives immediately afterward.
+        if (!Array.isArray(payload.leaderboard)) return;
         const leaderboard = payload.leaderboard as LeaderboardEntry[];
-        const isComplete = payload.status === "completed";
-        const wasInProgress = prevSseStatusRef.current === "in_progress";
-
-        // Skip announcements on the very first SSE message (initial snapshot) —
-        // prevLapsRef is empty so every rider would look like a new crossing.
-        const isFirstMessage = prevLapsRef.current.size === 0;
-
-        if (!isFirstMessage) {
-          // Detect position changes across all riders
-          const positionChanges: Array<{ riderName: string; from: number; to: number }> = [];
-          for (const entry of leaderboard) {
-            const prevPos = prevPositionsRef.current.get(entry.riderId);
-            if (prevPos !== undefined && prevPos !== entry.position) {
-              positionChanges.push({ riderName: entry.riderName, from: prevPos, to: entry.position });
-            }
-          }
-
-          if (isComplete && wasInProgress) {
-            // Race complete — full podium recap
-            const top5 = leaderboard.filter(r => !r.dnf && !r.dns).slice(0, 5);
-            triggerAnnouncement(top5[0]?.laps ?? 0, top5, [], true);
-          } else if (!isComplete) {
-            // Announce when enough riders have completed the leader's current
-            // lap.  We gate on ≥3 riders to avoid premature callouts in the
-            // opening seconds when only 1–2 riders have crossed.
-            //
-            // We use lastAnnouncedLapRef (not prevLapsRef) for the "new lap"
-            // check.  prevLapsRef is updated on every SSE message, so it
-            // advances to N the moment the leader crosses; subsequent SSE
-            // messages (P2, P3 crossing) would see leader.laps === prevLapsRef
-            // and never fire.  lastAnnouncedLapRef only advances when we
-            // actually speak — so the gate stays open until 3 riders are on
-            // the same lap, at which point the gaps are time-based, not laps.
-            const leader = leaderboard[0];
-            if (leader && leader.laps > lastAnnouncedLapRef.current) {
-              const ridersOnLeaderLap = leaderboard.filter(r => r.laps >= leader.laps && !r.dnf && !r.dns).length;
-              if (ridersOnLeaderLap >= 5) {
-                const top5 = leaderboard.filter(r => !r.dnf && !r.dns).slice(0, 5);
-                triggerAnnouncement(leader.laps, top5, positionChanges, false);
-                lastAnnouncedLapRef.current = leader.laps;
-              }
-            }
-          }
-        }
-
-        for (const entry of leaderboard) {
-          prevLapsRef.current.set(entry.riderId, entry.laps);
-          prevPositionsRef.current.set(entry.riderId, entry.position);
+        setLiveSnapshot(payload as LeaderboardData);
+        if (payload.correction) {
+          setTimingCorrectionVisible(true);
+          if (correctionTimerRef.current) clearTimeout(correctionTimerRef.current);
+          correctionTimerRef.current = setTimeout(() => setTimingCorrectionVisible(false), 5_000);
         }
         prevSseStatusRef.current = payload.status;
         setSseLeaderboard(leaderboard);
       } catch { /* ignore parse errors */ }
     };
+    announcerEs.onmessage = (evt) => {
+      try {
+        const payload = JSON.parse(evt.data);
+        receiveAnnouncement(payload.announcement, generation);
+      } catch { /* ignore parse errors */ }
+    };
 
     return () => {
+      if (announcementGenerationRef.current === generation) {
+        announcementGenerationRef.current++;
+      }
       es.close();
+      announcerEs.close();
+      setTimingConnected(false);
+      if (correctionTimerRef.current) clearTimeout(correctionTimerRef.current);
+      if (announcerEsRef.current === announcerEs) announcerEsRef.current = null;
       if (esRef.current === es) { esRef.current = null; activeMotoIdRef.current = null; }
     };
-  }, [activeMoto?.id, activeMoto?.status, triggerAnnouncement, triggerStartAnnouncement]);
+  }, [announcerMotoId, receiveAnnouncement]);
 
   useEffect(() => {
     if (!eventId) return;
@@ -355,6 +372,7 @@ export default function WatchLive() {
     msRef.current = null;
     sbRef.current = null;
     queueRef.current = [];
+    queuedBytesRef.current = 0;
     // Only reset video.src when there was an active MediaSource to detach.
     // Skipping this on a fresh connection (hadMs = false) avoids spurious
     // load events that can interfere with a pending MSE initialisation.
@@ -362,6 +380,13 @@ export default function WatchLive() {
       videoRef.current.src = "";   // triggers sourceclose on the old MediaSource (ignored since ref is null)
       videoRef.current.load();     // reset decoder state
     }
+  }
+
+  function recoverMediaPipeline(reason: string) {
+    if (cleaningUpRef.current) return;
+    logEvent(`${reason} — requesting clean live boundary`);
+    teardownMSE();
+    wsRef.current?.close();
   }
 
   function cleanup() {
@@ -379,8 +404,11 @@ export default function WatchLive() {
       return;
     }
 
-    const ms = new MediaSource();
+    if (!MediaSourceImpl) { setViewerStateSynced("unsupported"); return; }
+    const ms = new MediaSourceImpl();
     msRef.current = ms;
+    // ManagedMediaSource only plays with AirPlay turned off for the element.
+    (videoRef.current as HTMLVideoElement & { disableRemotePlayback?: boolean }).disableRemotePlayback = true;
     const objUrl = URL.createObjectURL(ms);
     logEvent(`initMSE q:${queueRef.current.length}`);
     videoRef.current.src = objUrl;
@@ -409,9 +437,11 @@ export default function WatchLive() {
         return;
       }
 
-      if (!MediaSource.isTypeSupported(mime)) {
+      if (!MediaSourceImpl!.isTypeSupported(mime)) {
         logEvent(`mime not supported: ${mime}`);
-        setViewerStateSynced("error");
+        setViewerStateSynced("unsupported");
+        cleaningUpRef.current = true; // retrying won't help
+        wsRef.current?.close();
         return;
       }
 
@@ -442,10 +472,13 @@ export default function WatchLive() {
           if (sbRef.current !== sb || msRef.current?.readyState !== "open") return;
           if (queueRef.current.length > 0 && !sb.updating) {
             const next = queueRef.current.shift()!;
+            queuedBytesRef.current -= next.byteLength;
             try {
               sb.appendBuffer(next);
             } catch (err) {
               logEvent(`appendBuffer(queue): ${err instanceof Error ? err.message : String(err)}`);
+              recoverMediaPipeline("queued append failed");
+              return;
             }
           }
           tryPlay();
@@ -454,6 +487,7 @@ export default function WatchLive() {
         // Flush first queued chunk (should be the WebM init segment)
         if (queueRef.current.length > 0 && !sb.updating) {
           const next = queueRef.current.shift()!;
+          queuedBytesRef.current -= next.byteLength;
           // Log first 4 bytes so we can confirm it's a WebM EBML header (1A 45 DF A3)
           const hdr = new Uint8Array(next, 0, Math.min(4, next.byteLength));
           const hex = Array.from(hdr).map(b => b.toString(16).padStart(2, "0")).join(" ");
@@ -462,6 +496,8 @@ export default function WatchLive() {
             sb.appendBuffer(next);
           } catch (err) {
             logEvent(`appendBuffer(init): ${err instanceof Error ? err.message : String(err)}`);
+            recoverMediaPipeline("initial append failed");
+            return;
           }
         } else {
           logEvent("sourceopen: queue empty — no init segment!");
@@ -529,11 +565,11 @@ export default function WatchLive() {
     const sb = sbRef.current;
     // Guard: if there's no SourceBuffer or the parent MediaSource isn't open, queue the chunk
     if (!sb || msRef.current?.readyState !== "open") {
-      queueRef.current.push(data);
+      enqueueChunk(data);
       return;
     }
     if (sb.updating || queueRef.current.length > 0) {
-      queueRef.current.push(data);
+      enqueueChunk(data);
     } else {
       try {
         sb.appendBuffer(data);
@@ -548,17 +584,28 @@ export default function WatchLive() {
             }
           }
         } catch {}
-        queueRef.current.push(data);
+        recoverMediaPipeline("live append failed");
       }
     }
   }
 
+  function enqueueChunk(data: ArrayBuffer) {
+    queueRef.current.push(data);
+    queuedBytesRef.current += data.byteLength;
+    if (isVideoQueueOverLimit(queueRef.current.length, queuedBytesRef.current)) {
+      logEvent(`client queue overflow (${queueRef.current.length} chunks) — reconnecting`);
+      teardownMSE();
+      wsRef.current?.close();
+    }
+  }
+
   function connect() {
+    if (!MediaSourceImpl) { setViewerStateSynced("unsupported"); return; }
     cleaningUpRef.current = false;
     bytesRef.current = 0;
     eventLogRef.current = [];
-    setViewerStateSynced("connecting");
-    const ws = new WebSocket(getWsUrl(eventId));
+    if (viewerStateRef.current !== "ended") setViewerStateSynced("connecting");
+    const ws = new WebSocket(getWatchWsUrl(eventId, selectedCameraRef.current));
     wsRef.current = ws;
     ws.binaryType = "arraybuffer";
 
@@ -595,6 +642,7 @@ export default function WatchLive() {
     ws.addEventListener("close", () => clearInterval(keepAliveId), { once: true });
 
     ws.onmessage = (e) => {
+      if (wsRef.current !== ws) return;
       // The Replit proxy converts text WebSocket frames into binary frames.
       // Detect JSON messages by checking for the '{' magic byte (0x7b) so we
       // handle them correctly regardless of whether they arrive as string or ArrayBuffer.
@@ -628,8 +676,17 @@ export default function WatchLive() {
           if (typeof jsonMsg.viewers === "number") {
             setViewerCount(jsonMsg.viewers);
           }
+          if (Array.isArray(jsonMsg.cameras)) setCameraList(jsonMsg.cameras as LiveCamera[]);
+        } else if (jsonMsg.type === "reconnecting") {
+          // The camera dropped; the relay keeps this viewer and resumes it on
+          // the camera's next keyframe, which rebuilds the player.
+          teardownMSE();
+          setViewerStateSynced("reconnecting");
         } else if (jsonMsg.type === "offline") {
-          setViewerStateSynced("offline");
+          if (Array.isArray(jsonMsg.cameras)) setCameraList(jsonMsg.cameras as LiveCamera[]);
+          setCurrentCamera(null);
+          // After a stream ends, keep saying so rather than "not started".
+          if (viewerStateRef.current !== "ended") setViewerStateSynced("offline");
           // Poll the REST status endpoint every 8 s while offline so we reconnect
           // promptly when the stream goes live, even if the push notification is
           // missed (e.g. the proxy dropped the WS in the interim).
@@ -640,6 +697,7 @@ export default function WatchLive() {
                 const body = await r.json() as { live: boolean };
                 if (body.live) {
                   clearInterval(offlinePollId);
+                  nextReconnectDelayRef.current = 0;
                   // Close this WS — onclose will re-open it and the server will
                   // now send the init + initSegment since the stream is live.
                   ws.close();
@@ -650,9 +708,24 @@ export default function WatchLive() {
           // Stop polling when this WS connection closes (cleanup).
           ws.addEventListener("close", () => clearInterval(offlinePollId), { once: true });
         } else if (jsonMsg.type === "ended") {
-          setViewerStateSynced("ended");
+          const others = Array.isArray(jsonMsg.cameras) ? jsonMsg.cameras as LiveCamera[] : [];
+          setCameraList(others);
+          if (others.length > 0) {
+            // This camera stopped but others are live: switch to the next one.
+            selectedCameraRef.current = others[0].id;
+            formatLockedRef.current = false;
+            nextReconnectDelayRef.current = 0;
+            setViewerStateSynced("connecting");
+          } else {
+            selectedCameraRef.current = null;
+            setCurrentCamera(null);
+            setViewerStateSynced("ended");
+          }
           wsRef.current?.close();
         } else if (jsonMsg.type === "init") {
+          if (typeof jsonMsg.cameraId === "string") {
+            setCurrentCamera({ id: jsonMsg.cameraId, name: String(jsonMsg.cameraName ?? "") });
+          }
           const newMime = jsonMsg.mimeType as string;
           mimeTypeRef.current = newMime;
           // Formats are mutually exclusive — isDualFisheye takes priority if both are somehow set.
@@ -685,7 +758,7 @@ export default function WatchLive() {
           // black frame.  If autoplay is blocked the user would see a black
           // screen with the Live badge but no video — exactly the symptom.
           initMSE(mimeTypeRef.current);
-          queueRef.current.push(e.data as ArrayBuffer);
+          enqueueChunk(e.data as ArrayBuffer);
         } else {
           // Subsequent binary chunks — MSE is initialising or already open.
           // Don't set "playing" here either; sourceopen is the single source
@@ -705,7 +778,7 @@ export default function WatchLive() {
       const video = videoRef.current;
       if (!video || viewerStateRef.current !== "playing") return;
       const t = video.currentTime;
-      if (t === lastTimeRef.current && !video.paused) {
+      if (isPlaybackStalled(viewerStateRef.current, video.paused, t, lastTimeRef.current)) {
         logEvent("stall detected — reconnecting");
         clearInterval(stallTimerRef.current!);
         stallTimerRef.current = null;
@@ -715,9 +788,12 @@ export default function WatchLive() {
       }
     }, 4000);
 
-    ws.onerror = () => { setViewerStateSynced("error"); };
+    ws.onerror = () => {
+      if (wsRef.current === ws) setViewerStateSynced("error");
+    };
 
     ws.onclose = () => {
+      if (wsRef.current !== ws) return;
       if (stallTimerRef.current) { clearInterval(stallTimerRef.current); stallTimerRef.current = null; }
       if (!cleaningUpRef.current) {
         // Capture state BEFORE overwriting so the "ended" delay check is accurate.
@@ -725,12 +801,44 @@ export default function WatchLive() {
         // Always tear down MSE on unexpected disconnect so reconnect gets a clean slate.
         // This eliminates the fragile REUSE path (stale currentTime + SB updating race).
         teardownMSE();
-        setViewerStateSynced("buffering");
-        // Back off longer after a clean stream-end to avoid hammering the server.
-        const delay = wasEnded ? 8000 : 3000;
+        // Keep showing "ended" (and check back slowly) until a camera goes live again.
+        if (!wasEnded) setViewerStateSynced("buffering");
+        const delay = nextReconnectDelayRef.current ?? (wasEnded ? 8000 : 3000);
+        nextReconnectDelayRef.current = null;
         reconnectTimer.current = setTimeout(() => connect(), delay);
       }
     };
+  }
+
+  // Side cameras only while they're live, and never the one already on the main view.
+  useEffect(() => {
+    setSideCameraIds(ids => {
+      const next = ids.filter(id => id !== currentCamera?.id && cameraList.some(c => c.id === id));
+      return next.length === ids.length ? ids : next;
+    });
+  }, [cameraList, currentCamera?.id]);
+
+  function toggleSideCamera(id: string) {
+    setSideCameraIds(ids => ids.includes(id)
+      ? ids.filter(x => x !== id)
+      : ids.length + 1 < MAX_CAMERAS_AT_ONCE ? [...ids, id] : ids);
+  }
+
+  function selectCamera(id: string) {
+    if (id === currentCamera?.id) return;
+    // The camera leaving the main view stays on screen beside it.
+    const previous = currentCamera?.id;
+    setSideCameraIds(ids => {
+      const rest = ids.filter(x => x !== id);
+      return previous && ids.includes(id) && !rest.includes(previous) ? [...rest, previous] : rest;
+    });
+    selectedCameraRef.current = id;
+    // The next camera may be a different format; its init message says which.
+    formatLockedRef.current = false;
+    setIs360(false);
+    setIsDualFisheye(false);
+    cleanup();
+    connect();
   }
 
   async function handleTap() {
@@ -763,9 +871,10 @@ export default function WatchLive() {
 
   return (
     <div className="min-h-screen bg-black flex flex-col">
+      <RiderLookupHost />
       {/* Top bar */}
-      <div className="flex items-center justify-between px-4 py-3 border-b border-white/10">
-        <Link href={resultsUrl} className="flex items-center gap-1.5 text-white/50 hover:text-white text-sm transition-colors">
+      <header className="flex items-center justify-between px-4 py-3 border-b border-white/10">
+        <Link href={resultsUrl} className="flex items-center gap-1.5 text-white/65 hover:text-white text-sm transition-colors">
           <ChevronLeft size={16} /> Results
         </Link>
         <div className="flex items-center gap-2">
@@ -779,7 +888,7 @@ export default function WatchLive() {
             </span>
           )}
           {viewerState === "playing" && viewerCount !== null && (
-            <span className="flex items-center gap-1 text-white/40 text-xs">
+            <span className="flex items-center gap-1 text-white/60 text-xs">
               <Eye size={12} />
               {viewerCount}
             </span>
@@ -793,24 +902,25 @@ export default function WatchLive() {
             title={announcerOn ? "Mute AI announcer" : "Enable AI announcer"}
             className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider transition-all ${
               announcerOn
-                ? "bg-primary/20 text-primary border border-primary/40 hover:bg-primary/30"
-                : "bg-white/5 text-white/30 border border-white/10 hover:bg-white/10"
+                ? "bg-primary text-white border border-primary hover:bg-[#8F0000]"
+                : "bg-white/5 text-white/55 border border-white/10 hover:bg-white/10"
             }`}
           >
             {announcerOn ? <Volume2 size={13} /> : <VolumeX size={13} />}
             {announcerOn ? "Announcer" : "Muted"}
           </button>
         </div>
-        <a href={resultsUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-white/50 hover:text-white text-xs transition-colors">
+        <a href={resultsUrl} target="_blank" rel="noopener noreferrer" className="flex items-center gap-1 text-white/65 hover:text-white text-xs transition-colors">
           Results <ExternalLink size={12} />
         </a>
-      </div>
+      </header>
 
       {/* Main content: sidebar + video */}
-      <div className="flex-1 flex min-h-0">
+      <main className="flex flex-1 flex-col overflow-y-auto md:min-h-0 md:flex-row md:overflow-hidden">
+        <h1 className="sr-only">Live stream and race timing</h1>
 
         {/* ── Left sidebar: current moto + leaderboard ── */}
-        <div className="w-64 shrink-0 border-r border-white/10 flex flex-col overflow-hidden">
+        <aside aria-label="Current race and leaderboard" className="max-h-[50vh] w-full shrink-0 border-b border-white/10 flex flex-col overflow-hidden md:max-h-none md:h-auto md:w-64 md:border-b-0 md:border-r">
           {activeMoto ? (
             <>
               {/* Moto header */}
@@ -820,7 +930,7 @@ export default function WatchLive() {
                     {motoTypeLabel(activeMoto.type)}
                   </span>
                   {activeMoto.raceClass && (
-                    <span className="text-white/40 text-[10px] uppercase tracking-wide">{activeMoto.raceClass}</span>
+                    <span className="text-white/60 text-[10px] uppercase tracking-wide">{activeMoto.raceClass}</span>
                   )}
                 </div>
                 <div className="text-white text-sm font-heading uppercase tracking-wide leading-tight">{activeMoto.name}</div>
@@ -858,22 +968,34 @@ export default function WatchLive() {
 
               {/* Announcer status */}
               {announcerOn && announcerLabel && (
-                <div className="px-3 py-1 border-b border-white/5 shrink-0 flex items-center gap-1 text-primary/60 text-[10px]">
+                <div className="px-3 py-1 border-b border-white/5 shrink-0 flex items-center gap-1 text-white/65 text-[10px]">
                   <Volume2 size={9} />
                   {announcerLabel}
+                </div>
+              )}
+              {announcerOn && activeMoto.status === "in_progress" && !announcerConnected && (
+                <div className="px-3 py-1 border-b border-white/5 shrink-0 flex items-center gap-1 text-yellow-400/70 text-[10px]">
+                  <Volume2 size={9} />
+                  Announcer reconnecting…
+                </div>
+              )}
+              {announcerOn && announcerError && (
+                <div className="px-3 py-1 border-b border-white/5 shrink-0 flex items-center gap-1 text-red-400/70 text-[10px]">
+                  <VolumeX size={9} />
+                  Announcer audio unavailable
                 </div>
               )}
 
               {/* Column headers */}
               {sseLeaderboard && activeMoto.status === "in_progress" ? (
-                <div className="flex items-center px-3 py-1 text-white/20 text-[10px] uppercase tracking-wider border-b border-white/5 shrink-0">
+                <div className="flex items-center px-3 py-1 text-white/55 text-[10px] uppercase tracking-wider border-b border-white/5 shrink-0">
                   <span className="w-5 text-right mr-2.5 shrink-0">#</span>
                   <span className="flex-1">Rider</span>
                   <span className="text-right shrink-0 w-8">Laps</span>
                   <span className="text-right shrink-0 w-12 ml-1">Last</span>
                 </div>
               ) : (
-                <div className="flex items-center px-3 py-1 text-white/20 text-[10px] uppercase tracking-wider border-b border-white/5 shrink-0">
+                <div className="flex items-center px-3 py-1 text-white/55 text-[10px] uppercase tracking-wider border-b border-white/5 shrink-0">
                   <span className="w-5 text-right mr-2.5 shrink-0">#</span>
                   <span className="flex-1">Rider</span>
                   <span className="text-[10px] shrink-0">#</span>
@@ -881,54 +1003,54 @@ export default function WatchLive() {
               )}
 
               {/* Rider rows */}
-              <div className="flex-1 overflow-y-auto">
+              <div className="min-h-0 flex-1 overflow-y-auto">
                 {sseLeaderboard && activeMoto.status === "in_progress" ? (
                   sseLeaderboard.length === 0 ? (
-                    <div className="px-3 py-10 text-white/20 text-xs text-center">Waiting for first crossing…</div>
+                    <div className="px-3 py-10 text-white/55 text-xs text-center">Waiting for first crossing…</div>
                   ) : (
                     sseLeaderboard.map((entry) => (
                       <div
                         key={entry.riderId}
-                        className={`flex items-center gap-2.5 px-3 py-2 border-b border-white/5 ${entry.position === 1 ? "bg-white/5" : ""} ${entry.dnf || entry.dns ? "opacity-40" : ""}`}
+                        className={`flex items-center gap-2.5 px-3 py-1 border-b border-white/5 ${entry.position === 1 ? "bg-white/5" : ""}`}
                       >
                         <span className={`text-xs font-bold w-5 text-right shrink-0 ${
-                          entry.dnf || entry.dns ? "text-white/20" :
+                          entry.dnf || entry.dns ? "text-white/55" :
                           entry.position === 1 ? "text-yellow-400" :
-                          entry.position === 2 ? "text-white/50" :
-                          entry.position === 3 ? "text-orange-600/70" :
-                          "text-white/25"
+                          entry.position === 2 ? "text-white/65" :
+                          entry.position === 3 ? "text-orange-400" :
+                          "text-white/60"
                         }`}>
                           {entry.dnf ? "D" : entry.dns ? "—" : entry.position}
                         </span>
-                        <span className="text-white/90 text-xs flex-1 truncate">{entry.riderName}</span>
-                        <span className="text-white/40 text-[10px] font-mono text-right w-8 shrink-0">{entry.laps}</span>
-                        <span className="text-white/20 text-[10px] font-mono text-right w-12 ml-1 shrink-0 tabular-nums">{entry.lastLap ?? "—"}</span>
+                        <span className={`${entry.dnf || entry.dns ? "text-white/60 line-through" : "text-white/90"} text-xs flex-1 min-w-0`}><RiderLookupName riderId={entry.riderId} name={entry.riderName} className="block w-full min-h-6 truncate" /></span>
+                        <span className="text-white/60 text-[10px] font-mono text-right w-8 shrink-0">{entry.laps}</span>
+                        <span className="text-white/55 text-[10px] font-mono text-right w-12 ml-1 shrink-0 tabular-nums">{entry.lastLap ?? "—"}</span>
                       </div>
                     ))
                   )
                 ) : liveRiders.length === 0 ? (
-                  <div className="px-3 py-10 text-white/20 text-xs text-center">No lineup yet</div>
+                  <div className="px-3 py-10 text-white/55 text-xs text-center">No lineup yet</div>
                 ) : (
                   liveRiders.map((rider, idx) => (
                     <div
                       key={rider.riderId}
-                      className={`flex items-center gap-2.5 px-3 py-2 border-b border-white/5 ${
+                      className={`flex items-center gap-2.5 px-3 py-1 border-b border-white/5 ${
                         activeMoto.status === "completed" && idx === 0 ? "bg-amber-500/5" : ""
                       }`}
                     >
                       <span className={`text-xs font-bold w-5 text-right shrink-0 ${
                         activeMoto.status === "completed"
                           ? idx === 0 ? "text-amber-400"
-                          : idx === 1 ? "text-white/50"
-                          : idx === 2 ? "text-orange-600/70"
-                          : "text-white/20"
-                          : "text-white/25"
+                          : idx === 1 ? "text-white/65"
+                          : idx === 2 ? "text-orange-400"
+                          : "text-white/55"
+                          : "text-white/60"
                       }`}>
                         {rider.position}
                       </span>
-                      <span className="text-white/90 text-xs flex-1 truncate">{rider.riderName}</span>
+                      <span className="text-white/90 text-xs flex-1 min-w-0"><RiderLookupName riderId={rider.riderId} name={rider.riderName} className="block w-full min-h-6 truncate" /></span>
                       {rider.bibNumber ? (
-                        <span className="text-white/20 text-[10px] shrink-0">#{rider.bibNumber}</span>
+                        <span className="text-white/55 text-[10px] shrink-0">#{rider.bibNumber}</span>
                       ) : (
                         <span className="w-6 shrink-0" />
                       )}
@@ -937,14 +1059,14 @@ export default function WatchLive() {
                 )}
               </div>
 
-              <div className="px-3 py-1.5 border-t border-white/5 text-white/15 text-[10px] text-center shrink-0">
+              <div className="px-3 py-1.5 border-t border-white/5 text-white/55 text-[10px] text-center shrink-0">
                 {sseLeaderboard && activeMoto.status === "in_progress" ? "● live timing" : "↻ updates every 15s"}
               </div>
 
               {/* Full Schedule */}
               {scheduleMotos.length > 0 && (
                 <div className="shrink-0 border-t border-white/10 flex flex-col" style={{ maxHeight: "40%" }}>
-                  <div className="px-3 pt-2.5 pb-1 text-white/25 text-[10px] uppercase tracking-widest font-bold shrink-0">
+                  <div className="px-3 pt-2.5 pb-1 text-white/55 text-[10px] uppercase tracking-widest font-bold shrink-0">
                     Schedule
                   </div>
                   <div className="overflow-y-auto">
@@ -970,20 +1092,20 @@ export default function WatchLive() {
                             )}
                           </div>
                           {/* Type badge */}
-                          <span className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded shrink-0 ${isDone ? "bg-white/5 text-white/20" : motoTypeColor(m.type)}`}>
+                          <span className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded shrink-0 ${isDone ? "bg-white/5 text-white/55" : motoTypeColor(m.type)}`}>
                             {motoTypeLabel(m.type)}
                           </span>
                           {/* Name + class */}
                           <div className="flex-1 min-w-0">
-                            <div className={`text-[11px] font-heading uppercase tracking-wide truncate leading-tight ${isDone ? "text-white/20" : isActive ? "text-white/90" : "text-white/55"}`}>
+                            <div className={`text-[11px] font-heading uppercase tracking-wide truncate leading-tight ${isDone ? "text-white/55" : isActive ? "text-white/90" : "text-white/55"}`}>
                               {m.name}
                             </div>
                             {m.raceClass && (
-                              <div className={`text-[10px] truncate leading-tight ${isDone ? "text-white/15" : "text-white/25"}`}>{m.raceClass}</div>
+                              <div className={`text-[10px] truncate leading-tight ${isDone ? "text-white/55" : "text-white/60"}`}>{m.raceClass}</div>
                             )}
                           </div>
                           {m.scheduledTime && !isDone && (
-                            <div className="text-white/20 text-[10px] font-mono shrink-0">
+                            <div className="text-white/55 text-[10px] font-mono shrink-0">
                               {new Date(m.scheduledTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                             </div>
                           )}
@@ -998,7 +1120,7 @@ export default function WatchLive() {
             <>
               {scheduleMotos.length > 0 ? (
                 <div className="flex flex-col flex-1 min-h-0">
-                  <div className="px-3 pt-2.5 pb-1 text-white/25 text-[10px] uppercase tracking-widest font-bold shrink-0 border-b border-white/10">
+                  <div className="px-3 pt-2.5 pb-1 text-white/55 text-[10px] uppercase tracking-widest font-bold shrink-0 border-b border-white/10">
                     Schedule
                   </div>
                   <div className="overflow-y-auto flex-1">
@@ -1022,19 +1144,19 @@ export default function WatchLive() {
                               <span className="h-1 w-1 rounded-full bg-white/15" />
                             )}
                           </div>
-                          <span className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded shrink-0 ${isDone ? "bg-white/5 text-white/20" : motoTypeColor(m.type)}`}>
+                          <span className={`text-[9px] font-bold uppercase tracking-wider px-1 py-0.5 rounded shrink-0 ${isDone ? "bg-white/5 text-white/55" : motoTypeColor(m.type)}`}>
                             {motoTypeLabel(m.type)}
                           </span>
                           <div className="flex-1 min-w-0">
-                            <div className={`text-[11px] font-heading uppercase tracking-wide truncate leading-tight ${isDone ? "text-white/20" : isActive ? "text-white/90" : "text-white/55"}`}>
+                            <div className={`text-[11px] font-heading uppercase tracking-wide truncate leading-tight ${isDone ? "text-white/55" : isActive ? "text-white/90" : "text-white/55"}`}>
                               {m.name}
                             </div>
                             {m.raceClass && (
-                              <div className={`text-[10px] truncate leading-tight ${isDone ? "text-white/15" : "text-white/25"}`}>{m.raceClass}</div>
+                              <div className={`text-[10px] truncate leading-tight ${isDone ? "text-white/55" : "text-white/60"}`}>{m.raceClass}</div>
                             )}
                           </div>
                           {m.scheduledTime && !isDone && (
-                            <div className="text-white/20 text-[10px] font-mono shrink-0">
+                            <div className="text-white/55 text-[10px] font-mono shrink-0">
                               {new Date(m.scheduledTime).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}
                             </div>
                           )}
@@ -1047,16 +1169,55 @@ export default function WatchLive() {
                 <div className="flex-1 flex items-center justify-center">
                   <div className="text-center px-4">
                     <Flag size={22} className="text-white/15 mx-auto mb-2" />
-                    <p className="text-white/20 text-xs">No active race</p>
+                    <p className="text-white/55 text-xs">No active race</p>
                   </div>
                 </div>
               )}
             </>
           )}
-        </div>
+        </aside>
 
-        {/* ── Video (right side) ── */}
-        <div className="flex-1 flex items-center justify-center relative bg-black">
+        {/* ── Video and live race views (right side) ── */}
+        <div className="relative flex min-h-[34rem] min-w-0 flex-1 flex-col bg-black md:min-h-0">
+        <div className={sideCameraIds.length > 0 ? "grid flex-1 grid-cols-1 gap-1 md:grid-cols-2" : "contents"}>
+        <div
+          data-viewer-state={viewerState}
+          className="relative flex min-h-[18rem] flex-1 items-center justify-center bg-black md:min-h-0"
+        >
+          {cameraList.length > 1 && (
+            <div className="absolute top-3 left-3 right-3 z-20 flex gap-1.5 overflow-x-auto pb-1">
+              {cameraList.map(c => {
+                const active = c.id === currentCamera?.id;
+                const beside = sideCameraIds.includes(c.id);
+                const full = !beside && sideCameraIds.length + 1 >= MAX_CAMERAS_AT_ONCE;
+                return (
+                  <div key={c.id} className={`shrink-0 flex items-center rounded-full border text-xs font-bold font-heading uppercase tracking-wider transition-colors ${active ? "bg-red-600 border-red-500 text-white" : beside ? "bg-white/15 border-white/40 text-white" : "bg-black/60 border-white/20 text-white/70"}`}>
+                    <button
+                      onClick={() => selectCamera(c.id)}
+                      className="flex items-center gap-1.5 py-1.5 pl-3 pr-2 hover:text-white"
+                      title={c.reconnecting ? `${c.name} (reconnecting)` : `Watch ${c.name} on the main view`}
+                    >
+                      <span className={`h-1.5 w-1.5 rounded-full ${c.reconnecting ? "bg-amber-400" : active ? "bg-white" : "bg-red-500"}`} />
+                      {c.name}
+                    </button>
+                    {!active && (
+                      <button
+                        onClick={() => toggleSideCamera(c.id)}
+                        disabled={full}
+                        className="mr-1 rounded-full p-1 hover:bg-white/15 disabled:opacity-30"
+                        title={beside ? `Stop watching ${c.name} side by side` : full ? `Up to ${MAX_CAMERAS_AT_ONCE} cameras at once` : `Watch ${c.name} side by side`}
+                        aria-label={beside ? `Stop watching ${c.name} side by side` : `Watch ${c.name} side by side`}
+                        aria-pressed={beside}
+                      >
+                        {beside ? <Check size={12} /> : <Plus size={12} />}
+                      </button>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+
           {/* 360 split view: front + back lenses side-by-side via canvas */}
           {is360 && <SplitView360 videoRef={videoRef} />}
 
@@ -1135,13 +1296,13 @@ export default function WatchLive() {
               <>
                 <Radio size={52} className="text-white/20" />
                 <h2 className="font-heading text-2xl uppercase font-bold">Stream Not Started</h2>
-                <p className="text-white/40 text-sm text-center max-w-sm">
+                <p className="text-white/60 text-sm text-center max-w-sm">
                   The organizer hasn't started the live stream yet. This page will automatically connect when they go live.
                 </p>
                 <Button
                   variant="outline"
                   className="border-white/20 text-white/60 hover:text-white font-heading uppercase text-xs mt-2"
-                  onClick={() => connect()}
+                  onClick={() => { cleanup(); connect(); }}
                 >
                   Check Again
                 </Button>
@@ -1151,8 +1312,8 @@ export default function WatchLive() {
               <>
                 <Radio size={52} className="text-white/20" />
                 <h2 className="font-heading text-2xl uppercase font-bold">Stream Ended</h2>
-                <p className="text-white/40 text-sm text-center max-w-sm">
-                  The broadcast was interrupted. Reconnecting automatically…
+                <p className="text-white/60 text-sm text-center max-w-sm">
+                  The live stream has ended. This page picks it up again by itself if the organizer goes back live.
                 </p>
                 <Link href={resultsUrl}>
                   <Button variant="outline" className="border-white/20 text-white/60 hover:text-white font-heading uppercase text-xs mt-2">
@@ -1164,10 +1325,10 @@ export default function WatchLive() {
             {viewerState === "connecting" && (
               <>
                 <Radio size={52} className="text-white/20 animate-pulse" />
-                <p className="text-white/40 text-sm font-heading uppercase tracking-widest animate-pulse">Connecting…</p>
+                <p className="text-white/60 text-sm font-heading uppercase tracking-widest animate-pulse">Connecting…</p>
                 {connectingSlow && (
                   <>
-                    <p className="text-white/30 text-xs text-center max-w-xs">
+                    <p className="text-white/55 text-xs text-center max-w-xs">
                       Taking longer than expected. The stream may not be live yet.
                     </p>
                     <Button
@@ -1181,22 +1342,71 @@ export default function WatchLive() {
                 )}
               </>
             )}
+            {viewerState === "reconnecting" && (
+              <>
+                <Radio size={52} className="text-white/20 animate-pulse" />
+                <h2 className="font-heading text-2xl uppercase font-bold">Camera Reconnecting</h2>
+                <p className="text-white/60 text-sm text-center max-w-sm">
+                  {currentCamera?.name ? `${currentCamera.name} lost its connection.` : "The camera lost its connection."} The video picks up again as soon as it's back.
+                </p>
+              </>
+            )}
+            {viewerState === "buffering" && (
+              <>
+                <Radio size={52} className="text-white/20 animate-pulse" />
+                <p className="text-white/60 text-sm font-heading uppercase tracking-widest animate-pulse">Loading video…</p>
+              </>
+            )}
+            {viewerState === "unsupported" && (
+              <>
+                <WifiOff size={52} className="text-white/20" />
+                <h2 className="font-heading text-2xl uppercase font-bold text-center">Can't Play Here</h2>
+                <p className="text-white/60 text-sm text-center max-w-sm px-4">
+                  This browser can't play the live video. Update the phone's software, or watch in Chrome or on a computer.
+                  Live timing below still works.
+                </p>
+              </>
+            )}
             {viewerState === "error" && (
               <>
                 <WifiOff size={52} className="text-white/20" />
                 <h2 className="font-heading text-2xl uppercase font-bold">Connection Lost</h2>
-                <p className="text-white/40 text-sm">Reconnecting automatically…</p>
+                <p className="text-white/60 text-sm">Reconnecting automatically…</p>
               </>
             )}
           </div>
         )}
         </div>{/* end video panel */}
-      </div>{/* end sidebar+video flex row */}
+        {sideCameraIds.map(id => {
+          const cam = cameraList.find(c => c.id === id);
+          return cam ? (
+            <SideCameraPlayer
+              key={id}
+              eventId={eventId}
+              camera={cam}
+              onRemove={() => toggleSideCamera(id)}
+              onMakeMain={() => selectCamera(id)}
+            />
+          ) : null;
+        })}
+        </div>{/* end camera grid */}
+        {activeMoto?.status === "in_progress" && (
+          <div className="h-64 shrink-0 border-t border-white/10 md:h-[19rem] md:max-h-[42vh]">
+            <LiveRaceViews
+              data={liveSnapshot}
+              connected={timingConnected}
+              correctionVisible={timingCorrectionVisible}
+              compact
+            />
+          </div>
+        )}
+        </div>{/* end video and analytics column */}
+      </main>{/* end sidebar+video flex row */}
 
       {/* Footer */}
-      <div className="px-4 py-3 border-t border-white/10 text-center text-white/20 text-xs">
-        RM Tracker · Live Stream
-      </div>
+      <footer className="px-4 py-3 border-t border-white/10 text-center text-white/55 text-xs">
+        RM Roost · Live Stream
+      </footer>
     </div>
   );
 }

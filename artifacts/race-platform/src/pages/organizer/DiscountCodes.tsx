@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { formatMoney } from "@/lib/money";
+import { ListSkeleton } from "@/components/PageSkeleton";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListDiscountCategories,
@@ -46,7 +48,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useToast } from "@/hooks/use-toast";
-import {
+import { AlertTriangle,
   Tag,
   Plus,
   Trash2,
@@ -60,10 +62,18 @@ import {
   X,
   ChevronDown,
 } from "lucide-react";
+import { errorText } from "@/lib/friendlyErrors";
 
 function formatDate(iso: string | null | undefined): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+}
+
+/** An ISO time as a datetime-local value in the browser's own time zone (not UTC). */
+function toLocalDateTimeInput(iso: string): string {
+  const d = new Date(iso);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
 function isExpired(code: DiscountCode): boolean {
@@ -96,7 +106,7 @@ function DiscountCodeCategories() {
         setNewName("");
         toast({ title: "Category created" });
       },
-      onError: () => toast({ title: "Failed to create category", variant: "destructive" }),
+      onError: (err) => toast({ title: "Couldn't create category", description: errorText(err), variant: "destructive" }),
     });
   };
 
@@ -109,7 +119,7 @@ function DiscountCodeCategories() {
         setEditingId(null);
         toast({ title: "Category updated" });
       },
-      onError: () => toast({ title: "Failed to update category", variant: "destructive" }),
+      onError: (err) => toast({ title: "Couldn't update category", description: errorText(err), variant: "destructive" }),
     });
   };
 
@@ -120,7 +130,7 @@ function DiscountCodeCategories() {
         setDeleteConfirmId(null);
         toast({ title: "Category deleted" });
       },
-      onError: () => toast({ title: "Failed to delete category", variant: "destructive" }),
+      onError: (err) => toast({ title: "Couldn't delete category", description: errorText(err), variant: "destructive" }),
     });
   };
 
@@ -156,7 +166,7 @@ function DiscountCodeCategories() {
         </div>
 
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <ListSkeleton rows={3} />
         ) : categories.length === 0 ? (
           <p className="text-sm text-muted-foreground">No categories yet.</p>
         ) : (
@@ -184,7 +194,7 @@ function DiscountCodeCategories() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                      className="h-7 w-7 text-muted-foreground hover:text-foreground tap-target"
                       onClick={() => { setEditingId(cat.id); setEditingName(cat.name); }}
                     >
                       <Pencil size={13} />
@@ -192,7 +202,7 @@ function DiscountCodeCategories() {
                     <Button
                       size="icon"
                       variant="ghost"
-                      className="h-7 w-7 text-destructive hover:text-destructive"
+                      className="h-7 w-7 text-destructive hover:text-destructive tap-target"
                       onClick={() => setDeleteConfirmId(cat.id)}
                     >
                       <Trash2 size={13} />
@@ -332,7 +342,7 @@ function DiscountCodesTable() {
         toast({ title: "Discount code created" });
       },
       onError: (err: any) => {
-        const msg = err?.response?.data?.error ?? "Failed to create code";
+        const msg = err?.response?.data?.error ?? "Couldn't create code";
         toast({ title: msg, variant: "destructive" });
       },
     });
@@ -350,7 +360,7 @@ function DiscountCodesTable() {
       usageType,
       limitedCount: code.maxUses > 1 && code.maxUses < 999999 ? String(code.maxUses) : "10",
       hasExpiry: !!code.expiresAt,
-      expiresAt: code.expiresAt ? new Date(code.expiresAt).toISOString().slice(0, 16) : "",
+      expiresAt: code.expiresAt ? toLocalDateTimeInput(code.expiresAt) : "",
       categoryIds: (code.categoryIds as number[]) ?? [],
       riderId: code.riderId ?? null,
       riderSearch: "",
@@ -393,7 +403,7 @@ function DiscountCodesTable() {
         setForm(DEFAULT_FORM);
         toast({ title: "Discount code updated" });
       },
-      onError: () => toast({ title: "Failed to update code", variant: "destructive" }),
+      onError: (err) => toast({ title: "Couldn't update code", description: errorText(err), variant: "destructive" }),
     });
   };
 
@@ -403,7 +413,7 @@ function DiscountCodesTable() {
         qc.invalidateQueries({ queryKey: getListDiscountCodesQueryKey() });
         toast({ title: code.isActive ? "Code deactivated" : "Code activated" });
       },
-      onError: () => toast({ title: "Failed to update code", variant: "destructive" }),
+      onError: (err) => toast({ title: "Couldn't update code", description: errorText(err), variant: "destructive" }),
     });
   };
 
@@ -414,7 +424,7 @@ function DiscountCodesTable() {
         setDeleteConfirmId(null);
         toast({ title: "Code deleted" });
       },
-      onError: () => toast({ title: "Failed to delete code", variant: "destructive" }),
+      onError: (err) => toast({ title: "Couldn't delete code", description: errorText(err), variant: "destructive" }),
     });
   };
 
@@ -452,7 +462,7 @@ function DiscountCodesTable() {
       </CardHeader>
       <CardContent>
         {isLoading ? (
-          <p className="text-sm text-muted-foreground">Loading…</p>
+          <ListSkeleton rows={3} />
         ) : codes.length === 0 ? (
           <div className="text-center py-10 text-muted-foreground">
             <Tag size={32} className="mx-auto mb-3 opacity-30" />
@@ -484,7 +494,7 @@ function DiscountCodesTable() {
                       <span className="font-mono font-bold tracking-wider text-sm">{code.code}</span>
                       <button
                         className="text-muted-foreground hover:text-foreground transition-colors"
-                        onClick={() => { navigator.clipboard.writeText(code.code); toast({ title: "Copied!" }); }}
+                        onClick={() => { navigator.clipboard.writeText(code.code); toast({ title: "Copied" }); }}
                         title="Copy code"
                       >
                         <Copy size={12} />
@@ -494,7 +504,7 @@ function DiscountCodesTable() {
                   <TableCell className="font-semibold">
                     {code.discountType === "percentage"
                       ? <><span className="text-blue-600">{Number(code.amount).toFixed(0)}%</span> <span className="text-xs font-normal text-muted-foreground">off</span></>
-                      : <>${Number(code.amount).toFixed(2)}</>
+                      : <>{formatMoney(Number(code.amount))}</>
                     }
                   </TableCell>
                   <TableCell className="text-sm text-muted-foreground">
@@ -529,7 +539,7 @@ function DiscountCodesTable() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground"
+                        className="h-7 w-7 text-muted-foreground tap-target"
                         title="Edit code"
                         onClick={() => handleOpenEdit(code)}
                       >
@@ -538,7 +548,7 @@ function DiscountCodesTable() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground"
+                        className="h-7 w-7 text-muted-foreground tap-target"
                         title="View usage history"
                         onClick={() => setUsagePanelCode(code)}
                       >
@@ -547,7 +557,7 @@ function DiscountCodesTable() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-muted-foreground"
+                        className="h-7 w-7 text-muted-foreground tap-target"
                         title={code.isActive ? "Deactivate" : "Activate"}
                         onClick={() => handleToggleActive(code)}
                         disabled={updateMut.isPending}
@@ -557,7 +567,7 @@ function DiscountCodesTable() {
                       <Button
                         size="icon"
                         variant="ghost"
-                        className="h-7 w-7 text-destructive hover:text-destructive"
+                        className="h-7 w-7 text-destructive hover:text-destructive tap-target"
                         title="Delete"
                         onClick={() => setDeleteConfirmId(code.id)}
                       >
@@ -656,7 +666,7 @@ function DiscountCodesTable() {
                   <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground text-sm">$</span>
                 )}
                 <Input
-                  type="number"
+                  type="number" inputMode="decimal"
                   placeholder={form.discountType === "percentage" ? "10" : "0.00"}
                   min="0.01"
                   max={form.discountType === "percentage" ? "100" : undefined}
@@ -689,7 +699,7 @@ function DiscountCodesTable() {
               </Select>
               {form.usageType === "limited" && (
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min="2"
                   value={form.limitedCount}
                   onChange={e => setForm(f => ({ ...f, limitedCount: e.target.value }))}
@@ -823,7 +833,7 @@ function DiscountCodesTable() {
 
               {form.riderId !== null && (
                 <p className="text-xs text-amber-600 dark:text-amber-400 flex items-start gap-1 bg-amber-50 dark:bg-amber-950/30 rounded-md px-2 py-1.5">
-                  <span>⚠</span>
+                  <AlertTriangle size={13} className="mt-px shrink-0" aria-hidden />
                   <span>This code will be locked to the selected rider. Only they can use it at registration.</span>
                 </p>
               )}
@@ -891,18 +901,25 @@ function DiscountCodesTable() {
 
 function UsageHistoryPanel({ code }: { code: DiscountCode }) {
   const { data: entries = [], isLoading } = useGetDiscountCodeUsage(code.id, { query: {} as any });
+  // Each entry stores its own share of the discount, so the shares add up to what riders saved.
+  const totalSavedCents = (entries as DiscountCodeUsageEntry[])
+    .reduce((sum, e) => sum + Math.round(Number(e.discountAmount ?? 0) * 100), 0);
 
   return (
     <div className="mt-4 space-y-4">
       <div className="rounded-md border bg-muted/40 px-4 py-3 space-y-0.5">
         <p className="font-mono font-bold tracking-wider text-sm">{code.code}</p>
         <p className="text-xs text-muted-foreground">
-          ${Number(code.amount).toFixed(2)} discount · {code.usesCount} {code.usesCount === 1 ? "use" : "uses"} recorded
+          {code.discountType === "percentage"
+            ? `${Number(code.amount).toFixed(0)}% off entry fees`
+            : `${formatMoney(Number(code.amount))} discount`}
+          {" "}· {code.usesCount} {code.usesCount === 1 ? "use" : "uses"} recorded
+          {entries.length > 0 && <> · {formatMoney((totalSavedCents / 100))} saved in total</>}
         </p>
       </div>
 
       {isLoading ? (
-        <p className="text-sm text-muted-foreground py-4 text-center">Loading…</p>
+        <ListSkeleton rows={3} />
       ) : entries.length === 0 ? (
         <div className="py-10 text-center text-muted-foreground">
           <History size={28} className="mx-auto mb-2 opacity-30" />
@@ -921,7 +938,7 @@ function UsageHistoryPanel({ code }: { code: DiscountCode }) {
                 <span>·</span>
                 <span>{entry.raceClass}</span>
                 <span>·</span>
-                <span className="font-medium text-foreground">${Number(entry.discountAmount).toFixed(2)} off</span>
+                <span className="font-medium text-foreground">{formatMoney(Number(entry.discountAmount))} off</span>
               </div>
             </div>
           ))}

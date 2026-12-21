@@ -1,66 +1,89 @@
+import { tagEquals } from "../lib/tagMatch";
+import { eventToday } from "@workspace/api-zod";
+import { publicRegistrationLimit } from "../lib/routeLimits";
+import { trackrFieldProblem } from "../lib/trackrRegistry";
+import { rentalsOut } from "../services/rentals/rentalsOut";
+import { releaseRentalLink, rentalExpiry } from "../lib/rentalTransponders";
+import { checkMoney, checkOneOf, checkRiderFields } from "../lib/validateInput";
+import { registrationOpenNow } from "../lib/eventStatus";
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { registrationsTable, ridersTable, checkinsTable, eventsTable, clubsTable, compCodesTable, rfidAssignmentsTable, clubSettingsTable, riderAccountsTable, riderPushTokensTable, raceResultsTable, liabilityWaiverSignaturesTable } from "@workspace/db";
-import { eq, and, sql, desc, asc, ne, isNull, inArray } from "drizzle-orm";
-import { getUncachableStripeClient } from "../stripeClient";
-import { sendPushNotifications } from "../lib/push";
+import { registrationsTable, ridersTable, checkinsTable, eventsTable, clubsTable, rfidAssignmentsTable, clubSettingsTable, raceResultsTable, rentalTranspondersTable } from "@workspace/db";
+import { eq, and, sql, desc, asc, ne, isNull, isNotNull, inArray, or, count } from "drizzle-orm";
+import { getUncachableStripeClient } from "../lib/payments/stripeClient";
+import { normalizeActiveTransponderIdentifier } from "../lib/riderTimingIdentity";
+import { isRegistrationTransponderRequirementSatisfied, requiresTransponderAtRegistration } from "../lib/registrationTransponderRequirement";
+import { resolvePurchaseOptions } from "../lib/purchaseOptions";
+import { includesRmTrackr, markRmTrackrPurchased } from "../lib/rmTrackr";
+import { eventTimingTags } from "../lib/eventTimingTags";
+import { ORGANIZER_NO_STRIPE, organizerCardError } from "../lib/stripeErrors";
+import { checkinSellPrices, listClubSellItems } from "../lib/sellItems";
+import { RM_TRACKR_NAME } from "@workspace/db";
+import { canManageRider } from "../lib/riderAccess";
+import { ridersTiedToClub, riderTiedToClub, scopeFromResponse, RIDER_NOT_IN_CLUB_ERROR } from "../lib/clubRiderAccess";
+import { reminderAvailability, reminderStatusText, rentalReplacementCharge, sendRentalReminders, unreturnedRentals, type ReminderStatus } from "../lib/rentalReminders";
+import { teamMembersTable } from "@workspace/db";
+import { parseTeamInput, saveTeamRoster, saveTeamTags, listTeamMembers, teamRegistrationId, teamRegistrationHasRoster } from "../lib/teams";
+import { addonIsPaid, confirmAddonPayment, parseCashTendered, recordCardAddonPending, recordCashAddon, type AddonItem } from "../lib/addonPayments";
+import { browserAccount, chargeOnReader, embeddedAllowed, checkoutUiParams, clubStripeOf, onClub, onClubOrPlatform, registrationClubStripe, retrievePayment, transferTo, applicationFee, serviceFeeForCharge, serviceFeeLineItem, clubRegistrationFeeCents } from "../lib/stripePayments";
+import { waiverPdfOf } from "../lib/waiverSettings";
+import { addRiderTransponderIfFree } from "../lib/riderTransponders";
+import { entryPriceOn, quoteRegistration, toCents } from "@workspace/pricing/quote";
+import { getStaffClubId } from "../middleware/staffClub";
+import { staffMayTakePayments, PAYMENTS_PERMISSION_ERROR } from "../middleware/staffPermissions";
+import { getAppUrl } from "../lib/appUrl";
+import { confirmRegistrationSession } from "../services/registrations/payments";
+import { RiderRow, resolveRegistrationRider, submittedRiderProfile, requestRiderAccount, fillOnlyEmptyProfileFields, keepSavedTimingNumbers } from "../services/registrations/riders";
+import { releaseCompCodeIfCheckoutInactive } from "../services/registrations/entries";
+import { RegistrationRefused, validatePublicRegistration, resolveRegisteringRider, checkClassSpaceAndBib, claimDiscountCode, saveRiderProfile, priceRegistration, insertEntries, afterEntriesSaved, startCheckout } from "../services/registrations/publicRegister";
+
+/** Payment-check failures: an unknown/invalid Stripe session is the caller's error (404), anything else a 500 without Stripe's internals. */
+function sendPaymentCheckError(res: any, err: any) {
+  if (err?.type === "StripeInvalidRequestError") {
+    return res.status(404).json({ error: "We couldn't find that payment. Refresh the page; if you were charged, contact the event organizer." });
+  }
+  return res.status(500).json({ error: "Couldn't confirm the payment yet. Wait a moment and refresh the page." });
+}
 
 const router = Router();
 
-// ── Auto-link an active transponder when it's provided at registration ──────────
-// Saves it to the rider's permanent profile and creates an rfid_assignment so
-// the check-in screen shows the transponder already linked — no manual entry needed.
-async function autoLinkTransponder(riderId: number, eventId: number, transponderNumber: string) {
-  const trimmed = transponderNumber.trim();
-  if (!trimmed) return;
 
-  // 1. Store on the rider's permanent profile so it pre-fills next time
-  await db.update(ridersTable)
-    .set({ mylapsTransponderId: trimmed })
-    .where(eq(ridersTable.id, riderId));
-
-  // 2. Create an rfid_assignment for this event if one doesn't exist yet
-  const existing = await db.select({ id: rfidAssignmentsTable.id })
-    .from(rfidAssignmentsTable)
-    .where(and(
-      eq(rfidAssignmentsTable.riderId, riderId),
-      eq(rfidAssignmentsTable.eventId, eventId),
-    ))
-    .limit(1);
-  if (!existing.length) {
-    await db.insert(rfidAssignmentsTable).values({ riderId, eventId, rfidNumber: trimmed });
-  }
-
-  // 3. Mark the check-in row as transponder-linked
-  await db.update(checkinsTable)
-    .set({ rfidNumber: trimmed, rfidLinked: true })
-    .where(and(
-      eq(checkinsTable.riderId, riderId),
-      eq(checkinsTable.eventId, eventId),
-    ));
-}
-
-function getStaffClubId(res: any): number | null {
-  const v = res.locals?.staffClubId;
-  return typeof v === "number" ? v : null;
-}
 
 async function checkEventOwnership(eventId: number, staffCId: number | null, res: any): Promise<boolean> {
   if (staffCId === null) return true;
   const [evt] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!evt || evt.clubId !== staffCId) { res.status(403).json({ error: "Forbidden" }); return false; }
+  if (!evt || evt.clubId !== staffCId) { res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." }); return false; }
   return true;
 }
 
 router.get("/public/riders/lookup", async (req, res) => {
   const email = ((req.query.email as string) || "").trim().toLowerCase();
-  if (!email) return res.status(400).json({ error: "email required" });
+  if (!email) return res.status(400).json({ error: "Enter an email address." });
 
-  const riders = await db.select().from(ridersTable)
+  const sameEmail = await db.select().from(ridersTable)
     .where(sql`lower(${ridersTable.email}) = ${email}`)
     .orderBy(asc(ridersTable.id));
 
-  if (!riders.length) return res.json({ found: false });
+  // Riders' details only go to a signed-in organizer or a rider account that owns
+  // or manages the profile (riderAccess). Anyone else (not signed in, or another
+  // account) learns nothing, not even whether the email has a profile: they type
+  // every detail, and the server only fills what a profile doesn't have yet.
+  // Organizers and staff only see riders tied to their own club (added by it or
+  // entered in its events); super admins see everyone. A rider from elsewhere
+  // registering for this club's event types their details like anyone else.
+  const isOrganizer = !!(req.session as any)?.userId;
+  const scope = isOrganizer ? scopeFromResponse(res) : { kind: "none" as const };
+  const clubVisible = scope.kind === "all"
+    ? new Set(sameEmail.map(r => r.id))
+    : scope.kind === "club" ? await ridersTiedToClub(sameEmail.map(r => r.id), scope.clubId) : new Set<number>();
+  const callerAccount = await requestRiderAccount(req);
+  const managed = new Set<number>();
+  if (callerAccount) {
+    for (const r of sameEmail) if (!clubVisible.has(r.id) && await canManageRider(callerAccount, r)) managed.add(r.id);
+  }
+  const canSee = (riderId: number) => clubVisible.has(riderId) || managed.has(riderId);
+  const riders = sameEmail.filter(r => canSee(r.id));
+  if (!riders.length) return res.json({ found: false, count: 0, riders: [] });
 
   const riderIds = riders.map(r => r.id);
 
@@ -73,15 +96,39 @@ router.get("/public/riders/lookup", async (req, res) => {
     bikeYear: registrationsTable.bikeYear,
     bibNumber: registrationsTable.bibNumber,
     sponsors: registrationsTable.sponsors,
+    myLapsTransponderNumber: registrationsTable.myLapsTransponderNumber,
+    transponderRental: registrationsTable.transponderRental,
     createdAt: registrationsTable.createdAt,
+    id: registrationsTable.id,
   }).from(registrationsTable)
-    .where(inArray(registrationsTable.riderId, riderIds))
-    .orderBy(desc(registrationsTable.createdAt));
+    .where(and(inArray(registrationsTable.riderId, riderIds), ne(registrationsTable.status, "void")))
+    .orderBy(desc(registrationsTable.createdAt), desc(registrationsTable.id));
+
+  // Numbers a rider used on a group race team (filed on the team, not their entry).
+  const teamRows = await db.select({ riderId: teamMembersTable.riderId, rfidNumber: teamMembersTable.rfidNumber, trackrNumber: teamMembersTable.trackrNumber, trackrChoice: teamMembersTable.trackrChoice })
+    .from(teamMembersTable)
+    .where(inArray(teamMembersTable.riderId, riderIds))
+    .orderBy(desc(teamMembersTable.updatedAt), desc(teamMembersTable.id));
+  const lastTeamByRider = new Map<number, { rfidNumber: string | null; trackrNumber: string | null }>();
+  for (const t of teamRows) {
+    const prev = lastTeamByRider.get(t.riderId!) ?? { rfidNumber: null, trackrNumber: null };
+    // A rented transponder went back after that event.
+    const ownTrackr = t.trackrChoice === "rent" ? null : t.trackrNumber;
+    lastTeamByRider.set(t.riderId!, { rfidNumber: prev.rfidNumber ?? t.rfidNumber, trackrNumber: prev.trackrNumber ?? ownTrackr });
+  }
 
   const lastRegByRider = new Map<number, typeof allLastRegs[0]>();
   for (const reg of allLastRegs) {
     if (reg.riderId != null && !lastRegByRider.has(reg.riderId)) {
       lastRegByRider.set(reg.riderId, reg);
+    }
+  }
+
+  // A rented transponder's number (assigned at check-in) went back to the club.
+  const lastOwnTx = new Map<number, string>();
+  for (const reg of allLastRegs) {
+    if (reg.riderId != null && !reg.transponderRental && reg.myLapsTransponderNumber?.trim() && !lastOwnTx.has(reg.riderId)) {
+      lastOwnTx.set(reg.riderId, reg.myLapsTransponderNumber.trim());
     }
   }
 
@@ -91,6 +138,7 @@ router.get("/public/riders/lookup", async (req, res) => {
       id: rider.id,
       firstName: rider.firstName ?? "",
       lastName: rider.lastName ?? "",
+      email: rider.email ?? "",
       phone: rider.phone ?? "",
       dateOfBirth: rider.dateOfBirth ?? "",
       emergencyContact: rider.emergencyContact ?? "",
@@ -99,6 +147,8 @@ router.get("/public/riders/lookup", async (req, res) => {
       city: rider.city ?? "",
       homeState: rider.homeState ?? "",
       zip: rider.zip ?? "",
+      /** Older pages masked details for strangers; only fully visible profiles are returned now. */
+      detailsHidden: false,
       amaNumber: lastReg?.amaNumber ?? rider.amaNumber ?? "",
       clubIdNumber: lastReg?.clubIdNumber ?? "",
       bikeBrand: lastReg?.bikeBrand ?? rider.bikeManufacturer ?? "",
@@ -106,18 +156,13 @@ router.get("/public/riders/lookup", async (req, res) => {
       bikeYear: lastReg?.bikeYear ?? rider.bikeYear ?? "",
       bibNumber: lastReg?.bibNumber?.toString() ?? rider.bibNumber ?? "",
       sponsors: lastReg?.sponsors ?? rider.sponsors ?? "",
+      myLapsTransponderNumber: rider.mylapsTransponderId || lastOwnTx.get(rider.id) || lastTeamByRider.get(rider.id)?.trackrNumber || "",
+      rfidNumber: rider.rfidNumber || lastTeamByRider.get(rider.id)?.rfidNumber || "",
     };
   });
 
   return res.json({ found: true, count: result.length, riders: result });
 });
-
-function getAppUrl(): string {
-  if (process.env.APP_URL) return process.env.APP_URL;
-  const domains = process.env.REPLIT_DOMAINS;
-  if (domains) return `https://${domains.split(",")[0]}`;
-  return "http://localhost:80";
-}
 
 router.get("/events/:eventId/registrations", async (req, res) => {
   const eventId = Number(req.params.eventId);
@@ -133,6 +178,8 @@ router.get("/events/:eventId/registrations", async (req, res) => {
       rfidNumber: rfidAssignmentsTable.rfidNumber,
     })
     .from(rfidAssignmentsTable)
+    // RFID stickers only: a rental transponder link (with an expiry) isn't a sticker.
+    .where(isNull(rfidAssignmentsTable.expiresAt))
     .orderBy(rfidAssignmentsTable.riderId, rfidAssignmentsTable.eventId, desc(rfidAssignmentsTable.id))
     .as("latest_rfid");
 
@@ -148,6 +195,7 @@ router.get("/events/:eventId/registrations", async (req, res) => {
     createdAt: registrationsTable.createdAt,
     displayFirstName: registrationsTable.displayFirstName,
     displayLastName: registrationsTable.displayLastName,
+    teamName: registrationsTable.teamName,
     myLapsTransponderNumber: registrationsTable.myLapsTransponderNumber,
     transponderRental: registrationsTable.transponderRental,
     waiverAcknowledgedAt: registrationsTable.waiverAcknowledgedAt,
@@ -176,6 +224,7 @@ router.get("/events/:eventId/registrations", async (req, res) => {
     eventId: r.eventId,
     riderId: r.riderId,
     riderName: `${firstName} ${lastName}`,
+    teamName: r.teamName ?? null,
     firstName,
     lastName,
     email: r.email ?? "",
@@ -203,43 +252,123 @@ router.post("/events/:eventId/registrations", async (req, res) => {
   const {
     riderId, raceClass, bibNumber, bikeBrand, bikeModel, bikeYear, clubIdNumber,
     // Full on-site rider info (alternative to riderId)
-    firstName, lastName, email, phone, dateOfBirth, emergencyContact, emergencyPhone,
+    // (phone, DOB, address and emergency contact are read by submittedRiderProfile)
+    firstName, lastName, email, amaNumber, sponsors,
     // Active transponder fields (legacy API property retained for compatibility)
     rentTransponder, myLapsTransponderNumber,
     // Purchase options
     selectedPurchaseOptions,
   } = req.body;
 
-  if (!raceClass) return res.status(400).json({ error: "raceClass required" });
+  if (!raceClass) return res.status(400).json({ error: "Choose a class." });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
+
+  const [eventData] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
+  const normalizedTransponderNumber =
+    normalizeActiveTransponderIdentifier(myLapsTransponderNumber);
+  const hasNonblankTransponder =
+    myLapsTransponderNumber != null &&
+    (typeof myLapsTransponderNumber !== "string" || myLapsTransponderNumber.trim() !== "");
+  if (hasNonblankTransponder && !normalizedTransponderNumber) {
+    return res.status(400).json({
+      error: "Enter the ID printed on the transponder (up to 9 numbers or letters A–F).",
+    });
+  }
+  { const registryProblem = await trackrFieldProblem(normalizedTransponderNumber); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
+  if (!isRegistrationTransponderRequirementSatisfied(
+    eventData,
+    {
+      transponderNumber: normalizedTransponderNumber,
+      rentTransponder,
+      buyTransponder: includesRmTrackr(resolvePurchaseOptions(selectedPurchaseOptions, eventData?.purchaseOptions)),
+    },
+  )) {
+    return res.status(400).json({
+      error: "Enter the rider's active transponder number, or select a rental or an RM TrackR purchase.",
+    });
+  }
+
+  // Group race: a new team comes with its name and members; checked before any
+  // rider profile is made. Another class for a team already entered reuses it.
+  const teamInput = eventData?.groupRace && req.body?.teamName !== undefined
+    ? parseTeamInput(req.body ?? {}, eventData.ridersPerGroup) : null;
+  if (teamInput && "error" in teamInput) return res.status(400).json({ error: teamInput.error });
 
   let resolvedRiderId: number;
+  let rider: RiderRow;
 
-  if (riderId) {
-    resolvedRiderId = Number(riderId);
-  } else if (firstName && lastName && email) {
-    // Find or create rider by email
-    const existing = await db.select().from(ridersTable).where(eq(ridersTable.email, email));
-    if (existing[0]) {
-      resolvedRiderId = existing[0].id;
+  if (email || riderId) {
+    const resolution = await resolveRegistrationRider(
+      email == null ? null : String(email),
+      riderId,
+    );
+    if ("error" in resolution) return res.status(resolution.status).json({ error: resolution.error });
+    const profileFields = submittedRiderProfile(req.body, normalizedTransponderNumber);
+    const eventClubId = eventData?.clubId ?? null;
+    // Organizers only ever see their own club's riders (owner decision 2026-12-09).
+    // A profile on this email that isn't the club's yet (another club's rider) is
+    // never linked here: the entry goes on a new profile owned by this club, made
+    // from what the organizer typed, so the club sees only that. The rider's own
+    // account still sees the entry (accounts own every profile on their email).
+    // Desktop walk-ins already work this way (desktop-sync makes new profiles).
+    const clubsOwnRider = !!resolution.rider && (res.locals.callerIsSuperAdmin === true
+      || (eventClubId != null && await riderTiedToClub(resolution.rider.id, eventClubId)));
+    if (resolution.rider && clubsOwnRider) {
+      // A rider may own several transponders: a new number joins their list
+      // instead of replacing the saved one.
+      const fieldsToSave = keepSavedTimingNumbers(resolution.rider, profileFields);
+      if (Object.keys(fieldsToSave).length > 0) {
+        const [updated] = await db.update(ridersTable)
+          .set(fieldsToSave)
+          .where(eq(ridersTable.id, resolution.rider.id))
+          .returning();
+        rider = updated;
+      } else {
+        rider = resolution.rider;
+      }
+      if (profileFields.mylapsTransponderId) await addRiderTransponderIfFree(rider.id, profileFields.mylapsTransponderId, "trackr");
+      if (profileFields.rfidNumber) await addRiderTransponderIfFree(rider.id, profileFields.rfidNumber, "rfid");
+      resolvedRiderId = rider.id;
     } else {
+      if (!firstName || !lastName) {
+        return res.status(400).json({ error: "Enter the rider's first and last name." });
+      }
+      if (email == null || String(email).trim() === "") {
+        return res.status(400).json({ error: "Enter the rider's email address." });
+      }
       const [created] = await db.insert(ridersTable).values({
-        firstName, lastName, email,
-        phone: phone || null,
-        dateOfBirth: dateOfBirth || null,
-        emergencyContact: emergencyContact || null,
-        emergencyPhone: emergencyPhone || null,
-        bibNumber: bibNumber || null,
+        ...profileFields,
+        firstName: String(firstName).trim(),
+        lastName: String(lastName).trim(),
+        email: String(email).trim(),
+        clubId: eventClubId,
       }).returning();
+      rider = created;
       resolvedRiderId = created.id;
     }
   } else {
-    return res.status(400).json({ error: "riderId OR firstName, lastName, and email are required" });
+    return res.status(400).json({ error: "Pick a rider, or enter a new rider's first name, last name and email." });
   }
 
-  // Determine if payment is required — on-site registrations start pending when the event has a fee
-  const [eventData] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
-  const needsPayment = !!(eventData?.paymentEnabled && eventData?.entryFee);
-  const wantsRental = !!(rentTransponder && eventData?.transponderRentalEnabled && eventData?.transponderRentalFee);
+  let teamName: string | null = null;
+  if (eventData?.groupRace) {
+    const [existingTeam] = await db.select({ teamName: registrationsTable.teamName }).from(registrationsTable).where(and(
+      eq(registrationsTable.eventId, eventId),
+      eq(registrationsTable.riderId, resolvedRiderId),
+      ne(registrationsTable.status, "void"),
+    )).limit(1);
+    if (existingTeam) teamName = existingTeam.teamName;
+    else if (teamInput) teamName = teamInput.teamName;
+    else return res.status(400).json({ error: "This is a group race. Enter the team name and every team member." });
+  }
+
+  // On-site registrations start pending when something is owed: the entry fee, or a
+  // paid rental even on a free-entry race (the shared price calculator, lib/pricing).
+  const needsPayment = !!eventData && quoteRegistration(eventData, {
+    classCount: 1, rentals: rentTransponder ? 1 : 0, rfidStickers: 0, trackrs: 0, trackrUnitCents: 0, options: [], discount: null,
+  }, eventToday(eventData)).payOnline;
+  // A rental is recorded even when the event charges nothing for it.
+  const wantsRental = !!(rentTransponder && eventData?.transponderRentalEnabled);
 
   // Enforce club ID# if required
   if (eventData?.requireClubId && !clubIdNumber) {
@@ -269,13 +398,22 @@ router.post("/events/:eventId/registrations", async (req, res) => {
     bikeBrand: bikeBrand || null,
     bikeModel: bikeModel || null,
     bikeYear: bikeYear || null,
+    amaNumber: amaNumber || null,
     clubIdNumber: clubIdNumber || null,
+    sponsors: sponsors || null,
     status: needsPayment ? "pending" : "confirmed",
     paymentStatus: "unpaid",
     transponderRental: wantsRental,
-    myLapsTransponderNumber: myLapsTransponderNumber?.trim() || null,
-    selectedPurchaseOptions: Array.isArray(selectedPurchaseOptions) ? selectedPurchaseOptions : [],
+    myLapsTransponderNumber: normalizedTransponderNumber,
+    selectedPurchaseOptions: resolvePurchaseOptions(selectedPurchaseOptions, eventData?.purchaseOptions),
+    rmTrackrPurchased: includesRmTrackr(resolvePurchaseOptions(selectedPurchaseOptions, eventData?.purchaseOptions)),
+    teamName,
   }).returning();
+
+  if (eventData?.groupRace && teamInput && !(await teamRegistrationHasRoster(eventId, resolvedRiderId))) {
+    // Teammates entered by the organizer link only to this club's own riders.
+    await saveTeamRoster(eventId, reg.id, { riderId: resolvedRiderId, firstName: rider.firstName, lastName: rider.lastName, email: rider.email ?? null }, teamInput.members, [], { onlyClubId: res.locals.callerIsSuperAdmin === true ? null : eventData.clubId });
+  }
 
   // Only create the check-in record immediately for free events.
   // For paid events, check-in is created when payment is confirmed.
@@ -290,12 +428,9 @@ router.post("/events/:eventId/registrations", async (req, res) => {
         eventId, riderId: resolvedRiderId, raceClass,
         bibNumber: bibNumber || null,
         checkedIn: false, rfidLinked: false,
-      });
+      }).onConflictDoNothing();
     }
   }
-
-  const riders = await db.select().from(ridersTable).where(eq(ridersTable.id, resolvedRiderId));
-  const rider = riders[0];
 
   return res.status(201).json({
     ...reg,
@@ -309,6 +444,14 @@ router.post("/events/:eventId/registrations", async (req, res) => {
 router.patch("/registrations/:registrationId", async (req, res) => {
   const id = Number(req.params.registrationId);
   const { status, paymentStatus, raceClass, bibNumber, amountPaid, paymentMethod, displayFirstName, displayLastName, riderId: newRiderId } = req.body;
+  const invalid =
+    checkOneOf(req.body, "status", ["pending", "confirmed", "void"]) ??
+    checkOneOf(req.body, "paymentStatus", ["unpaid", "paid", "refunded"]) ??
+    checkMoney(req.body, ["amountPaid"]);
+  if (invalid) return res.status(400).json({ error: invalid });
+  // Marking an entry paid or refunded, or changing what was paid, is Payments work.
+  const touchesMoney = [paymentStatus, amountPaid, paymentMethod, req.body.cashTendered].some(v => v !== undefined);
+  if (touchesMoney && !staffMayTakePayments(res)) return res.status(403).json({ error: PAYMENTS_PERMISSION_ERROR });
   const updates: Record<string, unknown> = {};
   if (status !== undefined) updates.status = status;
   if (paymentStatus !== undefined) {
@@ -320,34 +463,80 @@ router.patch("/registrations/:registrationId", async (req, res) => {
   }
   if (raceClass !== undefined) updates.raceClass = raceClass;
   if (bibNumber !== undefined) updates.bibNumber = bibNumber;
-  if (amountPaid !== undefined) updates.amountPaid = String(amountPaid);
+  // null / "" clears the amount (String(null) used to store the text "null").
+  if (amountPaid !== undefined) updates.amountPaid = amountPaid === null || amountPaid === "" ? null : String(amountPaid);
   if (paymentMethod !== undefined) updates.paymentMethod = paymentMethod;
+  // Cash at the gate: log what the rider handed over and the change given (amountPaid is what's kept).
+  if (paymentMethod === "cash" && req.body.cashTendered !== undefined) {
+    const tender = parseCashTendered(req.body.cashTendered, Number(amountPaid ?? 0));
+    if (tender && "error" in tender) return res.status(400).json({ error: tender.error });
+    if (tender) { updates.cashTendered = tender.tendered.toFixed(2); updates.cashChange = tender.change.toFixed(2); }
+  }
   if (displayFirstName !== undefined) updates.displayFirstName = displayFirstName;
   if (displayLastName !== undefined) updates.displayLastName = displayLastName;
   if (newRiderId !== undefined) updates.riderId = newRiderId;
 
   // Snapshot the current riderId and raceClass BEFORE updating so we can cascade
-  const [before] = await db.select({ riderId: registrationsTable.riderId, eventId: registrationsTable.eventId, raceClass: registrationsTable.raceClass })
+  const [before] = await db.select({
+    riderId: registrationsTable.riderId, eventId: registrationsTable.eventId, raceClass: registrationsTable.raceClass,
+    status: registrationsTable.status, paymentStatus: registrationsTable.paymentStatus, compCode: registrationsTable.compCode,
+  })
     .from(registrationsTable).where(eq(registrationsTable.id, id));
+
+  // "No duplicate bibs": a bib edit can't take another rider's number (QA WEB-CHK-05).
+  if (before && bibNumber !== undefined && bibNumber !== null && String(bibNumber).trim() !== "") {
+    const [evt] = await db.select({ noDuplicateBibs: eventsTable.noDuplicateBibs }).from(eventsTable).where(eq(eventsTable.id, before.eventId));
+    if (evt?.noDuplicateBibs) {
+      const bib = String(bibNumber).trim();
+      const riderForBib = newRiderId !== undefined ? Number(newRiderId) : before.riderId;
+      const [taken] = await db.select({ id: registrationsTable.id }).from(registrationsTable)
+        .where(and(eq(registrationsTable.eventId, before.eventId), eq(registrationsTable.bibNumber, bib), ne(registrationsTable.status, "void"),
+          riderForBib != null ? ne(registrationsTable.riderId, riderForBib) : ne(registrationsTable.id, id)))
+        .limit(1);
+      if (taken) return res.status(409).json({ error: `Bib #${bib} is already taken at this event. Choose another number.`, code: "bib_taken" });
+    }
+  }
   const oldRiderId = before?.riderId;
   const oldRaceClass = before?.raceClass;
 
   if (before) {
     if (!await checkEventOwnership(before.eventId, getStaffClubId(res), res)) return;
   } else {
-    return res.status(404).json({ error: "Not found" });
+    return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  }
+  // Re-pointing an entry at another rider: only one of this club's riders.
+  if (newRiderId !== undefined && newRiderId !== before.riderId) {
+    const staffCId = getStaffClubId(res);
+    if (newRiderId == null || !Number.isInteger(Number(newRiderId)) || Number(newRiderId) <= 0) {
+      return res.status(400).json({ error: "Pick a rider first." });
+    }
+    if (staffCId !== null && !(await riderTiedToClub(newRiderId, staffCId))) {
+      return res.status(403).json({ error: RIDER_NOT_IN_CLUB_ERROR });
+    }
   }
 
   const [reg] = await db.update(registrationsTable).set(updates as any).where(eq(registrationsTable.id, id)).returning();
-  if (!reg) return res.status(404).json({ error: "Not found" });
+  if (!reg) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+
+  // Voiding or refunding the last entry of a checkout gives its discount-code use back.
+  const wasActive = before.status !== "void" && before.paymentStatus !== "refunded";
+  const nowInactive = reg.status === "void" || reg.paymentStatus === "refunded";
+  if (wasActive && nowInactive && before.compCode) {
+    await releaseCompCodeIfCheckoutInactive(reg.eventId, before.riderId, before.compCode);
+  }
 
   // If riderId changed, re-point exactly one checkin row for this rider+event to the new rider
   if (newRiderId !== undefined && oldRiderId && oldRiderId !== newRiderId) {
-    const [checkinToMove] = await db.select({ id: checkinsTable.id })
+    const [checkinToMove] = await db.select({ id: checkinsTable.id, raceClass: checkinsTable.raceClass })
       .from(checkinsTable)
       .where(and(eq(checkinsTable.eventId, reg.eventId), eq(checkinsTable.riderId, oldRiderId)))
       .limit(1);
-    if (checkinToMove) {
+    // One check-in per rider, event and class (unique index): leave it if the new
+    // rider already has that one.
+    const [targetHas] = checkinToMove ? await db.select({ id: checkinsTable.id }).from(checkinsTable)
+      .where(and(eq(checkinsTable.eventId, reg.eventId), eq(checkinsTable.riderId, newRiderId), eq(checkinsTable.raceClass, checkinToMove.raceClass)))
+      .limit(1) : [];
+    if (checkinToMove && !targetHas) {
       await db.update(checkinsTable)
         .set({ riderId: newRiderId })
         .where(eq(checkinsTable.id, checkinToMove.id));
@@ -358,7 +547,11 @@ router.patch("/registrations/:registrationId", async (req, res) => {
   if (raceClass !== undefined && oldRaceClass && raceClass !== oldRaceClass) {
     const cascadeRiderId = reg.riderId;
     // Update the rider's check-in record so they appear in the correct class at gate
-    await db.update(checkinsTable)
+    // (unless they already have one for the new class: one per rider/event/class).
+    const [alreadyInNewClass] = await db.select({ id: checkinsTable.id }).from(checkinsTable)
+      .where(and(eq(checkinsTable.eventId, reg.eventId), eq(checkinsTable.riderId, cascadeRiderId), eq(checkinsTable.raceClass, raceClass)))
+      .limit(1);
+    if (!alreadyInNewClass) await db.update(checkinsTable)
       .set({ raceClass })
       .where(and(
         eq(checkinsTable.eventId, reg.eventId),
@@ -405,63 +598,89 @@ router.post("/events/:eventId/registrations/:regId/charge", async (req, res) => 
 
   try {
     const [reg] = await db.select().from(registrationsTable).where(eq(registrationsTable.id, regId));
-    if (!reg) return res.status(404).json({ error: "Registration not found" });
-    if (reg.eventId !== eventId) return res.status(403).json({ error: "Registration does not belong to this event" });
+    if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+    if (reg.eventId !== eventId) return res.status(403).json({ error: "This registration is for a different event. Refresh the page and try again." });
+    if (reg.paymentStatus === "paid") return res.status(409).json({ error: "This entry is already paid." });
+    if (reg.status === "void") return res.status(409).json({ error: "This entry was cancelled." });
+
+    // How to take the card: hosted Stripe page (QR code / link), embedded in our page, or a card reader.
+    const embedded = req.body?.embedded === true;
+    const readerId = typeof req.body?.readerId === "string" ? req.body.readerId : null;
+    const stripeForCheck = await getUncachableStripeClient();
+    // A payment already started for this entry: if it was paid, record it; if a
+    // hosted checkout is still open, reuse it rather than starting a second charge.
+    if (reg.stripeSessionId) {
+      const regClub = await registrationClubStripe(reg.id);
+      const previous = await retrievePayment(stripeForCheck, reg.stripeSessionId, regClub).catch(() => null);
+      if (previous?.payment_status === "paid") {
+        await confirmRegistrationSession(previous);
+        return res.status(409).json({ error: "This entry was already paid by card. Refresh to see it." });
+      }
+      if (!embedded && !readerId && reg.stripeSessionId.startsWith("cs_")) {
+        const open = await onClubOrPlatform(regClub, o => stripeForCheck.checkout.sessions.retrieve(reg.stripeSessionId!, undefined, o)).catch(() => null);
+        if (open?.status === "open" && open.url) return res.json({ checkoutUrl: open.url, sessionId: open.id });
+      }
+    }
 
     const [event] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
-    if (!event?.entryFee) return res.status(400).json({ error: "This event has no entry fee configured" });
+    if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Refresh the page and try again." });
 
     const [club] = await db.select().from(clubsTable).where(eq(clubsTable.id, event.clubId));
-    if (!club?.stripeAccountId) return res.status(400).json({ error: "Club has no Stripe account configured. Use cash payment instead." });
+    if (!club?.stripeAccountId) return res.status(400).json({ error: ORGANIZER_NO_STRIPE });
 
     const stripe = await getUncachableStripeClient();
     const appUrl = getAppUrl();
-    const todayStr = new Date().toISOString().substring(0, 10);
-    const earlyBirdActive = !!(event.earlyBirdEndsAt && todayStr <= event.earlyBirdEndsAt && event.earlyBirdFee);
-    const entryFee = earlyBirdActive ? Number(event.earlyBirdFee) : Number(event.entryFee);
-    const rentalFee = (reg.transponderRental && event.transponderRentalEnabled && event.transponderRentalFee)
-      ? Number(event.transponderRentalFee)
-      : 0;
-
     const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, reg.riderId));
 
-    const purchaseOptsList = ((reg.selectedPurchaseOptions as Array<{ id: string; name: string; amount: number }>) ?? []);
-    const purchaseOptionsTotal = purchaseOptsList.reduce((sum, o) => sum + Number(o.amount), 0);
-
+    // The shared price calculator (lib/pricing), priced as of the day they registered,
+    // so the rider pays what they were shown even after early bird ends. Stored
+    // selections are re-priced from the event config (older rows may hold client
+    // amounts), and paid add-ons are charged even on a free-entry race.
+    const purchaseOptsList = resolvePurchaseOptions(reg.selectedPurchaseOptions, event.purchaseOptions);
+    const storedDiscount = Number(reg.compDiscount ?? 0) || 0;
+    const quote = quoteRegistration(event, {
+      classCount: 1,
+      rentals: reg.transponderRental ? 1 : 0,
+      rfidStickers: reg.rfidStickerPurchased ? 1 : 0,
+      trackrs: 0,
+      trackrUnitCents: 0,
+      options: purchaseOptsList,
+      discount: storedDiscount > 0 ? { type: "fixed", amount: storedDiscount } : null,
+    }, eventToday(event, reg.createdAt));
+    const entryAfterDiscount = quote.classChargeCents[0] / 100;
+    const entryFee = quote.entryCentsPerClass / 100;
+    const rentalFee = quote.rentalCents / 100;
+    const purchaseOptionsTotal = quote.optionsCents / 100;
+    const item = (name: string, cents: number) => ({ price_data: { currency: "usd", product_data: { name }, unit_amount: cents }, quantity: 1 });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const lineItems: any[] = [
-      {
-        price_data: {
-          currency: "usd",
-          product_data: { name: `${event.name} — ${reg.raceClass} Entry` },
-          unit_amount: Math.round(entryFee * 100),
-        },
-        quantity: 1,
-      },
-    ];
-
-    if (rentalFee > 0) {
-      lineItems.push({
-        price_data: {
-          currency: "usd",
-          product_data: { name: "Active Transponder Rental" },
-          unit_amount: Math.round(rentalFee * 100),
-        },
-        quantity: 1,
-      });
+    const lineItems: any[] = [];
+    if (quote.classChargeCents[0] > 0) lineItems.push(item(`${event.name} — ${reg.raceClass} Entry`, quote.classChargeCents[0]));
+    if (quote.rfidCents > 0) lineItems.push(item("RFID Sticker", quote.rfidCents));
+    if (quote.rentalCents > 0) lineItems.push(item("Active Transponder Rental", quote.rentalCents));
+    for (const opt of purchaseOptsList) {
+      const cents = toCents(opt.amount);
+      if (cents > 0) lineItems.push(item(opt.name, cents));
     }
 
-    for (const opt of purchaseOptsList) {
-      if (Number(opt.amount) > 0) {
-        lineItems.push({
-          price_data: {
-            currency: "usd",
-            product_data: { name: opt.name },
-            unit_amount: Math.round(Number(opt.amount) * 100),
-          },
-          quantity: 1,
-        });
-      }
+    if (lineItems.length === 0) return res.status(409).json({ error: "Nothing is due on this entry. Mark it paid instead." });
+    const chargeCents = lineItems.reduce((sum, li) => sum + li.price_data.unit_amount * li.quantity, 0);
+    // RM Roost's service fee, added on top (only when the entry itself is paid). The club's share stays chargeCents.
+    const fee = await serviceFeeForCharge(event.clubId, entryAfterDiscount > 0 ? 1 : 0);
+    const feeCents = fee.totalCents;
+    const metadata = { registrationId: String(regId), registrationIds: String(regId), type: "registration", eventId: String(eventId), serviceFeeCents: String(feeCents) };
+    if (feeCents > 0) lineItems.push(serviceFeeLineItem(fee.perEntryCents, fee.entries));
+    const serviceFee = feeCents / 100;
+
+    if (readerId) {
+      const charged = await chargeOnReader(stripe, {
+        clubId: event.clubId, club: clubStripeOf(club)!, readerId, amountCents: chargeCents + feeCents,
+        description: `${event.name}: entry`, metadata, applicationFeeCents: feeCents,
+      });
+      if (!charged.ok) return res.status(409).json({ error: charged.error });
+      await db.update(registrationsTable)
+        .set({ stripeSessionId: charged.paymentIntentId, amountDue: (chargeCents / 100).toFixed(2) })
+        .where(eq(registrationsTable.id, regId));
+      return res.json({ sessionId: charged.paymentIntentId, paymentIntentId: charged.paymentIntentId, entryFee, rentalFee, purchaseOptionsTotal, serviceFee, totalCharged: (chargeCents + feeCents) / 100 });
     }
 
     const session = await stripe.checkout.sessions.create({
@@ -469,18 +688,111 @@ router.post("/events/:eventId/registrations/:regId/charge", async (req, res) => 
       line_items: lineItems,
       customer_email: rider?.email ?? undefined,
       payment_intent_data: {
-        transfer_data: { destination: club.stripeAccountId },
+        ...transferTo(clubStripeOf(club)!),
+        ...applicationFee(feeCents),
       },
-      metadata: { registrationId: String(regId) },
-      success_url: `${appUrl}/events/${eventId}/registrations`,
-      cancel_url: `${appUrl}/events/${eventId}/registrations`,
-    });
+      metadata,
+      ...checkoutUiParams(await embeddedAllowed(embedded), {
+        success_url: `${appUrl}/events/${eventId}/registrations`,
+        cancel_url: `${appUrl}/events/${eventId}/registrations`,
+      }),
+    }, onClub(clubStripeOf(club)!));
+    await db.update(registrationsTable)
+      .set({ stripeSessionId: session.id, amountDue: (chargeCents / 100).toFixed(2) })
+      .where(eq(registrationsTable.id, regId));
 
-    return res.json({ checkoutUrl: session.url, sessionId: session.id, entryFee, rentalFee, purchaseOptionsTotal });
+    return res.json({ checkoutUrl: session.url, clientSecret: session.client_secret ?? null, stripeAccount: browserAccount(clubStripeOf(club)!), sessionId: session.id, entryFee, rentalFee, purchaseOptionsTotal, serviceFee, totalCharged: (chargeCents + feeCents) / 100 });
   } catch (err: any) {
     req.log?.error({ err: err?.message }, "[charge] Error");
-    return res.status(500).json({ error: err?.message ?? "Failed to create checkout session" });
+    return res.status(500).json({ error: organizerCardError(err) });
   }
+});
+
+/** Charge a check-in add-on on the club's card reader; the dialog polls until it's paid. */
+async function addonOnReader(req: any, eventId: number, regId: number, item: AddonItem, amount: number, label: string, quantity = 1): Promise<{ status: number; body: unknown }> {
+  const readerId = typeof req.body?.readerId === "string" ? req.body.readerId : "";
+  const [event] = await db.select({ clubId: eventsTable.clubId, name: eventsTable.name }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  const [club] = event ? await db.select({ stripeAccountId: clubsTable.stripeAccountId, stripeDirectCharges: clubsTable.stripeDirectCharges }).from(clubsTable).where(eq(clubsTable.id, event.clubId)) : [];
+  if (!event || !club?.stripeAccountId) return { status: 400, body: { error: ORGANIZER_NO_STRIPE } };
+  try {
+    const stripe = await getUncachableStripeClient();
+    const charged = await chargeOnReader(stripe, {
+      clubId: event.clubId, club: clubStripeOf(club)!, readerId, amountCents: Math.round(amount * 100),
+      description: `${event.name}: ${quantity > 1 ? `${quantity} × ` : ""}${label}`, metadata: { registrationId: String(regId), type: item, eventId: String(eventId), quantity: String(quantity) },
+    });
+    if (!charged.ok) return { status: 409, body: { error: charged.error } };
+    await recordCardAddonPending(eventId, regId, item, amount, charged.paymentIntentId, quantity);
+    return { status: 200, body: { sessionId: charged.paymentIntentId, paymentIntentId: charged.paymentIntentId, amount } };
+  } catch (err: any) {
+    req.log?.error({ err: err?.message }, "[addon reader] Error");
+    return { status: 500, body: { error: organizerCardError(err) } };
+  }
+}
+
+/** How many tags a check-in sale is for: group race teams can buy up to one per member; others buy one. */
+function addonQuantity(raw: unknown, event: { groupRace: boolean; ridersPerGroup: number | null } | undefined): { qty: number } | { error: string } {
+  if (raw === undefined || raw === null || raw === "") return { qty: 1 };
+  const n = Number(raw);
+  if (!Number.isInteger(n) || n < 1) return { error: "Choose how many to sell (1 or more)." };
+  if (n === 1) return { qty: 1 };
+  if (!event?.groupRace) return { error: "Only group race teams can buy more than one at a time." };
+  const max = Math.max(2, event.ridersPerGroup ?? 2);
+  if (n > max) return { error: `A team has ${max} riders, so sell at most ${max} at a time.` };
+  return { qty: n };
+}
+
+// ── Organizer: a group race team's riders and their transponder numbers ──────
+router.get("/events/:eventId/registrations/:regId/team", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const [reg] = await db.select().from(registrationsTable).where(eq(registrationsTable.id, Number(req.params.regId)));
+  if (!reg || reg.eventId !== eventId) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  const [event] = await db.select({ groupRace: eventsTable.groupRace, ridersPerGroup: eventsTable.ridersPerGroup }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event?.groupRace) return res.status(400).json({ error: "This event isn't a group race." });
+  const teamRegId = await teamRegistrationId(eventId, reg.riderId) ?? reg.id;
+  const members = await listTeamMembers(teamRegId);
+  // Numbers already on a member's rider profile, to fill in what the team hasn't entered.
+  const memberRiderIds = members.map(m => m.riderId).filter((id): id is number => id != null);
+  const profiles = memberRiderIds.length
+    ? await db.select({ id: ridersTable.id, rfidNumber: ridersTable.rfidNumber, trackr: ridersTable.mylapsTransponderId }).from(ridersTable).where(inArray(ridersTable.id, memberRiderIds))
+    : [];
+  const onFile = new Map(profiles.map(p => [p.id, p]));
+  return res.json({
+    registrationId: teamRegId,
+    teamName: reg.teamName,
+    ridersPerGroup: event.ridersPerGroup,
+    members: members.map(m => ({
+      id: m.id, position: m.position, firstName: m.firstName, lastName: m.lastName, email: m.email,
+      rfidNumber: m.rfidNumber, trackrNumber: m.trackrNumber,
+      trackrChoice: m.trackrChoice, rfidPurchased: m.rfidPurchased,
+      onFile: m.riderId != null && onFile.has(m.riderId)
+        ? { rfidNumber: onFile.get(m.riderId)!.rfidNumber ?? null, trackrNumber: onFile.get(m.riderId)!.trackr ?? null }
+        : null,
+    })),
+  });
+});
+
+router.put("/events/:eventId/registrations/:regId/team", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const [reg] = await db.select().from(registrationsTable).where(eq(registrationsTable.id, Number(req.params.regId)));
+  if (!reg || reg.eventId !== eventId) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  if (reg.status === "void") return res.status(400).json({ error: "This registration was cancelled. Restore it on the Registrations page first." });
+  const members = Array.isArray(req.body?.members) ? req.body.members : null;
+  if (!members) return res.status(400).json({ error: "Nothing to save. Enter the team's numbers and try again." });
+  const teamRegId = await teamRegistrationId(eventId, reg.riderId) ?? reg.id;
+  const problem = await saveTeamTags(eventId, teamRegId, reg.riderId, members);
+  if (problem) return res.status(409).json(problem);
+  const saved = await listTeamMembers(teamRegId);
+  return res.json({
+    registrationId: teamRegId,
+    teamName: reg.teamName,
+    members: saved.map(m => ({
+      id: m.id, position: m.position, firstName: m.firstName, lastName: m.lastName, email: m.email,
+      rfidNumber: m.rfidNumber, trackrNumber: m.trackrNumber,
+      trackrChoice: m.trackrChoice, rfidPurchased: m.rfidPurchased,
+    })),
+  });
 });
 
 // ── Organizer: add transponder rental to an existing registration (on-site) ───
@@ -491,29 +803,44 @@ router.post("/events/:eventId/registrations/:regId/add-transponder-rental", asyn
   const { paymentMethod } = req.body; // 'cash' | 'card'
 
   const [reg] = await db.select().from(registrationsTable).where(eq(registrationsTable.id, regId));
-  if (!reg) return res.status(404).json({ error: "Registration not found" });
-  if (reg.eventId !== eventId) return res.status(403).json({ error: "Registration does not belong to this event" });
-  if (reg.transponderRental) return res.status(400).json({ error: "Rider already has a transponder rental" });
-
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  if (reg.eventId !== eventId) return res.status(403).json({ error: "This registration is for a different event. Refresh the page and try again." });
   const [event] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
+  // Group race teams rent one per rider, as often as they need; anyone else rents one.
+  const quantity = addonQuantity(req.body?.quantity, event);
+  if ("error" in quantity) return res.status(400).json({ error: quantity.error });
+  const qty = quantity.qty;
+  // Rented at registration on a pay-at-gate event: collect the fee now.
+  if (!event?.groupRace && reg.transponderRental && await addonIsPaid(reg, "transponder_rental")) {
+    return res.status(400).json({ error: "This rider's transponder rental is already paid." });
+  }
   if (!event?.transponderRentalEnabled || !event.transponderRentalFee) {
-    return res.status(400).json({ error: "Transponder rental is not enabled for this event" });
+    return res.status(400).json({ error: "Transponder rentals aren't turned on for this event. Turn them on in the event's settings first." });
   }
 
-  const rentalFee = Number(event.transponderRentalFee);
+  const unitRentalFee = Number(event.transponderRentalFee);
+  const rentalFee = Math.round(unitRentalFee * qty * 100) / 100;
 
   if (paymentMethod === "cash") {
+    const tender = parseCashTendered(req.body.cashTendered, rentalFee);
+    if (tender && "error" in tender) return res.status(400).json({ error: tender.error });
     await db.update(registrationsTable)
       .set({ transponderRental: true })
       .where(eq(registrationsTable.id, regId));
-    return res.json({ success: true, rentalFee });
+    await recordCashAddon(eventId, regId, "transponder_rental", rentalFee, tender, qty);
+    return res.json({ success: true, rentalFee, quantity: qty, cashTendered: tender?.tendered ?? null, cashChange: tender?.change ?? null });
+  }
+
+  if (paymentMethod === "reader") {
+    const readerResult = await addonOnReader(req, eventId, regId, "transponder_rental", rentalFee, qty > 1 ? "Transponder rentals" : "Transponder rental", qty);
+    return res.status(readerResult.status).json(readerResult.body);
   }
 
   if (paymentMethod === "card") {
     try {
       const [club] = await db.select().from(clubsTable).where(eq(clubsTable.id, event.clubId));
       if (!club?.stripeAccountId) {
-        return res.status(400).json({ error: "Club has no Stripe account configured. Use cash payment instead." });
+        return res.status(400).json({ error: ORGANIZER_NO_STRIPE });
       }
 
       const stripe = await getUncachableStripeClient();
@@ -526,27 +853,30 @@ router.post("/events/:eventId/registrations/:regId/add-transponder-rental", asyn
           price_data: {
             currency: "usd",
             product_data: { name: "Active Transponder Rental" },
-            unit_amount: Math.round(rentalFee * 100),
+            unit_amount: Math.round(unitRentalFee * 100),
           },
-          quantity: 1,
+          quantity: qty,
         }],
         customer_email: rider?.email ?? undefined,
         payment_intent_data: {
-          transfer_data: { destination: club.stripeAccountId },
+          ...transferTo(clubStripeOf(club)!),
         },
-        metadata: { registrationId: String(regId), type: "transponder_rental" },
-        success_url: `${appUrl}/events/${eventId}/checkin`,
-        cancel_url: `${appUrl}/events/${eventId}/checkin`,
-      });
+        metadata: { registrationId: String(regId), type: "transponder_rental", quantity: String(qty) },
+        ...checkoutUiParams(await embeddedAllowed(req.body?.embedded === true), {
+          success_url: `${appUrl}/events/${eventId}/checkin`,
+          cancel_url: `${appUrl}/events/${eventId}/checkin`,
+        }),
+      }, onClub(clubStripeOf(club)!));
 
-      return res.json({ checkoutUrl: session.url, sessionId: session.id, rentalFee });
+      await recordCardAddonPending(eventId, regId, "transponder_rental", rentalFee, session.id, qty);
+      return res.json({ checkoutUrl: session.url, clientSecret: session.client_secret ?? null, stripeAccount: browserAccount(clubStripeOf(club)!), sessionId: session.id, rentalFee });
     } catch (err: any) {
       req.log?.error({ err: err?.message }, "[add-transponder-rental] Error");
-      return res.status(500).json({ error: err?.message ?? "Failed to create checkout session" });
+      return res.status(500).json({ error: organizerCardError(err) });
     }
   }
 
-  return res.status(400).json({ error: "paymentMethod must be 'cash' or 'card'" });
+  return res.status(400).json({ error: "Choose Cash, Card or a card reader, then try again." });
 });
 
 // ── Organizer: add RFID sticker purchase at check-in gate ─────────────────────
@@ -557,29 +887,44 @@ router.post("/events/:eventId/registrations/:regId/add-rfid-sticker", async (req
   const { paymentMethod } = req.body; // 'cash' | 'card'
 
   const [reg] = await db.select().from(registrationsTable).where(eq(registrationsTable.id, regId));
-  if (!reg) return res.status(404).json({ error: "Registration not found" });
-  if (reg.eventId !== eventId) return res.status(403).json({ error: "Registration does not belong to this event" });
-  if (reg.rfidStickerPurchased) return res.status(400).json({ error: "Rider already has an RFID sticker" });
-
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  if (reg.eventId !== eventId) return res.status(403).json({ error: "This registration is for a different event. Refresh the page and try again." });
   const [event] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!event?.rfidStickerFee) {
-    return res.status(400).json({ error: "RFID sticker is not enabled for this event" });
+  // Group race teams buy one per member, as often as they need; anyone else buys one.
+  const quantity = addonQuantity(req.body?.quantity, event);
+  if ("error" in quantity) return res.status(400).json({ error: quantity.error });
+  const qty = quantity.qty;
+  if (!event?.groupRace && reg.rfidStickerPurchased && await addonIsPaid(reg, "rfid_sticker")) {
+    return res.status(400).json({ error: "This rider's RFID tag is already paid." });
   }
 
-  const stickerFee = Number(event.rfidStickerFee);
+  // The event's sticker fee, or the club's RFID Tag price (Admin → Sell Items).
+  const unitFee = event ? checkinSellPrices(event, await listClubSellItems(event.clubId)).rfidTag : null;
+  if (!event || unitFee == null) {
+    return res.status(400).json({ error: "RFID tags have no price yet. Set one in Admin → Sell Items, or turn on RFID stickers in the event's settings." });
+  }
+  const stickerFee = Math.round(unitFee * qty * 100) / 100;
 
   if (paymentMethod === "cash") {
+    const tender = parseCashTendered(req.body.cashTendered, stickerFee);
+    if (tender && "error" in tender) return res.status(400).json({ error: tender.error });
     await db.update(registrationsTable)
       .set({ rfidStickerPurchased: true })
       .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.riderId, reg.riderId)));
-    return res.json({ success: true, stickerFee });
+    await recordCashAddon(eventId, regId, "rfid_sticker", stickerFee, tender, qty);
+    return res.json({ success: true, stickerFee, quantity: qty, cashTendered: tender?.tendered ?? null, cashChange: tender?.change ?? null });
+  }
+
+  if (paymentMethod === "reader") {
+    const readerResult = await addonOnReader(req, eventId, regId, "rfid_sticker", stickerFee, qty > 1 ? "RFID tags" : "RFID tag", qty);
+    return res.status(readerResult.status).json(readerResult.body);
   }
 
   if (paymentMethod === "card") {
     try {
       const [club] = await db.select().from(clubsTable).where(eq(clubsTable.id, event.clubId));
       if (!club?.stripeAccountId) {
-        return res.status(400).json({ error: "Club has no Stripe account configured. Use cash payment instead." });
+        return res.status(400).json({ error: ORGANIZER_NO_STRIPE });
       }
 
       const stripe = await getUncachableStripeClient();
@@ -591,59 +936,187 @@ router.post("/events/:eventId/registrations/:regId/add-rfid-sticker", async (req
         line_items: [{
           price_data: {
             currency: "usd",
-            product_data: { name: "RFID Sticker" },
-            unit_amount: Math.round(stickerFee * 100),
+            product_data: { name: "RFID Tag" },
+            unit_amount: Math.round(unitFee * 100),
           },
-          quantity: 1,
+          quantity: qty,
         }],
         customer_email: rider?.email ?? undefined,
         payment_intent_data: {
-          transfer_data: { destination: club.stripeAccountId },
+          ...transferTo(clubStripeOf(club)!),
         },
-        metadata: { registrationId: String(regId), type: "rfid_sticker" },
-        success_url: `${appUrl}/events/${eventId}/checkin`,
-        cancel_url: `${appUrl}/events/${eventId}/checkin`,
-      });
+        metadata: { registrationId: String(regId), type: "rfid_sticker", quantity: String(qty) },
+        ...checkoutUiParams(await embeddedAllowed(req.body?.embedded === true), {
+          success_url: `${appUrl}/events/${eventId}/checkin`,
+          cancel_url: `${appUrl}/events/${eventId}/checkin`,
+        }),
+      }, onClub(clubStripeOf(club)!));
 
-      return res.json({ checkoutUrl: session.url, sessionId: session.id, stickerFee });
+      await recordCardAddonPending(eventId, regId, "rfid_sticker", stickerFee, session.id, qty);
+      return res.json({ checkoutUrl: session.url, clientSecret: session.client_secret ?? null, stripeAccount: browserAccount(clubStripeOf(club)!), sessionId: session.id, stickerFee });
     } catch (err: any) {
       req.log?.error({ err: err?.message }, "[add-rfid-sticker] Error");
-      return res.status(500).json({ error: err?.message ?? "Failed to create checkout session" });
+      return res.status(500).json({ error: organizerCardError(err) });
     }
   }
 
-  return res.status(400).json({ error: "paymentMethod must be 'cash' or 'card'" });
+  return res.status(400).json({ error: "Choose Cash, Card or a card reader, then try again." });
+});
+
+// ── Organizer: what check-in can sell at this event, and for how much ─────────
+router.get("/events/:eventId/sell-prices", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const [event] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  return res.json(checkinSellPrices(event, await listClubSellItems(event.clubId)));
+});
+
+// ── Organizer: sell an RM TrackR at the check-in gate (POS) ────────────────────
+// Cash marks it purchased now; card returns a Stripe Checkout session the
+// employee opens on their device to key in the card, or shows as a QR code for
+// the rider to pay on their phone. Card numbers never touch our servers.
+router.post("/events/:eventId/registrations/:regId/add-rm-trackr", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const regId = Number(req.params.regId);
+  const { paymentMethod } = req.body; // 'cash' | 'card'
+
+  const [reg] = await db.select().from(registrationsTable).where(eq(registrationsTable.id, regId));
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  if (reg.eventId !== eventId) return res.status(403).json({ error: "This registration is for a different event. Refresh the page and try again." });
+  if (reg.status === "void") return res.status(400).json({ error: "This registration was cancelled" });
+  // Chosen at registration on a pay-at-gate event: collect the price now.
+  const [event] = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  // Group race teams buy one per member, as often as they need; anyone else buys one.
+  const quantity = addonQuantity(req.body?.quantity, event);
+  if ("error" in quantity) return res.status(400).json({ error: quantity.error });
+  const qty = quantity.qty;
+  if (!event.groupRace && reg.rmTrackrPurchased && await addonIsPaid(reg, "rm_trackr")) {
+    return res.status(400).json({ error: `This rider's ${RM_TRACKR_NAME} is already paid.` });
+  }
+  // The event's RM TrackR price, or the club's (Admin → Sell Items).
+  const unitPrice = checkinSellPrices(event, await listClubSellItems(event.clubId)).rmTrackr;
+  if (unitPrice == null) return res.status(400).json({ error: `Your club has hidden the ${RM_TRACKR_NAME} in Admin → Sell Items. Show it there to sell it.` });
+  const price = Math.round(unitPrice * qty * 100) / 100;
+
+  if (paymentMethod === "cash") {
+    const tender = parseCashTendered(req.body.cashTendered, price);
+    if (tender && "error" in tender) return res.status(400).json({ error: tender.error });
+    await markRmTrackrPurchased(eventId, reg.riderId);
+    await recordCashAddon(eventId, regId, "rm_trackr", price, tender, qty);
+    return res.json({ success: true, price, quantity: qty, cashTendered: tender?.tendered ?? null, cashChange: tender?.change ?? null });
+  }
+
+  if (paymentMethod === "reader") {
+    const readerResult = await addonOnReader(req, eventId, regId, "rm_trackr", price, RM_TRACKR_NAME, qty);
+    return res.status(readerResult.status).json(readerResult.body);
+  }
+
+  if (paymentMethod === "card") {
+    try {
+      const [club] = await db.select().from(clubsTable).where(eq(clubsTable.id, event.clubId));
+      if (!club?.stripeAccountId) {
+        return res.status(400).json({ error: ORGANIZER_NO_STRIPE });
+      }
+
+      const stripe = await getUncachableStripeClient();
+      const appUrl = getAppUrl();
+      const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, reg.riderId));
+
+      const session = await stripe.checkout.sessions.create({
+        mode: "payment",
+        line_items: [{
+          price_data: {
+            currency: "usd",
+            product_data: { name: RM_TRACKR_NAME },
+            unit_amount: Math.round(unitPrice * 100),
+          },
+          quantity: qty,
+        }],
+        customer_email: rider?.email ?? undefined,
+        payment_intent_data: {
+          ...transferTo(clubStripeOf(club)!),
+        },
+        metadata: { registrationId: String(regId), type: "rm_trackr", quantity: String(qty) },
+        ...checkoutUiParams(await embeddedAllowed(req.body?.embedded === true), {
+          success_url: `${appUrl}/events/${eventId}/checkin`,
+          cancel_url: `${appUrl}/events/${eventId}/checkin`,
+        }),
+      }, onClub(clubStripeOf(club)!));
+
+      await recordCardAddonPending(eventId, regId, "rm_trackr", price, session.id, qty);
+      return res.json({ checkoutUrl: session.url, clientSecret: session.client_secret ?? null, stripeAccount: browserAccount(clubStripeOf(club)!), sessionId: session.id, price });
+    } catch (err: any) {
+      req.log?.error({ err: err?.message }, "[add-rm-trackr] Error");
+      return res.status(500).json({ error: organizerCardError(err) });
+    }
+  }
+
+  return res.status(400).json({ error: "Choose Cash, Card or a card reader, then try again." });
+});
+
+// ── Public: verify RM TrackR Stripe payment and mark purchased ─────────────────
+router.post("/public/registrations/:id/verify-rm-trackr", async (req, res) => {
+  const id = Number(req.params.id);
+  const { sessionId } = req.body;
+  if (!sessionId) return res.status(400).json({ error: "This payment link is incomplete. Start the payment again." });
+
+  try {
+    const stripe = await getUncachableStripeClient();
+    const session = await retrievePayment(stripe, sessionId, await registrationClubStripe(id));
+
+    if (session.metadata?.registrationId !== String(id) || session.metadata?.type !== "rm_trackr") {
+      return res.status(403).json({ error: "This payment link doesn't match this RM TrackR purchase. Start the payment again." });
+    }
+    if (session.payment_status !== "paid") {
+      return res.status(402).json({ error: "The payment hasn't finished yet. Finish paying in the Stripe window, then try again." });
+    }
+
+    const [reg] = await db.select({ riderId: registrationsTable.riderId, eventId: registrationsTable.eventId })
+      .from(registrationsTable).where(eq(registrationsTable.id, id));
+    if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+
+    await markRmTrackrPurchased(reg.eventId, reg.riderId);
+    await confirmAddonPayment(session as any, reg.eventId);
+    return res.json({ paid: true });
+  } catch (err: any) {
+    req.log?.error({ err: err?.message }, "[verify-rm-trackr] Error");
+    return sendPaymentCheckError(res, err);
+  }
 });
 
 // ── Public: verify RFID sticker Stripe payment and mark purchased ──────────────
 router.post("/public/registrations/:id/verify-rfid-sticker", async (req, res) => {
   const id = Number(req.params.id);
   const { sessionId } = req.body;
-  if (!sessionId) return res.status(400).json({ error: "sessionId required" });
+  if (!sessionId) return res.status(400).json({ error: "This payment link is incomplete. Start the payment again." });
 
   try {
     const stripe = await getUncachableStripeClient();
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await retrievePayment(stripe, sessionId, await registrationClubStripe(id));
 
     if (session.metadata?.registrationId !== String(id) || session.metadata?.type !== "rfid_sticker") {
-      return res.status(403).json({ error: "Session does not match this sticker purchase" });
+      return res.status(403).json({ error: "This payment link doesn't match this sticker purchase. Start the payment again." });
     }
     if (session.payment_status !== "paid") {
-      return res.status(402).json({ error: "Payment not yet completed" });
+      return res.status(402).json({ error: "The payment hasn't finished yet. Finish paying in the Stripe window, then try again." });
     }
 
     const [reg] = await db.select({ riderId: registrationsTable.riderId, eventId: registrationsTable.eventId })
       .from(registrationsTable).where(eq(registrationsTable.id, id));
-    if (!reg) return res.status(404).json({ error: "Registration not found" });
+    if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
 
     await db.update(registrationsTable)
       .set({ rfidStickerPurchased: true })
       .where(and(eq(registrationsTable.eventId, reg.eventId), eq(registrationsTable.riderId, reg.riderId)));
+    await confirmAddonPayment(session as any, reg.eventId);
 
     return res.json({ paid: true });
   } catch (err: any) {
     req.log?.error({ err: err?.message }, "[verify-rfid-sticker] Error");
-    return res.status(500).json({ error: err?.message ?? "Verification failed" });
+    return sendPaymentCheckError(res, err);
   }
 });
 
@@ -651,17 +1124,17 @@ router.post("/public/registrations/:id/verify-rfid-sticker", async (req, res) =>
 router.post("/public/registrations/:id/verify-transponder-rental", async (req, res) => {
   const id = Number(req.params.id);
   const { sessionId } = req.body;
-  if (!sessionId) return res.status(400).json({ error: "sessionId required" });
+  if (!sessionId) return res.status(400).json({ error: "This payment link is incomplete. Start the payment again." });
 
   try {
     const stripe = await getUncachableStripeClient();
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await retrievePayment(stripe, sessionId, await registrationClubStripe(id));
 
     if (session.metadata?.registrationId !== String(id) || session.metadata?.type !== "transponder_rental") {
-      return res.status(403).json({ error: "Session does not match this rental" });
+      return res.status(403).json({ error: "This payment link doesn't match this rental. Start the payment again." });
     }
     if (session.payment_status !== "paid") {
-      return res.status(402).json({ error: "Payment not yet completed" });
+      return res.status(402).json({ error: "The payment hasn't finished yet. Finish paying in the Stripe window, then try again." });
     }
 
     const [reg] = await db.update(registrationsTable)
@@ -669,19 +1142,21 @@ router.post("/public/registrations/:id/verify-transponder-rental", async (req, r
       .where(eq(registrationsTable.id, id))
       .returning();
 
-    if (!reg) return res.status(404).json({ error: "Registration not found" });
+    if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+    await confirmAddonPayment(session as any, reg.eventId);
 
     return res.json({ paid: true });
   } catch (err: any) {
     req.log?.error({ err: err?.message }, "[verify-transponder-rental] Error");
-    return res.status(500).json({ error: err?.message ?? "Verification failed" });
+    return sendPaymentCheckError(res, err);
   }
 });
+
 
 // ── Organizer: waiver acknowledgment history for a rider ──────────────────────
 router.get("/clubs/:clubId/riders/:riderId/waiver-acknowledgments", async (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const clubId = Number(req.params.clubId);
   const riderId = Number(req.params.riderId);
@@ -689,7 +1164,7 @@ router.get("/clubs/:clubId/riders/:riderId/waiver-acknowledgments", async (req, 
   // Enforce club scope: non-super-admin staff may only query their own club
   const staffCId = getStaffClubId(res);
   if (staffCId !== null && staffCId !== clubId) {
-    return res.status(403).json({ error: "Forbidden" });
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   }
 
   const rows = await db.select({
@@ -711,13 +1186,15 @@ router.get("/clubs/:clubId/riders/:riderId/waiver-acknowledgments", async (req, 
     )
     .orderBy(desc(registrationsTable.waiverAcknowledgedAt));
 
-  return res.json(rows.map(r => ({
+  const seenEvents = new Set<number>();
+  return res.json(rows.filter(r => !seenEvents.has(r.eventId) && !!seenEvents.add(r.eventId)).map(r => ({
     id: r.id,
     eventId: r.eventId,
     eventName: r.eventName,
     eventDate: typeof r.eventDate === "string" ? r.eventDate : (r.eventDate as Date).toISOString(),
     waiverAcknowledgedAt: r.waiverAcknowledgedAt ? r.waiverAcknowledgedAt.toISOString() : null,
     waiverSnapshot: r.waiverSnapshot,
+    pdfUrl: r.waiverSnapshot ? waiverPdfOf(r.waiverSnapshot) : null,
   })));
 });
 
@@ -727,7 +1204,7 @@ router.get("/clubs/:clubId/riders/:riderId/waiver-acknowledgments", async (req, 
 router.get("/public/events/:eventId/check-bib", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const bib = ((req.query.bib as string) || "").trim();
-  if (!bib) return res.status(400).json({ error: "bib required" });
+  if (!bib) return res.status(400).json({ error: "Enter a bib number." });
   const excludeRiderId = req.query.excludeRiderId ? Number(req.query.excludeRiderId) : null;
 
   const conditions = [
@@ -757,6 +1234,8 @@ router.get("/public/events/:eventId/rider-classes", async (req, res) => {
       eq(registrationsTable.eventId, eventId),
       eq(registrationsTable.riderId, riderId),
       ne(registrationsTable.status, "void"),
+      // An unfinished payment doesn't hold the class; registering again clears it.
+      or(eq(registrationsTable.paymentStatus, "paid"), eq(registrationsTable.status, "confirmed")),
     ));
 
   return res.json({ registeredClasses: rows.map(r => r.raceClass) });
@@ -775,6 +1254,7 @@ router.get("/public/events/:eventId/register-info", async (req, res) => {
     trackName: eventsTable.trackName,
     raceClasses: eventsTable.raceClasses,
     raceClassDetails: eventsTable.raceClassDetails,
+    raceClassLimits: eventsTable.raceClassLimits,
     status: eventsTable.status,
     entryFee: eventsTable.entryFee,
     paymentEnabled: eventsTable.paymentEnabled,
@@ -788,20 +1268,36 @@ router.get("/public/events/:eventId/register-info", async (req, res) => {
     timingTechnology: eventsTable.timingTechnology,
     transponderRentalEnabled: eventsTable.transponderRentalEnabled,
     transponderRentalFee: eventsTable.transponderRentalFee,
+    rfidStickerFee: eventsTable.rfidStickerFee,
     purchaseOptions: eventsTable.purchaseOptions,
+    contingencyBrands: eventsTable.contingencyBrands,
     noDuplicateBibs: eventsTable.noDuplicateBibs,
     requireClubId: eventsTable.requireClubId,
     requireWaiver: eventsTable.requireWaiver,
     requireLiabilityWaiver: eventsTable.requireLiabilityWaiver,
     requireTransponder: eventsTable.requireTransponder,
+    groupRace: eventsTable.groupRace,
+    ridersPerGroup: eventsTable.ridersPerGroup,
     earlyBirdFee: eventsTable.earlyBirdFee,
     earlyBirdEndsAt: eventsTable.earlyBirdEndsAt,
+    endDate: eventsTable.endDate,
+    streetAddress: eventsTable.streetAddress,
+    zip: eventsTable.zip,
+    trackLat: eventsTable.trackLat,
+    trackLng: eventsTable.trackLng,
+    // The club's public contact (club profile), shown on the registration page and event page.
+    clubContactEmail: clubsTable.contactEmail,
+    clubContactPhone: clubsTable.contactPhone,
+    clubWebsite: clubsTable.website,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))
     .where(eq(eventsTable.id, eventId));
 
-  if (!rows[0]) return res.status(404).json({ error: "Event not found" });
+  if (!rows[0]) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
   const e = rows[0];
+  // Class entries so far (a rider in two classes is two entries); void entries don't count.
+  const [{ entryCount }] = await db.select({ entryCount: count() }).from(registrationsTable)
+    .where(and(eq(registrationsTable.eventId, eventId), ne(registrationsTable.status, "void")));
 
   // Fetch club settings: waiver text + pdf + default class details
   const [settings] = await db.select({
@@ -830,12 +1326,48 @@ router.get("/public/events/:eventId/register-info", async (req, res) => {
     if (detail && detail.trim()) classDetails[cls] = detail.trim();
   }
 
+  // The entry fee charged today (early-bird by the track's local date, from the
+  // shared price calculator), so the website and the app needn't know time zones.
+  const today = entryPriceOn(e, eventToday(e));
+  const earlyBirdActive = today.earlyBird;
+  const currentEntryFee = earlyBirdActive || e.entryFee ? today.cents / 100 : null;
+
+  // RM Roost's service fee per paid entry, shown at checkout when the event takes card payments.
+  const serviceFeeCents = e.paymentEnabled ? (await clubRegistrationFeeCents(e.clubId)).cents : 0;
+
+  // Classes already at their limit, so the form can mark them Full before submit
+  // (QA WEB-REGS-07). Registration still checks at submit.
+  const limits = (e.raceClassLimits ?? {}) as Record<string, number | null>;
+  const limitedClasses = Object.keys(limits).filter(c => (limits[c] ?? 0) > 0);
+  const fullClasses: string[] = [];
+  if (limitedClasses.length > 0) {
+    const perClass = await db.select({ raceClass: registrationsTable.raceClass, n: count() }).from(registrationsTable)
+      .where(and(eq(registrationsTable.eventId, eventId), ne(registrationsTable.status, "void"), inArray(registrationsTable.raceClass, limitedClasses)))
+      .groupBy(registrationsTable.raceClass);
+    for (const row of perClass) if (row.raceClass && row.n >= (limits[row.raceClass] ?? Infinity)) fullClasses.push(row.raceClass);
+  }
+
   return res.json({
     ...e,
+    fullClasses,
+    // Through 11:59 PM on the last event day, unless closed earlier (lib/eventStatus.ts).
+    registrationOpenNow: registrationOpenNow(e),
+    earlyBirdActive,
+    currentEntryFee,
+    serviceFeeCents,
+    entryCount,
+    // Which kinds of tag the event's timing technology uses (RM TrackR, RFID or both).
+    timingTags: await eventTimingTags(eventId),
+    // Riders are asked for a transponder at registration only on RM TrackR-only
+    // events; with RFID (or both) the requirement is checked at check-in.
+    requireTransponder: requiresTransponderAtRegistration(e),
+    requireTimingNumberAtCheckin: !!e.requireTransponder,
     entryFee: e.entryFee ? Number(e.entryFee) : null,
     earlyBirdFee: e.earlyBirdFee ? Number(e.earlyBirdFee) : null,
     earlyBirdEndsAt: e.earlyBirdEndsAt ?? null,
     transponderRentalFee: e.transponderRentalFee ? Number(e.transponderRentalFee) : null,
+    // The RFID tag riders can buy with their entry (the server charges it only when set above $0).
+    rfidStickerFee: e.rfidStickerFee && Number(e.rfidStickerFee) > 0 ? Number(e.rfidStickerFee) : null,
     classDetails,
     waiverText,
     waiverPdfUrl,
@@ -846,630 +1378,171 @@ router.get("/public/events/:eventId/register-info", async (req, res) => {
 });
 
 // ── Public: self-service rider registration ───────────────────────────────────
-router.post("/public/events/:eventId/register", async (req, res) => {
-  const eventId = Number(req.params.eventId);
-  const { firstName, lastName, email, phone, dateOfBirth, emergencyContact, emergencyPhone, hometown, homeState, streetAddress, city, zip, raceClass, bibNumber, amaNumber, clubIdNumber, statsEmailOptIn, sponsors, rentTransponder, myLapsTransponderNumber, selectedPurchaseOptions, compCode, categoryId, waiverAcknowledgedAt, purchaseRfidSticker, riderId: hintedRiderId } = req.body;
+router.post("/public/events/:eventId/register", publicRegistrationLimit, async (req, res) => {
+  // The stages are in services/registrations/publicRegister.ts (Phase F split).
+  try {
+    const r = await validatePublicRegistration(req);
+    const resolvedExistingRider = await resolveRegisteringRider(r, req);
+    const limits = await checkClassSpaceAndBib(r, resolvedExistingRider);
+    const code = await claimDiscountCode(r);
+    const rider = await saveRiderProfile(r, req, resolvedExistingRider);
+    const price = priceRegistration(r, code);
+    const insertedRegs = await insertEntries(r, req, rider, code, price, limits);
+    await afterEntriesSaved(r, rider, insertedRegs, price);
+    const { raceClassList, event } = r;
 
-  // Accept raceClasses[] (new multi-class) or raceClass string (backward compat)
-  const rawClasses = Array.isArray(req.body.raceClasses) ? (req.body.raceClasses as string[]) : null;
-  const raceClassList: string[] = rawClasses ?? (raceClass ? [raceClass] : []);
+    // Tell a signed-in rider account which of its profiles this entry is on (a brand
+    // new one included), so the app's next attempt names that profile instead of
+    // making another. Nobody else is told the profile's id.
+    const replyAccount = await requestRiderAccount(req);
+    const replyRiderId = replyAccount && (await canManageRider(replyAccount, rider)) ? rider.id : undefined;
 
-  if (!firstName || !lastName || !email || raceClassList.length === 0) {
-    return res.status(400).json({ error: "firstName, lastName, email, and at least one raceClass are required" });
-  }
-  if (raceClassList.length !== new Set(raceClassList).size) {
-    return res.status(400).json({ error: "Duplicate race classes in selection" });
-  }
-
-  // Confirm event exists and is open for registration
-  const events = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!events[0]) return res.status(404).json({ error: "Event not found" });
-  if (events[0].requireAma && !amaNumber) {
-    return res.status(400).json({ error: "AMA # is required for this event" });
-  }
-  if (events[0].requireClubId && !clubIdNumber) {
-    return res.status(400).json({ error: "Club ID # is required for this event" });
-  }
-  if (events[0].requireWaiver && !waiverAcknowledgedAt) {
-    return res.status(400).json({ error: "You must accept the club waiver to complete registration" });
-  }
-
-  const liabilityWaiverSignatureId = req.body.liabilityWaiverSignatureId ? Number(req.body.liabilityWaiverSignatureId) : null;
-  if (events[0].requireLiabilityWaiver) {
-    if (!liabilityWaiverSignatureId) {
-      return res.status(400).json({ error: "You must sign the liability waiver to complete registration" });
-    }
-    const [sig] = await db.select({ id: liabilityWaiverSignaturesTable.id, eventId: liabilityWaiverSignaturesTable.eventId })
-      .from(liabilityWaiverSignaturesTable)
-      .where(eq(liabilityWaiverSignaturesTable.id, liabilityWaiverSignatureId));
-    if (!sig || sig.eventId !== eventId) {
-      return res.status(400).json({ error: "Invalid liability waiver signature" });
-    }
-  }
-
-  // Fetch waiver text server-side so the snapshot can't be spoofed by the client
-  let serverWaiverSnapshot: string | null = null;
-  if (events[0].requireWaiver && waiverAcknowledgedAt) {
-    const [settings] = await db.select({ riderAcknowledgement: clubSettingsTable.riderAcknowledgement, waiverPdfUrl: clubSettingsTable.waiverPdfUrl })
-      .from(clubSettingsTable)
-      .where(eq(clubSettingsTable.clubId, events[0].clubId));
-    serverWaiverSnapshot = settings?.riderAcknowledgement ?? (settings?.waiverPdfUrl ? `[PDF waiver] ${settings.waiverPdfUrl}` : null);
-    if (!serverWaiverSnapshot) {
-      return res.status(400).json({ error: "No waiver configured for this event's club" });
-    }
-  }
-  if (events[0].status !== "registration_open") {
-    return res.status(409).json({ error: "Registration is not currently open for this event" });
-  }
-  const now = new Date();
-  if (events[0].registrationOpen && now < new Date(events[0].registrationOpen)) {
-    return res.status(409).json({ error: "Registration has not opened yet for this event" });
-  }
-  if (events[0].registrationClose && now > new Date(events[0].registrationClose)) {
-    return res.status(409).json({ error: "Registration has closed for this event" });
-  }
-  // Validate each selected class against the event's class list
-  if (events[0].raceClasses) {
-    for (const cls of raceClassList) {
-      if (!events[0].raceClasses.includes(cls)) {
-        return res.status(400).json({ error: `Invalid race class for this event: ${cls}` });
-      }
-    }
-  }
-
-  // Enforce per-class rider limits for each selected class
-  const limits = (events[0].raceClassLimits ?? {}) as Record<string, number | null>;
-  for (const cls of raceClassList) {
-    const classLimit = limits[cls];
-    if (classLimit != null && classLimit > 0) {
-      const classCount = await db.select({ count: sql<number>`count(*)::int` })
-        .from(registrationsTable)
-        .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.raceClass, cls)));
-      if ((classCount[0]?.count ?? 0) >= classLimit) {
-        return res.status(409).json({ error: `${cls} is full (${classLimit} rider limit reached)` });
-      }
-    }
-  }
-
-  // Enforce unique bib numbers if the event requires it
-  // Exclude the registering rider — same rider registering for multiple classes can keep the same bib
-  if (events[0].noDuplicateBibs && bibNumber) {
-    // Quick rider lookup by email so we can exclude their existing registrations
-    const existingRiderRows = email
-      ? await db.select({ id: ridersTable.id }).from(ridersTable).where(sql`lower(${ridersTable.email}) = ${String(email).toLowerCase()}`).limit(1)
-      : [];
-    const riderIdForBibCheck = existingRiderRows[0]?.id ?? null;
-
-    const bibConditions: Parameters<typeof and>[0][] = [
-      eq(registrationsTable.eventId, eventId),
-      eq(registrationsTable.bibNumber, String(bibNumber)),
-      ne(registrationsTable.status, "void"),
-    ];
-    if (riderIdForBibCheck) bibConditions.push(ne(registrationsTable.riderId, riderIdForBibCheck));
-
-    const bibTaken = await db.select({ id: registrationsTable.id })
-      .from(registrationsTable)
-      .where(and(...bibConditions))
-      .limit(1);
-    if (bibTaken.length > 0) {
-      return res.status(409).json({ error: `Bib #${bibNumber} is already taken for this event` });
-    }
-  }
-
-  // Validate discount code if provided
-  let compDiscount = 0;
-  let compDiscountType: "fixed" | "percentage" = "fixed";
-  let compDiscountRaw = 0;
-  let validatedCompCode: string | null = null;
-  if (compCode) {
-    const codeStr = String(compCode).trim().toUpperCase();
-
-    // 1. Try event-scoped code first
-    let [codeRow] = await db.select().from(compCodesTable).where(
-      and(eq(compCodesTable.eventId, eventId), eq(compCodesTable.code, codeStr))
-    );
-
-    // 2. Fall back to club-level code (event_id IS NULL) for this event's club
-    if (!codeRow) {
-      const eventClubId = events[0]?.clubId;
-      if (eventClubId) {
-        [codeRow] = await db.select().from(compCodesTable).where(
-          and(
-            eq(compCodesTable.clubId, eventClubId),
-            isNull(compCodesTable.eventId),
-            eq(compCodesTable.code, codeStr),
-          )
-        );
-      }
+    if (price.needsPayment) {
+      const out = await startCheckout(r, req, rider, replyRiderId, insertedRegs, code, price);
+      return res.status(out.status).json(out.body);
     }
 
-    if (!codeRow) {
-      return res.status(400).json({ error: "Invalid or already-used discount code" });
-    }
-    if (codeRow.isActive === false) {
-      return res.status(400).json({ error: "This discount code is no longer active" });
-    }
-    if (codeRow.expiresAt && new Date() > codeRow.expiresAt) {
-      return res.status(400).json({ error: "This discount code has expired" });
-    }
-    if (codeRow.usesCount >= codeRow.maxUses) {
-      return res.status(400).json({ error: "Invalid or already-used discount code" });
-    }
-    // Category restriction: only enforce when the caller explicitly passes a categoryId.
-    // Entry-fee registrations have no purchase-option category, so skip the check when
-    // categoryId is absent — the discount applies to the base entry fee in that case.
-    if (categoryId != null) {
-      const codeCatIds = (codeRow.categoryIds as number[]) ?? [];
-      if (codeCatIds.length > 0 && !codeCatIds.includes(Number(categoryId))) {
-        return res.status(400).json({ error: "This discount code is not valid for the selected category" });
-      }
-    }
-    // If this is a rider-specific code, validate that the submitting person matches
-    if (codeRow.riderId) {
-      const [assignedRider] = await db.select({
-        firstName: ridersTable.firstName,
-        lastName: ridersTable.lastName,
-        email: ridersTable.email,
-      }).from(ridersTable).where(eq(ridersTable.id, codeRow.riderId));
-
-      if (!assignedRider) {
-        return res.status(400).json({ error: "Invalid comp code" });
-      }
-
-      const normalize = (s: string) => s.trim().toLowerCase();
-      const firstMatch = normalize(firstName) === normalize(assignedRider.firstName);
-      const lastMatch = normalize(lastName) === normalize(assignedRider.lastName);
-      const emailMatch = normalize(email) === normalize(assignedRider.email ?? "");
-
-      if (!firstMatch || !lastMatch || !emailMatch) {
-        return res.status(400).json({ error: "This discount code is reserved for a specific rider and your details do not match" });
-      }
-    }
-    compDiscountType = (codeRow.discountType as "fixed" | "percentage") ?? "fixed";
-    compDiscountRaw = Number(codeRow.amount);
-    validatedCompCode = codeRow.code;
+    return res.status(201).json({
+      registrationId: insertedRegs[0].id,
+      riderName: `${rider.firstName} ${rider.lastName}`,
+      riderId: replyRiderId,
+      raceClasses: raceClassList,
+      eventName: event.name,
+      eventDate: event.date,
+    });
+  } catch (err) {
+    if (err instanceof RegistrationRefused) return res.status(err.status).json(err.body);
+    throw err;
   }
-
-  // Find or create rider.
-  // Priority: if the frontend passed back the riderId it picked from the email-lookup
-  // picker, use that directly — it's always more accurate than name+email matching
-  // (avoids creating duplicates when the user's stored name differs slightly from what
-  // they type, and ensures address/contact fields are always updated on the right record).
-  // Fallback: match by email + full name as before.
-  let rider;
-  const normFirst = firstName.trim().toLowerCase();
-  const normLast  = lastName.trim().toLowerCase();
-  const normEmail = email.trim().toLowerCase();
-
-  let existingById: typeof ridersTable.$inferSelect | undefined;
-  if (hintedRiderId) {
-    const parsed = Number(hintedRiderId);
-    if (!isNaN(parsed)) {
-      const rows = await db.select().from(ridersTable).where(
-        and(
-          eq(ridersTable.id, parsed),
-          sql`lower(${ridersTable.email}) = ${normEmail}`,
-        )
-      );
-      existingById = rows[0];
-    }
-  }
-
-  const existing = existingById
-    ? [existingById]
-    : await db.select().from(ridersTable).where(
-        and(
-          sql`lower(${ridersTable.email}) = ${normEmail}`,
-          sql`lower(${ridersTable.firstName}) = ${normFirst}`,
-          sql`lower(${ridersTable.lastName}) = ${normLast}`,
-        )
-      );
-
-  if (existing[0]) {
-    // Update contact/address fields from the latest registration submission so
-    // that profile edits made via the rider app or a re-registration are reflected
-    // in the organizer portal immediately.
-    const updateFields: Record<string, string | null> = {};
-    if (phone) updateFields.phone = phone.trim();
-    if (dateOfBirth) updateFields.dateOfBirth = dateOfBirth.trim();
-    if (emergencyContact) updateFields.emergencyContact = emergencyContact.trim();
-    if (emergencyPhone) updateFields.emergencyPhone = emergencyPhone.trim();
-    if (streetAddress) updateFields.streetAddress = streetAddress.trim();
-    if (city) updateFields.city = city.trim();
-    if (homeState) updateFields.homeState = homeState.trim();
-    if (zip) updateFields.zip = zip.trim();
-    if (hometown) updateFields.hometown = hometown.trim();
-    if (amaNumber) updateFields.amaNumber = amaNumber.trim();
-    if (Object.keys(updateFields).length > 0) {
-      const [updated] = await db.update(ridersTable).set(updateFields).where(eq(ridersTable.id, existing[0].id)).returning();
-      rider = updated;
-    } else {
-      rider = existing[0];
-    }
-  } else {
-    const [created] = await db.insert(ridersTable).values({
-      firstName: firstName.trim(),
-      lastName: lastName.trim(),
-      email: email.trim(),
-      phone: phone || null,
-      dateOfBirth: dateOfBirth || null,
-      emergencyContact: emergencyContact || null,
-      emergencyPhone: emergencyPhone || null,
-      bibNumber: bibNumber || null,
-      hometown: hometown || null,
-      homeState: homeState || null,
-      streetAddress: streetAddress || null,
-      city: city || null,
-      zip: zip || null,
-      amaNumber: amaNumber || null,
-    } as any).returning();
-    rider = created;
-  }
-
-  // Determine if payment is required (accounting for comp discount and purchase options)
-  const wantsRental = !!(rentTransponder && events[0].transponderRentalEnabled && events[0].transponderRentalFee);
-  const wantsRfidSticker = !!(purchaseRfidSticker && events[0].timingTechnology === "rfid" && events[0].rfidStickerFee);
-  const todayStrReg = new Date().toISOString().substring(0, 10);
-  const earlyBirdActiveReg = !!(events[0].earlyBirdEndsAt && todayStrReg <= events[0].earlyBirdEndsAt && events[0].earlyBirdFee);
-  const entryFeeNum = earlyBirdActiveReg
-    ? Number(events[0].earlyBirdFee)
-    : (events[0].entryFee ? Number(events[0].entryFee) : 0);
-  const numClasses = raceClassList.length;
-  const totalEntryFees = entryFeeNum * numClasses;
-  const rentalFeeNum = wantsRental && events[0].transponderRentalFee ? Number(events[0].transponderRentalFee) : 0;
-  const rfidStickerFeeNum = wantsRfidSticker && events[0].rfidStickerFee ? Number(events[0].rfidStickerFee) : 0;
-  const purchaseOptsList = Array.isArray(selectedPurchaseOptions)
-    ? (selectedPurchaseOptions as Array<{ id: string; name: string; amount: number }>)
-    : [];
-  const purchaseOptionsTotal = purchaseOptsList.reduce((sum, o) => sum + Number(o.amount), 0);
-  if (validatedCompCode) {
-    // Comp discount applies to total entry fees (all classes)
-    compDiscount = compDiscountType === "percentage"
-      ? totalEntryFees * compDiscountRaw / 100
-      : compDiscountRaw;
-  }
-  const netFee = Math.max(0, totalEntryFees + rentalFeeNum + rfidStickerFeeNum + purchaseOptionsTotal - compDiscount);
-  const needsPayment = !!events[0].paymentEnabled && netFee > 0;
-  const regStatus = needsPayment ? "pending" : "confirmed";
-
-  // Insert one registration row per class
-  const sharedRegFields = {
-    eventId, riderId: rider.id,
-    bibNumber: bibNumber || rider.bibNumber || null,
-    status: regStatus, paymentStatus: "unpaid",
-    amaNumber: amaNumber || null,
-    clubIdNumber: clubIdNumber || null,
-    bikeBrand: req.body.bikeBrand || null,
-    bikeModel: req.body.bikeModel || null,
-    bikeYear: req.body.bikeYear || null,
-    sponsors: sponsors || null,
-    statsEmailOptIn: !!statsEmailOptIn,
-    transponderRental: wantsRental,
-    rfidStickerPurchased: wantsRfidSticker,
-    myLapsTransponderNumber: myLapsTransponderNumber?.trim() || null,
-    compCode: validatedCompCode,
-    compDiscount: compDiscount > 0 ? String(compDiscount) : null,
-    waiverAcknowledgedAt: waiverAcknowledgedAt ? new Date(waiverAcknowledgedAt) : null,
-    waiverSnapshot: serverWaiverSnapshot,
-  };
-  const insertedRegs = await db.insert(registrationsTable).values(
-    raceClassList.map((cls, idx) => ({
-      ...sharedRegFields,
-      raceClass: cls,
-      // Purchase options and transponder rental attach to the first reg only
-      selectedPurchaseOptions: idx === 0 ? (Array.isArray(selectedPurchaseOptions) ? selectedPurchaseOptions : []) : [],
-    }))
-  ).returning();
-
-  // Link liability waiver signature to the registration
-  if (events[0].requireLiabilityWaiver && liabilityWaiverSignatureId && insertedRegs[0]?.id) {
-    await db.update(liabilityWaiverSignaturesTable)
-      .set({ registrationId: insertedRegs[0].id })
-      .where(eq(liabilityWaiverSignaturesTable.id, liabilityWaiverSignatureId));
-  }
-
-  // Mark comp code as used
-  if (validatedCompCode) {
-    await db.update(compCodesTable)
-      .set({ usesCount: sql`${compCodesTable.usesCount} + 1` })
-      .where(eq(compCodesTable.code, validatedCompCode));
-  }
-
-  // Only create the check-in record now if no payment is required.
-  // For payment-required registrations, the checkin is created after payment is confirmed.
-  // One checkin per rider per event — skip if one already exists (multi-class riders).
-  if (!needsPayment) {
-    const [existingCheckin] = await db.select({ id: checkinsTable.id })
-      .from(checkinsTable)
-      .where(and(eq(checkinsTable.eventId, eventId), eq(checkinsTable.riderId, rider.id)))
-      .limit(1);
-    if (!existingCheckin) {
-      await db.insert(checkinsTable).values({
-        eventId, riderId: rider.id, raceClass: raceClassList[0],
-        bibNumber: bibNumber || rider.bibNumber || null,
-        checkedIn: false, rfidLinked: false,
-      });
-    }
-    // Auto-link transponder if the rider entered their own (not a rental)
-    if (!wantsRental && myLapsTransponderNumber?.trim()) {
-      await autoLinkTransponder(rider.id, eventId, myLapsTransponderNumber);
-    }
-  }
-
-  // If payment required, create a single Stripe Checkout session covering all classes
-  if (needsPayment) {
-    try {
-      const [club] = await db.select().from(clubsTable).where(eq(clubsTable.id, events[0].clubId));
-      if (club?.stripeAccountId) {
-        const stripe = await getUncachableStripeClient();
-        const appUrl = getAppUrl();
-
-        // Distribute comp discount evenly across classes
-        const discountedTotalEntry = Math.max(0, totalEntryFees - compDiscount);
-        const perClassFee = numClasses > 0 ? discountedTotalEntry / numClasses : 0;
-
-        // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const lineItems: any[] = [];
-
-        // One line item per selected class
-        for (const cls of raceClassList) {
-          if (perClassFee > 0) {
-            lineItems.push({
-              price_data: {
-                currency: "usd",
-                product_data: {
-                  name: validatedCompCode
-                    ? `${events[0].name} — ${cls} Entry (Comp ${validatedCompCode})`
-                    : `${events[0].name} — ${cls} Entry`,
-                },
-                unit_amount: Math.round(perClassFee * 100),
-              },
-              quantity: 1,
-            });
-          }
-        }
-
-        if (rentalFeeNum > 0) {
-          lineItems.push({
-            price_data: {
-              currency: "usd",
-              product_data: { name: "Active Transponder Rental" },
-              unit_amount: Math.round(rentalFeeNum * 100),
-            },
-            quantity: 1,
-          });
-        }
-        if (rfidStickerFeeNum > 0) {
-          lineItems.push({
-            price_data: {
-              currency: "usd",
-              product_data: { name: "RFID Sticker" },
-              unit_amount: Math.round(rfidStickerFeeNum * 100),
-            },
-            quantity: 1,
-          });
-        }
-
-        for (const opt of purchaseOptsList) {
-          if (Number(opt.amount) > 0) {
-            lineItems.push({
-              price_data: {
-                currency: "usd",
-                product_data: { name: opt.name },
-                unit_amount: Math.round(Number(opt.amount) * 100),
-              },
-              quantity: 1,
-            });
-          }
-        }
-
-        if (lineItems.length === 0) {
-          lineItems.push({
-            price_data: {
-              currency: "usd",
-              product_data: { name: `${events[0].name} — ${raceClassList.join(" + ")} Entry` },
-              unit_amount: 50,
-            },
-            quantity: 1,
-          });
-        }
-
-        const primaryRegId = insertedRegs[0].id;
-        const allRegIds = insertedRegs.map(r => r.id).join(",");
-
-        const session = await stripe.checkout.sessions.create({
-          mode: "payment",
-          line_items: lineItems,
-          payment_intent_data: {
-            transfer_data: { destination: club.stripeAccountId },
-          },
-          success_url: `${appUrl}/register/${eventId}?reg_id=${primaryRegId}&session_id={CHECKOUT_SESSION_ID}&payment_success=1`,
-          cancel_url: `${appUrl}/register/${eventId}?payment_cancelled=1`,
-          metadata: {
-            registrationId: String(primaryRegId),   // backward compat
-            registrationIds: allRegIds,              // multi-class: comma-sep
-            eventId: String(eventId),
-          },
-          customer_email: email,
-        });
-
-        if (session.url) {
-          return res.status(201).json({
-            requiresPayment: true,
-            checkoutUrl: session.url,
-            sessionId: session.id,
-            registrationId: primaryRegId,
-            riderName: `${rider.firstName} ${rider.lastName}`,
-            raceClasses: raceClassList,
-            eventName: events[0].name,
-            entryFee: netFee,
-            rentalFee: rentalFeeNum,
-            purchaseOptionsTotal,
-          });
-        }
-      }
-    } catch (err: any) {
-      req.log?.error({ err: err?.message }, "[checkout] Failed to create Stripe Checkout session");
-      // Roll back ALL pending registrations so the rider can try again cleanly
-      await db.delete(registrationsTable).where(inArray(registrationsTable.id, insertedRegs.map(r => r.id)));
-      const isConnectError = err?.message?.toLowerCase().includes("no such destination") || err?.message?.toLowerCase().includes("no such account");
-      return res.status(500).json({
-        error: isConnectError
-          ? "This club's Stripe payment account is not set up correctly. The organizer needs to reconnect their Stripe account in Settings → Payments."
-          : "Payment system unavailable. Please try again or contact the event organizer.",
-      });
-    }
-  }
-
-  return res.status(201).json({
-    registrationId: insertedRegs[0].id,
-    riderName: `${rider.firstName} ${rider.lastName}`,
-    raceClasses: raceClassList,
-    eventName: events[0].name,
-    eventDate: events[0].date,
-  });
 });
 
-// ── Transponder rental list for an event ───────────────────────────────────────
-router.get("/events/:eventId/transponder-rentals", async (req, res) => {
-  const eventId = Number(req.params.eventId);
-  if (!eventId) return res.status(400).json({ error: "eventId required" });
-  const staffCId = getStaffClubId(res);
-  if (!await checkEventOwnership(eventId, staffCId, res)) return;
-
-  // Deduplicate by rider: one row per rider (take the first registration's data)
-  const rows = await db
-    .selectDistinctOn([registrationsTable.riderId], {
-      registrationId: registrationsTable.id,
-      riderId: registrationsTable.riderId,
-      firstName: ridersTable.firstName,
-      lastName: ridersTable.lastName,
-      email: ridersTable.email,
-      bibNumber: registrationsTable.bibNumber,
-      transponderNumber: registrationsTable.myLapsTransponderNumber,
-      transponderReturned: registrationsTable.transponderReturned,
-      raceClass: registrationsTable.raceClass,
-      createdAt: registrationsTable.createdAt,
-    })
+// ── Transponder rentals for an event (Transponder Rentals page) ────────────────
+// One row per rental: renter contact info for calling or texting, whether they
+// can get a push reminder now, and the last reminder's outcome.
+async function rentalRows(eventId: number, registrationId?: number) {
+  const rows = await db.select({
+    registrationId: registrationsTable.id,
+    riderId: registrationsTable.riderId,
+    firstName: ridersTable.firstName,
+    lastName: ridersTable.lastName,
+    email: ridersTable.email,
+    phone: ridersTable.phone,
+    emergencyContact: ridersTable.emergencyContact,
+    emergencyPhone: ridersTable.emergencyPhone,
+    bibNumber: registrationsTable.bibNumber,
+    transponderNumber: registrationsTable.myLapsTransponderNumber,
+    transponderReturned: registrationsTable.transponderReturned,
+    raceClass: registrationsTable.raceClass,
+    reminderStatus: registrationsTable.rentalReminderStatus,
+    reminderAt: registrationsTable.rentalReminderAt,
+    eventName: eventsTable.name,
+    eventDate: eventsTable.date,
+  })
     .from(registrationsTable)
     .innerJoin(ridersTable, eq(registrationsTable.riderId, ridersTable.id))
-    .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.transponderRental, true)))
-    .orderBy(registrationsTable.riderId, registrationsTable.createdAt);
-
-  // Determine which riders have the app (push token registered).
-  const emails = rows.map(r => r.email).filter((e): e is string => !!e);
-  const emailsWithToken = new Set<string>();
-  if (emails.length > 0) {
-    const accounts = await db
-      .select({ id: riderAccountsTable.id, email: riderAccountsTable.email })
-      .from(riderAccountsTable)
-      .where(inArray(riderAccountsTable.email, emails));
-    if (accounts.length > 0) {
-      const accountIds = accounts.map(a => a.id);
-      const tokens = await db
-        .select({ riderAccountId: riderPushTokensTable.riderAccountId })
-        .from(riderPushTokensTable)
-        .where(inArray(riderPushTokensTable.riderAccountId, accountIds));
-      const accountIdsWithToken = new Set(tokens.map(t => t.riderAccountId));
-      for (const a of accounts) {
-        if (accountIdsWithToken.has(a.id)) emailsWithToken.add(a.email);
-      }
-    }
-  }
-
-  return res.json(rows.map(r => ({
-    registrationId: r.registrationId,
-    riderId: r.riderId,
-    riderName: `${r.firstName ?? ""} ${r.lastName ?? ""}`.trim(),
-    bibNumber: r.bibNumber ?? null,
-    transponderNumber: r.transponderNumber ?? null,
-    transponderReturned: r.transponderReturned,
-    raceClass: r.raceClass,
-    hasPushToken: r.email ? emailsWithToken.has(r.email) : false,
-  })));
-});
-
-// ── Send transponder return reminder to a single rider ─────────────────────────
-router.post("/events/:eventId/transponder-rentals/:riderId/remind", async (req, res) => {
-  const eventId = Number(req.params.eventId);
-  const riderId = Number(req.params.riderId);
-  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
-
-  const [rider] = await db.select({ email: ridersTable.email, firstName: ridersTable.firstName })
-    .from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider?.email) return res.status(404).json({ error: "Rider not found or no email" });
-
-  const [account] = await db.select({ id: riderAccountsTable.id })
-    .from(riderAccountsTable).where(eq(riderAccountsTable.email, rider.email));
-  if (!account) return res.status(404).json({ error: "Rider does not have the app" });
-
-  const tokens = await db.select({ expoPushToken: riderPushTokensTable.expoPushToken })
-    .from(riderPushTokensTable).where(eq(riderPushTokensTable.riderAccountId, account.id));
-  if (tokens.length === 0) return res.status(404).json({ error: "Rider has no push token" });
-
-  await sendPushNotifications(tokens.map(t => ({
-    to: t.expoPushToken,
-    title: "Transponder Reminder",
-    body: "Please remember to turn in your rented active transponder.",
-  })));
-
-  return res.json({ sent: tokens.length });
-});
-
-// ── Send transponder return reminder to all riders who haven't returned yet ────
-router.post("/events/:eventId/transponder-rentals/remind-all", async (req, res) => {
-  const eventId = Number(req.params.eventId);
-  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
-
-  // All riders with unreturned rentals for this event (one row per rider).
-  const unreturned = await db
-    .selectDistinctOn([registrationsTable.riderId], {
-      riderId: registrationsTable.riderId,
-      email: ridersTable.email,
-    })
-    .from(registrationsTable)
-    .innerJoin(ridersTable, eq(registrationsTable.riderId, ridersTable.id))
+    .innerJoin(eventsTable, eq(registrationsTable.eventId, eventsTable.id))
     .where(and(
       eq(registrationsTable.eventId, eventId),
       eq(registrationsTable.transponderRental, true),
-      eq(registrationsTable.transponderReturned, false),
+      ne(registrationsTable.status, "void"),
+      ...(registrationId != null ? [eq(registrationsTable.id, registrationId)] : []),
     ))
-    .orderBy(registrationsTable.riderId, registrationsTable.createdAt);
+    .orderBy(ridersTable.lastName, ridersTable.firstName, registrationsTable.id);
+  const [availability, charge] = await Promise.all([
+    reminderAvailability(rows.map(r => r.riderId)),
+    rentalReplacementCharge(eventId),
+  ]);
+  return rows.map(r => {
+    const reach = availability.get(r.riderId) ?? "no_app";
+    return {
+      registrationId: r.registrationId,
+      riderId: r.riderId,
+      eventId,
+      eventName: r.eventName,
+      eventDate: String(r.eventDate).slice(0, 10),
+      riderName: `${r.firstName ?? ""} ${r.lastName ?? ""}`.trim() || "Rider",
+      email: r.email ?? null,
+      phone: r.phone ?? null,
+      emergencyContact: r.emergencyContact ?? null,
+      emergencyPhone: r.emergencyPhone ?? null,
+      bibNumber: r.bibNumber ?? null,
+      transponderNumber: r.transponderNumber ?? null,
+      transponderReturned: r.transponderReturned,
+      raceClass: r.raceClass,
+      // Can a push reminder reach them now? If not, why (shown on the greyed-out button).
+      hasPushToken: reach === "sent",
+      notifyBlockedReason: reach === "sent" ? null : reminderStatusText(reach),
+      reminderStatus: (r.reminderStatus as ReminderStatus | null) ?? null,
+      reminderMessage: reminderStatusText((r.reminderStatus as ReminderStatus | null) ?? null),
+      reminderAt: r.reminderAt ? r.reminderAt.toISOString() : null,
+      replacementCharge: charge,
+    };
+  });
+}
 
-  const emails = unreturned.map(r => r.email).filter((e): e is string => !!e);
-  if (emails.length === 0) return res.json({ sent: 0 });
+router.get("/events/:eventId/transponder-rentals", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!eventId) return res.status(400).json({ error: "Choose an event first." });
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  return res.json(await rentalRows(eventId));
+});
 
-  const accounts = await db.select({ id: riderAccountsTable.id })
-    .from(riderAccountsTable).where(inArray(riderAccountsTable.email, emails));
-  if (accounts.length === 0) return res.json({ sent: 0 });
+// One rental, for the renter panel (also opened from Admin → Rentals).
+router.get("/events/:eventId/transponder-rentals/registrations/:registrationId", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const [row] = await rentalRows(eventId, Number(req.params.registrationId));
+  if (!row) return res.status(404).json({ error: "That rental wasn't found. It may have been cancelled. Refresh the page and try again." });
+  return res.json(row);
+});
 
-  const tokens = await db.select({ expoPushToken: riderPushTokensTable.expoPushToken })
-    .from(riderPushTokensTable)
-    .where(inArray(riderPushTokensTable.riderAccountId, accounts.map(a => a.id)));
-  if (tokens.length === 0) return res.json({ sent: 0 });
+// ── Return reminder to one rental's rider ──────────────────────────────────────
+router.post("/events/:eventId/transponder-rentals/registrations/:registrationId/remind", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const rentals = (await unreturnedRentals({ eventId })).filter(r => r.registrationId === Number(req.params.registrationId));
+  if (rentals.length === 0) return res.status(404).json({ error: "This transponder is already marked returned, or the rental was cancelled." });
+  const [result] = await sendRentalReminders(rentals);
+  if (result.status !== "sent") return res.status(409).json({ error: result.message, result });
+  return res.json({ result });
+});
 
-  await sendPushNotifications(tokens.map(t => ({
-    to: t.expoPushToken,
-    title: "Transponder Reminder",
-    body: "Please remember to turn in your rented active transponder.",
-  })));
+// Older clients address the reminder by rider.
+router.post("/events/:eventId/transponder-rentals/:riderId/remind", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const rentals = (await unreturnedRentals({ eventId })).filter(r => r.riderId === Number(req.params.riderId));
+  if (rentals.length === 0) return res.status(404).json({ error: "This rider has no transponder still out at this event." });
+  const results = await sendRentalReminders(rentals);
+  const sent = results.filter(r => r.status === "sent").length;
+  if (sent === 0) return res.status(409).json({ error: results[0].message, results });
+  return res.json({ sent, results });
+});
 
-  return res.json({ sent: tokens.length });
+// ── Return reminder to everyone at the event with a transponder still out ──────
+router.post("/events/:eventId/transponder-rentals/remind-all", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
+  const results = await sendRentalReminders(await unreturnedRentals({ eventId }));
+  return res.json({ sent: results.filter(r => r.status === "sent").length, results });
 });
 
 // ── Assign transponder number to a rental registration (event-scoped, auto-expires 24h after event) ─
 router.post("/events/:eventId/registrations/:regId/assign-rental-transponder", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const regId = Number(req.params.regId);
-  if (!eventId || !regId) return res.status(400).json({ error: "Invalid ids" });
+  if (!eventId || !regId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const staffCId = getStaffClubId(res);
   if (!await checkEventOwnership(eventId, staffCId, res)) return;
 
   const { transponderNumber } = req.body;
-  if (!transponderNumber || typeof transponderNumber !== "string" || !/^\d{1,9}$/.test(transponderNumber.trim())) {
-    return res.status(400).json({ error: "transponderNumber must be 1–9 digits" });
+  const tag = normalizeActiveTransponderIdentifier(transponderNumber);
+  if (!tag) {
+    return res.status(400).json({
+      error: "Enter the ID printed on the transponder (up to 9 numbers or letters A–F).",
+    });
   }
-  const tag = transponderNumber.trim();
+  { const registryProblem = await trackrFieldProblem(tag); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
 
   const [reg] = await db.select({
     id: registrationsTable.id,
@@ -1477,28 +1550,49 @@ router.post("/events/:eventId/registrations/:regId/assign-rental-transponder", a
     transponderRental: registrationsTable.transponderRental,
   }).from(registrationsTable)
     .where(and(eq(registrationsTable.id, regId), eq(registrationsTable.eventId, eventId)));
-  if (!reg) return res.status(404).json({ error: "Registration not found" });
-  if (!reg.transponderRental) return res.status(400).json({ error: "This registration does not have a transponder rental" });
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  if (!reg.transponderRental) return res.status(400).json({ error: "This registration doesn't have a rental transponder." });
 
-  const [event] = await db.select({ date: eventsTable.date }).from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!event) return res.status(404).json({ error: "Event not found" });
+  const [event] = await db.select({ date: eventsTable.date, endDate: eventsTable.endDate, clubId: eventsTable.clubId })
+    .from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
 
-  // Expiry = event date + 24 hours (event.date is a date string like "2026-06-24")
-  const eventDate = new Date(event.date);
-  const expiresAt = new Date(eventDate.getTime() + 24 * 60 * 60 * 1000);
+  // The unit is the rider's only for this event: the link expires the morning
+  // after the last race day and is then removed automatically (lib/rentalTransponders.ts).
+  const expiresAt = rentalExpiry(event);
 
   // Guard: transponder must not be assigned to a different rider in this event
   const conflict = await db.select({ riderId: rfidAssignmentsTable.riderId })
     .from(rfidAssignmentsTable)
-    .where(and(eq(rfidAssignmentsTable.rfidNumber, tag), eq(rfidAssignmentsTable.eventId, eventId)));
+    .where(and(
+      sql`lower(trim(${rfidAssignmentsTable.rfidNumber})) = ${tag}`,
+      eq(rfidAssignmentsTable.eventId, eventId),
+    ));
   if (conflict.length > 0 && conflict[0].riderId !== reg.riderId) {
     return res.status(409).json({ error: `Transponder ${tag} is already assigned to another rider for this event` });
   }
 
-  // Upsert rfid_assignment with expiresAt (rental = temporary, does NOT update riders.rfidNumber)
+  // A unit still out from an earlier event (not marked returned) can't go to a new rider.
+  const stillOut = (await rentalsOut(event.clubId)).get(tag);
+  if (stillOut && stillOut.eventId !== eventId) {
+    return res.status(409).json({
+      error: `Rental ${tag} is still out from ${stillOut.eventName} (${stillOut.eventDate}). Mark it returned on that event's Transponder Rentals tab first.`,
+    });
+  }
+  // Only units RM put in this club's rental pool can be rented out (RM TrackR
+  // registry, owner 2026-11-30). A unit handed out isn't missing any more.
+  const [poolUnit] = await db.select({ id: rentalTranspondersTable.id, retired: rentalTranspondersTable.retired }).from(rentalTranspondersTable)
+    .where(and(eq(rentalTranspondersTable.clubId, event.clubId), tagEquals(rentalTranspondersTable.transponderNumber, tag)));
+  if (!poolUnit) return res.status(422).json({ error: `${tag} isn't in your club's rental pool. Rocky Mountain ATV/MC adds rental RM TrackRs to your pool; contact RM to add more.` });
+  if (poolUnit.retired) return res.status(422).json({ error: `Rental ${tag} is retired. Choose another unit.` });
+  await db.update(rentalTranspondersTable).set({ missing: false }).where(eq(rentalTranspondersTable.id, poolUnit.id));
+
+  // Upsert the rental link: the rider's assignment row with an expiry (rental =
+  // temporary, does NOT update riders.rfidNumber). It's kept apart from an RFID
+  // sticker row (no expiry), since one event can use both kinds of reader.
   const existing = await db.select({ id: rfidAssignmentsTable.id })
     .from(rfidAssignmentsTable)
-    .where(and(eq(rfidAssignmentsTable.riderId, reg.riderId), eq(rfidAssignmentsTable.eventId, eventId)))
+    .where(and(eq(rfidAssignmentsTable.riderId, reg.riderId), eq(rfidAssignmentsTable.eventId, eventId), isNotNull(rfidAssignmentsTable.expiresAt)))
     .limit(1);
   if (existing.length > 0) {
     await db.update(rfidAssignmentsTable)
@@ -1523,6 +1617,8 @@ router.post("/events/:eventId/registrations/:regId/assign-rental-transponder", a
       eq(registrationsTable.transponderRental, true),
     ));
 
+  // A rental is not the rider's purchase: never mark a bought RM TrackR fulfilled with it.
+
   return res.json({ success: true, transponderNumber: tag, expiresAt: expiresAt.toISOString() });
 });
 
@@ -1530,26 +1626,28 @@ router.post("/events/:eventId/registrations/:regId/assign-rental-transponder", a
 router.patch("/events/:eventId/registrations/:regId/transponder-returned", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const regId = Number(req.params.regId);
-  if (!eventId || !regId) return res.status(400).json({ error: "Invalid ids" });
+  if (!eventId || !regId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const staffCId = getStaffClubId(res);
   if (!await checkEventOwnership(eventId, staffCId, res)) return;
 
   const { returned } = req.body; // boolean
-  if (typeof returned !== "boolean") return res.status(400).json({ error: "returned (boolean) required" });
+  if (typeof returned !== "boolean") return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
 
   const [reg] = await db.update(registrationsTable)
     .set({ transponderReturned: returned })
     .where(and(eq(registrationsTable.id, regId), eq(registrationsTable.eventId, eventId)))
-    .returning({ id: registrationsTable.id, transponderReturned: registrationsTable.transponderReturned });
+    .returning({ id: registrationsTable.id, transponderReturned: registrationsTable.transponderReturned, riderId: registrationsTable.riderId });
 
-  if (!reg) return res.status(404).json({ error: "Registration not found" });
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  // Returned: the unit is no longer this rider's, so its timing link goes now.
+  if (returned && reg.riderId != null) await releaseRentalLink(eventId, reg.riderId);
   return res.json({ registrationId: reg.id, transponderReturned: reg.transponderReturned });
 });
 
 // ── Organizer: list rider-initiated cancellations for an event ────────────────
 router.get("/events/:eventId/cancellations", async (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   const staffCId = getStaffClubId(res);
   const eventId = Number(req.params.eventId);
   if (!eventId || !(await checkEventOwnership(eventId, staffCId, res))) return;
@@ -1599,7 +1697,7 @@ router.get("/events/:eventId/cancellations", async (req, res) => {
 // ── Organizer: mark refund as verified ────────────────────────────────────────
 router.patch("/events/:eventId/cancellations/:registrationId/verify", async (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   const staffCId = getStaffClubId(res);
   const eventId = Number(req.params.eventId);
   const registrationId = Number(req.params.registrationId);
@@ -1613,8 +1711,8 @@ router.patch("/events/:eventId/cancellations/:registrationId/verify", async (req
       eq(registrationsTable.eventId, eventId),
     ));
 
-  if (!reg) return res.status(404).json({ error: "Registration not found" });
-  if (reg.cancellationSource !== "rider") return res.status(400).json({ error: "Not a rider-initiated cancellation" });
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
+  if (reg.cancellationSource !== "rider") return res.status(400).json({ error: "Only cancellations a rider started can be refunded here. Refund it from the registration instead." });
 
   const now = new Date();
   const [updated] = await db
@@ -1643,64 +1741,42 @@ router.patch("/events/:eventId/cancellations/:registrationId/verify", async (req
   });
 });
 
-// ── Public: verify Stripe payment and confirm registration(s) ─────────────────
+
 router.post("/public/registrations/:id/verify-payment", async (req, res) => {
   const id = Number(req.params.id);
   const { sessionId } = req.body;
-  if (!sessionId) return res.status(400).json({ error: "sessionId required" });
+  if (!sessionId) return res.status(400).json({ error: "This payment link is incomplete. Start the payment again." });
 
   try {
     const stripe = await getUncachableStripeClient();
-    const session = await stripe.checkout.sessions.retrieve(sessionId);
+    const session = await retrievePayment(stripe, sessionId, await registrationClubStripe(id));
 
     // Support both multi-class (registrationIds comma-sep) and single-class (registrationId)
     const regIdsStr = session.metadata?.registrationIds || session.metadata?.registrationId;
     if (!regIdsStr) {
-      return res.status(403).json({ error: "Session does not match registration" });
+      return res.status(403).json({ error: "This payment link doesn't match this registration. Start the payment again from the registration." });
+    }
+    // Add-on sessions (transponder_rental, rfid_sticker, ...) also carry a registrationId;
+    // they must never confirm the registration itself.
+    const sessionType = session.metadata?.type;
+    if (sessionType && sessionType !== "registration") {
+      return res.status(403).json({ error: "This payment link doesn't match this registration. Start the payment again from the registration." });
     }
     const regIds = regIdsStr.split(",").map(Number).filter(Boolean);
     if (!regIds.includes(id)) {
-      return res.status(403).json({ error: "Session does not match registration" });
+      return res.status(403).json({ error: "This payment link doesn't match this registration. Start the payment again from the registration." });
     }
 
     if (session.payment_status !== "paid") {
-      return res.status(402).json({ error: "Payment not yet completed", paymentStatus: session.payment_status });
+      return res.status(402).json({ error: "The payment hasn't finished yet. Finish paying in the Stripe window, then try again.", paymentStatus: session.payment_status });
     }
 
     const amountPaidTotal = session.amount_total != null ? session.amount_total / 100 : null;
-    // Distribute total evenly across all registrations in this session
-    const amountPerReg = amountPaidTotal != null && regIds.length > 0
-      ? String(Math.round((amountPaidTotal / regIds.length) * 100) / 100)
-      : null;
-
-    const updatedRegs = await db.update(registrationsTable)
-      .set({ paymentStatus: "paid", status: "confirmed", paymentMethod: "card", amountPaid: amountPerReg })
-      .where(inArray(registrationsTable.id, regIds))
-      .returning();
-
-    if (!updatedRegs.length) return res.status(404).json({ error: "Registration not found" });
-
-    const primaryReg = updatedRegs[0];
-
-    // Create one check-in record per rider per event
-    const [existingCheckin] = await db.select({ id: checkinsTable.id })
-      .from(checkinsTable)
-      .where(and(eq(checkinsTable.eventId, primaryReg.eventId), eq(checkinsTable.riderId, primaryReg.riderId)))
-      .limit(1);
-    if (!existingCheckin) {
-      await db.insert(checkinsTable).values({
-        eventId: primaryReg.eventId,
-        riderId: primaryReg.riderId,
-        raceClass: primaryReg.raceClass,
-        bibNumber: primaryReg.bibNumber,
-        checkedIn: false,
-        rfidLinked: false,
-      });
+    const updatedRegs = await confirmRegistrationSession(session);
+    if (!updatedRegs.length) {
+      return res.status(409).json({ error: "This registration was cancelled or no longer exists. Contact the event organizer about your payment." });
     }
-    // Auto-link transponder if the rider entered their own number (not a rental)
-    if (!primaryReg.transponderRental && primaryReg.myLapsTransponderNumber?.trim()) {
-      await autoLinkTransponder(primaryReg.riderId, primaryReg.eventId, primaryReg.myLapsTransponderNumber);
-    }
+    const primaryReg = updatedRegs.find(r => r.id === id) ?? updatedRegs[0];
 
     const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, primaryReg.riderId));
     const [event] = await db.select().from(eventsTable).where(eq(eventsTable.id, primaryReg.eventId));
@@ -1715,7 +1791,52 @@ router.post("/public/registrations/:id/verify-payment", async (req, res) => {
     });
   } catch (err: any) {
     req.log?.error({ err: err?.message }, "[verify-payment] Error");
-    return res.status(500).json({ error: err?.message ?? "Verification failed" });
+    return sendPaymentCheckError(res, err);
+  }
+});
+
+// POST /public/registrations/:id/abandon-checkout — the rider chose "Cancel payment" on the
+// embedded checkout (QA WEB-REG-11). Same proof as verify-payment: the Stripe session must name
+// this registration. Only unpaid, pending entries started by that session are voided, so the rider
+// can register again, and the open session is expired so it can't be paid afterwards.
+router.post("/public/registrations/:id/abandon-checkout", async (req, res) => {
+  const id = Number(req.params.id);
+  const sessionId = typeof req.body?.sessionId === "string" ? req.body.sessionId : "";
+  if (!Number.isInteger(id) || !sessionId.startsWith("cs_")) {
+    return res.status(400).json({ error: "This payment link is incomplete. Start the payment again." });
+  }
+  try {
+    const stripe = await getUncachableStripeClient();
+    const club = await registrationClubStripe(id);
+    const session = await onClubOrPlatform(club, o => stripe.checkout.sessions.retrieve(sessionId, undefined, o));
+    const regIds = String(session.metadata?.registrationIds || session.metadata?.registrationId || "")
+      .split(",").map(Number).filter(Boolean);
+    if (session.metadata?.type && session.metadata.type !== "registration" || !regIds.includes(id)) {
+      return res.status(403).json({ error: "This payment link doesn't match this registration." });
+    }
+    if (session.payment_status === "paid") {
+      await confirmRegistrationSession(session);
+      return res.status(409).json({ error: "Your payment already went through, so you're registered." });
+    }
+    if (session.status === "open") {
+      await onClubOrPlatform(club, o => stripe.checkout.sessions.expire(sessionId, undefined, o)).catch(() => {});
+    }
+    const regs = await db.select().from(registrationsTable).where(and(
+      inArray(registrationsTable.id, regIds),
+      eq(registrationsTable.stripeSessionId, sessionId),
+      eq(registrationsTable.status, "pending"),
+      ne(registrationsTable.paymentStatus, "paid"),
+    ));
+    if (regs.length) {
+      await db.update(registrationsTable).set({ status: "void" }).where(inArray(registrationsTable.id, regs.map(r => r.id)));
+      for (const r of regs) {
+        if (r.compCode && r.riderId) await releaseCompCodeIfCheckoutInactive(r.eventId, r.riderId, r.compCode);
+      }
+    }
+    return res.json({ cancelled: regs.length });
+  } catch (err: any) {
+    req.log?.error({ err: err?.message }, "[abandon-checkout] Error");
+    return sendPaymentCheckError(res, err);
   }
 });
 

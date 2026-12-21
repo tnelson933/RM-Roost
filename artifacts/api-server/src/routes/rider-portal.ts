@@ -1,6 +1,37 @@
+import { teamsForRiders, teamMotoBreakdown, teamRegistrationId } from "../lib/teams";
+import { riderSignupLimit } from "../lib/routeLimits";
+import { clientAddress } from "../lib/clientAddress";
+import { trackrFieldProblem } from "../lib/trackrRegistry";
+import { checkBirthDate, checkPhone, checkRiderFields, isCalendarDate, isEmail } from "../lib/validateInput";
+import { releaseCompCodeIfCheckoutInactive } from "../services/registrations/entries";
+import { computeSeriesStandings } from "../lib/seriesStandings";
+import { riderSeriesEntries, sortRiderSeries, type RiderSeriesEntry } from "../lib/riderSeriesCore";
+import { practiceSectors } from "../lib/practiceSplits";
+import { computeMotoSectors } from "../lib/sectors";
+import { APPROVED_LINKS_RULES, enforceApprovedLinks, enforceApprovedLinksDeep } from "../lib/approvedLinks";
+
+/** The reply's text: newer models put their (hidden) thinking before it. */
+function replyText(content: Array<{ type: string; text?: string }>): string {
+  return content.filter(b => b.type === "text").map(b => b.text ?? "").join("");
+}
+
+/** One rider's sector times in one race (rider app history). */
+type RiderMotoSectors = {
+  names: string[];
+  laps: Array<{ lapNumber: number; sectorsMs: Array<number | null> }>;
+  bestMs: Array<number | null>;
+  fieldBestMs: Array<number | null>;
+};
+import { rejectIfThrottled, clearFailedLogins } from "../lib/loginThrottle";
+import { eventDateReached, scheduleShowsEvent } from "../lib/eventStatus";
+import { eventToday } from "@workspace/api-zod";
+import { recordRockyQuestion } from "../lib/rockyUsage";
+import { MAX_TRAINING_PLAN_IMAGES, riderAiQuota } from "../lib/riderAiQuota";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomBytes, randomUUID } from "crypto";
+import { endRiderSessions, regenerateSession } from "../lib/accountSecurity";
+import { deleteMobileToken, generateMobileToken, insertMobileToken, revokeMobileTokens } from "../lib/riderMobileTokens";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
 import { formatLapTime, buildLeaderboard } from "./timing";
@@ -13,6 +44,8 @@ import {
 } from "../lib/riderTimingIdentity";
 import { anthropic } from "@workspace/integrations-anthropic-ai";
 import { db } from "@workspace/db";
+import { sendEmail, sendRiderVerificationCodeEmail } from "../lib/email";
+import { brandedEmailHtml } from "../lib/emailLayout";
 import {
   riderAccountsTable,
   ridersTable,
@@ -21,10 +54,11 @@ import {
   eventsTable,
   practiceCrossingsTable,
   practiceSessionsTable,
+  practiceSplitCrossingsTable,
+  splitCrossingsTable,
   registrationsTable,
   lapCrossingsTable,
   checkinsTable,
-  riderMobileTokensTable,
   riderPushTokensTable,
   seriesTable,
   seriesPointsTable,
@@ -37,14 +71,26 @@ import {
   rfidAssignmentsTable,
   enduroCheckpointArrivalsTable,
   compCodesTable,
+  riderProfileManagersTable,
 } from "@workspace/db";
-import { eq, desc, asc, or, and, ne, inArray, sql, ilike, isNull } from "drizzle-orm";
+import { eq, desc, asc, or, and, ne, inArray, sql, isNull, isNotNull } from "drizzle-orm";
+import { canManageRider, managedRiderIds, managedRiderWhere, ownsRider } from "../lib/riderAccess";
+import {
+  checkCode, codeCheckMessage, CODE_TTL_MS, generateCode, hashCode, MAX_CODE_ATTEMPTS, normalizeCode,
+  resetEmailSendsByAddress, resetEmailSendsByEmail, verificationCodeSends, waitText,
+} from "../lib/emailVerification";
+import { EXPO_PUSH_TOKEN_RE } from "../lib/push";
+import { eventsTimingTags, type TimingTags } from "../lib/eventTimingTags";
+import { ageOn, BIO_MAX, effectiveVisibility, PLATE_COLORS } from "../lib/riderResume";
+import { buildRegistrationPrefill } from "../lib/registrationPrefill";
+import { teamMembersTable, riderTranspondersTable } from "@workspace/db";
+import { addRiderTransponder, listRiderTransponders, listTranspondersForRiders, parseTransponderInput, removeRiderTransponder } from "../lib/riderTransponders";
+import { requireRiderAuth } from "../middleware/riderAuth";
 
 const router = Router();
 
-function generateMobileToken(): string {
-  return randomBytes(32).toString("hex");
-}
+/** Riders can add a missing RFID sticker or RM TrackR number, but only organizers change one. */
+export const TIMING_NUMBER_LOCKED = "Your RM TrackR and RFID sticker numbers can only be changed by the organizer. See the check-in booth if one is wrong.";
 
 async function loadTimingIdentityResolver(
   eventIds: number[],
@@ -122,7 +168,7 @@ async function loadTimingIdentityResolver(
       .orderBy(asc(ridersTable.id))
     : [];
 
-  return buildTimingIdentityResolver(assignmentRows, registrationRows, directRiderRows);
+  return buildTimingIdentityResolver(assignmentRows, registrationRows, directRiderRows, await listedTransponderRows(normalizedIdentifiers));
 }
 
 async function loadClubTimingIdentityResolver(
@@ -205,89 +251,223 @@ async function loadClubTimingIdentityResolver(
       .orderBy(asc(ridersTable.id))
     : [];
 
-  return buildTimingIdentityResolver(assignmentRows, registrationRows, directRiderRows);
+  return buildTimingIdentityResolver(assignmentRows, registrationRows, directRiderRows, await listedTransponderRows(normalizedIdentifiers));
 }
 
-export function requireRiderAuth(req: any, res: any, next: any) {
-  // Session auth (web portal)
-  if ((req.session as any).riderAccountId) return next();
+/** Owners of these (normalized) numbers in riders' transponder lists. */
+async function listedTransponderRows(normalizedIdentifiers: string[]) {
+  if (normalizedIdentifiers.length === 0) return [];
+  return db
+    .select({
+      riderId: riderTranspondersTable.riderId,
+      firstName: ridersTable.firstName,
+      lastName: ridersTable.lastName,
+      bibNumber: ridersTable.bibNumber,
+      transponderNumber: riderTranspondersTable.transponderNumber,
+    })
+    .from(riderTranspondersTable)
+    .innerJoin(ridersTable, eq(riderTranspondersTable.riderId, ridersTable.id))
+    .where(inArray(riderTranspondersTable.transponderNumber, normalizedIdentifiers));
+}
 
-  // Bearer token auth (mobile app)
+/** The mobile Bearer token presented on this request, if any. */
+function presentedMobileToken(req: any): string | null {
   const auth = req.headers.authorization as string | undefined;
-  if (auth?.startsWith("Bearer ")) {
-    const token = auth.slice(7);
-    db.select()
-      .from(riderMobileTokensTable)
-      .where(eq(riderMobileTokensTable.token, token))
-      .then(([row]) => {
-        if (!row) return res.status(401).json({ error: "Not authenticated" });
-        (req.session as any).riderAccountId = row.riderAccountId;
-        next();
-      })
-      .catch(() => res.status(500).json({ error: "Server error" }));
-    return;
-  }
-
-  return res.status(401).json({ error: "Not authenticated" });
+  return auth?.startsWith("Bearer ") ? auth.slice(7).trim() || null : null;
 }
+
 
 // POST /rider/auth/register
-router.post("/rider/auth/register", async (req, res) => {
+router.post("/rider/auth/register", riderSignupLimit, async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) {
-    return res.status(400).json({ error: "Email and password required" });
+    return res.status(400).json({ error: "Enter both your email address and your password." });
   }
   if (String(password).length < 8) {
-    return res.status(400).json({ error: "Password must be at least 8 characters" });
+    return res.status(400).json({ error: "Use a password with at least 8 characters." });
+  }
+  if (!isEmail(email)) {
+    return res.status(400).json({ error: "Enter a valid email address, like name@example.com" });
   }
 
   const normalized = String(email).toLowerCase().trim();
   const existing = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.email, normalized));
   if (existing.length > 0) {
-    return res.status(409).json({ error: "An account with this email already exists" });
+    return res.status(409).json({ error: "An account with this email already exists. Switch to Sign In, or use Forgot password if you don't remember it." });
   }
 
   const hash = await bcrypt.hash(String(password), 12);
+  // New accounts start unverified: they own no rider profiles until they type the
+  // code emailed to them (riderAccess), so knowing a rider's email isn't enough.
   const [account] = await db.insert(riderAccountsTable).values({ email: normalized, passwordHash: hash }).returning();
 
+  { // New session id on sign-in (no session fixation); an organizer sign-in in the same browser carries over.
+    const organizerUserId = (req.session as any).userId;
+    await regenerateSession(req);
+    if (organizerUserId) (req.session as any).userId = organizerUserId;
+  }
   (req.session as any).riderAccountId = account.id;
   req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
 
   const mobileToken = generateMobileToken();
-  await db.insert(riderMobileTokensTable).values({ riderAccountId: account.id, token: mobileToken });
+  await insertMobileToken(account.id, mobileToken);
 
-  return res.json({ id: account.id, email: account.email, createdAt: account.createdAt.toISOString(), mobileToken });
+  await sendVerificationCode(account);
+
+  // No linkedProfiles until the email is verified: the count would tell a stranger
+  // whether a rider uses this email. (Older apps read a missing count as "unknown"
+  // and skip their "no rider profiles" warning; /verify-email returns it.)
+  return res.json({ ...accountJson(account), mobileToken, codeSent: true });
+});
+
+/** Where the rider website lives, for links in emails. */
+function riderSiteUrl(): string {
+  if (process.env.APP_URL) return process.env.APP_URL.replace(/\/$/, "");
+  const domains = process.env.REPLIT_DOMAINS;
+  if (domains) return `https://${domains.split(",")[0]}`;
+  return "http://localhost:80";
+}
+
+/** The code is printed to the server log for local testing only, never in production. */
+const LOG_CODES_FOR_DEV = process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
+
+/**
+ * Email a fresh 6-digit code (replacing any earlier one) unless this account has
+ * had one in the last minute or 5 in the last hour. Returns how long to wait when limited.
+ */
+async function sendVerificationCode(account: { id: number; email: string }): Promise<{ sent: boolean; waitMs: number }> {
+  const waitMs = verificationCodeSends.take(String(account.id));
+  if (waitMs > 0) return { sent: false, waitMs };
+  const code = generateCode();
+  await db.update(riderAccountsTable).set({
+    emailVerifyCodeHash: hashCode(account.id, code),
+    emailVerifyExpiresAt: new Date(Date.now() + CODE_TTL_MS),
+    emailVerifyAttempts: 0,
+  }).where(eq(riderAccountsTable.id, account.id));
+  if (LOG_CODES_FOR_DEV) console.info(`[email] DEV ONLY: rider account ${account.id} verification code ${code}`);
+  await sendRiderVerificationCodeEmail({ to: account.email, code, appUrl: riderSiteUrl() });
+  return { sent: true, waitMs: 0 };
+}
+
+/** The account answer every sign-in path returns (the mobile app keys off these fields). */
+function accountJson(account: { id: number; email: string; createdAt: Date; emailVerifiedAt: Date | null }) {
+  return { id: account.id, email: account.email, createdAt: account.createdAt.toISOString(), emailVerified: account.emailVerifiedAt != null };
+}
+
+// POST /rider/auth/verify-email { code } - confirm the signed-in account's email with the emailed code.
+router.post("/rider/auth/verify-email", requireRiderAuth, async (req, res) => {
+  const riderAccountId = (req.session as any).riderAccountId;
+  const [current] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
+  if (!current) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  if (current.emailVerifiedAt) {
+    return res.json({ ok: true, emailVerified: true, linkedProfiles: (await managedRiderIds(current)).length });
+  }
+  const code = normalizeCode(req.body?.code);
+  if (!code) return res.status(400).json({ error: "Enter the 6-digit code from the email we sent you." });
+
+  // Use up one try before checking, so parallel guesses can't get past the limit.
+  const [reserved] = await db.update(riderAccountsTable)
+    .set({ emailVerifyAttempts: sql`${riderAccountsTable.emailVerifyAttempts} + 1` })
+    .where(and(
+      eq(riderAccountsTable.id, current.id),
+      isNotNull(riderAccountsTable.emailVerifyCodeHash),
+      sql`${riderAccountsTable.emailVerifyAttempts} < ${MAX_CODE_ATTEMPTS}`,
+    ))
+    .returning();
+  const result = reserved
+    ? checkCode({ accountId: reserved.id, codeHash: reserved.emailVerifyCodeHash, expiresAt: reserved.emailVerifyExpiresAt, attempts: reserved.emailVerifyAttempts }, code)
+    : { ok: false as const, reason: current.emailVerifyCodeHash ? "locked" as const : "none" as const };
+  if (!result.ok) {
+    return res.status(400).json({ error: codeCheckMessage(result), reason: result.reason });
+  }
+
+  const [verified] = await db.update(riderAccountsTable).set({
+    emailVerifiedAt: new Date(),
+    emailVerifyCodeHash: null,
+    emailVerifyExpiresAt: null,
+    emailVerifyAttempts: 0,
+  }).where(eq(riderAccountsTable.id, current.id)).returning();
+  // Profiles linked to this email now appear. Zero usually means the rider entered
+  // races with a different email, so the app can say so.
+  return res.json({ ok: true, emailVerified: true, linkedProfiles: (await managedRiderIds(verified)).length });
+});
+
+// POST /rider/auth/verify-email/resend - email a new code (1 a minute, 5 an hour).
+router.post("/rider/auth/verify-email/resend", requireRiderAuth, async (req, res) => {
+  const riderAccountId = (req.session as any).riderAccountId;
+  const [current] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
+  if (!current) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  if (current.emailVerifiedAt) return res.json({ ok: true, emailVerified: true });
+  const { sent, waitMs } = await sendVerificationCode(current);
+  if (!sent) {
+    res.setHeader("Retry-After", String(Math.ceil(waitMs / 1000)));
+    return res.status(429).json({ error: `We just sent a code. ${waitText(waitMs)} before asking for another, and check your spam folder.` });
+  }
+  return res.json({ ok: true, emailVerified: false, codeSent: true });
 });
 
 // POST /rider/auth/login
 router.post("/rider/auth/login", async (req, res) => {
   const { email, password } = req.body;
   if (!email || !password) {
-    return res.status(400).json({ error: "Email and password required" });
+    return res.status(400).json({ error: "Enter both your email address and your password." });
   }
 
+  if (rejectIfThrottled(req, res, "rider", email)) return;
   const normalized = String(email).toLowerCase().trim();
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.email, normalized));
-  if (!account) {
-    return res.status(401).json({ error: "Incorrect email or password. Please try again." });
+  // One answer for an unknown email and a wrong password, so sign-in can't be used
+  // to find out who has an account. (A bcrypt compare runs either way for the same timing.)
+  const valid = await bcrypt.compare(String(password), account?.passwordHash ?? DUMMY_PASSWORD_HASH);
+  if (!account || !valid) {
+    return res.status(401).json({ error: RIDER_LOGIN_FAILED });
   }
 
-  const valid = await bcrypt.compare(String(password), account.passwordHash);
-  if (!valid) {
-    return res.status(401).json({ error: "Incorrect email or password. Please try again." });
+  clearFailedLogins(req, "rider", email);
+  { // New session id on sign-in (no session fixation); an organizer sign-in in the same browser carries over.
+    const organizerUserId = (req.session as any).userId;
+    await regenerateSession(req);
+    if (organizerUserId) (req.session as any).userId = organizerUserId;
   }
-
   (req.session as any).riderAccountId = account.id;
   req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
 
   const mobileToken = generateMobileToken();
-  await db.insert(riderMobileTokensTable).values({ riderAccountId: account.id, token: mobileToken });
+  await insertMobileToken(account.id, mobileToken);
 
-  return res.json({ id: account.id, email: account.email, createdAt: account.createdAt.toISOString(), mobileToken });
+  // Not verified yet: send a code now unless one is still waiting to be used.
+  let codeSent = false;
+  if (!account.emailVerifiedAt) {
+    const pending = !!account.emailVerifyCodeHash && !!account.emailVerifyExpiresAt
+      && account.emailVerifyExpiresAt.getTime() > Date.now() && account.emailVerifyAttempts < MAX_CODE_ATTEMPTS;
+    codeSent = pending || (await sendVerificationCode(account)).sent;
+  }
+
+  return res.json({ ...accountJson(account), mobileToken, ...(account.emailVerifiedAt ? {} : { codeSent }) });
 });
+
+const RIDER_LOGIN_FAILED = "Your email or password is incorrect. Check the spelling and that Caps Lock is off, or use \"Forgot password\" to reset it. Organizers sign in on Organizer Login.";
+// Compared when the email has no account, so that answer takes as long as a wrong password.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("not-a-real-password", 12);
 
 // In-memory store for rider password reset tokens (expires in 1 hour)
 const riderResetTokens = new Map<string, { riderAccountId: number; expiresAt: Date }>();
+
+/** Spends a reset link: removed before anything awaits, so it works exactly once. */
+export function takeRiderResetToken(token: string): { riderAccountId: number } | null {
+  const record = riderResetTokens.get(token);
+  riderResetTokens.delete(token);
+  if (!record || record.expiresAt.getTime() <= Date.now()) return null;
+  return record;
+}
+
+/** Ends an account's outstanding reset links (and drops every expired one). */
+export function forgetRiderResetTokens(riderAccountId: number): void {
+  const now = Date.now();
+  for (const [token, r] of riderResetTokens) {
+    if (r.riderAccountId === riderAccountId || r.expiresAt.getTime() <= now) riderResetTokens.delete(token);
+  }
+}
 
 function getRiderAppUrl(): string {
   if (process.env.APP_URL) return process.env.APP_URL;
@@ -296,43 +476,46 @@ function getRiderAppUrl(): string {
   return "http://localhost:80";
 }
 
+/** The caller's address for send limits (the proxy's view plus Cloudflare's visitor address). */
+function callerAddress(req: any): string {
+  return clientAddress(req);
+}
+
 // POST /rider/auth/forgot-password
 router.post("/rider/auth/forgot-password", async (req, res) => {
   const { email } = req.body;
-  if (!email) return res.status(400).json({ error: "Email required" });
+  if (!email) return res.status(400).json({ error: "Enter an email address." });
   const normalized = String(email).toLowerCase().trim();
+
+  // Limited per email (1 a minute, 5 an hour) and per caller, whether or not the
+  // account exists, so it can't flood an inbox or reveal who has an account.
+  const waitMs = Math.max(resetEmailSendsByAddress.waitMs(callerAddress(req)), resetEmailSendsByEmail.waitMs(`rider:${normalized}`));
+  if (waitMs > 0) {
+    res.setHeader("Retry-After", String(Math.ceil(waitMs / 1000)));
+    return res.status(429).json({ error: `A reset email was just requested. ${waitText(waitMs)}, then try again, and check your spam folder.` });
+  }
+  resetEmailSendsByAddress.take(callerAddress(req));
+  resetEmailSendsByEmail.take(`rider:${normalized}`);
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.email, normalized));
 
   if (account) {
     const token = randomBytes(32).toString("hex");
+    // Only the newest link works.
+    forgetRiderResetTokens(account.id);
     riderResetTokens.set(token, { riderAccountId: account.id, expiresAt: new Date(Date.now() + 60 * 60 * 1000) });
 
     const resetUrl = `${getRiderAppUrl()}/rider/reset-password?token=${token}`;
-    const html = `
-      <div style="font-family:Arial,sans-serif;max-width:560px;margin:0 auto;padding:40px 24px;background:#f9f9f9">
-        <div style="background:#fff;border:1px solid #e5e5e5;border-radius:8px;padding:40px">
-          <h1 style="margin:0 0 8px;font-size:22px;font-weight:800;text-transform:uppercase;letter-spacing:2px;color:#111">Reset Your Password</h1>
-          <p style="margin:0 0 24px;font-size:15px;color:#555;line-height:1.6">
-            We received a request to reset your RM Tracker password. Click the button below to choose a new one.
-          </p>
-          <a href="${resetUrl}" style="display:inline-block;padding:14px 28px;background:#dc2626;color:#fff;text-decoration:none;font-weight:700;font-size:14px;text-transform:uppercase;letter-spacing:1px;border-radius:4px">
-            Reset Password
-          </a>
-          <p style="margin:28px 0 0;font-size:12px;color:#999;line-height:1.5">
-            This link expires in 1 hour. If you didn't request this, you can safely ignore this email.
-          </p>
-        </div>
-      </div>`;
-
-    const apiKey = process.env.RESEND_API_KEY;
-    if (apiKey) {
-      await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${apiKey}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ from: process.env.EMAIL_FROM || "RMMT Ops <onboarding@resend.dev>", to: normalized, subject: "Reset your RM Tracker password", html }),
-      });
-    }
+    const html = brandedEmailHtml({
+      appUrl: getRiderAppUrl(),
+      preheader: "Choose a new password for your RM Roost rider account.",
+      eyebrow: "Password reset",
+      heading: "Reset your password",
+      paragraphs: ["We received a request to reset your RM Roost password. Click the button below to choose a new one."],
+      button: { label: "Reset Password", url: resetUrl },
+      note: "This link expires in 1 hour. If you didn't ask to reset your password, you can ignore this email; your password won't change.",
+    });
+    await sendEmail(normalized, "Reset your RM Roost password", html);
   }
 
   // Always return success to prevent email enumeration
@@ -342,18 +525,23 @@ router.post("/rider/auth/forgot-password", async (req, res) => {
 // POST /rider/auth/reset-password
 router.post("/rider/auth/reset-password", async (req, res) => {
   const { token, password } = req.body;
-  if (!token || !password) return res.status(400).json({ error: "Token and password are required" });
-  if (String(password).length < 8) return res.status(400).json({ error: "Password must be at least 8 characters" });
+  if (!token || !password) return res.status(400).json({ error: "This reset link is incomplete. Open the link from your email again." });
+  if (String(password).length < 8) return res.status(400).json({ error: "Use a password with at least 8 characters." });
 
-  const record = riderResetTokens.get(String(token));
-  if (!record || record.expiresAt < new Date()) {
-    riderResetTokens.delete(String(token));
+  const record = takeRiderResetToken(String(token));
+  if (!record) {
     return res.status(400).json({ error: "This link has expired or is invalid. Please request a new one." });
   }
 
   const hash = await bcrypt.hash(String(password), 12);
-  await db.update(riderAccountsTable).set({ passwordHash: hash }).where(eq(riderAccountsTable.id, record.riderAccountId));
-  riderResetTokens.delete(String(token));
+  // The link came to the account's email, so opening it also proves the email is theirs.
+  await db.update(riderAccountsTable)
+    .set({ passwordHash: hash, emailVerifiedAt: sql`COALESCE(${riderAccountsTable.emailVerifiedAt}, now())` })
+    .where(eq(riderAccountsTable.id, record.riderAccountId));
+  forgetRiderResetTokens(record.riderAccountId);
+  // Signed-in phones and browsers may belong to whoever caused the reset: sign them all out.
+  await revokeMobileTokens(record.riderAccountId, null);
+  await endRiderSessions(record.riderAccountId);
 
   return res.json({ ok: true });
 });
@@ -361,45 +549,68 @@ router.post("/rider/auth/reset-password", async (req, res) => {
 // POST /rider/auth/change-password
 router.post("/rider/auth/change-password", requireRiderAuth, async (req, res) => {
   const { currentPassword, newPassword } = req.body;
-  if (!currentPassword || !newPassword) return res.status(400).json({ error: "Current and new password required" });
-  if (String(newPassword).length < 8) return res.status(400).json({ error: "New password must be at least 8 characters" });
+  if (!currentPassword || !newPassword) return res.status(400).json({ error: "Enter your current password and a new password." });
+  if (String(newPassword).length < 8) return res.status(400).json({ error: "Use a new password with at least 8 characters." });
 
   const riderAccountId = (req.session as any).riderAccountId;
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const valid = await bcrypt.compare(String(currentPassword), account.passwordHash);
-  if (!valid) return res.status(401).json({ error: "Current password is incorrect" });
+  if (!valid) return res.status(401).json({ error: "Your current password isn't right. Check that Caps Lock is off and try again." });
 
   const hash = await bcrypt.hash(String(newPassword), 12);
   await db.update(riderAccountsTable).set({ passwordHash: hash }).where(eq(riderAccountsTable.id, riderAccountId));
+  // Sign out every other phone; the device making the change (if it's the app) stays signed in.
+  // A reset link sent before the change no longer works.
+  forgetRiderResetTokens(riderAccountId);
+  await revokeMobileTokens(riderAccountId, presentedMobileToken(req));
+  await endRiderSessions(riderAccountId, req.sessionID);
 
   return res.json({ ok: true });
 });
 
 // POST /rider/auth/logout
-router.post("/rider/auth/logout", (req, res) => {
-  delete (req.session as any).riderAccountId;
-  req.session.save(() => res.json({ ok: true }));
+// Revokes the presented mobile Bearer token (the app's sign-out) and ends the rider
+// session. If the same browser session also holds an organizer login, only the rider
+// part is cleared so the organizer isn't signed out too.
+router.post("/rider/auth/logout", async (req, res) => {
+  const token = presentedMobileToken(req);
+  if (token) {
+    try {
+      await deleteMobileToken(token);
+    } catch (err) {
+      req.log?.error({ err }, "Failed to revoke mobile token on logout");
+      return res.status(500).json({ error: "Couldn't sign you out. Try again, or close the browser to end your session." });
+    }
+  }
+  if ((req.session as any).userId) {
+    delete (req.session as any).riderAccountId;
+    return req.session.save(() => res.json({ ok: true }));
+  }
+  return req.session.destroy(() => {
+    res.clearCookie("connect.sid");
+    res.json({ ok: true });
+  });
 });
 
 // GET /rider/auth/me
 router.get("/rider/auth/me", async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
-  return res.json({ id: account.id, email: account.email, createdAt: account.createdAt.toISOString() });
+  return res.json(accountJson(account));
 });
 
 // GET /rider/auth/mobile-me — Bearer token auth check for mobile app startup
 router.get("/rider/auth/mobile-me", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
-  return res.json({ id: account.id, email: account.email, createdAt: account.createdAt.toISOString() });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  return res.json(accountJson(account));
 });
 
 // POST /rider/push-token — register Expo push token for the authenticated rider account
@@ -409,10 +620,13 @@ router.post("/rider/push-token", requireRiderAuth, async (req, res) => {
   if (!expoPushToken || typeof expoPushToken !== "string") {
     return res.status(400).json({ error: "expoPushToken required" });
   }
+  if (!EXPO_PUSH_TOKEN_RE.test(expoPushToken.trim())) {
+    return res.status(400).json({ error: "expoPushToken is not a valid Expo push token" });
+  }
 
   await db
     .insert(riderPushTokensTable)
-    .values({ riderAccountId, expoPushToken })
+    .values({ riderAccountId, expoPushToken: expoPushToken.trim() })
     .onConflictDoUpdate({
       target: riderPushTokensTable.expoPushToken,
       set: { riderAccountId },
@@ -422,45 +636,37 @@ router.post("/rider/push-token", requireRiderAuth, async (req, res) => {
   return res.json({ ok: true });
 });
 
-// GET /rider/my-event-ids — lightweight list of event IDs any family rider is registered for
-router.get("/rider/my-event-ids", requireRiderAuth, async (req, res) => {
+// DELETE /rider/push-token — stop push notifications to this device. Body: { token }.
+// Only removes the token if it belongs to the signed-in account.
+router.delete("/rider/push-token", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
-
-  const familyRiders = await db
-    .select({ id: ridersTable.id })
-    .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`);
-
-  if (familyRiders.length === 0) return res.json({ eventIds: [] });
-
-  const familyRiderIds = familyRiders.map(r => r.id);
-
-  const regs = await db
-    .selectDistinct({ eventId: registrationsTable.eventId })
-    .from(registrationsTable)
+  const { token } = (req.body ?? {}) as { token?: string };
+  if (!token || typeof token !== "string") {
+    return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
+  }
+  const removed = await db
+    .delete(riderPushTokensTable)
     .where(and(
-      inArray(registrationsTable.riderId, familyRiderIds),
-      ne(registrationsTable.status, "void"),
-    ));
-
-  return res.json({ eventIds: regs.map(r => r.eventId) });
+      eq(riderPushTokensTable.riderAccountId, riderAccountId),
+      eq(riderPushTokensTable.expoPushToken, token),
+    ))
+    .returning({ id: riderPushTokensTable.id });
+  return res.json({ ok: true, removed: removed.length });
 });
 
 // GET /rider/events/:eventId/my-registrations — classes this account's riders are registered for
 router.get("/rider/events/:eventId/my-registrations", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const eventId = parseInt(req.params.eventId ?? "", 10);
-  if (isNaN(eventId)) return res.status(400).json({ error: "Invalid event ID" });
+  if (isNaN(eventId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const familyRiders = await db
     .select({ id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName })
     .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`);
+    .where(await managedRiderWhere(account));
 
   if (familyRiders.length === 0) return res.json({ registeredClasses: [], registrations: [] });
 
@@ -479,6 +685,8 @@ router.get("/rider/events/:eventId/my-registrations", requireRiderAuth, async (r
       eq(registrationsTable.eventId, eventId),
       inArray(registrationsTable.riderId, familyRiderIds),
       ne(registrationsTable.status, "void"),
+      // A payment the rider backed out of doesn't hold the class; registering again clears it.
+      or(eq(registrationsTable.paymentStatus, "paid"), eq(registrationsTable.status, "confirmed")),
     ));
 
   return res.json({
@@ -498,34 +706,34 @@ router.patch("/rider/events/:eventId/my-registrations/:regId", requireRiderAuth,
   const riderAccountId = (req.session as any).riderAccountId;
   const eventId = parseInt(req.params.eventId ?? "", 10);
   const regId = parseInt(req.params.regId ?? "", 10);
-  if (isNaN(eventId) || isNaN(regId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(eventId) || isNaN(regId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const { raceClass } = req.body;
-  if (!raceClass || typeof raceClass !== "string") return res.status(400).json({ error: "raceClass required" });
+  if (!raceClass || typeof raceClass !== "string") return res.status(400).json({ error: "Choose a class." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const familyRiders = await db
     .select({ id: ridersTable.id })
     .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`);
+    .where(await managedRiderWhere(account));
   const familyRiderIds = familyRiders.map(r => r.id);
 
   const [reg] = await db.select().from(registrationsTable)
     .where(and(eq(registrationsTable.id, regId), eq(registrationsTable.eventId, eventId)));
 
-  if (!reg) return res.status(404).json({ error: "Registration not found" });
+  if (!reg) return res.status(404).json({ error: "This registration couldn't be found. It may have been cancelled. Refresh the page and try again." });
   if (reg.riderId == null || !familyRiderIds.includes(reg.riderId)) {
-    return res.status(403).json({ error: "Not your registration" });
+    return res.status(403).json({ error: "This registration isn't on your account. Sign in with the account that registered." });
   }
-  if (reg.status === "void") return res.status(400).json({ error: "Registration is void" });
+  if (reg.status === "void") return res.status(400).json({ error: "This registration was voided. Contact the event organizer if you think that's a mistake." });
 
-  const [event] = await db.select({ status: eventsTable.status, raceClasses: eventsTable.raceClasses })
+  const [event] = await db.select({ status: eventsTable.status, raceClasses: eventsTable.raceClasses, date: eventsTable.date, raceClassLimits: eventsTable.raceClassLimits })
     .from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!event) return res.status(404).json({ error: "Event not found" });
-  if (event.status !== "registration_open") {
-    return res.status(409).json({ error: "Class changes are only allowed while registration is open" });
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  if (event.status !== "registration_open" || eventDateReached(event)) {
+    return res.status(409).json({ error: "Classes can only be changed while registration is open. Contact the event organizer for help." });
   }
 
   const availableClasses = (event.raceClasses as string[] | null) ?? [];
@@ -538,19 +746,41 @@ router.patch("/rider/events/:eventId/my-registrations/:regId", requireRiderAuth,
     return res.json({ id: reg.id, raceClass });
   }
 
+  // A full class stays full: the same limit registration checks (QA APP-RACES-04).
+  const limit = ((event.raceClassLimits ?? {}) as Record<string, number | null>)[raceClass];
+  if (limit != null && limit > 0) {
+    const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(registrationsTable)
+      .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.raceClass, raceClass), ne(registrationsTable.status, "void")));
+    if (n >= limit) return res.status(409).json({ error: `${raceClass} is full (${limit} riders). Choose another class, or contact the event organizer.` });
+  }
+
   const [updated] = await db.update(registrationsTable)
     .set({ raceClass })
     .where(eq(registrationsTable.id, regId))
     .returning();
 
   if (oldRaceClass && updated && reg.riderId != null) {
-    await db.update(checkinsTable)
-      .set({ raceClass })
-      .where(and(
+    // One check-in per rider and class: if the new class already has one, keep it.
+    const [already] = await db.select({ id: checkinsTable.id }).from(checkinsTable).where(and(
+      eq(checkinsTable.eventId, eventId),
+      eq(checkinsTable.riderId, reg.riderId),
+      eq(checkinsTable.raceClass, raceClass),
+    ));
+    if (already) {
+      await db.delete(checkinsTable).where(and(
         eq(checkinsTable.eventId, eventId),
         eq(checkinsTable.riderId, reg.riderId),
         eq(checkinsTable.raceClass, oldRaceClass),
       ));
+    } else {
+      await db.update(checkinsTable)
+        .set({ raceClass })
+        .where(and(
+          eq(checkinsTable.eventId, eventId),
+          eq(checkinsTable.riderId, reg.riderId),
+          eq(checkinsTable.raceClass, oldRaceClass),
+        ));
+    }
     await db.update(raceResultsTable)
       .set({ raceClass })
       .where(and(
@@ -567,27 +797,27 @@ router.patch("/rider/events/:eventId/my-registrations/:regId", requireRiderAuth,
 router.post("/rider/events/:eventId/registrations/cancel", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const eventId = parseInt(req.params.eventId ?? "", 10);
-  if (isNaN(eventId)) return res.status(400).json({ error: "Invalid event ID" });
+  if (isNaN(eventId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const { registrationIds } = req.body as { registrationIds?: unknown };
   if (!Array.isArray(registrationIds) || registrationIds.length === 0) {
-    return res.status(400).json({ error: "registrationIds (non-empty array) is required" });
+    return res.status(400).json({ error: "Pick at least one registration." });
   }
   const ids = (registrationIds as unknown[]).map(Number).filter(n => !isNaN(n));
-  if (ids.length === 0) return res.status(400).json({ error: "registrationIds must be integers" });
+  if (ids.length === 0) return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const familyRiders = await db
     .select({ id: ridersTable.id })
     .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`);
+    .where(await managedRiderWhere(account));
   const familyRiderIds = familyRiders.map(r => r.id);
 
   // Verify ownership — all IDs must belong to a family rider for this event
   const regs = await db
-    .select({ id: registrationsTable.id, riderId: registrationsTable.riderId, status: registrationsTable.status })
+    .select({ id: registrationsTable.id, riderId: registrationsTable.riderId, status: registrationsTable.status, compCode: registrationsTable.compCode })
     .from(registrationsTable)
     .where(and(
       inArray(registrationsTable.id, ids),
@@ -596,14 +826,23 @@ router.post("/rider/events/:eventId/registrations/cancel", requireRiderAuth, asy
 
   for (const reg of regs) {
     if (reg.riderId == null || !familyRiderIds.includes(reg.riderId)) {
-      return res.status(403).json({ error: "Not your registration" });
+      return res.status(403).json({ error: "This registration isn't on your account. Sign in with the account that registered." });
     }
     if (reg.status === "void") {
-      return res.status(400).json({ error: "Registration is already cancelled" });
+      return res.status(400).json({ error: "This registration is already cancelled. Refresh the page to see it." });
     }
   }
   if (regs.length !== ids.length) {
-    return res.status(404).json({ error: "One or more registrations not found" });
+    return res.status(404).json({ error: "Some of these registrations no longer exist. Refresh the page and try again." });
+  }
+
+  // After registration closes (lineups built, race day, results), a rider
+  // can't cancel online any more: they talk to the organizer.
+  const [cancelEvent] = await db.select({ status: eventsTable.status, date: eventsTable.date })
+    .from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!cancelEvent) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  if (cancelEvent.status !== "registration_open" || eventDateReached(cancelEvent)) {
+    return res.status(409).json({ error: "Registration has closed, so entries can't be cancelled online. Contact the event organizer." });
   }
 
   const now = new Date();
@@ -611,6 +850,15 @@ router.post("/rider/events/:eventId/registrations/cancel", requireRiderAuth, asy
   await db.update(registrationsTable)
     .set({ status: "void", cancelledAt: now, cancellationSource: "rider" })
     .where(inArray(registrationsTable.id, ids));
+  // Give discount-code uses back once nothing active carries the code.
+  const codeHolders = new Map<string, { riderId: number; code: string }>();
+  for (const r of regs) {
+    const code = r.compCode;
+    if (r.riderId != null && code) codeHolders.set(`${r.riderId}:${code}`, { riderId: r.riderId, code });
+  }
+  for (const { riderId, code } of codeHolders.values()) {
+    await releaseCompCodeIfCheckoutInactive(eventId, riderId, code).catch(() => {});
+  }
 
   // Remove check-in records for these registrations so riders don't appear on race-day lists
   const cancelledRiderIds = [...new Set(regs.map(r => r.riderId!))];
@@ -638,10 +886,10 @@ router.post("/rider/events/:eventId/registrations/cancel", requireRiderAuth, asy
 router.get("/rider/profiles", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riders = await db.select().from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = ${account.email}`);
+    .where(await managedRiderWhere(account));
 
   // For each rider, compute summary stats from race results
   const profilesWithStats = await Promise.all(
@@ -653,14 +901,22 @@ router.get("/rider/profiles", requireRiderAuth, async (req, res) => {
           points: raceResultsTable.points,
           dnf: raceResultsTable.dnf,
           dns: raceResultsTable.dns,
-          eventDate: eventsTable.date,
+          // The day the race ran, not a later scheduled event date (QA APP-X19).
+          eventDate: sql<string | null>`least(${eventsTable.date}, (${motosTable.completedAt} at time zone 'UTC')::date::text)`,
         })
         .from(raceResultsTable)
         .leftJoin(eventsTable, eq(raceResultsTable.eventId, eventsTable.id))
-        .where(eq(raceResultsTable.riderId, rider.id));
+        // Same races Career Stats counts: finished, not practice (QA APP-X11).
+        .innerJoin(motosTable, and(eq(motosTable.id, raceResultsTable.motoId), eq(motosTable.status, "completed"), ne(motosTable.type, "practice")))
+        .where(or(
+          eq(raceResultsTable.riderId, rider.id),
+          // Group races this rider rode on as a team member (filed under the captain).
+          ...(await teamsForRiders([rider.id])).map(t => and(eq(raceResultsTable.riderId, t.captainRiderId), eq(raceResultsTable.eventId, t.eventId))),
+        ));
 
       const uniqueEvents = new Set(results.map((r) => r.eventId));
-      const finishes = results.filter((r) => !r.dnf && !r.dns);
+      // 999 marks "no finish recorded"; it isn't a placing.
+      const finishes = results.filter((r) => !r.dnf && !r.dns && r.position > 0 && r.position < 999);
       const totalPoints = finishes.reduce((s, r) => s + (r.points ?? 0), 0);
       const bestPosition = finishes.length > 0 ? Math.min(...finishes.map((r) => r.position)) : null;
       const dates = results.map((r) => r.eventDate).filter(Boolean) as string[];
@@ -680,6 +936,8 @@ router.get("/rider/profiles", requireRiderAuth, async (req, res) => {
         skillLevel: rider.skillLevel ?? null,
         raceTypes: (rider.raceTypes as string[] | null) ?? [],
         aiMaintenanceSuggestions: rider.aiMaintenanceSuggestions ?? false,
+        avatarUrl: rider.avatarUrl ?? null,
+        coverUrl: rider.coverUrl ?? null,
         eventsRaced: uniqueEvents.size,
         totalPoints,
         bestPosition,
@@ -702,37 +960,117 @@ router.get("/rider/profiles", requireRiderAuth, async (req, res) => {
   return res.json(profilesWithStats.map(p => ({ ...p, bikes: bikesMap.get(p.id) ?? [] })));
 });
 
+// GET /rider/registration-prefill?eventId= — every rider profile this account
+// owns or manages, each with what its registration form for this event starts
+// with (profile, then latest entries, usual classes). Signed-in app and website
+// registration use it so a returning rider has next to nothing to type. Only
+// this account's own riders (riderAccess) — never anyone found by email.
+router.get("/rider/registration-prefill", requireRiderAuth, async (req, res) => {
+  const riderAccountId = (req.session as any).riderAccountId;
+  const eventId = Number(req.query.eventId);
+  if (!Number.isInteger(eventId) || eventId <= 0) return res.status(400).json({ error: "This link looks broken. Go back and open the event again." });
+  const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  const [event] = await db.select({ id: eventsTable.id, raceClasses: eventsTable.raceClasses }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+
+  const ids = await managedRiderIds(account);
+  if (ids.length === 0) return res.json({ accountEmail: account.email, riders: [] });
+  const riders = await db.select().from(ridersTable).where(inArray(ridersTable.id, ids)).orderBy(asc(ridersTable.id));
+  const entries = await db.select({
+    riderId: registrationsTable.riderId,
+    eventId: registrationsTable.eventId,
+    raceClass: registrationsTable.raceClass,
+    status: registrationsTable.status,
+    paymentStatus: registrationsTable.paymentStatus,
+    createdAt: registrationsTable.createdAt,
+    id: registrationsTable.id,
+    bibNumber: registrationsTable.bibNumber,
+    amaNumber: registrationsTable.amaNumber,
+    clubIdNumber: registrationsTable.clubIdNumber,
+    bikeBrand: registrationsTable.bikeBrand,
+    bikeModel: registrationsTable.bikeModel,
+    bikeYear: registrationsTable.bikeYear,
+    sponsors: registrationsTable.sponsors,
+    statsEmailOptIn: registrationsTable.statsEmailOptIn,
+    transponderRental: registrationsTable.transponderRental,
+    myLapsTransponderNumber: registrationsTable.myLapsTransponderNumber,
+    rmTrackrTransponder: registrationsTable.rmTrackrTransponder,
+  }).from(registrationsTable)
+    .where(inArray(registrationsTable.riderId, ids))
+    .orderBy(desc(registrationsTable.createdAt), desc(registrationsTable.id))
+    .limit(500);
+  const team = await db.select({ riderId: teamMembersTable.riderId, rfidNumber: teamMembersTable.rfidNumber, trackrNumber: teamMembersTable.trackrNumber, trackrChoice: teamMembersTable.trackrChoice })
+    .from(teamMembersTable)
+    .where(inArray(teamMembersTable.riderId, ids))
+    .orderBy(desc(teamMembersTable.updatedAt), desc(teamMembersTable.id));
+
+  const today = new Date().toISOString().slice(0, 10);
+  const owned = await listTranspondersForRiders(riders.map(r => r.id));
+  // The garage's main bike fills the Bike step first, as the app shows it (QA APP-REG-04).
+  const garage = riders.length === 0 ? [] : await db.select().from(riderBikesTable)
+    .where(inArray(riderBikesTable.riderId, riders.map(r => r.id)))
+    .orderBy(desc(riderBikesTable.isDefault), asc(riderBikesTable.createdAt));
+  const mainBike = (riderId: number) => garage.find(b => b.riderId === riderId && (b.bikeManufacturer || b.bikeModel || b.bikeYear));
+  const withBike = <T extends { id: number; bikeManufacturer: string | null; bikeModel: string | null; bikeYear: string | null }>(r: T): T => {
+    const b = mainBike(r.id);
+    return b ? { ...r, bikeManufacturer: b.bikeManufacturer, bikeModel: b.bikeModel, bikeYear: b.bikeYear } : r;
+  };
+  const list = riders.map(r => buildRegistrationPrefill(
+    { ...withBike(r), trackrNumbers: (owned.get(r.id) ?? []).filter(t => t.kind === "trackr").map(t => t.number.toLowerCase()) },
+    entries.filter(e => e.riderId === r.id),
+    team.filter(t => t.riderId === r.id),
+    { id: event.id, raceClasses: event.raceClasses ?? null },
+    today,
+  ));
+  // Most recently raced first, so the usual rider is the first choice.
+  const lastAt = new Map<number, number>();
+  for (const e of entries) if (!lastAt.has(e.riderId) && e.status !== "void") lastAt.set(e.riderId, new Date(e.createdAt).getTime());
+  list.sort((a, b) => (lastAt.get(b.riderId) ?? 0) - (lastAt.get(a.riderId) ?? 0));
+  return res.json({ accountEmail: account.email, riders: list });
+});
+
 // GET /rider/profiles/:riderId/history
 router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   // Verify this rider belongs to the account's email
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const eventIdFilter = req.query.eventId ? parseInt(req.query.eventId as string, 10) : null;
+  // Group races: a team's results are filed under its captain, so a team member
+  // also sees the captain's results at that event.
+  const teamLinks = await teamsForRiders([riderId]);
+  const ownOrTeam = or(
+    eq(raceResultsTable.riderId, riderId),
+    ...teamLinks.map(t => and(eq(raceResultsTable.riderId, t.captainRiderId), eq(raceResultsTable.eventId, t.eventId))),
+  )!;
   const historyWhere = eventIdFilter && !isNaN(eventIdFilter)
-    ? and(eq(raceResultsTable.riderId, riderId), eq(raceResultsTable.eventId, eventIdFilter))
-    : eq(raceResultsTable.riderId, riderId);
+    ? and(ownOrTeam, eq(raceResultsTable.eventId, eventIdFilter))
+    : ownOrTeam;
 
   const rows = await db
     .select({
       resultId: raceResultsTable.id,
+      resultRiderId: raceResultsTable.riderId,
       eventId: raceResultsTable.eventId,
       eventName: eventsTable.name,
       eventDate: eventsTable.date,
       eventEndDate: eventsTable.endDate,
       eventState: eventsTable.state,
       eventLocation: eventsTable.location,
+      eventImageUrl: eventsTable.imageUrl,
       timingTechnology: eventsTable.timingTechnology,
+      raceStyle: eventsTable.raceStyle,
       motoId: raceResultsTable.motoId,
       motoName: motosTable.name,
       motoNumber: motosTable.motoNumber,
@@ -745,6 +1083,7 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
       dnf: raceResultsTable.dnf,
       dns: raceResultsTable.dns,
       bibNumber: raceResultsTable.bibNumber,
+      resultsFinalizedAt: motosTable.resultsFinalizedAt,
     })
     .from(raceResultsTable)
     .leftJoin(motosTable, eq(raceResultsTable.motoId, motosTable.id))
@@ -761,6 +1100,7 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
     const s = lt && typeof lt === "object" && "time" in lt ? String((lt as { time: string }).time) : String(lt ?? "");
     const m = s.trim().match(/^(\d+):(\d{2})\.(\d{1,3})$/);
     if (m) return parseInt(m[1]) * 60_000 + parseInt(m[2]) * 1_000 + parseInt(m[3].padEnd(3, "0"));
+    if (/^\d+$/.test(s.trim()) && parseInt(s.trim(), 10) > 1000) return parseInt(s.trim(), 10); // ms as text
     const sec = s.trim().replace(/s$/i, "").match(/^(\d+)(?:\.(\d{1,3}))?$/);
     if (sec) return parseInt(sec[1]) * 1_000 + (sec[2] ? parseInt(sec[2].padEnd(3, "0")) : 0);
     return null;
@@ -773,10 +1113,19 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
           motoId: raceResultsTable.motoId,
           riderId: raceResultsTable.riderId,
           lapTimes: raceResultsTable.lapTimes,
+          dns: raceResultsTable.dns,
+          dnf: raceResultsTable.dnf,
+          position: raceResultsTable.position,
         })
         .from(raceResultsTable)
         .where(inArray(raceResultsTable.motoId, motoIds))
     : [];
+
+  // Riders who started each moto, for "P4 of 18".
+  const fieldSizeByMoto = new Map<number, number>();
+  for (const cr of competitorRows) {
+    if (!cr.dns) fieldSizeByMoto.set(cr.motoId, (fieldSizeByMoto.get(cr.motoId) ?? 0) + 1);
+  }
 
   // motoId → array of { riderId, cum: cumulative ms at end of each lap }
   const cumByMoto = new Map<number, Array<{ riderId: number; cum: number[] }>>();
@@ -791,9 +1140,9 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
   }
 
   /** Gap (ms) to leader and to the rider directly ahead at the end of each lap. */
-  const computeLapGaps = (motoId: number, lapCount: number): Array<{ leader: number | null; ahead: number | null }> => {
+  const computeLapGaps = (motoId: number, lapCount: number, resultRiderId: number): Array<{ leader: number | null; ahead: number | null }> => {
     const field = cumByMoto.get(motoId) ?? [];
-    const me = field.find((f) => f.riderId === riderId);
+    const me = field.find((f) => f.riderId === resultRiderId);
     const gaps: Array<{ leader: number | null; ahead: number | null }> = [];
     for (let i = 0; i < lapCount; i++) {
       if (!me || me.cum[i] == null) { gaps.push({ leader: null, ahead: null }); continue; }
@@ -812,6 +1161,39 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
     return gaps;
   };
 
+  /**
+   * Running position at the end of each lap (1 = leading), ranked by cumulative
+   * time among riders who had completed that lap. Null where this rider's laps
+   * can't be read.
+   */
+  const computePositionByLap = (motoId: number, lapCount: number, resultRiderId: number): Array<number | null> => {
+    const field = cumByMoto.get(motoId) ?? [];
+    const me = field.find((f) => f.riderId === resultRiderId);
+    const out: Array<number | null> = [];
+    for (let i = 0; i < lapCount; i++) {
+      const myCum = me?.cum[i];
+      if (myCum == null) { out.push(null); continue; }
+      out.push(1 + field.filter((f) => f.cum[i] != null && f.cum[i] < myCum).length);
+    }
+    return out;
+  };
+
+  /**
+   * The winner's average lap (ms) in each moto, for "% off the winner's pace",
+   * which compares across tracks where raw lap times can't. Motocross skips
+   * lap 1 (it includes the start), the same as the rider's own laps in the app.
+   */
+  const styleByMoto = new Map(rows.map((r) => [r.motoId, r.raceStyle]));
+  const winnerAvgLapByMoto = new Map<number, number>();
+  for (const cr of competitorRows) {
+    if (cr.position !== 1 || cr.dnf || cr.dns) continue;
+    const parsed = ((cr.lapTimes as unknown[]) ?? []).map(parseLapValueMs);
+    if (parsed.length === 0 || parsed.some((l) => l == null)) continue;
+    const laps = parsed as number[];
+    const counted = styleByMoto.get(cr.motoId) === "motocross" && laps.length > 1 ? laps.slice(1) : laps;
+    winnerAvgLapByMoto.set(cr.motoId, Math.round(counted.reduce((a, b) => a + b, 0) / counted.length));
+  }
+
   // Group by event
   const eventMap = new Map<number, {
     eventId: number;
@@ -820,8 +1202,14 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
     eventEndDate: string | null;
     eventState: string;
     eventLocation: string | null;
+    /** Organizer's event image ("/api/storage/..." path), for the Race Report hero. */
+    eventImageUrl: string | null;
     timingTechnology: string | null;
+    timingTags?: TimingTags;
+    raceStyle: string | null;
     raceClass: string;
+    /** Group races: the team this rider rode on. */
+    teamName: string | null;
     motos: Array<{
       motoId: number;
       motoName: string;
@@ -832,11 +1220,77 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
       totalTime: string | null;
       lapTimes: string[];
       lapGaps: Array<{ leader: number | null; ahead: number | null }>;
+      /** Running position at the end of each lap (1 = leading). */
+      positionByLap: Array<number | null>;
+      /** Riders who started this moto (DNS excluded). */
+      fieldSize: number;
+      /** The moto winner's average lap in ms (motocross skips lap 1); null without readable laps. */
+      winnerAvgLapMs: number | null;
       dnf: boolean;
       dns: boolean;
       bibNumber: string | null;
+      /** Finalized by the organizer; otherwise these are unofficial results. */
+      official: boolean;
+      /** This rider's sector (split) times per lap, when the course had split readers. */
+      sectors: RiderMotoSectors | null;
+      /** Group races: the team's riders and the laps each of them rode. */
+      team: {
+        name: string | null;
+        members: Array<{ position: number; name: string; isYou: boolean; lapCount: number; lapTimes: string[]; totalTime: string | null; bestLap: string | null }>;
+      } | null;
     }>;
   }>();
+
+  // Sector times only for the races where this rider was read at a split.
+  const splitMotoIds = motoIds.length
+    ? new Set((await db.selectDistinct({ motoId: splitCrossingsTable.motoId }).from(splitCrossingsTable)
+      .where(and(inArray(splitCrossingsTable.riderId, [riderId, ...teamLinks.map(t => t.captainRiderId)]), inArray(splitCrossingsTable.motoId, motoIds)))).map(r => r.motoId))
+    : new Set<number>();
+  const resultRiderByMoto = new Map(rows.map(r => [r.motoId, r.resultRiderId]));
+  const sectorsByMoto = new Map<number, RiderMotoSectors | null>();
+  for (const motoId of splitMotoIds) {
+    const moto = await computeMotoSectors(motoId).catch(() => null);
+    const mine = moto?.byRider.get(resultRiderByMoto.get(motoId) ?? riderId);
+    sectorsByMoto.set(motoId, moto && mine ? {
+      names: moto.names,
+      laps: mine.laps.filter(l => l.complete).map(l => ({ lapNumber: l.lapNumber, sectorsMs: l.sectorsMs })),
+      bestMs: mine.best,
+      fieldBestMs: moto.fieldBest,
+    } : null);
+  }
+
+  // Team breakdowns: the roster for each team result (this rider's own team, or one they rode on).
+  const teamNames = new Map<string, string>();
+  const teamRosterReg = new Map<string, number>();
+  for (const key of new Set(rows.map(r => `${r.eventId}:${r.resultRiderId}`))) {
+    const [eventId, resultRiderId] = key.split(":").map(Number);
+    const [teamReg] = await db.select({ teamName: registrationsTable.teamName }).from(registrationsTable)
+      .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.riderId, resultRiderId), ne(registrationsTable.status, "void"), isNotNull(registrationsTable.teamName)))
+      .limit(1);
+    if (!teamReg) continue;
+    teamNames.set(key, teamReg.teamName!);
+    const rosterReg = await teamRegistrationId(eventId, resultRiderId);
+    if (rosterReg) teamRosterReg.set(key, rosterReg);
+  }
+  const msOrNull = (laps: number[]) => (laps.length ? formatLapTime(laps.reduce((a, b) => a + b, 0)) : null);
+  const teamBreakdown = async (row: (typeof rows)[number]) => {
+    const key = `${row.eventId}:${row.resultRiderId}`;
+    const rosterReg = teamRosterReg.get(key);
+    if (!teamNames.has(key)) return null;
+    const members = rosterReg ? await teamMotoBreakdown(row.motoId, rosterReg, row.resultRiderId) : [];
+    return {
+      name: teamNames.get(key) ?? null,
+      members: members.map(m => ({
+        position: m.position,
+        name: m.name,
+        isYou: m.riderId === riderId,
+        lapCount: m.lapsMs.length,
+        lapTimes: m.lapsMs.map(formatLapTime),
+        totalTime: msOrNull(m.lapsMs),
+        bestLap: m.lapsMs.length ? formatLapTime(Math.min(...m.lapsMs)) : null,
+      })),
+    };
+  };
 
   for (const row of rows) {
     if (!eventMap.has(row.eventId)) {
@@ -847,13 +1301,18 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
         eventEndDate: row.eventEndDate ?? null,
         eventState: row.eventState ?? "",
         eventLocation: row.eventLocation ?? null,
+        eventImageUrl: row.eventImageUrl ?? null,
         timingTechnology: row.timingTechnology ?? null,
+        raceStyle: row.raceStyle ?? null,
         raceClass: row.raceClass,
+        teamName: teamNames.get(`${row.eventId}:${row.resultRiderId}`) ?? null,
         motos: [],
       });
     }
     const lapTimesFormatted = ((row.lapTimes as unknown[]) ?? []).map((lt) => {
       if (typeof lt === "number") return formatLapTime(lt);
+      // Some imports store milliseconds as text ("119386"): format those like numbers.
+      if (typeof lt === "string" && /^\d+$/.test(lt.trim()) && parseInt(lt.trim(), 10) > 1000) return formatLapTime(parseInt(lt.trim(), 10));
       if (lt && typeof lt === "object" && "time" in lt) return (lt as { time: string }).time;
       return String(lt ?? "");
     }).filter(Boolean);
@@ -866,17 +1325,26 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
       points: row.points,
       totalTime: row.totalTime,
       lapTimes: lapTimesFormatted,
-      lapGaps: computeLapGaps(row.motoId, lapTimesFormatted.length),
+      lapGaps: computeLapGaps(row.motoId, lapTimesFormatted.length, row.resultRiderId),
+      positionByLap: computePositionByLap(row.motoId, lapTimesFormatted.length, row.resultRiderId),
+      fieldSize: fieldSizeByMoto.get(row.motoId) ?? 0,
+      winnerAvgLapMs: winnerAvgLapByMoto.get(row.motoId) ?? null,
       dnf: row.dnf,
       dns: row.dns,
       bibNumber: row.bibNumber,
+      official: row.resultsFinalizedAt != null || row.motoType === "practice",
+      sectors: sectorsByMoto.get(row.motoId) ?? null,
+      team: await teamBreakdown(row),
     });
   }
 
+  // Which kinds of tag timed each event (RM TrackR, RFID or both), for its label.
+  const tagsByEvent = await eventsTimingTags([...eventMap.keys()]);
   const history = Array.from(eventMap.values()).map((ev) => {
     const finishes = ev.motos.filter((m) => !m.dnf && !m.dns);
     return {
       ...ev,
+      timingTags: tagsByEvent.get(ev.eventId),
       totalPoints: finishes.reduce((s, m) => s + (m.points ?? 0), 0),
       bestPosition: finishes.length > 0 ? Math.min(...finishes.map((m) => m.position)) : null,
     };
@@ -896,22 +1364,31 @@ router.get("/rider/profiles/:riderId/history", requireRiderAuth, async (req, res
 router.get("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
+
+  // What the profile has no column for, from the rider's latest entry (registration prefill).
+  const [lastEntry] = await db.select({ clubIdNumber: registrationsTable.clubIdNumber, statsEmailOptIn: registrationsTable.statsEmailOptIn })
+    .from(registrationsTable)
+    .where(and(eq(registrationsTable.riderId, riderId), ne(registrationsTable.status, "void")))
+    .orderBy(desc(registrationsTable.createdAt))
+    .limit(1);
 
   return res.json({
     id: rider.id,
     firstName: rider.firstName,
     lastName: rider.lastName,
     email: rider.email,
+    lastClubIdNumber: lastEntry?.clubIdNumber ?? null,
+    lastStatsEmailOptIn: lastEntry?.statsEmailOptIn ?? false,
     phone: rider.phone ?? null,
     dateOfBirth: rider.dateOfBirth ?? null,
     emergencyContact: rider.emergencyContact ?? null,
@@ -929,6 +1406,16 @@ router.get("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
     homeState: rider.homeState ?? null,
     zip: rider.zip ?? null,
     raceTypes: (rider.raceTypes as string[] | null) ?? [],
+    // Racer profile
+    bio: rider.bio ?? null,
+    plateColor: rider.plateColor ?? null,
+    profileVisibility: rider.profileVisibility ?? null,
+    avatarUrl: rider.avatarUrl ?? null,
+    coverUrl: rider.coverUrl ?? null,
+    effectiveVisibility: effectiveVisibility(rider, new Date().toISOString().slice(0, 10)),
+    isMinor: (() => { const a = ageOn(rider.dateOfBirth, new Date().toISOString().slice(0, 10)); return a != null && a < 18; })(),
+    // Every RM TrackR / RFID sticker this rider owns (e.g. one per bike).
+    transponders: await listRiderTransponders(rider.id),
   });
 });
 
@@ -936,19 +1423,27 @@ router.get("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
 router.patch("/rider/profiles/:riderId/rfid", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const { rfidNumber } = req.body;
   const value = typeof rfidNumber === "string" ? rfidNumber.trim() : null;
+
+  // Riders can add a sticker number when none is on file; only organizers change or clear one.
+  const current = rider.rfidNumber?.trim() || null;
+  if (current) {
+    if ((value ?? "").toUpperCase() === current.toUpperCase()) return res.json({ rfidNumber: current });
+    return res.status(403).json({ error: TIMING_NUMBER_LOCKED });
+  }
+  if (!value) return res.json({ rfidNumber: null });
 
   const [updated] = await db
     .update(ridersTable)
@@ -963,16 +1458,22 @@ router.patch("/rider/profiles/:riderId/rfid", requireRiderAuth, async (req, res)
 router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
+
+  const invalidDob = checkBirthDate(req.body?.dateOfBirth);
+  if (invalidDob) return res.status(400).json({ error: invalidDob });
+  // Checked only when changed: the app resends every field, and an old value
+  // mustn't block an unrelated edit.
+  { const badField = checkRiderFields(req.body ?? {}, rider as Record<string, unknown>); if (badField) return res.status(400).json({ error: badField }); }
 
   const allowed = [
     "firstName", "lastName", "phone", "dateOfBirth",
@@ -992,11 +1493,41 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
     }
   }
 
-  // The legacy API property maps to the retained DB property.
+  // The legacy API property maps to the retained DB property. Riders can add an
+  // RM TrackR number when none is on file; only organizers change or clear one.
+  // Sending the saved number back unchanged (older app forms do) is fine.
   if ("myLapsTransponderNumber" in req.body) {
     const val = req.body.myLapsTransponderNumber;
-    patch.mylapsTransponderId = typeof val === "string" ? val.trim() || null : null;
+    const next = typeof val === "string" ? val.trim() || null : null;
+    const current = rider.mylapsTransponderId?.trim() || null;
+    if (current) {
+      if (next != null && next.toUpperCase() !== current.toUpperCase()) {
+        return res.status(403).json({ error: TIMING_NUMBER_LOCKED });
+      }
+    } else if (next) {
+    { const registryProblem = await trackrFieldProblem(next); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
+      patch.mylapsTransponderId = next;
+    }
   }
+
+  // Racer profile: bio, number-plate colour and who can see the profile.
+  const profilePatch: { bio?: string | null; plateColor?: string | null; profileVisibility?: string | null } = {};
+  if ("bio" in req.body) {
+    const bio = typeof req.body.bio === "string" ? req.body.bio.trim() : "";
+    if (bio.length > BIO_MAX) return res.status(400).json({ error: `Keep the bio to ${BIO_MAX} characters or fewer.` });
+    profilePatch.bio = bio || null;
+  }
+  if ("plateColor" in req.body) {
+    const c = req.body.plateColor;
+    if (c != null && !(PLATE_COLORS as readonly string[]).includes(c)) return res.status(400).json({ error: "Pick one of the plate colors shown." });
+    profilePatch.plateColor = c ?? null;
+  }
+  if ("profileVisibility" in req.body) {
+    const v = req.body.profileVisibility;
+    if (v != null && v !== "public" && v !== "private") return res.status(400).json({ error: "Choose public or private for the racer profile." });
+    profilePatch.profileVisibility = v ?? null;
+  }
+  Object.assign(patch, profilePatch);
 
   // raceTypes: array of discipline strings
   if ("raceTypes" in req.body) {
@@ -1009,11 +1540,11 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
   }
 
   if (("firstName" in patch && !patch.firstName) || ("lastName" in patch && !patch.lastName)) {
-    return res.status(400).json({ error: "First and last name are required" });
+    return res.status(400).json({ error: "Enter the rider's first and last name." });
   }
 
   if (Object.keys(patch).length === 0) {
-    return res.status(400).json({ error: "No valid fields provided" });
+    return res.status(400).json({ error: "Nothing was changed. Edit a field, then save." });
   }
 
   const [updated] = await db
@@ -1026,7 +1557,49 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
     ...updated,
     myLapsTransponderNumber: updated.mylapsTransponderId ?? null,
     raceTypes: (updated.raceTypes as string[] | null) ?? [],
+    effectiveVisibility: effectiveVisibility(updated, new Date().toISOString().slice(0, 10)),
+    // Same as GET: the app replaces its copy of the profile with this reply.
+    isMinor: (() => { const a = ageOn(updated.dateOfBirth, new Date().toISOString().slice(0, 10)); return a != null && a < 18; })(),
   });
+});
+
+// ── The rider's transponders (several RM TrackRs / stickers, e.g. one per bike) ──
+// Riders add numbers nobody owns yet and delete their own; a number already on
+// another rider's profile is refused with TRANSPONDER_TAKEN_FOR_RIDER (that user
+// deletes it from their account first).
+// A number on an event entry still times the rider at that event even after
+// it's removed here.
+async function riderTransponderAccess(req: any, res: any): Promise<{ account: any; riderId: number } | null> {
+  const riderId = parseInt(req.params.riderId, 10);
+  if (isNaN(riderId)) { res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." }); return null; }
+  const ownership = await verifyRiderOwnership((req.session as any).riderAccountId, riderId);
+  if (!ownership) { res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." }); return null; }
+  return { account: ownership.account, riderId };
+}
+
+router.get("/rider/profiles/:riderId/transponders", requireRiderAuth, async (req, res) => {
+  const access = await riderTransponderAccess(req, res);
+  if (!access) return;
+  return res.json(await listRiderTransponders(access.riderId));
+});
+
+router.post("/rider/profiles/:riderId/transponders", requireRiderAuth, async (req, res) => {
+  const access = await riderTransponderAccess(req, res);
+  if (!access) return;
+  const input = parseTransponderInput(req.body ?? {});
+  if (!input.ok) return res.status(400).json({ error: input.error });
+  if (input.kind === "trackr") { const registryProblem = await trackrFieldProblem(input.number); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
+  const result = await addRiderTransponder(access.riderId, input, "rider");
+  if (!result.ok) return res.status(409).json({ error: result.error });
+  return res.status(result.created ? 201 : 200).json(result.transponders);
+});
+
+router.delete("/rider/profiles/:riderId/transponders/:transponderId", requireRiderAuth, async (req, res) => {
+  const access = await riderTransponderAccess(req, res);
+  if (!access) return;
+  const remaining = await removeRiderTransponder(access.riderId, Number(req.params.transponderId));
+  if (!remaining) return res.status(404).json({ error: "That transponder isn't on this profile any more. Pull down to refresh." });
+  return res.json(remaining);
 });
 
 // ── Bike garage CRUD ───────────────────────────────────────────────────────
@@ -1036,7 +1609,7 @@ async function verifyRiderOwnership(riderAccountId: number, riderId: number): Pr
   if (!account) return null;
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
   if (!rider) return null;
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) return null;
+  if (!(await canManageRider(account, rider))) return null;
   return { account, rider };
 }
 
@@ -1044,9 +1617,9 @@ async function verifyRiderOwnership(riderAccountId: number, riderId: number): Pr
 router.get("/rider/profiles/:riderId/bikes", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
-  if (!ownership) return res.status(403).json({ error: "Access denied" });
+  if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   const bikes = await db.select().from(riderBikesTable)
     .where(eq(riderBikesTable.riderId, riderId))
     .orderBy(asc(riderBikesTable.createdAt));
@@ -1057,10 +1630,13 @@ router.get("/rider/profiles/:riderId/bikes", requireRiderAuth, async (req, res) 
 router.post("/rider/profiles/:riderId/bikes", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
-  if (!ownership) return res.status(403).json({ error: "Access denied" });
+  if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   const { bikeManufacturer, bikeModel, bikeYear } = req.body;
+  const blank = (v: unknown) => typeof v !== "string" || !v.trim();
+  if (blank(bikeManufacturer) && blank(bikeModel)) return res.status(400).json({ error: "Enter the bike's make or model." });
+  { const badField = checkRiderFields({ bikeManufacturer, bikeModel, bikeYear }); if (badField) return res.status(400).json({ error: badField }); }
   const existing = await db.select({ id: riderBikesTable.id }).from(riderBikesTable).where(eq(riderBikesTable.riderId, riderId));
   const isFirst = existing.length === 0;
   const [newBike] = await db.insert(riderBikesTable).values({
@@ -1078,18 +1654,26 @@ router.patch("/rider/profiles/:riderId/bikes/:bikeId", requireRiderAuth, async (
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
   const bikeId = parseInt(req.params.bikeId, 10);
-  if (isNaN(riderId) || isNaN(bikeId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(riderId) || isNaN(bikeId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
-  if (!ownership) return res.status(403).json({ error: "Access denied" });
+  if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   const patch: Record<string, string | null> = {};
   if ("bikeManufacturer" in req.body) patch.bikeManufacturer = typeof req.body.bikeManufacturer === "string" ? req.body.bikeManufacturer.trim() || null : null;
   if ("bikeModel" in req.body) patch.bikeModel = typeof req.body.bikeModel === "string" ? req.body.bikeModel.trim() || null : null;
   if ("bikeYear" in req.body) patch.bikeYear = typeof req.body.bikeYear === "string" ? req.body.bikeYear.trim() || null : null;
-  if (Object.keys(patch).length === 0) return res.status(400).json({ error: "No fields to update" });
+  if (Object.keys(patch).length === 0) return res.status(400).json({ error: "Nothing was changed. Edit a field, then save." });
+  {
+    const [stored] = await db.select().from(riderBikesTable).where(and(eq(riderBikesTable.id, bikeId), eq(riderBikesTable.riderId, riderId)));
+    const badField = checkRiderFields(req.body ?? {}, stored as Record<string, unknown> | undefined ?? null);
+    if (badField) return res.status(400).json({ error: badField });
+    const make = "bikeManufacturer" in patch ? patch.bikeManufacturer : stored?.bikeManufacturer;
+    const model = "bikeModel" in patch ? patch.bikeModel : stored?.bikeModel;
+    if (stored && !make && !model) return res.status(400).json({ error: "Enter the bike's make or model." });
+  }
   const [updated] = await db.update(riderBikesTable).set(patch)
     .where(and(eq(riderBikesTable.id, bikeId), eq(riderBikesTable.riderId, riderId)))
     .returning();
-  if (!updated) return res.status(404).json({ error: "Bike not found" });
+  if (!updated) return res.status(404).json({ error: "This bike couldn't be found. It may have been deleted. Refresh the page and try again." });
   return res.json(updated);
 });
 
@@ -1098,13 +1682,13 @@ router.delete("/rider/profiles/:riderId/bikes/:bikeId", requireRiderAuth, async 
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
   const bikeId = parseInt(req.params.bikeId, 10);
-  if (isNaN(riderId) || isNaN(bikeId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(riderId) || isNaN(bikeId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
-  if (!ownership) return res.status(403).json({ error: "Access denied" });
+  if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   const [deleted] = await db.delete(riderBikesTable)
     .where(and(eq(riderBikesTable.id, bikeId), eq(riderBikesTable.riderId, riderId)))
     .returning();
-  if (!deleted) return res.status(404).json({ error: "Bike not found" });
+  if (!deleted) return res.status(404).json({ error: "This bike couldn't be found. It may have been deleted. Refresh the page and try again." });
   if (deleted.isDefault) {
     const [next] = await db.select().from(riderBikesTable)
       .where(eq(riderBikesTable.riderId, riderId))
@@ -1123,12 +1707,27 @@ router.delete("/rider/profiles/:riderId/bikes/:bikeId", requireRiderAuth, async 
 router.delete("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
-  if (!ownership) return res.status(403).json({ error: "Access denied" });
+  if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
+
+  // Only the owner may detach or delete the profile. A manager (second parent, coach)
+  // removing it just stops managing it: drop their own manager row and nothing else.
+  if (!ownsRider(ownership.account, ownership.rider)) {
+    const accountEmail = String(ownership.account.email).trim().toLowerCase();
+    await db.delete(riderProfileManagersTable).where(and(
+      eq(riderProfileManagersTable.riderId, riderId),
+      or(
+        eq(riderProfileManagersTable.riderAccountId, ownership.account.id),
+        eq(riderProfileManagersTable.invitedEmail, accountEmail),
+      ),
+    ));
+    return res.json({ ok: true, mode: "unlinked" });
+  }
 
   // Block removal while registered for an upcoming event (today counts as upcoming).
-  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+  // "Today" in the westernmost US zone, so a race still running anywhere counts.
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "Pacific/Honolulu" });
   const [upcomingReg] = await db
     .select({ id: registrationsTable.id })
     .from(registrationsTable)
@@ -1168,32 +1767,10 @@ router.delete("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => 
   // (bikes cascade via FK; maintenance tables have no cascade).
   await db.delete(riderMaintenanceHistoryTable).where(eq(riderMaintenanceHistoryTable.riderId, riderId));
   await db.delete(riderMaintenanceTable).where(eq(riderMaintenanceTable.riderId, riderId));
-  await db.update(compCodesTable).set({ riderId: null }).where(eq(compCodesTable.riderId, riderId));
+  // A rider-locked comp code would become usable by anyone once unlinked, so deactivate it too.
+  await db.update(compCodesTable).set({ riderId: null, isActive: false }).where(eq(compCodesTable.riderId, riderId));
   await db.delete(ridersTable).where(eq(ridersTable.id, riderId));
   return res.json({ ok: true, mode: "deleted" });
-});
-
-// PATCH /rider/profiles/:riderId/maintenance-suggestions — toggle Rocky AI suggestions on/off
-router.patch("/rider/profiles/:riderId/maintenance-suggestions", requireRiderAuth, async (req, res) => {
-  const riderAccountId = (req.session as any).riderAccountId;
-  const riderId = Number(req.params.riderId);
-  const { enabled } = req.body as { enabled?: boolean };
-  if (typeof enabled !== "boolean") return res.status(400).json({ error: "enabled (boolean) is required" });
-
-  const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
-
-  const [rider] = await db
-    .select({ id: ridersTable.id, email: ridersTable.email })
-    .from(ridersTable)
-    .where(eq(ridersTable.id, riderId));
-
-  if (!rider || rider.email?.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Forbidden" });
-  }
-
-  await db.update(ridersTable).set({ aiMaintenanceSuggestions: enabled }).where(eq(ridersTable.id, riderId));
-  return res.json({ ok: true });
 });
 
 // POST /rider/profiles/:riderId/bikes/:bikeId/set-default
@@ -1201,28 +1778,39 @@ router.post("/rider/profiles/:riderId/bikes/:bikeId/set-default", requireRiderAu
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
   const bikeId = parseInt(req.params.bikeId, 10);
-  if (isNaN(riderId) || isNaN(bikeId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(riderId) || isNaN(bikeId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const ownership = await verifyRiderOwnership(riderAccountId, riderId);
-  if (!ownership) return res.status(403).json({ error: "Access denied" });
+  if (!ownership) return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   await db.update(riderBikesTable).set({ isDefault: false }).where(eq(riderBikesTable.riderId, riderId));
   const [updated] = await db.update(riderBikesTable).set({ isDefault: true })
     .where(and(eq(riderBikesTable.id, bikeId), eq(riderBikesTable.riderId, riderId)))
     .returning();
-  if (!updated) return res.status(404).json({ error: "Bike not found" });
+  if (!updated) return res.status(404).json({ error: "This bike couldn't be found. It may have been deleted. Refresh the page and try again." });
   return res.json(updated);
 });
 
 // POST /rider/profiles — create a new rider profile linked to this account's email
 router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
+  { const registryProblem = await trackrFieldProblem(req.body?.myLapsTransponderNumber); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  // A new profile takes the account's email, which makes the account its owner:
+  // only once that email is proven (otherwise a stranger could add riders to
+  // someone else's family).
+  if (!account.emailVerifiedAt) {
+    return res.status(403).json({ error: "Confirm your email first: enter the 6-digit code we emailed you, then add riders.", reason: "email_unverified" });
+  }
 
   const { firstName, lastName, phone, dateOfBirth, bibNumber, amaNumber,
-    bikeManufacturer, sponsors, streetAddress, city, homeState, zip, myLapsTransponderNumber } = req.body;
+    bikeManufacturer, bikeModel, bikeYear, sponsors, streetAddress, city, homeState, zip, myLapsTransponderNumber } = req.body;
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() || null : null);
+  const invalidNewDob = checkBirthDate(dateOfBirth);
+  if (invalidNewDob) return res.status(400).json({ error: invalidNewDob });
+  { const badField = checkRiderFields(req.body ?? {}); if (badField) return res.status(400).json({ error: badField }); }
 
   if (!firstName?.trim() || !lastName?.trim()) {
-    return res.status(400).json({ error: "First and last name are required" });
+    return res.status(400).json({ error: "Enter the rider's first and last name." });
   }
 
   const [rider] = await db.insert(ridersTable).values({
@@ -1234,6 +1822,9 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
     bibNumber: bibNumber?.trim() || null,
     amaNumber: amaNumber?.trim() || null,
     bikeManufacturer: bikeManufacturer?.trim() || null,
+    // The app's "Add rider" form sends these too; they used to be dropped.
+    bikeModel: text(bikeModel),
+    bikeYear: text(bikeYear),
     sponsors: sponsors?.trim() || null,
     streetAddress: streetAddress?.trim() || null,
     city: city?.trim() || null,
@@ -1249,15 +1840,15 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
 router.get("/rider/profiles/:riderId/practice", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const [registrationAssignments, rfidAssignments] = await Promise.all([
@@ -1268,7 +1859,8 @@ router.get("/rider/profiles/:riderId/practice", requireRiderAuth, async (req, re
       })
       .from(registrationsTable)
       .innerJoin(eventsTable, eq(registrationsTable.eventId, eventsTable.id))
-      .where(eq(registrationsTable.riderId, riderId)),
+      // Rental units aren't the rider's: they go to other riders at later events.
+      .where(and(eq(registrationsTable.riderId, riderId), eq(registrationsTable.transponderRental, false))),
     db
       .select({
         clubId: eventsTable.clubId,
@@ -1276,7 +1868,7 @@ router.get("/rider/profiles/:riderId/practice", requireRiderAuth, async (req, re
       })
       .from(rfidAssignmentsTable)
       .innerJoin(eventsTable, eq(rfidAssignmentsTable.eventId, eventsTable.id))
-      .where(eq(rfidAssignmentsTable.riderId, riderId)),
+      .where(and(eq(rfidAssignmentsTable.riderId, riderId), isNull(rfidAssignmentsTable.expiresAt))),
   ]);
 
   // Fetch only exact candidate identifiers. The resolver below applies club
@@ -1376,31 +1968,57 @@ router.get("/rider/profiles/:riderId/practice", requireRiderAuth, async (req, re
       return bTime.localeCompare(aTime);
     })
     .map(s => {
-      const lapTimes = s.laps.filter(l => l.lapTimeMs !== null && l.lapTimeMs > 0);
+      const lapTimes = s.laps.filter(
+        l => l.lapNumber >= 1 && l.lapTimeMs !== null && l.lapTimeMs > 0,
+      );
       const bestLapMs = lapTimes.length > 0 ? Math.min(...lapTimes.map(l => l.lapTimeMs!)) : null;
       return {
         ...s,
-        lapCount: s.laps.length,
+        lapCount: lapTimes.length,
         bestLapMs,
       };
     });
 
-  return res.json({ rider: { id: rider.id, firstName: rider.firstName, lastName: rider.lastName }, sessions });
+  // Sector times for sessions at a track with split readers.
+  const sessionIds = sessions.map(s => s.sessionId);
+  const courses = sessionIds.length === 0 ? [] : await db.select({ id: practiceSessionsTable.id, course: practiceSessionsTable.course })
+    .from(practiceSessionsTable).where(inArray(practiceSessionsTable.id, sessionIds));
+  const withSplits = courses.filter(c => c.course?.splits.length);
+  const splitRows = withSplits.length === 0 ? [] : await db.select().from(practiceSplitCrossingsTable)
+    .where(inArray(practiceSplitCrossingsTable.sessionId, withSplits.map(c => c.id)));
+  const withSectors = sessions.map(s => {
+    const course = withSplits.find(c => c.id === s.sessionId)?.course;
+    if (!course) return s;
+    const mine = ownedCrossings.filter(c => c.sessionId === s.sessionId);
+    const tags = new Set(mine.map(c => c.rfidNumber.toLowerCase()));
+    const sectors = practiceSectors(
+      course,
+      mine.map(c => ({ rfidNumber: c.rfidNumber, crossingTime: c.crossingTime })),
+      splitRows.filter(r => r.sessionId === s.sessionId && tags.has(r.rfidNumber.toLowerCase())),
+    );
+    // One tag per rider per session in practice; take the first that has sectors.
+    const rider = sectors ? [...sectors.byTag.values()][0] : undefined;
+    return sectors && rider
+      ? { ...s, sectorNames: sectors.names, sectorLaps: rider.laps, bestSectors: rider.best }
+      : s;
+  });
+
+  return res.json({ rider: { id: rider.id, firstName: rider.firstName, lastName: rider.lastName }, sessions: withSectors });
 });
 
 // GET /rider/profiles/:riderId/event-practice — class gate-pick leaderboard from event practice motos
 router.get("/rider/profiles/:riderId/event-practice", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const registrations = await db
@@ -1529,7 +2147,11 @@ router.get("/rider/profiles/:riderId/event-practice", requireRiderAuth, async (r
           lapTimeMs: c.lapTimeMs,
           crossingTime: c.crossingTime.toISOString(),
         });
-        if (c.lapTimeMs !== null && c.lapTimeMs > 0) {
+        if (
+          (event.raceStyle !== "motocross" || (c.lapNumber ?? 0) >= 2)
+          && c.lapTimeMs !== null
+          && c.lapTimeMs > 0
+        ) {
           entry.bestLapMs = entry.bestLapMs === null ? c.lapTimeMs : Math.min(entry.bestLapMs, c.lapTimeMs);
         }
       }
@@ -1571,6 +2193,7 @@ router.get("/rider/profiles/:riderId/event-practice", requireRiderAuth, async (r
       eventName: event.name,
       eventDate: (event.date as string | null) ?? null,
       eventState: (event.state as string | null) ?? null,
+      raceStyle: event.raceStyle ?? null,
       raceClass: riderClass,
       sessions,
     });
@@ -1583,27 +2206,43 @@ router.get("/rider/profiles/:riderId/event-practice", requireRiderAuth, async (r
 router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider) return res.status(404).json({ error: "Rider not found" });
-  if (!rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider) return res.status(404).json({ error: "This rider couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   // Find ALL riders whose email matches this account (family members included)
   const familyRiders = await db
     .select({ id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName })
     .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`);
+    .where(await managedRiderWhere(account));
 
   const familyRiderIds = familyRiders.map(r => r.id);
   const familyRiderMap = new Map(familyRiders.map(r => [r.id, `${r.firstName} ${r.lastName}`]));
+  if (!familyRiderMap.has(riderId)) familyRiderMap.set(riderId, `${rider.firstName} ${rider.lastName}`);
+  // Every rider on the account: the app asks with its first selected profile and shows
+  // the whole family's races (each registration carries the rider's name).
+  // The website's profile page asks for one profile only (?profileOnly=1, QA WEB-RID-X04).
+  const profileOnly = req.query.profileOnly === "1";
+  const scheduleRiderIds = profileOnly ? [riderId] : [...new Set([riderId, ...familyRiderIds])];
+  // Group races the account's riders ride on as team members: the team's entry
+  // (under its captain) is theirs too, and its motos are theirs.
+  const scheduleTeams = await teamsForRiders(scheduleRiderIds);
+  const teamCaptainByEvent = new Map<number, Set<number>>();
+  for (const t of scheduleTeams) {
+    if (!teamCaptainByEvent.has(t.eventId)) teamCaptainByEvent.set(t.eventId, new Set());
+    teamCaptainByEvent.get(t.eventId)!.add(t.captainRiderId);
+    if (!familyRiderMap.has(t.captainRiderId)) familyRiderMap.set(t.captainRiderId, `Team ${t.teamName ?? ""}`.trim());
+  }
+  const isMine = (eventId: number, id: number) => id === riderId || !!teamCaptainByEvent.get(eventId)?.has(id);
 
-  // Only confirmed registrations for the SPECIFIC requested rider
+  // Confirmed registrations of the account's riders
   const regs = await db
     .select({
       id: registrationsTable.id,
@@ -1614,7 +2253,10 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
     })
     .from(registrationsTable)
     .where(and(
-      eq(registrationsTable.riderId, riderId),
+      or(
+        inArray(registrationsTable.riderId, scheduleRiderIds),
+        ...scheduleTeams.map(t => and(eq(registrationsTable.riderId, t.captainRiderId), eq(registrationsTable.eventId, t.eventId))),
+      ),
       eq(registrationsTable.status, "confirmed"),
     ));
 
@@ -1624,18 +2266,22 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
 
   // Fetch events — exclude drafts and events whose race day has fully passed
   // (completed events are kept so registeredEventIds stays correct for history display)
-  const events = await db
+  const events = (await db
     .select()
     .from(eventsTable)
     .where(and(
       inArray(eventsTable.id, eventIds),
       ne(eventsTable.status, "draft"),
+      // A day of slack for the database's own clock (UTC); each event's local date decides below.
       sql`(
         ${eventsTable.status} = 'completed'
-        OR SUBSTRING(COALESCE(${eventsTable.endDate}, ${eventsTable.date}), 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD')
+        OR SUBSTRING(COALESCE(${eventsTable.endDate}, ${eventsTable.date}), 1, 10) >= to_char(CURRENT_DATE - 1, 'YYYY-MM-DD')
       )`,
     ))
-    .orderBy(asc(eventsTable.date));
+    .orderBy(asc(eventsTable.date)))
+    // Still racing or ahead by the track's own date. The database runs in UTC, so
+    // without this an evening race day (after 5 or 6 pm Mountain) dropped off My Races.
+    .filter(e => scheduleShowsEvent(e, eventToday(e)));
 
   if (events.length === 0) return res.json({ familyRiderIds, events: [] });
 
@@ -1676,12 +2322,12 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
     ))
     .orderBy(asc(motosTable.motoNumber));
 
-  // Fetch checkins to know if this specific rider is checked into each event
+  // Fetch checkins to know if one of these riders is checked into each event
   const familyCheckins = await db
     .select({ riderId: checkinsTable.riderId, eventId: checkinsTable.eventId })
     .from(checkinsTable)
     .where(and(
-      eq(checkinsTable.riderId, riderId),
+      inArray(checkinsTable.riderId, [...new Set(regs.map(r => r.riderId))]),
       inArray(checkinsTable.eventId, eventIds),
       eq(checkinsTable.checkedIn, true),
     ));
@@ -1735,15 +2381,14 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
         const motoLineup = (Array.isArray(moto.lineup) ? moto.lineup : []) as Array<{
           position: number; riderId: number; riderName: string; bibNumber?: string | null;
         }>;
-        const familyInLineup = motoLineup.filter(e => e.riderId === riderId);
+        const familyInLineup = motoLineup.filter(e => scheduleRiderIds.includes(e.riderId));
         // If the moto has an assigned lineup, only this rider IN the lineup sees it as "their" moto
         const hasAssignedLineup = motoLineup.length > 0;
         const isAnyFamilyMemberInMoto = hasAssignedLineup ? familyInLineup.length > 0 : isCheckedIn;
 
         // Build leaderboard from lap crossings
         const motoCrossings = crossingsByMoto.get(moto.id) ?? [];
-        const validCrossings = motoCrossings.filter(c => (c.lapTimeMs ?? 0) > 0);
-        const resolvedCrossings = validCrossings.map(c => {
+        const resolvedCrossings = motoCrossings.map(c => {
           const resolvedIdentity = c.riderId === null
             ? resolveTimingIdentity(event.id, c.rfidNumber)
             : null;
@@ -1760,6 +2405,10 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
         });
         const riderBestMap = new Map<string, { riderId: number | null; riderName: string; bestLapMs: number }>();
         for (const c of resolvedCrossings) {
+          if (
+            (event.raceStyle === "motocross" && (c.lapNumber ?? 0) < 2)
+            || (c.lapTimeMs ?? 0) <= 0
+          ) continue;
           const key = c.effectiveRiderId !== null
             ? `rider:${c.effectiveRiderId}`
             : `rfid:${normalizeTimingIdentifier(c.rfidNumber) ?? c.rfidNumber}`;
@@ -1817,7 +2466,7 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
               riderId: e.riderId,
               riderName: e.riderName,
               bibNumber: e.bibNumber ?? null,
-              isFamilyMember: e.riderId === riderId,
+              isFamilyMember: scheduleRiderIds.includes(e.riderId),
             })),
           practiceLaps,
           practiceLeaderboard,
@@ -1828,7 +2477,7 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
       const lineup = (Array.isArray(moto.lineup) ? moto.lineup : []) as Array<{
         position: number; riderId: number; riderName: string; bibNumber?: string | null;
       }>;
-      const familyInLineup = lineup.filter(e => e.riderId === riderId);
+      const familyInLineup = lineup.filter(e => isMine(event.id, e.riderId));
 
       return {
         motoId: moto.id,
@@ -1852,7 +2501,7 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
             riderId: e.riderId,
             riderName: e.riderName,
             bibNumber: e.bibNumber ?? null,
-            isFamilyMember: e.riderId === riderId,
+            isFamilyMember: isMine(event.id, e.riderId),
           })),
       };
     });
@@ -1868,8 +2517,10 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
       eventEndDate: event.endDate ?? null,
       eventState: event.state ?? null,
       eventLocation: event.location ?? null,
+      /** Organizer's event image ("/api/storage/..." path), for the app's next-race hero. */
+      eventImageUrl: event.imageUrl ?? null,
       status: event.status,
-      raceStyle: event.raceStyle ?? "motocross",
+      raceStyle: event.raceStyle ?? null,
       classStartTimes: classStartTimesByEvent.get(event.id) ?? {},
       registrations,
       motos: allMotos,
@@ -1892,18 +2543,18 @@ router.get("/rider/profiles/:riderId/schedule", requireRiderAuth, async (req, re
 router.get("/rider/motos/:motoId/detail", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const motoId = parseInt(req.params.motoId, 10);
-  if (isNaN(motoId)) return res.status(400).json({ error: "Invalid moto ID" });
+  if (isNaN(motoId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [moto] = await db.select().from(motosTable).where(eq(motosTable.id, motoId));
-  if (!moto) return res.status(404).json({ error: "Moto not found" });
+  if (!moto) return res.status(404).json({ error: "This moto couldn't be found. Motos may have been regenerated. Refresh the Motos page." });
 
   const familyRiders = await db
     .select({ id: ridersTable.id })
     .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`);
+    .where(await managedRiderWhere(account));
   const familyRiderIds = familyRiders.map(r => r.id);
 
   const reg = await db
@@ -1915,10 +2566,10 @@ router.get("/rider/motos/:motoId/detail", requireRiderAuth, async (req, res) => 
       eq(registrationsTable.status, "confirmed"),
     ))
     .limit(1);
-  if (reg.length === 0) return res.status(403).json({ error: "Access denied" });
+  if (reg.length === 0) return res.status(403).json({ error: "Live timing for this race is only open to riders entered in it." });
 
   const snapshot = await buildLeaderboard(motoId);
-  if (!snapshot) return res.status(404).json({ error: "Moto not found" });
+  if (!snapshot) return res.status(404).json({ error: "This moto couldn't be found. Motos may have been regenerated. Refresh the Motos page." });
 
   const leaderboard = snapshot.leaderboard.map(e => ({
     ...e,
@@ -1948,7 +2599,7 @@ router.get("/rider/memory", requireRiderAuth, async (req, res) => {
     .select({ rockyMemory: riderAccountsTable.rockyMemory })
     .from(riderAccountsTable)
     .where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   return res.json({ memory: account.rockyMemory ?? "" });
 });
 
@@ -1957,7 +2608,7 @@ router.patch("/rider/memory", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const { memory } = req.body;
   if (typeof memory !== "string") {
-    return res.status(400).json({ error: "memory must be a string" });
+    return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
   }
   await db
     .update(riderAccountsTable)
@@ -1970,7 +2621,7 @@ router.patch("/rider/memory", requireRiderAuth, async (req, res) => {
 router.get("/rider/rm-cash-balance", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const [account] = await db.select({ rmCashBalance: riderAccountsTable.rmCashBalance }).from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   return res.json({ balance: parseFloat(account.rmCashBalance ?? "0"), currency: "USD" });
 });
 
@@ -2057,24 +2708,27 @@ async function generateExerciseImageBuffer(exerciseName: string, equipment: stri
   }
 }
 
-router.post("/rider/training-plan", requireRiderAuth, async (req, res) => {
+router.post("/rider/training-plan", requireRiderAuth, riderAiQuota("training_plan"), async (req, res) => {
   const { goal, durationMinutes, workoutType } = req.body as {
     goal?: string;
     durationMinutes?: number;
     workoutType?: string;
   };
 
-  if (!goal?.trim()) return res.status(400).json({ error: "goal is required" });
+  if (!goal?.trim()) return res.status(400).json({ error: "Enter a goal for your training plan." });
+  const planAccountId = (req.session as any).riderAccountId as number;
   if (!durationMinutes || durationMinutes < 15 || durationMinutes > 180) {
-    return res.status(400).json({ error: "durationMinutes must be between 15 and 180" });
+    return res.status(400).json({ error: "Choose a session length between 15 and 180 minutes." });
   }
 
   const type = workoutType === "bike" ? "bike" : workoutType === "mix" ? "mix" : "gym";
 
-  const systemPrompt =
+  const systemPrompt = `${
     type === "bike" ? BIKE_PRACTICE_SYSTEM_PROMPT :
     type === "mix"  ? MIX_SYSTEM_PROMPT :
-    MX_TRAINING_SYSTEM_PROMPT;
+    MX_TRAINING_SYSTEM_PROMPT}
+
+${APPROVED_LINKS_RULES}`;
 
   const userPrompt =
     type === "gym"
@@ -2101,20 +2755,22 @@ Total session time: ${durationMinutes} minutes.`;
 
   try {
     const message = await anthropic.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 8192,
+      model: "claude-haiku-5-5",
+      // Thinking shares this room with the plan.
+      max_tokens: 16000,
       system: systemPrompt,
       messages: [{ role: "user", content: userPrompt }],
     });
 
-    const raw = message.content[0]?.type === "text" ? message.content[0].text : "";
+    const raw = replyText(message.content);
     const cleaned = raw
       .replace(/^```json\s*/i, "")
       .replace(/^```\s*/i, "")
       .replace(/```\s*$/i, "")
       .trim();
 
-    const plan = JSON.parse(cleaned);
+    // Only Rocky Mountain ATV/MC links reach the rider (lib/approvedLinks).
+    const plan = enforceApprovedLinksDeep(JSON.parse(cleaned));
 
     // Only generate exercise images for gym phases (phases with "exercises", not "drillBlocks")
     type ExerciseRef = { phaseIdx: number; exIdx: number; name: string; equipment: string };
@@ -2128,14 +2784,15 @@ Total session time: ${durationMinutes} minutes.`;
       }
     }
 
+    // One picture per exercise costs money; the rest keep their text only.
+    exerciseRefs.splice(MAX_TRAINING_PLAN_IMAGES);
     if (exerciseRefs.length > 0) {
       const imageBuffers = await Promise.allSettled(
         exerciseRefs.map(ref => generateExerciseImageBuffer(ref.name, ref.equipment))
       );
 
-      const proto = (req.headers["x-forwarded-proto"] as string) || "https";
-      const host = req.headers.host as string;
-      const baseUrl = `${proto}://${host}`;
+      // The site's configured address, never the request's Host header (which a caller controls).
+      const baseUrl = getRiderAppUrl();
 
       await Promise.allSettled(
         exerciseRefs.map(async (ref, i) => {
@@ -2150,20 +2807,21 @@ Total session time: ${durationMinutes} minutes.`;
       );
     }
 
+    await recordRockyQuestion(planAccountId, "training_plan").catch(() => {});
     return res.json(plan);
   } catch (err) {
     req.log.error({ err }, "Training plan generation failed");
-    return res.status(500).json({ error: "Failed to generate training plan. Please try again." });
+    return res.status(500).json({ error: "Couldn't create the training plan. Try again in a moment." });
   }
 });
 
 // POST /rider/mechanic-chat — AI mechanic and riding coach conversational agent
-router.post("/rider/mechanic-chat", requireRiderAuth, async (req, res) => {
+router.post("/rider/mechanic-chat", requireRiderAuth, riderAiQuota("mechanic_chat"), async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const { messages, riderContext, riderMemory } = req.body;
 
   if (!Array.isArray(messages) || messages.length === 0) {
-    return res.status(400).json({ error: "messages array is required" });
+    return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
   }
 
   const bikeStr = [riderContext?.bikeYear, riderContext?.bikeMake, riderContext?.bikeModel]
@@ -2177,7 +2835,7 @@ router.post("/rider/mechanic-chat", requireRiderAuth, async (req, res) => {
     if (!isNaN(riderId)) {
       const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
       const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-      if (account && rider && rider.email && rider.email.toLowerCase() === account.email.toLowerCase()) {
+      if (account && rider && (await canManageRider(account, rider))) {
         maintenanceItems = await db
           .select()
           .from(riderMaintenanceTable)
@@ -2257,12 +2915,14 @@ ${maintenanceSection}${memorySection}STYLE GUIDELINES:
 - End with a follow-up question when appropriate to keep the diagnosis moving
 - When past memory entries exist, naturally reference them rather than repeating the same advice
 - When you log a maintenance item, briefly confirm it in your reply (e.g. "✓ Logged your oil change — clock reset.")
-- When you recommend or mention any specific product (part, oil, filter, gear, tool, accessory, or consumable), include a direct Rocky Mountain ATV/MC link formatted as: https://www.rockymountainatvmc.com/search#q=<product name url-encoded> — always show the link inline so the rider can tap it. Example: "Grab some Maxima 10W-40 — https://www.rockymountainatvmc.com/search#q=Maxima+10W-40"
+- When you recommend or mention a specific product (part, oil, filter, gear, tool, accessory, or consumable), include a Rocky Mountain ATV/MC store search link inline so the rider can tap it, e.g. "Grab some Maxima 10W-40 — https://www.rockymountainatvmc.com/search/go?w=Maxima%2010W-40". For a how-to, you may add a search of our YouTube channel.
+
+${APPROVED_LINKS_RULES}
 
 OUTPUT FORMAT:
 You MUST respond with a valid JSON object and nothing else — no markdown fences, no preamble:
 {"reply":"<your full response>","suggestedFollowUps":["<q1>","<q2>","<q3>"],"maintenanceUpdates":[{"itemKey":"<key>","action":"log_service"}]}
-- reply: your complete answer (line breaks OK)
+- reply: your complete answer as plain text (line breaks OK). No Markdown: no **, #, backticks or "-" bullets; the app and website show it as typed. Use short paragraphs, and 1. 2. 3. for steps.
 - suggestedFollowUps: exactly 3 concise follow-up questions ≤40 chars each
 - maintenanceUpdates: items the rider explicitly confirmed as done. Use [] when no maintenance was performed.`;
 
@@ -2272,16 +2932,14 @@ You MUST respond with a valid JSON object and nothing else — no markdown fence
       .map((m: any) => ({ role: m.role as "user" | "assistant", content: String(m.content) }));
 
     const response = await anthropic.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 1024,
+      model: "claude-sonnet-5-5",
+      max_tokens: 6000,
+      output_config: { effort: "low" },
       system: systemPrompt,
       messages: filtered,
     });
 
-    const raw =
-      response.content[0]?.type === "text"
-        ? response.content[0].text.trim()
-        : "";
+    const raw = replyText(response.content).trim();
 
     let reply = raw;
     let suggestedFollowUps: string[] = [];
@@ -2327,13 +2985,11 @@ You MUST respond with a valid JSON object and nothing else — no markdown fence
         const item = maintenanceItems.find(i => i.itemKey === update.itemKey);
         if (!item) continue;
         try {
-          await db
-            .insert(riderMaintenanceTable)
-            .values({ ...item, id: undefined as any, lastServicedAt: today, createdAt: undefined as any })
-            .onConflictDoUpdate({
-              target: [riderMaintenanceTable.riderId, riderMaintenanceTable.itemKey],
-              set: { lastServicedAt: sql`${today}` },
-            });
+          // The item is one of this rider's own rows, so update it. (rider_maintenance
+          // has no unique index on rider + key, so ON CONFLICT would be refused.)
+          await db.update(riderMaintenanceTable)
+            .set({ lastServicedAt: today })
+            .where(eq(riderMaintenanceTable.id, item.id));
           await db.insert(riderMaintenanceHistoryTable).values({
             riderId: item.riderId,
             itemKey: item.itemKey,
@@ -2346,26 +3002,28 @@ You MUST respond with a valid JSON object and nothing else — no markdown fence
       }
     }
 
-    return res.json({ reply, suggestedFollowUps, maintenanceUpdates, loggedItems });
+    // Only Rocky Mountain ATV/MC links reach the rider (lib/approvedLinks).
+    await recordRockyQuestion(riderAccountId, "mechanic_chat").catch(() => {});
+    return res.json({ reply: enforceApprovedLinks(reply), suggestedFollowUps: suggestedFollowUps.map(enforceApprovedLinks), maintenanceUpdates, loggedItems });
   } catch (err) {
     req.log.error({ err }, "Mechanic chat failed");
-    return res.status(500).json({ error: "Chat failed. Please try again." });
+    return res.status(500).json({ error: "The AI helper didn't respond. Try again in a moment." });
   }
 });
 
 // GET /rider/maintenance-check — proactive check: return Rocky message if items are due/overdue
 router.get("/rider/maintenance-check", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riders = await db
     .select({ id: ridersTable.id, firstName: ridersTable.firstName })
     .from(ridersTable)
     .where(and(
-      sql`LOWER(${ridersTable.email}) = LOWER(${account.email})`,
+      await managedRiderWhere(account),
       eq(ridersTable.aiMaintenanceSuggestions, true),
     ));
 
@@ -2417,92 +3075,41 @@ router.get("/rider/maintenance-check", requireRiderAuth, async (req, res) => {
 router.get("/rider/series", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   // Find all rider profiles linked to this account's email
   const riders = await db
     .select({ id: ridersTable.id })
     .from(ridersTable)
-    .where(sql`LOWER(${ridersTable.email}) = ${account.email}`);
+    .where(await managedRiderWhere(account));
 
   if (riders.length === 0) return res.json([]);
 
-  const riderIds = riders.map(r => r.id);
+  // ?riderId= limits the list to one of this account's riders (the app's My Season view),
+  // so a family account doesn't get another rider's series position.
+  const onlyRider = req.query.riderId != null ? Number(req.query.riderId) : null;
+  if (onlyRider != null && !riders.some(r => r.id === onlyRider)) return res.json([]);
+  const riderIds = onlyRider != null ? [onlyRider] : riders.map(r => r.id);
 
-  // Find all series_points rows for these riders (only with actual points)
-  const myPoints = await db
-    .select()
-    .from(seriesPointsTable)
-    .where(and(
-      inArray(seriesPointsTable.riderId, riderIds),
-      sql`${seriesPointsTable.totalPoints} > 0`,
-    ));
+  // Series the riders have raced in: every series of the clubs whose finished
+  // races they have results in. Places come from the official standings (the
+  // same tie-breaks and Olympic rules as the standings pages), never from the
+  // stored totals.
+  const raced = await db.selectDistinct({ clubId: eventsTable.clubId })
+    .from(raceResultsTable)
+    .innerJoin(eventsTable, eq(eventsTable.id, raceResultsTable.eventId))
+    .where(inArray(raceResultsTable.riderId, riderIds));
+  const clubIds = raced.map(r => r.clubId).filter((id): id is number => id != null);
+  if (clubIds.length === 0) return res.json([]);
+  const seriesList = await db.select().from(seriesTable).where(inArray(seriesTable.clubId, clubIds));
 
-  if (myPoints.length === 0) return res.json([]);
-
-  // Fetch series names
-  const seriesIds = [...new Set(myPoints.map(p => p.seriesId))];
-  const seriesList = await db
-    .select({ id: seriesTable.id, name: seriesTable.name })
-    .from(seriesTable)
-    .where(inArray(seriesTable.id, seriesIds));
-  const seriesNameMap = new Map(seriesList.map(s => [s.id, s.name]));
-
-  // Deduplicate: if multiple riderIds appear in same seriesId+raceClass, pick the highest-points one
-  const grouped = new Map<string, typeof myPoints[0]>();
-  for (const row of myPoints) {
-    const key = `${row.seriesId}:${row.raceClass}`;
-    const existing = grouped.get(key);
-    if (!existing || row.totalPoints > existing.totalPoints) {
-      grouped.set(key, row);
-    }
+  const entries: RiderSeriesEntry[] = [];
+  for (const series of seriesList) {
+    const { standings, eventIds } = await computeSeriesStandings(series);
+    entries.push(...riderSeriesEntries({ id: series.id, name: series.name, season: series.season ?? null, eventIds }, standings, riderIds));
   }
-
-  // For each unique series+class, compute the rider's position from all series_points
-  const result: Array<{
-    seriesId: number;
-    seriesName: string;
-    raceClass: string;
-    totalPoints: number;
-    position: number;
-  }> = [];
-
-  for (const [, myRow] of grouped) {
-    const allInClass = await db
-      .select({ riderId: seriesPointsTable.riderId, totalPoints: seriesPointsTable.totalPoints })
-      .from(seriesPointsTable)
-      .where(and(
-        eq(seriesPointsTable.seriesId, myRow.seriesId),
-        eq(seriesPointsTable.raceClass, myRow.raceClass),
-      ));
-
-    // Sort by totalPoints descending, compute positions with tie handling
-    allInClass.sort((a, b) => b.totalPoints - a.totalPoints);
-
-    let position = 1;
-    let assignedPos = 1;
-    for (let i = 0; i < allInClass.length; i++) {
-      if (i > 0 && allInClass[i].totalPoints < allInClass[i - 1].totalPoints) {
-        assignedPos = i + 1;
-      }
-      if (riderIds.includes(allInClass[i].riderId)) {
-        position = assignedPos;
-        break;
-      }
-    }
-
-    result.push({
-      seriesId: myRow.seriesId,
-      seriesName: seriesNameMap.get(myRow.seriesId) ?? `Series ${myRow.seriesId}`,
-      raceClass: myRow.raceClass,
-      totalPoints: myRow.totalPoints,
-      position,
-    });
-  }
-
-  result.sort((a, b) => a.seriesName.localeCompare(b.seriesName) || a.raceClass.localeCompare(b.raceClass));
-
-  return res.json(result);
+  // Best first: the first entry is the series the rider ranks highest in.
+  return res.json(sortRiderSeries(entries));
 });
 
 // POST /rider/mechanic-memory-update — summarize the last exchange into a memory entry
@@ -2510,7 +3117,7 @@ router.post("/rider/mechanic-memory-update", requireRiderAuth, async (req, res) 
   const { lastUserMessage, lastAssistantReply, riderContext } = req.body;
 
   if (!lastUserMessage || !lastAssistantReply) {
-    return res.status(400).json({ error: "lastUserMessage and lastAssistantReply are required" });
+    return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
   }
 
   const bikeStr = [riderContext?.bikeYear, riderContext?.bikeMake, riderContext?.bikeModel]
@@ -2521,8 +3128,10 @@ router.post("/rider/mechanic-memory-update", requireRiderAuth, async (req, res) 
 
   try {
     const response = await anthropic.messages.create({
-      model: "claude-haiku-4-5",
-      max_tokens: 120,
+      model: "claude-haiku-5-5",
+      // Room for thinking plus the one line; the prompt keeps the line short.
+      max_tokens: 2000,
+      output_config: { effort: "low" },
       system: `You are a concise memory-writer for a motorcycle mechanic AI. Summarise a single Q&A exchange into ONE short bullet line (max 25 words) that captures: the topic/problem, the advice given, and the outcome if mentioned. Format: [${today}] <summary>. Output only the bullet line — no preamble, no markdown.`,
       messages: [
         {
@@ -2532,32 +3141,31 @@ router.post("/rider/mechanic-memory-update", requireRiderAuth, async (req, res) 
       ],
     });
 
-    const memoryEntry =
-      response.content[0]?.type === "text" ? response.content[0].text.trim() : null;
+    const memoryEntry = replyText(response.content).trim() || null;
 
     return res.json({ memoryEntry });
   } catch (err) {
     req.log.error({ err }, "Memory update failed");
-    return res.status(500).json({ error: "Memory update failed" });
+    return res.status(500).json({ error: "Couldn't save that. Try again in a moment." });
   }
 });
 
 // ─── Bike Maintenance ────────────────────────────────────────────────────────
 
 // GET /rider/maintenance/:riderId — list all maintenance items for a rider
-router.get("/rider/maintenance/:riderId", async (req, res) => {
+router.get("/rider/maintenance/:riderId", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const items = await db
@@ -2570,48 +3178,45 @@ router.get("/rider/maintenance/:riderId", async (req, res) => {
 });
 
 // PUT /rider/maintenance/:riderId/:itemKey — upsert a maintenance item
-router.put("/rider/maintenance/:riderId/:itemKey", async (req, res) => {
+router.put("/rider/maintenance/:riderId/:itemKey", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const { itemName, intervalDesc, intervalDays, lastServicedAt, notes, serviceNotes, sortOrder } = req.body;
   const itemKey = req.params.itemKey;
+  if (lastServicedAt != null && lastServicedAt !== "" && !isCalendarDate(lastServicedAt)) {
+    return res.status(400).json({ error: "Enter a real date like 2026-05-21." });
+  }
 
-  const [upserted] = await db
-    .insert(riderMaintenanceTable)
-    .values({
-      riderId,
-      itemKey,
-      itemName: itemName ?? itemKey,
-      intervalDesc: intervalDesc ?? null,
-      intervalDays: typeof intervalDays === "number" ? intervalDays : null,
-      lastServicedAt: lastServicedAt ?? null,
-      notes: notes ?? null,
-      sortOrder: typeof sortOrder === "number" ? sortOrder : 0,
-    })
-    .onConflictDoUpdate({
-      target: [riderMaintenanceTable.riderId, riderMaintenanceTable.itemKey],
-      set: {
-        itemName: sql`EXCLUDED.item_name`,
-        intervalDesc: sql`EXCLUDED.interval_desc`,
-        intervalDays: sql`EXCLUDED.interval_days`,
-        lastServicedAt: sql`EXCLUDED.last_serviced_at`,
-        notes: sql`EXCLUDED.notes`,
-        sortOrder: sql`EXCLUDED.sort_order`,
-      },
-    })
+  // Update the rider's existing item, or insert it. (No unique index exists on
+  // rider_id + item_key, so ON CONFLICT can't be used.)
+  const fields = {
+    itemName: itemName ?? itemKey,
+    intervalDesc: intervalDesc ?? null,
+    intervalDays: typeof intervalDays === "number" ? intervalDays : null,
+    lastServicedAt: lastServicedAt ?? null,
+    notes: notes ?? null,
+    sortOrder: typeof sortOrder === "number" ? sortOrder : 0,
+  };
+  const [updated] = await db
+    .update(riderMaintenanceTable)
+    .set(fields)
+    .where(and(eq(riderMaintenanceTable.riderId, riderId), eq(riderMaintenanceTable.itemKey, itemKey)))
     .returning();
+  const [upserted] = updated
+    ? [updated]
+    : await db.insert(riderMaintenanceTable).values({ riderId, itemKey, ...fields }).returning();
 
   // Write a history record whenever lastServicedAt is being set.
   // Use serviceNotes (the user's per-log input) if provided; fall back to notes only when
@@ -2631,19 +3236,19 @@ router.put("/rider/maintenance/:riderId/:itemKey", async (req, res) => {
 });
 
 // DELETE /rider/maintenance/:riderId/:itemKey — remove a maintenance item
-router.delete("/rider/maintenance/:riderId/:itemKey", async (req, res) => {
+router.delete("/rider/maintenance/:riderId/:itemKey", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   await db
@@ -2659,19 +3264,19 @@ router.delete("/rider/maintenance/:riderId/:itemKey", async (req, res) => {
 });
 
 // GET /rider/maintenance/:riderId/history — list all history records for a rider
-router.get("/rider/maintenance/:riderId/history", async (req, res) => {
+router.get("/rider/maintenance/:riderId/history", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const history = await db
@@ -2684,87 +3289,109 @@ router.get("/rider/maintenance/:riderId/history", async (req, res) => {
 });
 
 // PATCH /rider/maintenance/:riderId/history/:historyId — edit notes or serviced date of a history entry
-router.patch("/rider/maintenance/:riderId/history/:historyId", async (req, res) => {
+router.patch("/rider/maintenance/:riderId/history/:historyId", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
   const historyId = parseInt(req.params.historyId, 10);
-  if (isNaN(riderId) || isNaN(historyId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(riderId) || isNaN(historyId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const [entry] = await db.select().from(riderMaintenanceHistoryTable).where(
     and(eq(riderMaintenanceHistoryTable.id, historyId), eq(riderMaintenanceHistoryTable.riderId, riderId))
   );
-  if (!entry) return res.status(404).json({ error: "Entry not found" });
+  if (!entry) return res.status(404).json({ error: "This entry couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const updates: { notes?: string | null; servicedAt?: string } = {};
   if (typeof req.body.notes !== "undefined") updates.notes = req.body.notes ?? null;
   if (typeof req.body.servicedAt === "string" && req.body.servicedAt.trim()) {
+    if (!isCalendarDate(req.body.servicedAt.trim())) return res.status(400).json({ error: "Enter a real date like 2026-05-21." });
     updates.servicedAt = req.body.servicedAt.trim();
   }
-  if (Object.keys(updates).length === 0) return res.status(400).json({ error: "Nothing to update" });
+  if (Object.keys(updates).length === 0) return res.status(400).json({ error: "Nothing was changed. Edit a field, then save." });
 
   const [updated] = await db
     .update(riderMaintenanceHistoryTable)
     .set(updates)
     .where(eq(riderMaintenanceHistoryTable.id, historyId))
     .returning();
+  await syncMaintenanceItemFromHistory(riderId, entry.itemKey);
 
   return res.json(updated);
 });
 
+// After a history entry changes or goes, the item shows its latest remaining service
+// (date and note), as when a service is logged (QA APP-PRO-X24).
+async function syncMaintenanceItemFromHistory(riderId: number, itemKey: string) {
+  const [latest] = await db.select().from(riderMaintenanceHistoryTable)
+    .where(and(eq(riderMaintenanceHistoryTable.riderId, riderId), eq(riderMaintenanceHistoryTable.itemKey, itemKey)))
+    .orderBy(desc(riderMaintenanceHistoryTable.servicedAt), desc(riderMaintenanceHistoryTable.id))
+    .limit(1);
+  await db.update(riderMaintenanceTable)
+    .set({ lastServicedAt: latest?.servicedAt ?? null, notes: latest?.notes ?? null })
+    .where(and(eq(riderMaintenanceTable.riderId, riderId), eq(riderMaintenanceTable.itemKey, itemKey)));
+}
+
 // DELETE /rider/maintenance/:riderId/history/:historyId — delete a history entry
-router.delete("/rider/maintenance/:riderId/history/:historyId", async (req, res) => {
+router.delete("/rider/maintenance/:riderId/history/:historyId", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
   const historyId = parseInt(req.params.historyId, 10);
-  if (isNaN(riderId) || isNaN(historyId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(riderId) || isNaN(historyId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
   const [entry] = await db.select().from(riderMaintenanceHistoryTable).where(
     and(eq(riderMaintenanceHistoryTable.id, historyId), eq(riderMaintenanceHistoryTable.riderId, riderId))
   );
-  if (!entry) return res.status(404).json({ error: "Entry not found" });
+  if (!entry) return res.status(404).json({ error: "This entry couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   await db.delete(riderMaintenanceHistoryTable).where(eq(riderMaintenanceHistoryTable.id, historyId));
+  await syncMaintenanceItemFromHistory(riderId, entry.itemKey);
 
   return res.json({ ok: true });
 });
 
 // POST /rider/maintenance/:riderId/ai-generate — AI-generate a maintenance schedule for the rider's bike
-router.post("/rider/maintenance/:riderId/ai-generate", async (req, res) => {
+router.post("/rider/maintenance/:riderId/ai-generate", requireRiderAuth, riderAiQuota("maintenance_plan"), async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId;
-  if (!riderAccountId) return res.status(401).json({ error: "Not authenticated" });
+  if (!riderAccountId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const riderId = parseInt(req.params.riderId, 10);
-  if (isNaN(riderId)) return res.status(400).json({ error: "Invalid rider ID" });
+  if (isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [account] = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.id, riderAccountId));
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, riderId));
-  if (!rider || !rider.email || rider.email.toLowerCase() !== account.email.toLowerCase()) {
-    return res.status(403).json({ error: "Access denied" });
+  if (!rider || !(await canManageRider(account, rider))) {
+    return res.status(403).json({ error: "This rider profile isn't on your account. Sign in with the account that owns it, or ask the owner to add you as a manager." });
   }
 
-  const bikeStr = [rider.bikeYear, rider.bikeManufacturer, rider.bikeModel].filter(Boolean).join(" ");
+  // The garage's default bike first, then the bike on the profile: the same bike
+  // the app shows in the header (lib/bike.ts riderBike), so tips match it (QA APP-PRO-X25).
+  const [garageBike] = await db.select().from(riderBikesTable)
+    .where(eq(riderBikesTable.riderId, riderId))
+    .orderBy(desc(riderBikesTable.isDefault), asc(riderBikesTable.createdAt))
+    .limit(1);
+  let bikeStr = [garageBike?.bikeYear, garageBike?.bikeManufacturer, garageBike?.bikeModel].filter(Boolean).join(" ");
+  if (!bikeStr) bikeStr = [rider.bikeYear, rider.bikeManufacturer, rider.bikeModel].filter(Boolean).join(" ");
   if (!bikeStr) return res.status(400).json({ error: "No bike on file. Add your bike make/model first." });
 
   // Optional engine hours from client — improves interval accuracy
@@ -2775,8 +3402,10 @@ router.post("/rider/maintenance/:riderId/ai-generate", async (req, res) => {
 
   try {
     const response = await anthropic.messages.create({
-      model: "claude-sonnet-4-6",
-      max_tokens: 8192,
+      model: "claude-sonnet-5-5",
+      // Thinking shares this room with the schedule.
+      max_tokens: 16000,
+      output_config: { effort: "low" },
       messages: [
         {
           role: "user",
@@ -2797,55 +3426,46 @@ Include 10–15 items tailored to this specific make and model. Common categorie
       ],
     });
 
-    const raw = response.content[0]?.type === "text" ? response.content[0].text.trim() : "";
+    const raw = replyText(response.content).trim();
     const clean = raw.replace(/^```[a-z]*\n?/i, "").replace(/\n?```$/i, "").trim();
     const items: Array<{
       itemKey: string; itemName: string; intervalDesc?: string;
       intervalDays?: number; notes?: string; sortOrder?: number;
-    }> = JSON.parse(clean);
+    }> = enforceApprovedLinksDeep(JSON.parse(clean));
 
     // Upsert all generated items into the DB (preserve lastServicedAt if already set)
     const saved = await Promise.all(
       items.map(async (item) => {
-        const [existing] = await db
-          .select({ lastServicedAt: riderMaintenanceTable.lastServicedAt })
-          .from(riderMaintenanceTable)
+        // Update the rider's item with this key, or add it. (rider_maintenance has no
+        // unique index on rider + key, so ON CONFLICT is refused; the saved service
+        // date and any older duplicate rows are left as they are.)
+        const fields = {
+          itemName: item.itemName,
+          intervalDesc: item.intervalDesc ?? null,
+          intervalDays: item.intervalDays ?? null,
+          notes: item.notes ?? null,
+          sortOrder: item.sortOrder ?? 0,
+        };
+        const [updated] = await db
+          .update(riderMaintenanceTable)
+          .set(fields)
           .where(and(
             eq(riderMaintenanceTable.riderId, riderId),
             eq(riderMaintenanceTable.itemKey, item.itemKey),
-          ));
-
-        const [row] = await db
-          .insert(riderMaintenanceTable)
-          .values({
-            riderId,
-            itemKey: item.itemKey,
-            itemName: item.itemName,
-            intervalDesc: item.intervalDesc ?? null,
-            intervalDays: item.intervalDays ?? null,
-            lastServicedAt: existing?.lastServicedAt ?? null,
-            notes: item.notes ?? null,
-            sortOrder: item.sortOrder ?? 0,
-          })
-          .onConflictDoUpdate({
-            target: [riderMaintenanceTable.riderId, riderMaintenanceTable.itemKey],
-            set: {
-              itemName: sql`EXCLUDED.item_name`,
-              intervalDesc: sql`EXCLUDED.interval_desc`,
-              intervalDays: sql`EXCLUDED.interval_days`,
-              notes: sql`EXCLUDED.notes`,
-              sortOrder: sql`EXCLUDED.sort_order`,
-            },
-          })
+          ))
           .returning();
+        const [row] = updated
+          ? [updated]
+          : await db.insert(riderMaintenanceTable).values({ riderId, itemKey: item.itemKey, ...fields, lastServicedAt: null }).returning();
         return row;
       }),
     );
 
+    await recordRockyQuestion(riderAccountId, "maintenance_plan").catch(() => {});
     return res.json(saved.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0)));
   } catch (err) {
     req.log.error({ err }, "Maintenance AI generate failed");
-    return res.status(500).json({ error: "Failed to generate maintenance schedule" });
+    return res.status(500).json({ error: "Couldn't create the maintenance schedule. Try again in a moment." });
   }
 });
 
@@ -2854,19 +3474,19 @@ Include 10–15 items tailored to this specific make and model. Common categorie
 router.get("/rider/my-organizations", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId as number;
 
-  // Find all rider profiles linked to this account (by email)
+  // Find all rider profiles this account owns or manages
   const [account] = await db
-    .select({ email: riderAccountsTable.email })
+    .select({ id: riderAccountsTable.id, email: riderAccountsTable.email })
     .from(riderAccountsTable)
     .where(eq(riderAccountsTable.id, riderAccountId));
 
-  if (!account) return res.status(401).json({ error: "Not authenticated" });
+  if (!account) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
-  // Get all riders with this email (case-insensitive to handle mixed-case stored records)
+  // Owned (email match) and managed profiles
   const linkedRiders = await db
     .select({ id: ridersTable.id })
     .from(ridersTable)
-    .where(ilike(ridersTable.email, account.email));
+    .where(await managedRiderWhere(account));
 
   if (linkedRiders.length === 0) {
     return res.json([]);
@@ -2921,11 +3541,11 @@ router.get("/rider/my-organizations", requireRiderAuth, async (req, res) => {
 router.patch("/rider/my-organizations/:clubId/notifications", requireRiderAuth, async (req, res) => {
   const riderAccountId = (req.session as any).riderAccountId as number;
   const clubId = parseInt(req.params.clubId, 10);
-  if (isNaN(clubId)) return res.status(400).json({ error: "Invalid clubId" });
+  if (isNaN(clubId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const { enabled } = req.body as { enabled?: boolean };
   if (typeof enabled !== "boolean") {
-    return res.status(400).json({ error: "enabled (boolean) is required" });
+    return res.status(400).json({ error: "Something was missing from that request. Refresh the page and try again." });
   }
 
   const [row] = await db

@@ -1,9 +1,15 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { PressableScale } from "@/components/PressableScale";
+import { PressableDim } from "@/components/PressableDim";
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { SessionLapChart, TrackProgressChart } from "@/components/PracticeCharts";
+import { fmtLapShort } from "@/lib/raceReport";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Image,
   KeyboardAvoidingView,
   Platform,
@@ -21,9 +27,15 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
+import { useScreenVisible } from "@/hooks/useVisibleInterval";
 import { useRiderAuth } from "@/context/AuthContext";
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { NoProfileLinked } from "@/components/NoProfileLinked";
+import { EmptyState } from "@/components/EmptyState";
+import { StatTile } from "@/components/RaceStats";
+import { displayDate } from "@/lib/format";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 
 const ACCENT = "#B30000";
 
@@ -39,13 +51,16 @@ function fmtLap(ms: number | null | undefined): string {
 
 function fmtDate(iso: string | null | undefined): string {
   if (!iso) return "";
-  const normalized = iso.includes("T") ? iso : iso + "T12:00:00";
-  return new Date(normalized).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return displayDate(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
 function lapDelta(ms: number, bestMs: number): string {
   if (ms <= bestMs) return "";
   return `+${((ms - bestMs) / 1000).toFixed(3)}s`;
+}
+
+function isLapEligible(lapNumber: number, raceStyle?: string | null): boolean {
+  return raceStyle !== "motocross" || lapNumber > 1;
 }
 
 function dateKey(iso: string | null | undefined): string {
@@ -56,12 +71,17 @@ function dateKey(iso: string | null | undefined): string {
 
 function dateLabel(iso: string | null | undefined): string {
   if (!iso) return "Unknown Date";
-  const normalized = iso.includes("T") ? iso : iso + "T12:00:00";
-  return new Date(normalized).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
+  return displayDate(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-function equipmentIcon(equipment: string): keyof typeof Feather.glyphMap {
-  const eq = equipment.toLowerCase();
+/** A plan the screen can draw: the AI's reply isn't checked by the server. */
+function usablePlan(p: unknown): p is WorkoutPlan {
+  return !!p && typeof p === "object" && Array.isArray((p as WorkoutPlan).phases)
+    && (p as WorkoutPlan).phases.every(ph => !!ph && typeof ph === "object");
+}
+
+function equipmentIcon(equipment: string | null | undefined): keyof typeof Feather.glyphMap {
+  const eq = (equipment ?? "").toLowerCase();
   if (eq.includes("treadmill") || eq.includes("cardio")) return "trending-up";
   if (eq.includes("pull-up") || eq.includes("chin")) return "chevron-up";
   if (eq.includes("plyo") || eq.includes("box") || eq.includes("jump")) return "zap";
@@ -88,6 +108,7 @@ interface SessionItem  {
   bestLapMs: number | null;
   leaderboard?: LeaderboardEntry[];
   startedAt?: string | null;
+  raceStyle?: string | null;
 }
 interface DateGroup    { key: string; label: string; sessions: SessionItem[] }
 interface TrackItem    { key: string; label: string; sublabel: string | null; sessions: SessionItem[]; dates: DateGroup[] }
@@ -163,14 +184,14 @@ function ChipBar({ items, selected, onSelect, colors }: {
       {items.map(item => {
         const active = item.key === selected;
         return (
-          <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} key={item.key} onPress={() => onSelect(item.key)} style={{
+          <PressableScale accessibilityState={{ selected: active }} key={item.key} onPress={() => onSelect(item.key)} style={{
             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
             backgroundColor: active ? ACCENT : colors.muted,
             borderWidth: active ? 0 : 2, borderColor: colors.outline,
           }}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#fff" : colors.foreground, fontFamily: "Roboto_700Bold" }}>{item.label}</Text>
             {item.sub ? <Text style={{ fontSize: 10, color: active ? "#fff" : colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{item.sub}</Text> : null}
-          </Pressable>
+          </PressableScale>
         );
       })}
     </ScrollView>
@@ -179,7 +200,15 @@ function ChipBar({ items, selected, onSelect, colors }: {
 
 // ─── Lap table ────────────────────────────────────────────────────────────────
 
-function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeof useColors> }) {
+function LapTable({
+  laps,
+  colors,
+  raceStyle,
+}: {
+  laps: LapEntry[];
+  colors: ReturnType<typeof useColors>;
+  raceStyle?: string | null;
+}) {
   const validLaps = laps.filter(l => (l.lapTimeMs ?? 0) > 0);
   if (validLaps.length === 0) return (
     <View style={{ padding: 24, alignItems: "center", gap: 6 }}>
@@ -187,8 +216,10 @@ function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeo
       <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>No lap times recorded yet.</Text>
     </View>
   );
-  const bestMs = Math.min(...validLaps.map(l => l.lapTimeMs!));
-  const fastestIdx = validLaps.findIndex(l => l.lapTimeMs === bestMs);
+  const eligibleLaps = validLaps.filter(l => isLapEligible(l.lapNumber, raceStyle));
+  const bestMs = eligibleLaps.length > 0
+    ? Math.min(...eligibleLaps.map(l => l.lapTimeMs!))
+    : null;
   return (
     <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, overflow: "hidden", backgroundColor: colors.cardOverlay }}><GlassBlur />
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
@@ -197,14 +228,16 @@ function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeo
         <Text style={{ width: 70, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap</Text>
       </View>
       {validLaps.map((lap, i) => {
-        const isBest = i === fastestIdx;
-        const delta  = isBest ? "" : lapDelta(lap.lapTimeMs!, bestMs);
+        const isBest = isLapEligible(lap.lapNumber, raceStyle) && bestMs != null && lap.lapTimeMs === bestMs;
+        const delta  = isLapEligible(lap.lapNumber, raceStyle) && bestMs != null && !isBest
+          ? lapDelta(lap.lapTimeMs!, bestMs)
+          : "";
         return (
           <View key={i} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < validLaps.length - 1 ? 2 : 0, borderBottomColor: colors.outline, backgroundColor: isBest ? colors.tint(ACCENT, "10") : "transparent" }}>
-            <Text style={{ width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{lap.lapNumber}</Text>
-            <Text style={{ flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "400", color: isBest ? colors.accentText : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_400Regular" }}>{fmtLap(lap.lapTimeMs)}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{lap.lapNumber}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "400", color: isBest ? colors.accentText : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_400Regular" }}>{fmtLap(lap.lapTimeMs)}</Text>
             <View style={{ width: 70, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 4 }}>
-              {isBest ? (<><Feather name="zap" size={11} color={colors.accentText} /><Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text></>) : delta ? (<Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{delta}</Text>) : null}
+              {isBest ? (<><Feather name="zap" size={11} color={colors.accentText} /><Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text></>) : delta ? (<Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{delta}</Text>) : null}
             </View>
           </View>
         );
@@ -227,15 +260,15 @@ function Leaderboard({ entries, colors }: { entries: LeaderboardEntry[]; colors:
       {entries.map((e, i) => (
         <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < entries.length - 1 ? 2 : 0, borderBottomColor: colors.outline, backgroundColor: e.isMe ? colors.tint(ACCENT, "0d") : "transparent" }}>
           <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: e.rank === 1 ? ACCENT : e.isMe ? colors.tint(ACCENT, "30") : colors.muted, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontSize: 12, fontWeight: "700", color: e.rank === 1 ? "#fff" : e.isMe ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{e.rank}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontWeight: "700", color: e.rank === 1 ? "#fff" : e.isMe ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{e.rank}</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: e.isMe ? "700" : "400", color: colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>{e.riderName}{e.isMe ? "  ★" : ""}</Text>
+            <Text style={{ fontSize: 14, fontWeight: e.isMe ? "700" : "400", color: colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>{e.riderName}{e.isMe ? " (you)" : ""}</Text>
             {e.bibNumber && <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>#{e.bibNumber}</Text>}
           </View>
           <View style={{ alignItems: "flex-end", gap: 1 }}>
-            <Text style={{ fontSize: 14, fontWeight: "600", color: e.isMe ? colors.accentText : colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_500Medium" }}>{fmtLap(e.bestLapMs)}</Text>
-            <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{e.lapCount} lap{e.lapCount !== 1 ? "s" : ""}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "600", color: e.isMe ? colors.accentText : colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_500Medium" }}>{fmtLap(e.bestLapMs)}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{e.lapCount} lap{e.lapCount !== 1 ? "s" : ""}</Text>
           </View>
         </View>
       ))}
@@ -279,7 +312,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
         />
       ) : null}
       {/* Header row — always visible */}
-      <Pressable accessibilityRole="button"
+      <PressableDim
         onPress={() => setExpanded(v => !v)}
         style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}
       >
@@ -291,7 +324,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{ex.equipment}</Text>
         </View>
         <Feather name={expanded ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
-      </Pressable>
+      </PressableDim>
 
       {/* Metrics + MX hint row — always visible */}
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 12, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
@@ -313,7 +346,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
         {ex.mxBenefit ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
             <DirtBikeIcon size={11} color={colors.accentText} />
-            <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{ex.mxBenefit}</Text>
+            <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{ex.mxBenefit}</Text>
           </View>
         ) : null}
       </View>
@@ -369,7 +402,7 @@ function DrillCard({ drill, phaseColor, colors }: {
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden" }}><GlassBlur />
-      <Pressable accessibilityRole="button" onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
+      <PressableDim onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
         <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.chipStrong, alignItems: "center", justifyContent: "center" }}>
           <Feather name="flag" size={18} color={phaseColor} />
         </View>
@@ -378,7 +411,7 @@ function DrillCard({ drill, phaseColor, colors }: {
           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{drill.trackSection}</Text>
         </View>
         <Feather name={expanded ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
-      </Pressable>
+      </PressableDim>
 
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 12, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chipStrong }}>
@@ -392,7 +425,7 @@ function DrillCard({ drill, phaseColor, colors }: {
         {drill.mxFocus ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
             <DirtBikeIcon size={11} color={colors.accentText} />
-            <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{drill.mxFocus}</Text>
+            <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{drill.mxFocus}</Text>
           </View>
         ) : null}
       </View>
@@ -461,9 +494,9 @@ function WorkoutTypeIcon({ type, size, color }: { type: WorkoutType; size: numbe
   return <MaterialCommunityIcons name="dumbbell" size={size * 1.15} color={color} />;
 }
 
-const WORKOUT_TYPE_META: Record<WorkoutType, { label: string; emoji: string; icon: keyof typeof Feather.glyphMap }> = {
-  gym:  { label: "Gym Workout",  emoji: "🏋️", icon: "activity" },
-  bike: { label: "On the Bike",  emoji: "🏁",  icon: "wind" },
+const WORKOUT_TYPE_META: Record<WorkoutType, { label: string; icon: keyof typeof Feather.glyphMap }> = {
+  gym:  { label: "Gym Workout",  icon: "activity" },
+  bike: { label: "On the Bike",  icon: "wind" },
 };
 
 // ─── Coach: Plan Screen ───────────────────────────────────────────────────────
@@ -486,9 +519,10 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
   colors: ReturnType<typeof useColors>;
   insets: ReturnType<typeof useSafeAreaInsets>;
 }) {
+  const bottomSpace = useBottomSpace();
   const typeMeta = WORKOUT_TYPE_META[workoutType];
   return (
-    <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 86 }}>
+    <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: bottomSpace }}>
       {/* Plan header */}
       <View style={{ borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge }}><GlassBlur />
         <View style={{ padding: 18, gap: 16 }}>
@@ -594,7 +628,10 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
       )}
 
       {/* New plan button */}
-      <Pressable accessibilityRole="button" onPress={onReset} style={({ pressed }) => ({ marginTop: 4, borderRadius: 999, backgroundColor: ACCENT, paddingVertical: 15, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Pressable accessibilityRole="button" onPress={() => Alert.alert("Start a new plan?", "This plan will be replaced.", [
+        { text: "Keep this plan", style: "cancel" },
+        { text: "New plan", style: "destructive", onPress: onReset },
+      ])} style={({ pressed }) => ({ marginTop: 4, borderRadius: 999, backgroundColor: ACCENT, paddingVertical: 15, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontSize: 15, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>Generate New Plan</Text>
       </Pressable>
     </ScrollView>
@@ -641,9 +678,9 @@ function LoadingScreen({ colors, insets }: { colors: ReturnType<typeof useColors
 
 // ─── Coach: Input Screen ──────────────────────────────────────────────────────
 
-const WORKOUT_TYPES: { key: WorkoutType; emoji: string; label: string }[] = [
-  { key: "gym",  emoji: "🏋️", label: "Gym Workout" },
-  { key: "bike", emoji: "🏁",  label: "On the Bike" },
+const WORKOUT_TYPES: { key: WorkoutType; icon: keyof typeof Feather.glyphMap; label: string }[] = [
+  { key: "gym",  icon: "activity", label: "Gym Workout" },
+  { key: "bike", icon: "wind", label: "On the Bike" },
 ];
 
 const DURATION_LABEL: Record<WorkoutType, string> = {
@@ -682,6 +719,7 @@ function InputScreen({ onGenerate, colors, insets }: {
   colors: ReturnType<typeof useColors>;
   insets: ReturnType<typeof useSafeAreaInsets>;
 }) {
+  const bottomSpace = useBottomSpace();
   const [goal, setGoal]               = useState("");
   const [duration, setDuration]       = useState<number | null>(null);
   const [workoutType, setWorkoutType] = useState<WorkoutType | null>(null);
@@ -709,7 +747,7 @@ function InputScreen({ onGenerate, colors, insets }: {
 
   return (
     <KeyboardAvoidingView behavior={Platform.OS === "ios" ? "padding" : undefined} style={{ flex: 1 }}>
-      <ScrollView contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: insets.bottom + 86 }}>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: bottomSpace }}>
         {/* Hero */}
         <View style={{ alignItems: "center", gap: 8, paddingTop: 8 }}>
           <View style={{ width: 64, height: 64, borderRadius: 32, ...colors.tintFill(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
@@ -719,7 +757,7 @@ function InputScreen({ onGenerate, colors, insets }: {
             MX Training Coach
           </Text>
           <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 }}>
-            AI-powered workouts built exclusively for{"\n"}Supercross and Motocross racers
+            AI-powered workouts built exclusively for Supercross and Motocross racers
           </Text>
         </View>
 
@@ -857,6 +895,7 @@ function InputScreen({ onGenerate, colors, insets }: {
 export default function TrainScreen() {
   const colors  = useColors();
   const insets  = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const router  = useRouter();
   const { isAuthenticated, isLoading: authLoading, activeProfiles, riderFetch, account } = useRiderAuth();
 
@@ -865,7 +904,7 @@ export default function TrainScreen() {
 
   // ── Track data ───────────────────────────────────────────────────────────────
   const [tracks, setTracks]             = useState<TrackItem[]>([]);
-  const [trackLoading, setTrackLoading] = useState(false);
+  const [trackLoading, setTrackLoading] = useState(() => activeProfiles.length > 0);
   const [refreshing, setRefreshing]     = useState(false);
   const [trackError, setTrackError]     = useState<string | null>(null);
   const [selectedTrack, setSelectedTrack]     = useState<string | null>(null);
@@ -910,6 +949,11 @@ export default function TrainScreen() {
         const raw = await AsyncStorage.getItem(planStorageKey!);
         if (raw) {
           const saved = JSON.parse(raw);
+          // A saved plan the screen can't draw would crash this tab on every visit: drop it.
+          if (!usablePlan(saved && typeof saved === "object" && "plan" in saved ? saved.plan : saved)) {
+            await AsyncStorage.removeItem(planStorageKey!).catch(() => {});
+            return;
+          }
           // Support new format { plan, workoutType } and old format (raw WorkoutPlan)
           if (saved && typeof saved === "object" && "plan" in saved) {
             setPlan(saved.plan as WorkoutPlan);
@@ -948,6 +992,8 @@ export default function TrainScreen() {
         riderFetch(`/api/rider/profiles/${profile.id}/practice`),
         riderFetch(`/api/rider/profiles/${profile.id}/event-practice`),
       ]));
+      // Nothing came back at all (server trouble, signed out): that isn't "no laps yet".
+      if (responses.every(r => !r.ok)) throw new Error("practice load failed");
       const built: TrackItem[] = [];
       const isMultiProfile = activeProfiles.length > 1;
 
@@ -966,9 +1012,10 @@ export default function TrainScreen() {
               status: s.status,
               riderId: profile.id,
               myLaps: (s.myLaps ?? []).sort((a: LapEntry, b: LapEntry) => a.lapNumber - b.lapNumber),
-              bestLapMs: s.myLaps?.length ? (() => { const v = (s.myLaps as LapEntry[]).filter(l => (l.lapTimeMs ?? 0) > 0); return v.length ? Math.min(...v.map(l => l.lapTimeMs!)) : null; })() : null,
+              bestLapMs: s.myLaps?.length ? (() => { const v = (s.myLaps as LapEntry[]).filter(l => isLapEligible(l.lapNumber, ev.raceStyle) && (l.lapTimeMs ?? 0) > 0); return v.length ? Math.min(...v.map(l => l.lapTimeMs!)) : null; })() : null,
               leaderboard: s.leaderboard ?? [],
               startedAt: ev.eventDate ?? null,
+              raceStyle: ev.raceStyle ?? null,
             }));
             if (sessions.length === 0) continue;
             // Events: single date group keyed by event date
@@ -1003,7 +1050,7 @@ export default function TrainScreen() {
                   riderId: profile.id,
                   practiceSessionId: Number(s.sessionId),
                   myLaps: (s.laps ?? []).sort((a: LapEntry, b: LapEntry) => a.lapNumber - b.lapNumber),
-                  bestLapMs: s.bestLapMs ?? null,
+                  bestLapMs: s.laps?.length ? (() => { const v = (s.laps as LapEntry[]).filter(l => (l.lapTimeMs ?? 0) > 0); return v.length ? Math.min(...v.map(l => l.lapTimeMs!)) : null; })() : null,
                   leaderboard: undefined,
                   startedAt: s.startedAt ?? null,
                 }))
@@ -1083,7 +1130,9 @@ export default function TrainScreen() {
   }, [loadData]);
 
   // ── Coach generation ──────────────────────────────────────────────────────────
+  const lastRequest = useRef<{ goal: string; duration: number; workoutType: WorkoutType } | null>(null);
   const handleGenerate = useCallback(async (goal: string, duration: number, workoutType: WorkoutType) => {
+    lastRequest.current = { goal, duration, workoutType };
     setCoachState("loading");
     setCoachError(null);
     try {
@@ -1094,9 +1143,10 @@ export default function TrainScreen() {
       });
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
-        throw new Error((err as any).error ?? "Failed to generate plan");
+        throw new Error((err as any).error ?? "Couldn't create a plan");
       }
       const data: WorkoutPlan = await res.json();
+      if (!usablePlan(data)) throw new Error("The plan didn't come through properly. Try again.");
       setPlan(data);
       setSavedWorkoutType(workoutType);
       setCoachState("plan");
@@ -1104,7 +1154,7 @@ export default function TrainScreen() {
         AsyncStorage.setItem(planStorageKey, JSON.stringify({ plan: data, workoutType })).catch(() => {});
       }
     } catch (e: any) {
-      setCoachError(e?.message ?? "Something went wrong. Please try again.");
+      setCoachError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e?.message ?? "Couldn't create your plan. Try again in a moment."));
       setCoachState("error");
     }
   }, [riderFetch, planStorageKey]);
@@ -1138,6 +1188,10 @@ export default function TrainScreen() {
     if (date?.sessions.length) setSelectedSession(date.sessions[0].key);
   }, [currentTrack]);
 
+  // Live laps are only fetched while this tab is the one on screen.
+  // Also paused while the app is in the background; polls again at once on return.
+  const focused = useScreenVisible();
+
   // ── Poll for live lap updates when an open-practice session is in progress ──
   useEffect(() => {
     let cancelled = false;
@@ -1146,10 +1200,14 @@ export default function TrainScreen() {
     pbAnim.setValue(0);
     if (pbTimerRef.current) clearTimeout(pbTimerRef.current);
 
-    const isLive = currentSession?.status === "in_progress";
+    // A session nobody ended stays "in progress" forever: only one started in the
+    // last 12 hours is treated as live (it used to be polled every 3 s for good).
+    const startedMs = currentSession?.startedAt ? Date.parse(currentSession.startedAt) : NaN;
+    const recent = !Number.isFinite(startedMs) || Date.now() - startedMs < 12 * 3_600_000;
+    const isLive = currentSession?.status === "in_progress" && recent;
     const sessionId = currentSession?.practiceSessionId;
     const riderId = currentSession?.riderId;
-    if (!isLive || sessionId == null || riderId == null) return;
+    if (!isLive || !focused || sessionId == null || riderId == null) return;
 
     // Baseline: best lap across all other sessions on the same track
     const otherSessions = (currentTrack?.sessions ?? []).filter(s => s.key !== currentSession.key);
@@ -1173,7 +1231,10 @@ export default function TrainScreen() {
           .sort((a, b) => a.lapNumber - b.lapNumber);
         setLiveLaps(laps);
 
-        const newBest = laps.length ? Math.min(...laps.map(l => l.lapTimeMs!)) : null;
+        const eligibleLaps = laps.filter(l => isLapEligible(l.lapNumber, currentSession?.raceStyle));
+        const newBest = eligibleLaps.length
+          ? Math.min(...eligibleLaps.map(l => l.lapTimeMs!))
+          : null;
 
         if (isFirstPollRef.current) {
           isFirstPollRef.current = false;
@@ -1213,6 +1274,7 @@ export default function TrainScreen() {
       if (pbTimerRef.current) clearTimeout(pbTimerRef.current);
     };
   }, [
+    focused,
     currentSession?.key,
     currentSession?.status,
     currentSession?.riderId,
@@ -1232,14 +1294,11 @@ export default function TrainScreen() {
     container: { flex: 1, backgroundColor: colors.ground },
     header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 14 },
-    statBox:   { flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12, alignItems: "center" },
-    statValue: { fontSize: 18, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" },
-    statLabel: { fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 },
     segControl: { flexDirection: "row", margin: 16, borderRadius: 999, backgroundColor: colors.control, padding: 3 },
     segBtn:    { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: "center" },
     pickerRow: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     pickerLabel: { fontSize: 10, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, paddingHorizontal: 16, marginBottom: 6 },
-    footer:    { height: insets.bottom + 86 },
+    footer:    { height: bottomSpace },
   });
 
   if (authLoading) {
@@ -1252,21 +1311,15 @@ export default function TrainScreen() {
         <Feather name="activity" size={48} color={colors.onGroundMuted} />
         <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Your training lives here</Text>
         <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>Sign in to see your practice sessions and lap times.</Text>
-        <Pressable accessibilityRole="button" style={{ marginTop: 12, backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
+        <PressableScale style={{ marginTop: 12, backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
           <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Sign In</Text>
-        </Pressable>
+        </PressableScale>
       </View>
     );
   }
 
   if (!primaryProfile) {
-    return (
-      <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 }]}>
-        <Feather name="user-x" size={40} color={colors.onGroundMuted} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No rider profile linked</Text>
-        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>Register for an event using this email to link your rider profile.</Text>
-      </View>
-    );
+    return <NoProfileLinked />;
   }
 
   return (
@@ -1280,19 +1333,19 @@ export default function TrainScreen() {
           <MaterialCommunityIcons name="run" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
         </View>
 
-        {/* Segmented control: Track | Coach */}
+        {/* Segmented control: Laps (practice lap sessions) | Workouts (AI training plan) */}
         <View style={[styles.segControl, { marginTop: 14, marginHorizontal: 0 }]}>
           {(["track", "coach"] as TabMode[]).map(mode => {
             const active = tabMode === mode;
             return (
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} key={mode} onPress={() => setTabMode(mode)} style={[styles.segBtn, { backgroundColor: active ? colors.background : "transparent" }]}>
+              <PressableScale key={mode} onPress={() => setTabMode(mode)} accessibilityRole="tab" accessibilityState={{ selected: active }} style={[styles.segBtn, { backgroundColor: active ? colors.background : "transparent" }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                   <Feather name={mode === "track" ? "activity" : "cpu"} size={13} color={active ? colors.accentText : colors.onControlMuted} />
                   <Text style={{ fontSize: 13, fontWeight: "700", color: active ? colors.accentText : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
-                    {mode === "track" ? "Track" : "Train"}
+                    {mode === "track" ? "Laps" : "Workouts"}
                   </Text>
                 </View>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -1300,18 +1353,9 @@ export default function TrainScreen() {
         {/* Track-mode stats (only shown in track mode) */}
         {tabMode === "track" && (
           <View style={styles.statsRow}>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{displaySessions.length}</Text>
-              <Text style={styles.statLabel}>Sessions</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{totalLaps}</Text>
-              <Text style={styles.statLabel}>Total Laps</Text>
-            </View>
-            <View style={styles.statBox}>
-              <Text style={styles.statValue}>{fmtLap(overallBest)}</Text>
-              <Text style={styles.statLabel}>Best Ever</Text>
-            </View>
+            <StatTile value={displaySessions.length} label="Sessions" />
+            <StatTile value={totalLaps} label="Total Laps" />
+            <StatTile value={fmtLapShort(overallBest)} label="Best Ever" highlight />
           </View>
         )}
       </View>
@@ -1319,41 +1363,49 @@ export default function TrainScreen() {
       {/* ── Track mode ── */}
       {tabMode === "track" && (
         <>
-          {tracks.length > 0 && (
-            <View style={styles.pickerRow}>
-              <Text style={styles.pickerLabel}>Track</Text>
-              <ChipBar items={tracks.map(t => ({ key: t.key, label: t.label, sub: t.sublabel }))} selected={selectedTrack} onSelect={handleTrackSelect} colors={colors} />
-            </View>
-          )}
-          {currentTrack && currentTrack.dates.length > 1 && (
-            <View style={styles.pickerRow}>
-              <Text style={styles.pickerLabel}>Date</Text>
-              <ChipBar items={currentTrack.dates.map(d => ({ key: d.key, label: d.label }))} selected={selectedDate} onSelect={handleDateSelect} colors={colors} />
-            </View>
-          )}
-          {currentDate && currentDate.sessions.length > 1 && (
-            <View style={[styles.pickerRow, { borderBottomWidth: 2 }]}>
-              <Text style={styles.pickerLabel}>Session</Text>
-              <ChipBar items={currentDate.sessions.map(s => ({ key: s.key, label: s.label }))} selected={selectedSession} onSelect={setSelectedSession} colors={colors} />
-            </View>
-          )}
-          <ScrollView
+          <ScrollView keyboardShouldPersistTaps="handled"
             refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
-            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 16, gap: 16, paddingBottom: insets.bottom + 86 }}
+            contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 0, gap: 16, paddingBottom: bottomSpace }}
           >
+            {/* Track, date and session pickers scroll with the content, leaving room for the charts. */}
+            <View style={{ marginHorizontal: -16 }}>
+            {tracks.length > 0 && (
+              <View style={styles.pickerRow}>
+                <Text style={styles.pickerLabel}>Track</Text>
+                <ChipBar items={tracks.map(t => ({ key: t.key, label: t.label, sub: t.sublabel }))} selected={selectedTrack} onSelect={handleTrackSelect} colors={colors} />
+              </View>
+            )}
+            {currentTrack && currentTrack.dates.length > 1 && (
+              <View style={styles.pickerRow}>
+                <Text style={styles.pickerLabel}>Date</Text>
+                <ChipBar items={currentTrack.dates.map(d => ({ key: d.key, label: d.label }))} selected={selectedDate} onSelect={handleDateSelect} colors={colors} />
+              </View>
+            )}
+            {currentDate && currentDate.sessions.length > 1 && (
+              <View style={[styles.pickerRow, { borderBottomWidth: 2 }]}>
+                <Text style={styles.pickerLabel}>Session</Text>
+                <ChipBar items={currentDate.sessions.map(s => ({ key: s.key, label: s.label }))} selected={selectedSession} onSelect={setSelectedSession} colors={colors} />
+              </View>
+            )}
+            </View>
             {trackLoading && !refreshing ? (
               <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.onGround} /></View>
             ) : trackError ? (
               <View style={{ padding: 32, alignItems: "center", gap: 8 }}>
                 <Feather name="alert-circle" size={32} color={colors.onGroundMuted} />
                 <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{trackError}</Text>
+                <PressableDim onPress={() => void loadData()} hitSlop={10} style={{ paddingVertical: 6, paddingHorizontal: 12 }}>
+                  <Text style={{ fontSize: 14, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Try again</Text>
+                </PressableDim>
               </View>
             ) : tracks.length === 0 ? (
-              <View style={{ paddingTop: 48, alignItems: "center", gap: 10 }}>
-                <Feather name="activity" size={40} color={colors.onGroundMuted} />
-                <Text style={{ fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No practice sessions yet</Text>
-                <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>Practice lap times from events or standalone sessions will appear here.</Text>
-              </View>
+              <EmptyState
+                icon="activity"
+                title="Get on the clock"
+                message="Lap times from practice at events and timed practice days show up here, with your best laps highlighted."
+                primary={{ label: "Get a training plan", icon: "cpu", onPress: () => setTabMode("coach") }}
+                secondary={{ label: "Find a race", onPress: () => router.push("/(tabs)/my-races?filter=near_me" as any) }}
+              />
             ) : !currentSession ? (
               <View style={{ paddingTop: 48, alignItems: "center", gap: 8 }}>
                 <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>Select a session above</Text>
@@ -1363,7 +1415,12 @@ export default function TrainScreen() {
                 {/* Session summary — use live laps when polling is active */}
                 {(() => {
                   const displayLaps = liveLaps ?? currentSession.myLaps.filter(l => (l.lapTimeMs ?? 0) > 0);
-                  const displayBest = displayLaps.length ? Math.min(...displayLaps.map(l => l.lapTimeMs!)) : currentSession.bestLapMs;
+                  const eligibleDisplayLaps = displayLaps.filter(l =>
+                    isLapEligible(l.lapNumber, currentSession.raceStyle)
+                  );
+                  const displayBest = eligibleDisplayLaps.length
+                    ? Math.min(...eligibleDisplayLaps.map(l => l.lapTimeMs!))
+                    : null;
                   const lapCount    = displayLaps.length;
                   return (
                     <Animated.View style={{
@@ -1399,23 +1456,30 @@ export default function TrainScreen() {
                                 transform: [{ scale: pbAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1.08, 1] }) }],
                               }}>
                                 <Feather name="zap" size={11} color="#713f12" />
-                                <Text style={{ fontSize: 11, fontWeight: "800", color: "#713f12", fontFamily: "Roboto_700Bold" }}>Personal Best!</Text>
+                                <Text style={{ fontSize: 11, fontWeight: "800", color: "#713f12", fontFamily: "Roboto_700Bold" }}>Personal best!</Text>
                               </Animated.View>
                             )}
                           </View>
                         </View>
                         <View style={{ alignItems: "flex-end", gap: 2 }}>
-                          <Text style={{ fontSize: 24, fontWeight: "800", color: pbFlash ? "#ca8a04" : colors.accentText, fontFamily: "Barlow_600SemiBold" }}>{fmtLap(displayBest)}</Text>
+                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 24, fontWeight: "800", color: pbFlash ? "#ca8a04" : colors.accentText, fontFamily: "Barlow_600SemiBold" }}>{fmtLap(displayBest)}</Text>
                           <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.5 }}>Best Lap</Text>
-                          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{lapCount} laps</Text>
+                          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{lapCount} {lapCount === 1 ? "lap" : "laps"}</Text>
                         </View>
                       </View>
                     </Animated.View>
                   );
                 })()}
+                {/* Charts: this session's laps, then best and average per session at this track. */}
+                <SessionLapChart laps={liveLaps ?? currentSession.myLaps} raceStyle={currentSession.raceStyle} />
+                {currentTrack && <TrackProgressChart sessions={currentTrack.sessions} trackLabel={currentTrack.label} />}
                 <View>
                   <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8 }}>Lap Times</Text>
-                  <LapTable laps={liveLaps ?? currentSession.myLaps} colors={colors} />
+                  <LapTable
+                    laps={liveLaps ?? currentSession.myLaps}
+                    colors={colors}
+                    raceStyle={currentSession.raceStyle}
+                  />
                 </View>
                 {currentSession.leaderboard && currentSession.leaderboard.length > 0 && (
                   <View>
@@ -1444,11 +1508,14 @@ export default function TrainScreen() {
           {coachState === "error" && (
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 16 }}>
               <Feather name="alert-circle" size={40} color={colors.onGroundAccent} />
-              <Text style={{ fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Couldn't Generate Plan</Text>
+              <Text style={{ fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Couldn't create your plan</Text>
               <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>{coachError}</Text>
-              <Pressable accessibilityRole="button" onPress={() => setCoachState("input")} style={{ backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }}>
-                <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Try Again</Text>
-              </Pressable>
+              <PressableScale onPress={() => { const r = lastRequest.current; if (r) void handleGenerate(r.goal, r.duration, r.workoutType); else setCoachState("input"); }} style={{ backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }}>
+                <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Try again</Text>
+              </PressableScale>
+              <PressableDim onPress={() => setCoachState("input")} hitSlop={10}>
+                <Text style={{ color: colors.onGroundAccent, fontSize: 14, fontFamily: "Roboto_700Bold" }}>Change my goal</Text>
+              </PressableDim>
             </View>
           )}
         </>

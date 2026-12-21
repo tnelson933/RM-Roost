@@ -1,24 +1,19 @@
 import { Router } from "express";
+import { storedSecret } from "../lib/accountSecurity";
 import crypto from "crypto";
 import { db } from "@workspace/db";
-import { clubsTable, usersTable, passwordSetupTokensTable, practiceSessionsTable, practiceCrossingsTable, discountCategoriesTable, eventsTable, seriesTable, compCodesTable, pointsTablesTable, clubSettingsTable } from "@workspace/db";
+import { clubsTable, usersTable, passwordSetupTokensTable, practiceSessionsTable, discountCategoriesTable, eventsTable, seriesTable, compCodesTable, pointsTablesTable, clubSettingsTable } from "@workspace/db";
 import { eq } from "drizzle-orm";
 import { sendSetupEmail } from "../lib/email";
+import { getAppUrl } from "../lib/appUrl";
 
 const router = Router();
 
-function getAppUrl(): string {
-  if (process.env.APP_URL) return process.env.APP_URL;
-  const domains = process.env.REPLIT_DOMAINS;
-  if (domains) return `https://${domains.split(",")[0]}`;
-  return "http://localhost:80";
-}
-
 async function requireAdmin(req: any, res: any, next: any) {
   const userId = (req.session as any)?.userId;
-  if (!userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   const [user] = await db.select().from(usersTable).where(eq(usersTable.id, userId));
-  if (!user || user.role !== "super_admin") return res.status(403).json({ error: "Forbidden: super_admin only" });
+  if (!user || user.role !== "super_admin") return res.status(403).json({ error: "Only RM Roost admins can do this." });
   next();
 }
 
@@ -66,13 +61,14 @@ router.get("/clubs", async (req, res) => {
   );
 });
 
-router.post("/clubs", async (req, res) => {
+// Creating clubs (and their organizer invites) is a platform-admin action.
+router.post("/clubs", requireAdmin, async (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const { name, state, contactEmail, contactPhone, logoUrl, website, description, organizerName, organizerEmail } = req.body;
-  if (!name || !state) return res.status(400).json({ error: "name and state required" });
-  if (!organizerName || !organizerEmail) return res.status(400).json({ error: "organizerName and organizerEmail are required" });
+  if (!name || !state) return res.status(400).json({ error: "Enter a name and choose a state." });
+  if (!organizerName || !organizerEmail) return res.status(400).json({ error: "Enter the organizer's name and email address." });
 
   const [club] = await db
     .insert(clubsTable)
@@ -105,7 +101,7 @@ router.post("/clubs", async (req, res) => {
 
       const token = crypto.randomBytes(32).toString("hex");
       const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-      await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token, expiresAt });
+      await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token: storedSecret(token), expiresAt });
 
       const emailResult = await sendSetupEmail({
         to: newUser.email,
@@ -116,7 +112,7 @@ router.post("/clubs", async (req, res) => {
       });
 
       emailSent = emailResult.ok;
-      setupUrl = (emailResult as any).setupUrl ?? `${getAppUrl()}/setup-account?token=${token}`;
+      setupUrl = emailResult.ok ? undefined : (emailResult as any).setupUrl;
       organizer = { id: newUser.id, name: newUser.name, email: newUser.email, hasPassword: false };
     } else {
       // User already exists — link them to this club
@@ -125,6 +121,10 @@ router.post("/clubs", async (req, res) => {
       const [requester] = await db.select({ role: usersTable.role }).from(usersTable).where(eq(usersTable.id, requesterId));
       const isSuperAdmin = requester?.role === "super_admin";
 
+      // Never silently turn an RM Roost admin into a club organizer (audit S-21).
+      if (existingUser.role === "super_admin") {
+        return res.status(409).json({ error: `${trimmedEmail} is an RM Roost admin account. Use a different email for the club organizer.` });
+      }
       if (existingUser.clubId && existingUser.clubId !== club.id && !isSuperAdmin) {
         return res.status(409).json({ error: `A user with email ${trimmedEmail} already belongs to another club.` });
       }
@@ -137,10 +137,10 @@ router.post("/clubs", async (req, res) => {
         const token = crypto.randomBytes(32).toString("hex");
         const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
         await db.delete(passwordSetupTokensTable).where(eq(passwordSetupTokensTable.userId, existingUser.id));
-        await db.insert(passwordSetupTokensTable).values({ userId: existingUser.id, token, expiresAt });
+        await db.insert(passwordSetupTokensTable).values({ userId: existingUser.id, token: storedSecret(token), expiresAt });
         const emailResult = await sendSetupEmail({ to: existingUser.email, name: existingUser.name, token, appUrl: getAppUrl(), isNew: false });
         emailSent = emailResult.ok;
-        setupUrl = (emailResult as any).setupUrl ?? `${getAppUrl()}/setup-account?token=${token}`;
+        setupUrl = emailResult.ok ? undefined : (emailResult as any).setupUrl;
       }
       organizer = { id: existingUser.id, name: existingUser.name, email: existingUser.email, hasPassword: !!existingUser.passwordHash };
     }
@@ -158,9 +158,9 @@ router.post("/clubs", async (req, res) => {
 router.get("/clubs/:clubId", async (req, res) => {
   const id = Number(req.params.clubId);
   const staffCId: number | null = typeof (res as any).locals?.staffClubId === "number" ? (res as any).locals.staffClubId : null;
-  if (staffCId !== null && staffCId !== id) return res.status(403).json({ error: "Forbidden" });
+  if (staffCId !== null && staffCId !== id) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   const clubs = await db.select().from(clubsTable).where(eq(clubsTable.id, id));
-  if (!clubs[0]) return res.status(404).json({ error: "Not found" });
+  if (!clubs[0]) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   const c = clubs[0];
   return res.json({ ...c, createdAt: c.createdAt.toISOString() });
 });
@@ -168,7 +168,7 @@ router.get("/clubs/:clubId", async (req, res) => {
 router.delete("/clubs/:clubId", requireAdmin, async (req, res) => {
   const id = Number(req.params.clubId);
   const [club] = await db.select().from(clubsTable).where(eq(clubsTable.id, id));
-  if (!club) return res.status(404).json({ error: "Not found" });
+  if (!club) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   // Block deletion if the club has any events — too much cascading data
   const events = await db.select({ id: eventsTable.id }).from(eventsTable).where(eq(eventsTable.clubId, id));
@@ -201,8 +201,8 @@ router.delete("/clubs/:clubId", requireAdmin, async (req, res) => {
 router.patch("/clubs/:clubId", async (req, res) => {
   const id = Number(req.params.clubId);
   const staffCId: number | null = typeof (res as any).locals?.staffClubId === "number" ? (res as any).locals.staffClubId : null;
-  if (staffCId !== null && staffCId !== id) return res.status(403).json({ error: "Forbidden" });
-  if (!req.session || !(req.session as any).userId) return res.status(401).json({ error: "Unauthorized" });
+  if (staffCId !== null && staffCId !== id) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  if (!req.session || !(req.session as any).userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const { name, state, contactEmail, contactPhone, logoUrl, website, description, autoDnfEnabled, autoDnfThreshold, active, organizerName, organizerEmail } = req.body;
   const updates: Record<string, unknown> = {};
@@ -222,7 +222,7 @@ router.patch("/clubs/:clubId", async (req, res) => {
   if (active !== undefined && sessionUser?.role === "super_admin") updates.active = !!active;
 
   const [updated] = await db.update(clubsTable).set(updates as any).where(eq(clubsTable.id, id)).returning();
-  if (!updated) return res.status(404).json({ error: "Not found" });
+  if (!updated) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   // Add organizer if none exists yet and fields were provided
   let organizer: { id: number; name: string; email: string; hasPassword: boolean } | null = null;
@@ -247,14 +247,18 @@ router.patch("/clubs/:clubId", async (req, res) => {
           .returning();
         const token = crypto.randomBytes(32).toString("hex");
         const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
-        await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token, expiresAt });
+        await db.insert(passwordSetupTokensTable).values({ userId: newUser.id, token: storedSecret(token), expiresAt });
         const emailResult = await sendSetupEmail({ to: newUser.email, name: newUser.name, token, appUrl: getAppUrl(), isNew: true });
         emailSent = emailResult.ok;
-        setupUrl = (emailResult as any).setupUrl ?? `${getAppUrl()}/setup-account?token=${token}`;
+        setupUrl = emailResult.ok ? undefined : (emailResult as any).setupUrl;
         organizer = { id: newUser.id, name: newUser.name, email: newUser.email, hasPassword: false };
       } else {
         // User already exists — link them to this club
         const isSuperAdmin = sessionUser?.role === "super_admin";
+        // Never silently turn an RM Roost admin into a club organizer (audit S-21).
+        if (emailMatch.role === "super_admin") {
+          return res.status(409).json({ error: `${trimmedEmail} is an RM Roost admin account. Use a different email for the club organizer.` });
+        }
         if (emailMatch.clubId && emailMatch.clubId !== id && !isSuperAdmin) {
           return res.status(409).json({ error: `A user with email ${trimmedEmail} already belongs to another club.` });
         }
@@ -266,10 +270,10 @@ router.patch("/clubs/:clubId", async (req, res) => {
           const token = crypto.randomBytes(32).toString("hex");
           const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000);
           await db.delete(passwordSetupTokensTable).where(eq(passwordSetupTokensTable.userId, emailMatch.id));
-          await db.insert(passwordSetupTokensTable).values({ userId: emailMatch.id, token, expiresAt });
+          await db.insert(passwordSetupTokensTable).values({ userId: emailMatch.id, token: storedSecret(token), expiresAt });
           const emailResult = await sendSetupEmail({ to: emailMatch.email, name: emailMatch.name, token, appUrl: getAppUrl(), isNew: false });
           emailSent = emailResult.ok;
-          setupUrl = (emailResult as any).setupUrl ?? `${getAppUrl()}/setup-account?token=${token}`;
+          setupUrl = emailResult.ok ? undefined : (emailResult as any).setupUrl;
         }
         organizer = { id: emailMatch.id, name: emailMatch.name, email: emailMatch.email, hasPassword: !!emailMatch.passwordHash };
       }

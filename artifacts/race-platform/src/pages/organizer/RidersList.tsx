@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { activateOnKey } from "@/lib/activateOnKey";
 import { StateSelect } from "@/components/ui/StateSelect";
-import { Link } from "wouter";
+import { useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
 import { useListRiders, useCreateRider, getListRidersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -16,6 +17,7 @@ import { zodResolver } from "@/lib/zodResolver";
 import { z } from "zod";
 import { useToast } from "@/hooks/use-toast";
 import { Users, Search, Plus, ChevronRight, Tag, Download, FileSpreadsheet, FileText, File, ArrowUp, ArrowDown, ArrowUpDown } from "lucide-react";
+import { TableRowsSkeleton } from "@/components/PageSkeleton";
 
 const createRiderSchema = z.object({
   firstName: z.string().min(1, "First name is required"),
@@ -49,14 +51,22 @@ type ExportRider = {
   amaNumber?: string | null;
   rfidNumber?: string | null;
   mylapsTransponderId?: string | null;
+  /** Every RM TrackR / sticker the rider owns (several per rider). */
+  transponders?: Array<{ number: string; kind: string }>;
   sponsors?: string | null;
   dateOfBirth?: string | null;
   emergencyContact?: string | null;
   emergencyPhone?: string | null;
 };
 
-type SortKey = "name" | "bib" | "cityState" | "bike" | "ama" | "rfid" | "mylaps";
+type SortKey = "name" | "bib" | "cityState" | "bike" | "ama" | "rfid" | "transponder";
 type SortDir = "asc" | "desc";
+
+/** All of a rider's numbers of one kind (they may own one per bike), falling back to the single field. */
+function numbersOf(r: { transponders?: Array<{ number: string; kind: string }> }, kind: "trackr" | "rfid", fallback: string | null | undefined): string[] {
+  const listed = (r.transponders ?? []).filter((t) => t.kind === kind).map((t) => t.number);
+  return listed.length ? listed : fallback ? [fallback] : [];
+}
 
 function toExportRows(riders: ExportRider[]) {
   return riders.map((r) => ({
@@ -70,8 +80,8 @@ function toExportRows(riders: ExportRider[]) {
     ZIP: r.zip ?? "",
     "Bike Manufacturer": r.bikeManufacturer ?? "",
     "AMA #": r.amaNumber ?? "",
-    "RFID Sticker #": r.rfidNumber ?? "",
-    "Active Timing Transponder #": r.mylapsTransponderId ?? "",
+    "RFID Sticker #": numbersOf(r, "rfid", r.rfidNumber).join("; "),
+    "RM TrackR Transponder #": numbersOf(r, "trackr", r.mylapsTransponderId).join("; "),
     Sponsors: r.sponsors ?? "",
     Email: r.email ?? "",
     Phone: r.phone ?? "",
@@ -112,7 +122,7 @@ async function exportPDF(riders: ExportRider[]) {
   doc.setFontSize(14);
   doc.text("Rider Database", 14, 16);
   doc.setFontSize(9);
-  doc.text(`Exported ${new Date().toLocaleDateString()}`, 14, 22);
+  doc.text(`Exported ${new Date().toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`, 14, 22);
 
   const rows = toExportRows(riders);
   const headers = Object.keys(rows[0]);
@@ -129,8 +139,8 @@ async function exportPDF(riders: ExportRider[]) {
 function SortIcon({ col, sortKey, sortDir }: { col: SortKey; sortKey: SortKey; sortDir: SortDir }) {
   if (col !== sortKey) return <ArrowUpDown size={13} className="ml-1 opacity-30 shrink-0" />;
   return sortDir === "asc"
-    ? <ArrowUp size={13} className="ml-1 text-primary shrink-0" />
-    : <ArrowDown size={13} className="ml-1 text-primary shrink-0" />;
+    ? <ArrowUp size={13} className="ml-1 text-current shrink-0" />
+    : <ArrowDown size={13} className="ml-1 text-current shrink-0" />;
 }
 
 function sortRiders<T extends ExportRider>(riders: T[], key: SortKey, dir: SortDir): T[] {
@@ -176,7 +186,7 @@ function sortRiders<T extends ExportRider>(riders: T[], key: SortKey, dir: SortD
         const hasB = b.rfidNumber ? 1 : 0;
         return (hasA - hasB) * d;
       }
-      case "mylaps":
+      case "transponder":
         return nullLast(
           ((a as any).mylapsTransponderId ?? "").toLowerCase(),
           ((b as any).mylapsTransponderId ?? "").toLowerCase(),
@@ -193,6 +203,7 @@ export default function RidersList() {
   const clubId = user?.clubId ?? null;
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [, navigate] = useLocation();
 
   const [search, setSearch] = useState("");
   const [isAddOpen, setIsAddOpen] = useState(false);
@@ -210,11 +221,11 @@ export default function RidersList() {
 
   const trimmedSearch = search.trim();
 
-  const { data: riders, isLoading } = useListRiders(
+  const { data: riders, isLoading, isError: ridersLoadFailed, error: ridersLoadError, refetch: refetchRiders } = useListRiders(
     isSuperAdmin
       ? { search: trimmedSearch.length > 2 ? trimmedSearch : undefined }
       : { clubId: clubId ?? 0, search: trimmedSearch.length > 2 ? trimmedSearch : undefined },
-    { query: { enabled: isSuperAdmin || !!clubId } as any }
+    { query: { enabled: isSuperAdmin || !!clubId, retry: false } as any }
   );
 
   const createMutation = useCreateRider();
@@ -252,7 +263,7 @@ export default function RidersList() {
           toast({ title: "Rider added successfully" });
         },
         onError: (err) => {
-          toast({ title: "Failed to add rider", description: err.message, variant: "destructive" });
+          toast({ title: "Couldn't add rider", description: err.message, variant: "destructive" });
         },
       }
     );
@@ -301,7 +312,7 @@ export default function RidersList() {
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
-      <div className="flex justify-between items-center">
+      <div className="flex flex-wrap justify-between items-center gap-4">
         <div>
           <h1 className="text-4xl font-heading font-bold uppercase tracking-tight flex items-center gap-3">
             <Users className="text-primary" /> Rider Database
@@ -309,7 +320,7 @@ export default function RidersList() {
           <p className="text-muted-foreground mt-1">Manage rider profiles and assignments.</p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
               <Button variant="outline" className="font-heading uppercase tracking-wider gap-2">
@@ -335,13 +346,13 @@ export default function RidersList() {
                 <Plus size={16} className="mr-2" /> Add Rider
               </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-2xl">
+            <DialogContent className="sm:max-w-2xl max-h-[90vh] overflow-y-auto">
               <DialogHeader>
                 <DialogTitle className="font-heading uppercase text-xl">Add New Rider</DialogTitle>
               </DialogHeader>
               <Form {...form}>
                 <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-5 pt-2">
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <FormField control={form.control} name="firstName" render={({ field }) => (
                       <FormItem><FormLabel>First Name *</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                     )} />
@@ -350,9 +361,9 @@ export default function RidersList() {
                     )} />
                   </div>
 
-                  <div className="grid grid-cols-2 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <FormField control={form.control} name="email" render={({ field }) => (
-                      <FormItem><FormLabel>Email</FormLabel><FormControl><Input type="email" {...field} /></FormControl><FormMessage /></FormItem>
+                      <FormItem><FormLabel>Email</FormLabel><FormControl><Input type="email" autoComplete="off" {...field} /></FormControl><FormMessage /></FormItem>
                     )} />
                     <FormField control={form.control} name="phone" render={({ field }) => (
                       <FormItem><FormLabel>Phone</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
@@ -362,7 +373,7 @@ export default function RidersList() {
                   <FormField control={form.control} name="streetAddress" render={({ field }) => (
                     <FormItem><FormLabel>Street Address</FormLabel><FormControl><Input placeholder="123 Dirt Track Rd" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
-                  <div className="grid grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <FormField control={form.control} name="city" render={({ field }) => (
                       <FormItem><FormLabel>City</FormLabel><FormControl><Input placeholder="Tucson" {...field} /></FormControl><FormMessage /></FormItem>
                     )} />
@@ -377,7 +388,7 @@ export default function RidersList() {
                     <FormItem><FormLabel>Bike Manufacturer</FormLabel><FormControl><Input placeholder="Honda, KTM, Yamaha…" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
 
-                  <div className="grid grid-cols-3 gap-4">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <FormField control={form.control} name="bibNumber" render={({ field }) => (
                       <FormItem><FormLabel>#</FormLabel><FormControl><Input {...field} /></FormControl><FormMessage /></FormItem>
                     )} />
@@ -390,7 +401,7 @@ export default function RidersList() {
                   </div>
 
                   <FormField control={form.control} name="mylapsTransponderId" render={({ field }) => (
-                    <FormItem><FormLabel>Active Timing Transponder #</FormLabel><FormControl><Input placeholder="Transponder ID" {...field} /></FormControl><FormMessage /></FormItem>
+                    <FormItem><FormLabel>RM TrackR Transponder #</FormLabel><FormControl><Input placeholder="Transponder ID" {...field} /></FormControl><FormMessage /></FormItem>
                   )} />
 
                   <FormField control={form.control} name="sponsors" render={({ field }) => (
@@ -475,10 +486,10 @@ export default function RidersList() {
                 </TableHead>
                 <TableHead
                   className={`w-36 text-center ${thSortable}`}
-                  onClick={() => handleSort("mylaps")}
+                  onClick={() => handleSort("transponder")}
                 >
                   <span className="inline-flex items-center justify-center w-full">
-                    Active Timing Transponder <SortIcon col="mylaps" sortKey={sortKey} sortDir={sortDir} />
+                    RM TrackR Transponder <SortIcon col="transponder" sortKey={sortKey} sortDir={sortDir} />
                   </span>
                 </TableHead>
                 <TableHead className="w-8"></TableHead>
@@ -486,15 +497,28 @@ export default function RidersList() {
             </TableHeader>
             <TableBody>
               {isLoading ? (
+                <TableRowsSkeleton cols={8} />
+              ) : ridersLoadFailed ? (
                 <TableRow>
-                  <TableCell colSpan={8} className="text-center py-12">Loading riders...</TableCell>
+                  <TableCell colSpan={8} className="text-center py-16">
+                    <p className="text-lg font-medium text-destructive">
+                      {(ridersLoadError as { status?: number } | null)?.status === 403
+                        ? "You don't have access to the rider database."
+                        : "Couldn't load riders. Check your connection and try again."}
+                    </p>
+                    {(ridersLoadError as { status?: number } | null)?.status !== 403 && (
+                      <Button variant="outline" size="sm" className="mt-4 font-heading uppercase" onClick={() => refetchRiders()}>
+                        Try Again
+                      </Button>
+                    )}
+                  </TableCell>
                 </TableRow>
               ) : displayRiders.length > 0 ? (
                 displayRiders.map((rider) => (
                   <TableRow
                     key={rider.id}
                     className="hover:bg-muted/50 cursor-pointer group"
-                    onClick={() => (window.location.href = `/riders/${rider.id}`)}
+                    tabIndex={0} onKeyDown={activateOnKey} onClick={() => navigate(`/riders/${rider.id}`)}
                   >
                     <TableCell className="font-bold">{rider.firstName} {rider.lastName}</TableCell>
                     <TableCell className="text-center">
@@ -525,7 +549,8 @@ export default function RidersList() {
                       )}
                     </TableCell>
                     <TableCell className="text-center font-mono text-sm">
-                      {(rider as any).mylapsTransponderId || <span className="text-muted-foreground/40">—</span>}
+                      {numbersOf(rider as any, "trackr", (rider as any).mylapsTransponderId).map((n) => <div key={n}>{n}</div>)}
+                      {numbersOf(rider as any, "trackr", (rider as any).mylapsTransponderId).length === 0 && <span className="text-muted-foreground/40">—</span>}
                     </TableCell>
                     <TableCell>
                       <ChevronRight className="text-muted-foreground group-hover:text-primary transition-colors" size={16} />
@@ -536,7 +561,17 @@ export default function RidersList() {
                 <TableRow>
                   <TableCell colSpan={8} className="text-center py-16 text-muted-foreground">
                     <Users size={48} className="mx-auto opacity-20 mb-4" />
-                    <p className="text-lg font-medium">No riders found</p>
+                    {search.trim() ? (
+                      <>
+                        <p className="text-lg font-medium text-foreground">No riders match "{search.trim()}"</p>
+                        <Button variant="outline" size="sm" className="mt-4" onClick={() => setSearch("")}>Clear search</Button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="text-lg font-medium text-foreground">No riders yet</p>
+                        <p className="text-sm mt-1">Riders are added when they register for one of your events.</p>
+                      </>
+                    )}
                   </TableCell>
                 </TableRow>
               )}

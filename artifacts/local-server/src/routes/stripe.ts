@@ -1,11 +1,12 @@
 import { Router } from "express";
 import { getDb } from "../db";
+import { CLOUD_URL } from "../lib/cloud-url";
 
 const router = Router();
 
 router.get("/stripe/connect/status", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Not authenticated" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const db = getDb();
   const user = db
@@ -13,13 +14,13 @@ router.get("/stripe/connect/status", async (req, res) => {
     .get(userId) as Record<string, unknown> | undefined;
 
   if (!user?.club_id) {
-    return res.json({ connected: false, onboardingComplete: false, accountId: null, source: "local" });
+    return res.json({ connected: false, onboardingComplete: false, accountId: null, email: null, source: "local" });
   }
 
   const clubId = user.club_id as number;
 
   // Try the cloud for real-time status first (5-second timeout).
-  const cloudUrl = (process.env.CLOUD_URL ?? "").replace(/\/$/, "");
+  const cloudUrl = CLOUD_URL;
   if (cloudUrl) {
     try {
       const controller = new AbortController();
@@ -44,7 +45,7 @@ router.get("/stripe/connect/status", async (req, res) => {
             "UPDATE clubs SET stripe_account_id = NULL WHERE id = ?",
           ).run(clubId);
         }
-        return res.json({ ...data, accountId: null, source: "cloud" });
+        return res.json({ ...data, accountId: null, email: null, source: "cloud" });
       }
     } catch {
       // Cloud unreachable — fall through to local SQLite.
@@ -57,13 +58,14 @@ router.get("/stripe/connect/status", async (req, res) => {
     .get(clubId) as Record<string, unknown> | undefined;
 
   if (!club) {
-    return res.json({ connected: false, onboardingComplete: false, accountId: null, source: "local" });
+    return res.json({ connected: false, onboardingComplete: false, accountId: null, email: null, source: "local" });
   }
 
   return res.json({
     connected: !!club.stripe_account_id,
     onboardingComplete: !!(club.stripe_onboarding_complete as number),
     accountId: club.stripe_account_id ?? null,
+    email: null,
     source: "local",
   });
 });

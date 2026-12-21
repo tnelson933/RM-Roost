@@ -1,3 +1,9 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { fmtStartTime } from "@/lib/clock";
+import { useAndroidBack } from "@/hooks/useAndroidBack";
+import { PressableDim } from "@/components/PressableDim";
+import { localDateString } from "@/lib/format";
+import { API_BASE_URL } from "@/lib/apiBase";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
@@ -11,13 +17,29 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useReducedMotion } from "react-native-reanimated";
+import { useRiderAuth } from "@/context/AuthContext";
+import { haptics } from "@/lib/haptics";
+import { CardListSkeleton, LeaderboardSkeleton } from "@/components/Skeleton";
+import { PressableScale } from "@/components/PressableScale";
 
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
-import { fmtDateShared as fmtDate, fmtLap } from "@/components/RaceSubScreens";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
+import { fmtDateShared as fmtDate } from "@/components/RaceSubScreens";
 import { useColors } from "@/hooks/useColors";
+import { useVisibleInterval } from "@/hooks/useVisibleInterval";
 import { onTabReset } from "@/utils/tabEvents";
+import { EmptyState } from "@/components/EmptyState";
+import { RiderLookupCard } from "@/components/RiderLookupCard";
+import {
+  LineupList, LiveLeaderboard, ResultsStatusLabel, RiderLapSheet as PublicRiderLapSheet,
+  type PublicLeaderEntry, type PublicLineupEntry,
+} from "@/components/LiveLeaderboard";
+import { placeLabel } from "@/lib/format";
+import { EventCard as RaceEventCard } from "@/components/RaceCards";
+import { defaultSide, nextScheduled, splitLivePast } from "@/lib/liveRaces";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -31,12 +53,6 @@ interface BrowseEvent {
   trackName: string;
   status: string;
   clubName: string;
-}
-
-interface PublicLineupEntry {
-  gate: number;
-  riderName: string;
-  bibNumber: string | null;
 }
 
 interface PublicMoto {
@@ -63,19 +79,6 @@ interface PublicEventDetail {
   status: string;
   raceStyle: string;
   motos: PublicMoto[];
-}
-
-interface PublicLeaderEntry {
-  position: number | null;
-  riderId: number | null;
-  riderName: string;
-  bibNumber: string | null;
-  laps: number;
-  lastLap: string | null;
-  totalTime: string | null;
-  gap: string;
-  dnf: boolean | null;
-  dns: boolean | null;
 }
 
 interface AnalyticsRider {
@@ -112,6 +115,8 @@ interface RaceAnalytics {
   fastestLaps: AnalyticsRider[];
 }
 
+const MOTO_STATUS_ORDER: Record<string, number> = { scheduled: 0, in_progress: 1, completed: 2 };
+
 interface PublicMotoDetail {
   motoId: number;
   motoName: string;
@@ -120,6 +125,7 @@ interface PublicMotoDetail {
   leaderboard: PublicLeaderEntry[];
   lineup: PublicLineupEntry[];
   analytics?: RaceAnalytics;
+  sectorNames?: string[] | null;
 }
 
 // ─── Series Types ─────────────────────────────────────────────────────────────
@@ -127,15 +133,11 @@ interface PublicMotoDetail {
 interface PublicSeries {
   id: number;
   name: string;
-  season: string | null;
-  clubName: string;
-  state: string;
+  /** The season year: a number from the server. */
+  season: number | string | null;
+  clubName: string | null;
+  state: string | null;
   classes: string[] | null;
-}
-
-interface LapRow {
-  lapNumber: number;
-  lapTimeMs: number;
 }
 
 interface SeriesStandingRow {
@@ -158,20 +160,13 @@ function ordinalSuffix(n: number): string {
   return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
 }
 
-function isEventToday(e: BrowseEvent): boolean {
-  const todayStr = new Date().toLocaleDateString("en-CA", { timeZone: "America/Denver" });
-  const start = e.date ? e.date.substring(0, 10) : "";
-  const end = e.endDate ? e.endDate.substring(0, 10) : start;
-  return !!start && start <= todayStr && todayStr <= end;
-}
-
 function chipFor(status: string, colors: ReturnType<typeof useColors>): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
-    in_progress: { label: "LIVE",     color: colors.live },
+    in_progress: { label: "LIVE",     color: colors.live }, // drawn as a solid pill
     completed:   { label: "DONE",     color: colors.success },
     scheduled:   { label: "UPCOMING", color: colors.mutedForeground },
   };
-  return map[status] ?? { label: status.toUpperCase(), color: colors.mutedForeground };
+  return map[status] ?? { label: status.replace(/_/g, " ").toUpperCase(), color: colors.mutedForeground };
 }
 
 function fmtEventRange(date: string, endDate?: string | null): string {
@@ -188,9 +183,7 @@ function fmtEventRange(date: string, endDate?: string | null): string {
   return `${startStr} – ${end.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`;
 }
 
-const BASE_URL = process.env.EXPO_PUBLIC_DOMAIN
-  ? `https://${process.env.EXPO_PUBLIC_DOMAIN}`
-  : "";
+const BASE_URL = API_BASE_URL;
 
 async function publicFetch(path: string): Promise<Response> {
   return fetch(`${BASE_URL}${path}`);
@@ -198,154 +191,51 @@ async function publicFetch(path: string): Promise<Response> {
 
 // ─── Public Moto Detail Sheet ─────────────────────────────────────────────────
 
-function PublicRiderLapSheet({
-  motoId,
-  riderId,
-  riderName,
-  leaderRiderId,
-  onClose,
-  colors,
-  bottomInset,
-}: {
-  motoId: number;
-  riderId: number;
-  riderName: string;
-  leaderRiderId: number | null;
-  onClose: () => void;
-  colors: ReturnType<typeof useColors>;
-  bottomInset: number;
-}) {
-  const [laps, setLaps] = useState<LapRow[]>([]);
-  const [leaderLapMap, setLeaderLapMap] = useState<Map<number, number>>(new Map());
-  const [loading, setLoading] = useState(true);
-  const isLeader = leaderRiderId === riderId;
+type LiveMotoView = "timing" | "analytics" | "fastest";
 
-  useEffect(() => {
-    async function load() {
-      try {
-        const fetches: Promise<Response>[] = [
-          publicFetch(`/api/public/motos/${motoId}/laps/${riderId}`),
-        ];
-        if (leaderRiderId != null && leaderRiderId !== riderId) {
-          fetches.push(publicFetch(`/api/public/motos/${motoId}/laps/${leaderRiderId}`));
-        }
-        const [riderRes, leaderRes] = await Promise.all(fetches);
-        if (riderRes.ok) setLaps(await riderRes.json());
-        if (leaderRes?.ok) {
-          const leaderLaps: LapRow[] = await leaderRes.json();
-          setLeaderLapMap(new Map(leaderLaps.map(l => [l.lapNumber, l.lapTimeMs])));
-        }
-      } catch { /* ignore */ }
-      finally { setLoading(false); }
-    }
-    void load();
-  }, [motoId, riderId, leaderRiderId]);
+function fmtSector(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  // Round to hundredths first so 119.996 s shows 2:00.00, never 1:60.00.
+  const cs = Math.round(ms / 10);
+  const minutes = Math.floor(cs / 6000);
+  const seconds = ((cs % 6000) / 100).toFixed(2);
+  return minutes > 0 ? `${minutes}:${seconds.padStart(5, "0")}` : seconds;
+}
 
-  const times = laps.map(l => l.lapTimeMs).filter(t => t > 0);
-  const trueTimes = times.slice(1); // exclude lap 1 (gate-to-line partial lap)
-  const bestMs = trueTimes.length > 0 ? Math.min(...trueTimes) : null;
-  const hasLeaderData = isLeader || leaderLapMap.size > 0;
-
+// Best sector times per rider, for motos run with split readers on the course map.
+function SectorsCard({ detail, colors }: { detail: PublicMotoDetail; colors: ReturnType<typeof useColors> }) {
+  const names = detail.sectorNames ?? [];
+  const rows = detail.leaderboard.filter(e => e.sectors?.bestMs);
+  if (!names.length || !rows.length) return null;
+  const fastest = names.map((_, i) => {
+    const values = rows.map(e => e.sectors?.bestMs?.[i]).filter((v): v is number => v != null);
+    return values.length ? Math.min(...values) : null;
+  });
   return (
-    <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.58)" }}>
-      <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={onClose} />
-      <View style={{
-        backgroundColor: colors.card,
-        borderTopLeftRadius: 22, borderTopRightRadius: 22,
-        maxHeight: "82%",
-        paddingBottom: bottomInset + 8,
-      }}>
-        <View style={{ alignItems: "center", paddingTop: 12, paddingBottom: 6 }}>
-          <View style={{ width: 38, height: 4, borderRadius: 2, backgroundColor: colors.border }} />
-        </View>
-        <View style={{
-          paddingHorizontal: 20, paddingBottom: 14,
-          borderBottomWidth: 2, borderBottomColor: colors.outline,
-          flexDirection: "row", alignItems: "flex-start", gap: 10,
-        }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-              {riderName}
-            </Text>
-            <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
-              Lap Times
-            </Text>
-          </View>
-          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ padding: 4 }}>
-            <Feather name="x" size={20} color={colors.mutedForeground} />
-          </Pressable>
-        </View>
-
-        <ScrollView showsVerticalScrollIndicator={false}>
-          {loading ? (
-            <View style={{ paddingVertical: 44, alignItems: "center" }}>
-              <ActivityIndicator color={colors.accentText} />
-            </View>
-          ) : laps.length === 0 ? (
-            <View style={{ paddingVertical: 44, alignItems: "center", gap: 8 }}>
-              <Feather name="clock" size={28} color={colors.mutedForeground} />
-              <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>No lap data recorded</Text>
-            </View>
-          ) : (
-            <>
-              <View style={{ flexDirection: "row", paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 }}>
-                <Text style={{ width: 44, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Lap</Text>
-                <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Time</Text>
-                <Text style={{ width: 80, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", textAlign: "right" }}>
-                  {hasLeaderData ? "+Gap to Leader" : "+Gap to Best"}
-                </Text>
-              </View>
-              {laps.map((lap, i) => {
-                const isBest = i > 0 && bestMs !== null && lap.lapTimeMs === bestMs;
-                let gapDisplay: string;
-                if (isLeader) {
-                  gapDisplay = "P1";
-                } else if (hasLeaderData) {
-                  const leaderMs = leaderLapMap.get(lap.lapNumber);
-                  if (leaderMs == null || leaderMs <= 0) {
-                    gapDisplay = "—";
-                  } else {
-                    const diff = lap.lapTimeMs - leaderMs;
-                    gapDisplay = diff <= 0 ? "P1" : `+${fmtLap(diff)}`;
-                  }
-                } else {
-                  const diff = bestMs !== null ? lap.lapTimeMs - bestMs : 0;
-                  gapDisplay = diff === 0 ? "—" : `+${fmtLap(diff)}`;
-                }
-                const isP1 = gapDisplay === "P1";
-                return (
-                  <View
-                    key={i}
-                    style={{
-                      flexDirection: "row", alignItems: "center",
-                      paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 2, borderBottomColor: colors.outline,
-                      backgroundColor: isBest ? "#f59e0b0a" : "transparent",
-                    }}
-                  >
-                    <Text style={{ width: 44, fontSize: 14, fontWeight: "700", color: isBest ? colors.podiumGold : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
-                      {lap.lapNumber}
-                    </Text>
-                    <Text style={{ flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "500", color: isBest ? colors.podiumGold : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_500Medium" }}>
-                      {fmtLap(lap.lapTimeMs)}
-                      {isBest ? "  ★ Best" : ""}
-                    </Text>
-                    <Text style={{ width: 80, fontSize: 12, color: isP1 ? colors.accentText : colors.mutedForeground, fontFamily: isP1 ? "Roboto_700Bold" : "Roboto_400Regular", textAlign: "right" }}>
-                      {gapDisplay}
-                    </Text>
-                  </View>
-                );
-              })}
-              <View style={{ height: 24 }} />
-            </>
-          )}
-        </ScrollView>
+    <View style={{ marginHorizontal: 16, marginTop: 18, borderRadius: 14, backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, overflow: "hidden" }}><GlassBlur />
+      <View style={{ paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline, gap: 2 }}>
+        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>Best segments</Text>
+        {names.map((name, i) => (
+          <Text key={i} style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Seg {i + 1} · {name}</Text>
+        ))}
       </View>
+      {rows.map((e, r) => (
+        <View key={e.riderId ?? r} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: r ? 2 : 0, borderTopColor: colors.outline, gap: 8 }}>
+          <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{e.riderName}</Text>
+          {names.map((_, i) => {
+            const v = e.sectors?.bestMs?.[i] ?? null;
+            const best = v != null && v === fastest[i];
+            return (
+              <Text key={i} style={{ width: 54, textAlign: "right", fontSize: 12, color: best ? colors.success : colors.foreground, fontFamily: best ? "Roboto_700Bold" : "Roboto_400Regular", fontVariant: ["tabular-nums"] }}>
+                {fmtSector(v)}
+              </Text>
+            );
+          })}
+        </View>
+      ))}
     </View>
   );
 }
-
-type LiveMotoView = "timing" | "analytics" | "fastest";
 
 function LiveMotoTabs({
   activeView,
@@ -448,7 +338,7 @@ function LiveAnalyticsView({
           }}><GlassBlur />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 10 }}>
               <Feather name={card.icon} size={14} color={card.color} />
-              <Text style={{ fontSize: 10, fontWeight: "700", color: card.color, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.4 }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: card.color, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.4 }}>
                 {card.label}
               </Text>
             </View>
@@ -458,19 +348,19 @@ function LiveAnalyticsView({
                   {card.rider.riderName}
                 </Text>
                 <View style={{ flexDirection: "row", justifyContent: "space-between", gap: 4, marginTop: 6 }}>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>#{card.rider.bibNumber ?? "—"}</Text>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{card.detail(card.rider)}</Text>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>#{card.rider.bibNumber ?? "—"}</Text>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{card.detail(card.rider)}</Text>
                 </View>
               </>
             ) : (
-              <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 17 }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 17 }}>
                 Waiting for a complete lap
               </Text>
             )}
           </View>
         ))}
       </View>
-      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
         {analytics?.lastCompletedLap
           ? `Based on completed lap ${analytics.lastCompletedLap}`
           : "Analytics will appear after the first complete lap"}
@@ -490,9 +380,9 @@ function LiveFastestLapsView({
   return fastestLaps.length > 0 ? (
     <View>
       <View style={{ flexDirection: "row", paddingHorizontal: 20, paddingVertical: 9, backgroundColor: colors.tint(colors.muted, "55"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-        <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Pos</Text>
-        <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Rider</Text>
-        <Text style={{ width: 80, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", textAlign: "right" }}>Best Lap</Text>
+        <Text style={{ fontVariant: ["tabular-nums"], width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Pos</Text>
+        <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Rider</Text>
+        <Text style={{ fontVariant: ["tabular-nums"], width: 80, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", textAlign: "right" }}>Best Lap</Text>
       </View>
       {fastestLaps.map((entry, index) => (
         <View key={entry.riderId} style={{
@@ -500,14 +390,14 @@ function LiveFastestLapsView({
           borderBottomWidth: 2, borderBottomColor: colors.outline,
           backgroundColor: index === 0 ? colors.tint(colors.primary, "0e") : "transparent",
         }}>
-          <Text style={{ width: 34, fontSize: 15, fontWeight: "800", color: index === 0 ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontVariant: ["tabular-nums"], width: 34, fontSize: 15, fontWeight: "800", color: index === 0 ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
             {index + 1}
           </Text>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{entry.riderName}</Text>
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>#{entry.bibNumber ?? "—"}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>#{entry.bibNumber ?? "—"}</Text>
           </View>
-          <Text style={{ width: 80, fontSize: 14, fontWeight: "700", color: index === 0 ? colors.accentText : colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
+          <Text style={{ fontVariant: ["tabular-nums"], width: 80, fontSize: 14, fontWeight: "700", color: index === 0 ? colors.accentText : colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
             {entry.bestLap ?? "—"}
           </Text>
         </View>
@@ -516,7 +406,7 @@ function LiveFastestLapsView({
   ) : (
     <View style={{ paddingVertical: 48, paddingHorizontal: 24, alignItems: "center" }}>
       <Feather name="clock" size={28} color={colors.mutedForeground} />
-      <Text style={{ marginTop: 10, fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+      <Text style={{ fontVariant: ["tabular-nums"], marginTop: 10, fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
         Fastest laps will appear as timing data arrives.
       </Text>
     </View>
@@ -528,35 +418,52 @@ function PublicMotoSheet({
   onClose,
   colors,
   bottomInset,
+  raceStyle,
 }: {
   moto: PublicMoto;
   onClose: () => void;
   colors: ReturnType<typeof useColors>;
   bottomInset: number;
+  raceStyle?: string | null;
 }) {
   const [detail, setDetail] = useState<PublicMotoDetail | null>(null);
   const [fetching, setFetching] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [selectedLeader, setSelectedLeader] = useState<PublicLeaderEntry | null>(null);
   const [liveView, setLiveView] = useState<LiveMotoView>("timing");
   const { top: topInset } = useSafeAreaInsets();
-  const isLive      = moto.status === "in_progress";
-  const isScheduled = moto.status === "scheduled";
-  const chip        = chipFor(moto.status, colors);
+  const { profiles } = useRiderAuth();
+  const ownRiderIds = React.useMemo(() => new Set(profiles.map(p => p.id)), [profiles]);
+  const openLeader = useCallback((entry: PublicLeaderEntry) => setSelectedLeader(entry), []);
+  const changeLiveView = useCallback((v: LiveMotoView) => { haptics.light(); setLiveView(v); }, []);
+  // Whichever is further along: the schedule's status (refreshed by the screen
+  // behind this sheet) or the one in this sheet's own latest results.
+  const status = (MOTO_STATUS_ORDER[detail?.status ?? ""] ?? -1) > (MOTO_STATUS_ORDER[moto.status] ?? -1) ? detail!.status : moto.status;
+  const isLive      = status === "in_progress";
+  const isScheduled = status === "scheduled";
+  const chip        = chipFor(status, colors);
 
   const fetchDetail = useCallback(async () => {
     try {
       const res = await publicFetch(`/api/public/motos/${moto.motoId}/detail`);
-      if (res.ok) setDetail(await res.json());
-    } catch { /* silently ignore */ }
+      if (res.ok) { setDetail(await res.json()); setFailed(false); } else setFailed(true);
+    } catch { setFailed(true); }
     finally { setFetching(false); }
   }, [moto.motoId]);
 
+  // Reload when the moto goes live; then every 5 s while live and on screen.
+  useEffect(() => { void fetchDetail(); }, [fetchDetail, isLive]);
+  useVisibleInterval(fetchDetail, 5000, isLive);
+
+  // Finished but not yet official: check now and then, so the sheet turns
+  // official (with a success haptic) while the rider is looking at it.
+  const official = (detail as { resultsOfficial?: boolean } | null)?.resultsOfficial;
+  useVisibleInterval(fetchDetail, 20_000, status === "completed" && official === false);
+  const prevOfficial = useRef(official);
   useEffect(() => {
-    void fetchDetail();
-    if (!isLive) return;
-    const timer = setInterval(() => { void fetchDetail(); }, 5000);
-    return () => clearInterval(timer);
-  }, [fetchDetail, isLive]);
+    if (prevOfficial.current === false && official === true) haptics.success();
+    prevOfficial.current = official;
+  }, [official]);
 
   const lineupRows: PublicLineupEntry[] = detail?.lineup?.length
     ? detail.lineup
@@ -574,6 +481,7 @@ function PublicMotoSheet({
         onClose={() => setSelectedLeader(null)}
         colors={colors}
         bottomInset={bottomInset}
+        raceStyle={raceStyle}
       />
     );
   }
@@ -605,94 +513,54 @@ function PublicMotoSheet({
           flexDirection: "row", alignItems: "flex-start", gap: 10,
         }}>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
               {moto.name}
             </Text>
             {moto.raceClass && (
-              <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
                 {moto.raceClass}
               </Text>
             )}
+            {status === "completed" && detail && <ResultsStatusLabel official={official} />}
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 2 }}>
-            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.tint(chip.color, "22") }}>
-              <Text style={{ fontSize: 11, fontWeight: "700", color: chip.color, fontFamily: "Roboto_700Bold" }}>
-                {isLive ? "🔴 LIVE" : chip.label}
+            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: isLive ? colors.live : colors.tint(chip.color, "22") }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: isLive ? colors.liveForeground : chip.color, fontFamily: "Roboto_700Bold" }}>
+                {chip.label}
               </Text>
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ padding: 4 }}>
+            <PressableDim onPress={onClose} hitSlop={8} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel="Close">
               <Feather name="x" size={20} color={colors.mutedForeground} />
-            </Pressable>
+            </PressableDim>
           </View>
         </View>
 
         {isLive && (
-          <LiveMotoTabs activeView={liveView} onChange={setLiveView} colors={colors} />
+          <LiveMotoTabs activeView={liveView} onChange={changeLiveView} colors={colors} />
         )}
 
-        <ScrollView
+        <ScrollView keyboardShouldPersistTaps="handled"
           style={isLive ? { flex: 1 } : undefined}
           contentContainerStyle={isLive ? { paddingBottom: bottomInset + 28 } : undefined}
           showsVerticalScrollIndicator={false}
         >
-          {fetching && (
-            <View style={{ paddingVertical: 44, alignItems: "center" }}>
-              <ActivityIndicator color={colors.accentText} />
-            </View>
-          )}
+          {fetching && <LeaderboardSkeleton rows={8} />}
 
           {/* SCHEDULED → Rider Lineup */}
           {!fetching && isScheduled && (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 10 }}>
                 <Feather name="users" size={12} color={colors.accentText} />
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                   Race Lineup
                 </Text>
                 {lineupRows.length > 0 && (
-                  <Text style={{ marginLeft: "auto", fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], marginLeft: "auto", fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                     {lineupRows.length} riders
                   </Text>
                 )}
               </View>
-              {lineupRows.length === 0 ? (
-                <View style={{ paddingVertical: 36, alignItems: "center", gap: 8 }}>
-                  <Feather name="clock" size={28} color={colors.mutedForeground} />
-                  <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Gate draw not posted yet</Text>
-                </View>
-              ) : (
-                lineupRows.map((entry, i) => (
-                  <View
-                    key={i}
-                    style={{
-                      flexDirection: "row", alignItems: "center", gap: 14,
-                      paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 2, borderBottomColor: colors.outline,
-                    }}
-                  >
-                    <View style={{
-                      width: 44, height: 44, borderRadius: 10,
-                      backgroundColor: colors.muted,
-                      alignItems: "center", justifyContent: "center",
-                    }}>
-                      <Text style={{ fontSize: 9, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Gate</Text>
-                      <Text style={{ fontSize: 15, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
-                        #{entry.gate}
-                      </Text>
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={{ fontSize: 14, fontWeight: "500", color: colors.foreground, fontFamily: "Roboto_500Medium" }}>
-                        {entry.riderName}
-                      </Text>
-                      {entry.bibNumber && (
-                        <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
-                          #{entry.bibNumber}
-                        </Text>
-                      )}
-                    </View>
-                  </View>
-                ))
-              )}
+              <LineupList rows={lineupRows} colors={colors} />
             </>
           )}
 
@@ -703,20 +571,24 @@ function PublicMotoSheet({
                 {isLive
                   ? <Feather name="radio" size={12} color={colors.live} />
                   : <Feather name="award" size={12} color={colors.accentText} />}
-                <Text style={{ fontSize: 11, fontWeight: "700", color: isLive ? colors.live : colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
-                  {isLive ? "Live Leaderboard" : "Final Results"}
+                <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: isLive ? colors.live : colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                  {/* Official or unofficial is stated under the title; this just names the list. */}
+                  {isLive ? "Live Leaderboard" : "Finishing order"}
                 </Text>
-                {isLive && (
-                  <Text style={{ marginLeft: "auto", fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                    Updates every 5s
-                  </Text>
-                )}
               </View>
 
-              {(!detail || detail.leaderboard.length === 0) ? (
+              {!detail && failed ? (
+                <View style={{ paddingVertical: 36, alignItems: "center", gap: 10 }}>
+                  <Feather name="wifi-off" size={28} color={colors.mutedForeground} />
+                  <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Couldn't load this race.</Text>
+                  <PressableDim onPress={() => { setFetching(true); void fetchDetail(); }} hitSlop={10} style={{ paddingVertical: 6, paddingHorizontal: 12 }}>
+                    <Text style={{ fontSize: 14, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Try again</Text>
+                  </PressableDim>
+                </View>
+              ) : (!detail || detail.leaderboard.length === 0) ? (
                 <View style={{ paddingVertical: 36, alignItems: "center", gap: 8 }}>
                   <Feather name="clock" size={28} color={colors.mutedForeground} />
-                  <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                     {isLive ? "Waiting for riders to start…" : "Results not yet posted"}
                   </Text>
                 </View>
@@ -725,63 +597,9 @@ function PublicMotoSheet({
               ) : isLive && liveView === "fastest" ? (
                 <LiveFastestLapsView analytics={detail.analytics} colors={colors} />
               ) : (
-                detail.leaderboard.map((entry, i) => {
-                  const isDNF = !!entry.dnf;
-                  const isDNS = !!entry.dns;
-                  const pos   = isDNS ? "DNS" : isDNF ? "DNF" : entry.position != null ? `P${entry.position}` : `${i + 1}`;
-                  const isP1  = entry.position === 1 && !isDNF && !isDNS;
-                  const posColor = isP1 ? colors.podiumGold : colors.mutedForeground;
-                  const canTapLaps = !!entry.riderId && !isDNS;
-
-                  return (
-                    <Pressable accessibilityRole="button"
-                      key={i}
-                      onPress={canTapLaps ? () => setSelectedLeader(entry) : undefined}
-                      style={({ pressed }) => ({
-                        flexDirection: "row", alignItems: "center", gap: 14,
-                        paddingHorizontal: 20, paddingVertical: 11,
-                        borderBottomWidth: 2, borderBottomColor: colors.outline,
-                        opacity: pressed && canTapLaps ? 0.7 : 1,
-                      })}
-                    >
-                      <View style={{ width: 40, alignItems: "center" }}>
-                        <Text style={{ fontSize: 16, fontWeight: "800", color: posColor, fontFamily: "Roboto_700Bold" }}>{pos}</Text>
-                        {isLive && !isDNS && !isDNF && entry.laps > 0 && (
-                          <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                            {entry.laps}L
-                          </Text>
-                        )}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 14, fontWeight: "500", color: canTapLaps ? colors.accentText : colors.foreground, fontFamily: "Roboto_500Medium" }}>
-                          {entry.riderName}
-                        </Text>
-                        {entry.bibNumber && (
-                          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
-                            #{entry.bibNumber}
-                          </Text>
-                        )}
-                      </View>
-                      <View style={{ alignItems: "flex-end", gap: 2 }}>
-                        {entry.totalTime && !isDNS && (
-                          <Text style={{ fontSize: 13, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                            {entry.totalTime}
-                          </Text>
-                        )}
-                        {entry.gap === "Leader" && !isDNS && !isDNF && (
-                          <Text style={{ fontSize: 11, color: colors.podiumGold, fontFamily: "Roboto_700Bold" }}>Leader</Text>
-                        )}
-                        {entry.gap && entry.gap !== "Leader" && !isDNS && !isDNF && (
-                          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{entry.gap}</Text>
-                        )}
-                        {canTapLaps && (
-                          <Feather name="chevron-right" size={11} color={colors.mutedForeground} />
-                        )}
-                      </View>
-                    </Pressable>
-                  );
-                })
+                <LiveLeaderboard entries={detail.leaderboard} isLive={isLive} onOpen={openLeader} ownRiderIds={ownRiderIds} />
               )}
+              {detail && (!isLive || liveView === "timing") ? <SectorsCard detail={detail} colors={colors} /> : null}
             </>
           )}
 
@@ -799,15 +617,23 @@ function EventScheduleScreen({
   onBack,
   colors,
   bottomInset,
+  openMotoId,
+  onOpenedMoto,
 }: {
   event: BrowseEvent;
   onBack: () => void;
   colors: ReturnType<typeof useColors>;
   bottomInset: number;
+  /** Open this race's live timing once the schedule loads (a follower's race start push). */
+  openMotoId?: number | null;
+  onOpenedMoto?: () => void;
 }) {
+  const bottomSpace = useBottomSpace();
   const { top: topInset } = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
   const [detail, setDetail]         = useState<PublicEventDetail | null>(null);
   const [loading, setLoading]       = useState(true);
+  const [failed, setFailed]         = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [selectedMoto, setSelectedMoto] = useState<PublicMoto | null>(null);
   const isLive = event.status === "race_day";
@@ -815,21 +641,27 @@ function EventScheduleScreen({
   const load = useCallback(async () => {
     try {
       const res = await publicFetch(`/api/public/events/${event.eventId}/schedule`);
-      if (res.ok) setDetail(await res.json());
-    } catch { /* silently ignore */ }
+      if (res.ok) { setDetail(await res.json()); setFailed(false); } else setFailed(true);
+    } catch { setFailed(true); }
     finally { setLoading(false); setRefreshing(false); }
   }, [event.eventId]);
 
   useEffect(() => { void load(); }, [load]);
 
-  // Poll every 15s during live events
+  const openedMoto = useRef<number | null>(null);
   useEffect(() => {
-    if (!isLive) return;
-    const t = setInterval(() => { void load(); }, 15_000);
-    return () => clearInterval(t);
-  }, [isLive, load]);
+    if (!openMotoId || !detail || openedMoto.current === openMotoId) return;
+    openedMoto.current = openMotoId;
+    const moto = detail.motos.find(m => m.motoId === openMotoId);
+    if (moto) setSelectedMoto(moto);
+    onOpenedMoto?.();
+  }, [detail, openMotoId, onOpenedMoto]);
+
+  // Poll every 15s during live events (only while on screen)
+  useVisibleInterval(load, 15_000, isLive);
 
   const onRefresh = useCallback(async () => {
+    haptics.selection();
     setRefreshing(true);
     await load();
   }, [load]);
@@ -848,9 +680,11 @@ function EventScheduleScreen({
         borderBottomWidth: 2, borderBottomColor: colors.outline,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back"
+        <Pressable
           onPress={onBack}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
         >
           <Feather name="arrow-left" size={22} color={colors.onGround} />
@@ -873,7 +707,7 @@ function EventScheduleScreen({
             {event.name}
           </Text>
           <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
-            {[event.location || event.trackName, event.state].filter(Boolean).join(", ")}
+            {placeLabel(event.location || event.trackName, event.state)}
             {event.date ? `  ·  ${fmtEventRange(event.date, event.endDate)}` : ""}
           </Text>
           {event.clubName ? (
@@ -906,13 +740,14 @@ function EventScheduleScreen({
         </View>
       )}
 
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
       >
         {loading ? (
-          <View style={{ paddingVertical: 60, alignItems: "center" }}>
-            <ActivityIndicator color={colors.onGround} />
-          </View>
+          <CardListSkeleton count={6} style={{ paddingTop: 16 }} />
+        ) : !detail && failed ? (
+          <EmptyState icon="wifi-off" title="Couldn't load the schedule" message="Check your connection, then try again."
+            primary={{ label: "Try again", icon: "refresh-cw", onPress: () => { setLoading(true); void load(); } }} />
         ) : motos.length === 0 ? (
           <View style={{ paddingVertical: 60, alignItems: "center", gap: 8, paddingHorizontal: 32 }}>
             <Feather name="clock" size={32} color={colors.onGroundMuted} />
@@ -937,18 +772,19 @@ function EventScheduleScreen({
               const chip = chipFor(moto.status, colors);
               const hasLineup = moto.lineup.length > 0;
               return (
-                <Pressable accessibilityRole="button"
+                <PressableScale
                   key={moto.motoId}
                   onPress={() => setSelectedMoto(moto)}
-                  style={({ pressed }) => ({
+                  accessibilityRole="button"
+                  scaleTo={0.98}
+                  style={{
                     marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
                     backgroundColor: colors.cardOverlay,
-                    borderWidth: live ? 2 : 2,
+                    borderWidth: 2,
                     ...(live ? { borderColor: colors.live } : colors.glassEdge),
                     padding: 12,
                     flexDirection: "row", alignItems: "center", gap: 10,
-                    opacity: pressed ? 0.78 : 1,
-                  })}
+                  }}
                 ><GlassBlur />
                   {/* Badge */}
                   <View style={{
@@ -976,23 +812,23 @@ function EventScheduleScreen({
                       </Text>
                     )}
                     {moto.scheduledTime && moto.status === "scheduled" && (
-                      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{moto.scheduledTime}</Text>
+                      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{fmtStartTime(moto.scheduledTime)}</Text>
                     )}
                   </View>
 
                   {/* Chip + chevron */}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(chip.color, "22") }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: chip.color }}>
-                        {live ? "🔴 " : ""}{chip.label}
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: live ? colors.live : colors.tint(chip.color, "22") }}>
+                      <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: live ? colors.liveForeground : chip.color }}>
+                        {chip.label}
                       </Text>
                     </View>
                     <Feather name="chevron-right" size={14} color={colors.mutedForeground} />
                   </View>
-                </Pressable>
+                </PressableScale>
               );
             })}
-            <View style={{ height: bottomInset + 32 }} />
+            <View style={{ height: bottomSpace }} />
           </>
         )}
       </ScrollView>
@@ -1001,15 +837,16 @@ function EventScheduleScreen({
       <Modal
         visible={selectedMoto != null}
         transparent
-        animationType="slide"
+        animationType={reduceMotion ? "fade" : "slide"}
         onRequestClose={() => setSelectedMoto(null)}
       >
         {selectedMoto && (
           <PublicMotoSheet
-            moto={selectedMoto}
+            moto={motos.find(m => m.motoId === selectedMoto.motoId) ?? selectedMoto}
             onClose={() => setSelectedMoto(null)}
             colors={colors}
             bottomInset={bottomInset}
+            raceStyle={detail?.raceStyle}
           />
         )}
       </Modal>
@@ -1023,49 +860,25 @@ function EventCard({
   event,
   colors,
   onPress,
+  live = false,
 }: {
   event: BrowseEvent;
   colors: ReturnType<typeof useColors>;
   onPress: () => void;
+  live?: boolean;
 }) {
-  const isLive = event.status === "race_day";
+  const isLive = live;
+  const multiDay = !!event.endDate && event.endDate.slice(0, 10) !== event.date.slice(0, 10);
   return (
-    <Pressable accessibilityRole="button"
+    <RaceEventCard
+      title={event.name}
+      dateIso={event.date}
+      dateLabel={multiDay ? fmtEventRange(event.date, event.endDate) : null}
+      place={placeLabel(event.location || event.trackName, event.state) || null}
+      club={event.clubName}
+      status={isLive ? "live" : null}
       onPress={onPress}
-      style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        backgroundColor: colors.cardOverlay,
-        borderWidth: isLive ? 2 : 2,
-        ...(isLive ? { borderColor: colors.live } : colors.glassEdge),
-        overflow: "hidden", opacity: pressed ? 0.78 : 1,
-      })}
-    ><GlassBlur />
-      {isLive && (
-        <View style={{ backgroundColor: colors.tint(colors.live, "12"), paddingHorizontal: 14, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live }} />
-          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>LIVE NOW</Text>
-        </View>
-      )}
-      <View style={{ padding: 14 }}>
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
-              {event.name}
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 3 }}>
-              {fmtEventRange(event.date, event.endDate)}
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
-              {[event.location || event.trackName, event.state].filter(Boolean).join(", ")}
-            </Text>
-            {event.clubName ? (
-              <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
-            ) : null}
-          </View>
-          <Feather name="chevron-right" size={18} color={colors.mutedForeground} style={{ marginTop: 2 }} />
-        </View>
-      </View>
-    </Pressable>
+    />
   );
 }
 
@@ -1081,14 +894,15 @@ function SeriesCard({
   onPress: () => void;
 }) {
   return (
-    <Pressable accessibilityRole="button"
+    <PressableScale
       onPress={onPress}
-      style={({ pressed }) => ({
+      accessibilityRole="button"
+      style={{
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         backgroundColor: colors.cardOverlay,
         borderWidth: 2, ...colors.glassEdge,
-        overflow: "hidden", opacity: pressed ? 0.78 : 1,
-      })}
+        overflow: "hidden",
+      }}
     ><GlassBlur />
       <View style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
@@ -1130,7 +944,7 @@ function SeriesCard({
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} style={{ marginTop: 2 }} />
         </View>
       </View>
-    </Pressable>
+    </PressableScale>
   );
 }
 
@@ -1148,8 +962,11 @@ function SeriesStandingsScreen({
   bottomInset: number;
 }) {
   const { top: topInset } = useSafeAreaInsets();
+  const reduceMotion = useReducedMotion();
+  const bottomSpace = useBottomSpace();
   const [rows, setRows] = useState<SeriesStandingRow[]>([]);
   const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedClasses, setExpandedClasses] = useState<Set<string>>(new Set());
   const [selectedRider, setSelectedRider] = useState<SeriesStandingRow | null>(null);
@@ -1160,14 +977,15 @@ function SeriesStandingsScreen({
       if (res.ok) {
         const data: SeriesStandingRow[] = await res.json();
         setRows(data);
-      }
-    } catch { /* ignore */ }
+        setFailed(false);
+      } else setFailed(true);
+    } catch { setFailed(true); }
     finally { setLoading(false); setRefreshing(false); }
   }, [series.id]);
 
   useEffect(() => { void load(); }, [load]);
 
-  const onRefresh = useCallback(async () => { setRefreshing(true); await load(); }, [load]);
+  const onRefresh = useCallback(async () => { haptics.selection(); setRefreshing(true); await load(); }, [load]);
 
   const toggleClass = (cls: string) => setExpandedClasses(prev => {
     const next = new Set(prev);
@@ -1198,18 +1016,20 @@ function SeriesStandingsScreen({
         borderBottomWidth: 2, borderBottomColor: colors.outline,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back"
+        <Pressable
           onPress={onBack}
           hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
         >
           <Feather name="arrow-left" size={22} color={colors.onGround} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
+          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
             {series.name}
           </Text>
-          <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
             {[series.season, series.clubName, series.state].filter(Boolean).join(" · ")}
           </Text>
         </View>
@@ -1219,7 +1039,7 @@ function SeriesStandingsScreen({
       {!loading && byClass.length > 0 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
           <Feather name="layers" size={12} color={colors.onGroundAccent} />
-          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
             {byClass.length} class{byClass.length !== 1 ? "es" : ""}
           </Text>
           <Pressable accessibilityRole="button"
@@ -1229,25 +1049,26 @@ function SeriesStandingsScreen({
             }}
             style={({ pressed }) => ({ marginLeft: "auto", opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={{ fontSize: 12, color: colors.onGroundAccent, fontFamily: "Roboto_500Medium" }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.onGroundAccent, fontFamily: "Roboto_500Medium" }}>
               {byClass.every(([cls]) => expandedClasses.has(cls)) ? "Collapse all" : "Expand all"}
             </Text>
           </Pressable>
         </View>
       )}
 
-      <ScrollView
+      <ScrollView keyboardShouldPersistTaps="handled"
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
       >
         {loading ? (
-          <View style={{ paddingVertical: 80, alignItems: "center" }}>
-            <ActivityIndicator color={colors.onGround} />
-          </View>
+          <CardListSkeleton count={5} style={{ paddingTop: 16 }} />
+        ) : failed && byClass.length === 0 ? (
+          <EmptyState icon="wifi-off" title="Couldn't load the standings" message="Check your connection, then try again."
+            primary={{ label: "Try again", icon: "refresh-cw", onPress: () => { setLoading(true); void load(); } }} />
         ) : byClass.length === 0 ? (
           <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 10 }}>
             <Feather name="inbox" size={36} color={colors.onGroundMuted} />
-            <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No standings yet</Text>
-            <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No standings yet</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
               Results will appear here once motos are scored and events are published.
             </Text>
           </View>
@@ -1270,8 +1091,8 @@ function SeriesStandingsScreen({
                     <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(colors.primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
                       <Feather name="layers" size={13} color={colors.onMark} />
                     </View>
-                    <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
-                    <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>
                       {riders.length} rider{riders.length !== 1 ? "s" : ""}
                     </Text>
                     <Feather name={open ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
@@ -1279,9 +1100,12 @@ function SeriesStandingsScreen({
 
                   {/* Leaderboard rows */}
                   {open && riders.map((rider, idx) => (
-                    <Pressable accessibilityRole="button"
+                    <Pressable
                       key={rider.riderId}
                       onPress={() => setSelectedRider(rider)}
+                      // One clear label instead of Android joining the row's texts (QA APP-RES-X27).
+                      accessibilityRole="button"
+                      accessibilityLabel={`${String(rider.riderName ?? "").trim()}, position ${rider.position}, ${rider.totalScore} points`}
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center",
                         paddingHorizontal: 14, paddingVertical: 11,
@@ -1295,32 +1119,32 @@ function SeriesStandingsScreen({
                         backgroundColor: colors.tint(posColor(rider.position), "20"),
                         alignItems: "center", justifyContent: "center", marginRight: 10,
                       }}>
-                        <Text style={{ fontSize: 14, fontWeight: "800", color: posColor(rider.position), fontFamily: "Roboto_700Bold" }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "800", color: posColor(rider.position), fontFamily: "Roboto_700Bold" }}>
                           {rider.position}
                         </Text>
                       </View>
 
                       {/* Name + info */}
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>
                           {rider.riderName}
                         </Text>
                         <View style={{ flexDirection: "row", gap: 6, marginTop: 2, flexWrap: "wrap" }}>
-                          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                             {rider.eventsEntered} event{rider.eventsEntered !== 1 ? "s" : ""}
                           </Text>
                           {rider.bikeBrand && (
-                            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>· {rider.bikeBrand}</Text>
+                            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>· {rider.bikeBrand}</Text>
                           )}
                         </View>
                       </View>
 
                       {/* Points + chevron */}
                       <View style={{ alignItems: "flex-end", gap: 2 }}>
-                        <Text style={{ fontSize: 16, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 16, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                           {rider.totalScore}
                         </Text>
-                        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
                           pts
                         </Text>
                       </View>
@@ -1330,7 +1154,7 @@ function SeriesStandingsScreen({
                 </View>
               );
             })}
-            <View style={{ height: bottomInset + 40 }} />
+            <View style={{ height: bottomSpace }} />
           </>
         )}
       </ScrollView>
@@ -1339,7 +1163,7 @@ function SeriesStandingsScreen({
       <Modal
         visible={!!selectedRider}
         transparent
-        animationType="slide"
+        animationType={reduceMotion ? "fade" : "slide"}
         onRequestClose={() => setSelectedRider(null)}
       >
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.52)" }}>
@@ -1363,26 +1187,29 @@ function SeriesStandingsScreen({
                 borderBottomWidth: 2, borderBottomColor: colors.outline,
               }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
                     {selectedRider.riderName}
                   </Text>
-                  <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
                     {selectedRider.raceClass} · {ordinalSuffix(selectedRider.position)} place · {selectedRider.totalScore} pts total
                   </Text>
+                  <View style={{ marginRight: -28 }}>
+                    <RiderLookupCard riderId={selectedRider.riderId} name={selectedRider.riderName} onBeforeOpen={() => setSelectedRider(null)} />
+                  </View>
                 </View>
-                <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSelectedRider(null)} hitSlop={8} style={{ padding: 4 }}>
+                <PressableDim onPress={() => setSelectedRider(null)} hitSlop={8} style={{ padding: 4 }} accessibilityRole="button" accessibilityLabel="Close">
                   <Feather name="x" size={20} color={colors.mutedForeground} />
-                </Pressable>
+                </PressableDim>
               </View>
 
               {/* Column headers */}
               <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "50") }}>
-                <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Race</Text>
-                <Text style={{ width: 70, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center" }}>Finish</Text>
-                <Text style={{ width: 52, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Pts</Text>
+                <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Race</Text>
+                <Text style={{ fontVariant: ["tabular-nums"], width: 70, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center" }}>Finish</Text>
+                <Text style={{ fontVariant: ["tabular-nums"], width: 52, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Pts</Text>
               </View>
 
-              <ScrollView showsVerticalScrollIndicator={false}>
+              <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
                 {selectedRider.events.filter(ev => ev.attended).map((ev, i) => {
                   const finishes = ev.finishPositions.filter((p): p is number => p !== null);
                   const finishLabel = finishes.length > 0
@@ -1399,16 +1226,16 @@ function SeriesStandingsScreen({
                       }}
                     >
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>
                           {ev.eventName}
                         </Text>
                       </View>
                       <View style={{ width: 70, alignItems: "center" }}>
-                        <Text style={{ fontSize: 13, fontWeight: "700", color: finishes.length > 0 ? posColor(Math.min(...finishes)) : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, fontWeight: "700", color: finishes.length > 0 ? posColor(Math.min(...finishes)) : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
                           {finishLabel}
                         </Text>
                       </View>
-                      <Text style={{ width: 52, fontSize: 15, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
+                      <Text style={{ fontVariant: ["tabular-nums"], width: 52, fontSize: 15, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
                         {ev.eventScore}
                       </Text>
                     </View>
@@ -1428,9 +1255,11 @@ function SeriesStandingsScreen({
 
 type MainTab = "races" | "series";
 
+
 export default function ResultsScreen() {
   const colors  = useColors();
   const insets  = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const [tab, setTab] = useState<MainTab>("races");
 
   // ── Races state ──────────────────────────────────────────────────────────────
@@ -1444,12 +1273,51 @@ export default function ResultsScreen() {
 
   // ── Series state ─────────────────────────────────────────────────────────────
   const [seriesList, setSeriesList]   = useState<PublicSeries[]>([]);
-  const [seriesLoading, setSeriesLoading] = useState(false);
+  const [seriesLoading, setSeriesLoading] = useState(true);
+  const [seriesError, setSeriesError] = useState(false);
+  const [eventsError, setEventsError] = useState(false);
   const [seriesRefreshing, setSeriesRefreshing] = useState(false);
   const [seriesQuery, setSeriesQuery] = useState("");
   const [selectedSeries, setSelectedSeries] = useState<PublicSeries | null>(null);
   const seriesDebounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [seriesDebouncedQ, setSeriesDebouncedQ] = useState("");
+
+  // Live / Past toggle: null until the rider picks a side, then theirs.
+  const [pickedSide, setPickedSide] = useState<"live" | "past" | null>(null);
+  const [upcoming, setUpcoming] = useState<BrowseEvent[]>([]);
+
+  // Opened on one race from elsewhere in the app (an event's "Full results").
+  // A follower's race start push also names the race (motoId) to open on live timing.
+  const { eventId: openEventId, motoId: openMotoParam } = useLocalSearchParams<{ eventId?: string; motoId?: string }>();
+  const [openMotoId, setOpenMotoId] = useState<number | null>(null);
+  // Android back steps out of an event or series view before leaving the tab.
+  useAndroidBack(selectedEvent != null || selectedSeries != null, () => {
+    if (selectedEvent) { setSelectedEvent(null); setOpenMotoId(null); } else setSelectedSeries(null);
+  });
+  useEffect(() => {
+    const id = Number(openEventId);
+    if (!Number.isInteger(id) || id <= 0) return;
+    const motoId = Number(openMotoParam);
+    setOpenMotoId(Number.isInteger(motoId) && motoId > 0 ? motoId : null);
+    let cancelled = false;
+    (async () => {
+      try {
+        const res = await publicFetch(`/api/events/${id}`);
+        if (!res.ok || cancelled) return;
+        const r = await res.json() as Record<string, unknown>;
+        setTab("races");
+        setSelectedSeries(null);
+        setSelectedEvent({
+          eventId: id, name: String(r.name ?? ""), state: (r.state as string) ?? "",
+          date: String(r.date ?? ""), endDate: (r.endDate as string | null) ?? null,
+          location: (r.location as string) ?? "", trackName: (r.trackName as string) ?? "",
+          status: String(r.status ?? ""), clubName: (r.clubName as string) ?? "",
+        });
+      } catch { /* stay on the list */ }
+      finally { router.setParams({ eventId: undefined, motoId: undefined } as never); }
+    })();
+    return () => { cancelled = true; };
+  }, [openEventId]);
 
   // Reset to root when tab icon is pressed
   useEffect(() => {
@@ -1460,20 +1328,42 @@ export default function ResultsScreen() {
   }, []);
 
   // ── Races data loading ───────────────────────────────────────────────────────
+  const eventsRequest = useRef(0);
   const loadEvents = useCallback(async (q: string) => {
+    const request = ++eventsRequest.current;
     try {
       const res = await publicFetch(`/api/public/events/browse?q=${encodeURIComponent(q)}`);
-      if (res.ok) setEvents(await res.json());
-    } catch { /* silently ignore */ }
-    finally { setEventsLoading(false); setEventsRefreshing(false); }
+      if (res.ok) {
+        const rows = await res.json();
+        if (request === eventsRequest.current) { setEvents(rows); setEventsError(false); }
+      } else if (request === eventsRequest.current) setEventsError(true);
+    } catch { if (request === eventsRequest.current) setEventsError(true); }
+    finally { if (request === eventsRequest.current) { setEventsLoading(false); setEventsRefreshing(false); } }
   }, []);
 
   useEffect(() => { void loadEvents(racesDebouncedQ); }, [racesDebouncedQ, loadEvents]);
 
-  useEffect(() => {
-    const t = setInterval(() => { void loadEvents(racesDebouncedQ); }, 30_000);
-    return () => clearInterval(t);
-  }, [racesDebouncedQ, loadEvents]);
+  // Scheduled races, for the "No races live right now" state.
+  const loadUpcoming = useCallback(async () => {
+    try {
+      const res = await publicFetch("/api/public/upcoming");
+      if (res.ok) {
+        const rows = await res.json() as Array<Record<string, unknown>>;
+        setUpcoming(rows.map(r => ({
+          eventId: Number(r.id ?? r.eventId), name: String(r.name ?? ""), state: (r.state as string) ?? "",
+          date: String(r.date ?? ""), endDate: (r.endDate as string | null) ?? null,
+          location: (r.location as string | null) ?? null, trackName: (r.trackName as string | null) ?? null,
+          status: String(r.status ?? ""), clubName: (r.clubName as string | null) ?? null,
+        }) as BrowseEvent));
+      }
+    } catch { /* silently ignore */ }
+  }, []);
+  // Every time the tab is opened, so a finished event leaves "Coming up" (QA APP-X03).
+  useFocusEffect(useCallback(() => { void loadUpcoming(); }, [loadUpcoming]));
+
+  // Keep the race list fresh while it's on screen.
+  const refreshEvents = useCallback(() => loadEvents(racesDebouncedQ), [loadEvents, racesDebouncedQ]);
+  useVisibleInterval(refreshEvents, 30_000);
 
   // ── Series data loading ──────────────────────────────────────────────────────
   const loadSeries = useCallback(async (q: string) => {
@@ -1481,8 +1371,8 @@ export default function ResultsScreen() {
       setSeriesLoading(true);
       const url = q ? `/api/public/series?q=${encodeURIComponent(q)}` : "/api/public/series";
       const res = await publicFetch(url);
-      if (res.ok) setSeriesList(await res.json());
-    } catch { /* silently ignore */ }
+      if (res.ok) { setSeriesList(await res.json()); setSeriesError(false); } else setSeriesError(true);
+    } catch { setSeriesError(true); }
     finally { setSeriesLoading(false); setSeriesRefreshing(false); }
   }, []);
 
@@ -1508,10 +1398,13 @@ export default function ResultsScreen() {
   if (selectedEvent) {
     return (
       <EventScheduleScreen
+        key={selectedEvent.eventId}
         event={selectedEvent}
-        onBack={() => setSelectedEvent(null)}
+        onBack={() => { setSelectedEvent(null); setOpenMotoId(null); }}
         colors={colors}
         bottomInset={insets.bottom}
+        openMotoId={openMotoId}
+        onOpenedMoto={() => setOpenMotoId(null)}
       />
     );
   }
@@ -1527,23 +1420,18 @@ export default function ResultsScreen() {
     );
   }
 
-  const liveEvents = events.filter(e => e.status === "race_day" && isEventToday(e));
-  const pastEvents = events
-    .filter(e => e.status === "completed" || (e.status === "race_day" && !isEventToday(e)))
-    .sort((a, b) => {
-      const aDate = (a.endDate || a.date || "").substring(0, 10);
-      const bDate = (b.endDate || b.date || "").substring(0, 10);
-      return bDate.localeCompare(aDate);
-    });
+  const todayYmd = localDateString();
+  const { live: liveEvents, past: pastEvents } = splitLivePast(events, todayYmd);
+  const side = pickedSide ?? defaultSide(liveEvents.length);
+  const shown = side === "live" ? liveEvents : pastEvents;
+  const comingUp = nextScheduled(upcoming, todayYmd, 4);
 
   // Filter series client-side by name/club/state when query exists
   const filteredSeries = seriesDebouncedQ
     ? seriesList.filter(s => {
         const q = seriesDebouncedQ.toLowerCase();
-        return s.name.toLowerCase().includes(q)
-          || s.clubName.toLowerCase().includes(q)
-          || s.state.toLowerCase().includes(q)
-          || (s.season ?? "").toLowerCase().includes(q);
+        const has = (v: unknown) => String(v ?? "").toLowerCase().includes(q);
+        return has(s.name) || has(s.clubName) || has(s.state) || has(s.season);
       })
     : seriesList;
 
@@ -1572,9 +1460,11 @@ export default function ResultsScreen() {
           {(["races", "series"] as MainTab[]).map(t => {
             const active = tab === t;
             return (
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
+              <PressableScale
                 key={t}
-                onPress={() => setTab(t)}
+                onPress={() => { if (t !== tab) haptics.light(); setTab(t); }}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
                 style={{
                   flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: "center",
                   backgroundColor: active ? colors.background : "transparent",
@@ -1599,7 +1489,7 @@ export default function ResultsScreen() {
                     {t === "races" ? "Race Events" : "Series"}
                   </Text>
                 </View>
-              </Pressable>
+              </PressableScale>
             );
           })}
         </View>
@@ -1620,7 +1510,6 @@ export default function ResultsScreen() {
               placeholderTextColor={colors.fieldHint}
               style={{ flex: 1, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular", padding: 0 }}
               returnKeyType="search"
-              clearButtonMode="while-editing"
               autoCorrect={false}
               autoCapitalize="none"
             />
@@ -1632,83 +1521,124 @@ export default function ResultsScreen() {
               placeholderTextColor={colors.fieldHint}
               style={{ flex: 1, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular", padding: 0 }}
               returnKeyType="search"
-              clearButtonMode="while-editing"
               autoCorrect={false}
               autoCapitalize="none"
             />
           )}
           {(tab === "races" ? racesQuery : seriesQuery).length > 0 && (
-            <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
+            <PressableDim
               onPress={() => {
-                if (tab === "races") { setRacesQuery(""); setRacesDebouncedQ(""); }
-                else { setSeriesQuery(""); setSeriesDebouncedQ(""); }
+                // Also drop a search still waiting on its typing delay.
+                if (tab === "races") { if (racesDebounceRef.current) clearTimeout(racesDebounceRef.current); setRacesQuery(""); setRacesDebouncedQ(""); }
+                else { if (seriesDebounceRef.current) clearTimeout(seriesDebounceRef.current); setSeriesQuery(""); setSeriesDebouncedQ(""); }
               }}
               hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Clear search"
             >
               <Feather name="x-circle" size={16} color={colors.mutedForeground} />
-            </Pressable>
+            </PressableDim>
           )}
         </View>
+
+        {/* Live / Past toggle */}
+        {tab === "races" && (
+          <View accessibilityRole="tablist" style={{ flexDirection: "row", gap: 8, marginTop: 12 }}>
+            {(["live", "past"] as const).map(k => {
+              const active = side === k;
+              return (
+                <PressableDim
+                  key={k}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
+                  accessibilityLabel={k === "live" ? `Live, ${liveEvents.length} running` : `Past, ${pastEvents.length} events`}
+                  onPress={() => { if (k !== side) haptics.light(); setPickedSide(k); }}
+                  style={{
+                    flex: 1, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6,
+                    paddingVertical: 8, borderRadius: 999, borderWidth: 2,
+                    borderColor: active ? colors.primary : colors.outline,
+                    backgroundColor: active ? colors.primary : colors.control,
+                  }}
+                >
+                  {k === "live" && <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: liveEvents.length > 0 ? (active ? colors.onMark : colors.live) : colors.onControlMuted }} />}
+                  <Text style={{ fontSize: 13, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1, color: active ? colors.onMark : colors.onControl }}>
+                    {k === "live" ? "Live" : "Past"}
+                  </Text>
+                  {k === "live" && liveEvents.length > 0 && (
+                    <View style={{ minWidth: 18, paddingHorizontal: 5, height: 18, borderRadius: 9, backgroundColor: colors.onControl, alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontSize: 11, color: colors.control, fontFamily: "Roboto_700Bold" }}>{liveEvents.length}</Text>
+                    </View>
+                  )}
+                </PressableDim>
+              );
+            })}
+          </View>
+        )}
       </View>
 
       {/* ── RACES TAB ─────────────────────────────────────────────────────────── */}
       {tab === "races" && (
-        <ScrollView
-          refreshControl={<RefreshControl refreshing={eventsRefreshing} onRefresh={async () => { setEventsRefreshing(true); await loadEvents(racesDebouncedQ); }} tintColor={colors.onGround} />}
+        <ScrollView keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={eventsRefreshing} onRefresh={async () => { haptics.selection(); setEventsRefreshing(true); await loadEvents(racesDebouncedQ); }} tintColor={colors.onGround} />}
         >
           {eventsLoading ? (
-            <View style={{ paddingVertical: 80, alignItems: "center" }}>
-              <ActivityIndicator color={colors.onGround} />
-            </View>
-          ) : events.length === 0 ? (
-            <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 8 }}>
-              <Feather name="flag" size={36} color={colors.onGroundMuted} />
-              <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
-                {racesDebouncedQ ? "No matching races" : "No races yet"}
-              </Text>
-              <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
-                {racesDebouncedQ
-                  ? "Try a different search — state abbreviation, city, track name, or event name."
-                  : "Live and completed races will appear here."}
-              </Text>
-            </View>
+            <CardListSkeleton kind="event" count={5} style={{ paddingTop: 20 }} />
           ) : (
             <>
-              {liveEvents.length > 0 && (
+              {shown.length > 0 ? (
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 10 }}>
-                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.onGroundAccent }} />
+                    {side === "live"
+                      ? <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.onGroundAccent }} />
+                      : <Feather name="flag" size={12} color={colors.onGroundAccent} />}
                     <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
-                      Live Now
-                    </Text>
-                    <View style={{ marginLeft: 4, backgroundColor: colors.tint(colors.live, "20"), paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold" }}>{liveEvents.length}</Text>
-                    </View>
-                  </View>
-                  {liveEvents.map(e => (
-                    <EventCard key={e.eventId} event={e} colors={colors} onPress={() => setSelectedEvent(e)} />
-                  ))}
-                </>
-              )}
-
-              {pastEvents.length > 0 && (
-                <>
-                  <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: liveEvents.length > 0 ? 8 : 20, paddingBottom: 10 }}>
-                    <Feather name="flag" size={12} color={colors.onGroundAccent} />
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
-                      Past Races
+                      {side === "live" ? "Live Now" : "Past Races"}
                     </Text>
                     <Text style={{ marginLeft: "auto", fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>
-                      {pastEvents.length} events
+                      {shown.length} {shown.length === 1 ? "event" : "events"}
                     </Text>
                   </View>
-                  {pastEvents.map(e => (
-                    <EventCard key={e.eventId} event={e} colors={colors} onPress={() => setSelectedEvent(e)} />
+                  {shown.map(e => (
+                    <EventCard key={e.eventId} event={e} colors={colors} live={side === "live"} onPress={() => setSelectedEvent(e)} />
                   ))}
                 </>
+              ) : eventsError ? (
+                <EmptyState
+                  icon="wifi-off"
+                  title="Couldn't load races"
+                  message="Check your connection, then try again."
+                  primary={{ label: "Try again", icon: "refresh-cw", onPress: () => { setEventsLoading(true); void loadEvents(racesDebouncedQ); } }}
+                />
+              ) : side === "live" ? (
+                <>
+                  <EmptyState
+                    icon="radio"
+                    title={racesDebouncedQ ? "No matching races live" : "No races live right now"}
+                    message={racesDebouncedQ ? "Nothing running today matches your search." : "Races show up here on race day while they're running."}
+                  />
+                  {!racesDebouncedQ && comingUp.length > 0 && (
+                    <>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 4, paddingBottom: 10 }}>
+                        <Feather name="calendar" size={12} color={colors.onGroundAccent} />
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                          Coming up
+                        </Text>
+                      </View>
+                      {comingUp.map(e => (
+                        <EventCard key={e.eventId} event={e} colors={colors} onPress={() => router.push(`/event/${e.eventId}`)} />
+                      ))}
+                    </>
+                  )}
+                </>
+              ) : (
+                <EmptyState
+                  icon={racesDebouncedQ ? "search" : "flag"}
+                  title={racesDebouncedQ ? "No matching past races" : "No past races yet"}
+                  message={racesDebouncedQ ? "Try a state (UT), a city, a track or an event name." : "Finished races show up here."}
+                />
               )}
 
-              <View style={{ height: insets.bottom + 86 }} />
+              <View style={{ height: bottomSpace }} />
             </>
           )}
         </ScrollView>
@@ -1716,13 +1646,18 @@ export default function ResultsScreen() {
 
       {/* ── SERIES TAB ────────────────────────────────────────────────────────── */}
       {tab === "series" && (
-        <ScrollView
-          refreshControl={<RefreshControl refreshing={seriesRefreshing} onRefresh={async () => { setSeriesRefreshing(true); await loadSeries(seriesDebouncedQ); }} tintColor={colors.onGround} />}
+        <ScrollView keyboardShouldPersistTaps="handled"
+          refreshControl={<RefreshControl refreshing={seriesRefreshing} onRefresh={async () => { haptics.selection(); setSeriesRefreshing(true); await loadSeries(seriesDebouncedQ); }} tintColor={colors.onGround} />}
         >
-          {seriesLoading ? (
-            <View style={{ paddingVertical: 80, alignItems: "center" }}>
-              <ActivityIndicator color={colors.onGround} />
-            </View>
+          {seriesLoading && seriesList.length === 0 ? (
+            <CardListSkeleton kind="event" count={4} style={{ paddingTop: 20 }} />
+          ) : seriesError && seriesList.length === 0 ? (
+            <EmptyState
+              icon="wifi-off"
+              title="Couldn't load series"
+              message="Check your connection, then try again."
+              primary={{ label: "Try again", icon: "refresh-cw", onPress: () => void loadSeries(seriesDebouncedQ) }}
+            />
           ) : filteredSeries.length === 0 ? (
             <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 8 }}>
               <Feather name="award" size={36} color={colors.onGroundMuted} />
@@ -1731,7 +1666,7 @@ export default function ResultsScreen() {
               </Text>
               <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
                 {seriesDebouncedQ
-                  ? "Try a different search — series name, club name, or state."
+                  ? "Try a series name, a club or a state."
                   : "Championship series will appear here once clubs create them."}
               </Text>
             </View>
@@ -1749,7 +1684,7 @@ export default function ResultsScreen() {
               {filteredSeries.map(s => (
                 <SeriesCard key={s.id} series={s} colors={colors} onPress={() => setSelectedSeries(s)} />
               ))}
-              <View style={{ height: insets.bottom + 86 }} />
+              <View style={{ height: bottomSpace }} />
             </>
           )}
         </ScrollView>

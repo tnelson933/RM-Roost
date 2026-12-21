@@ -1,8 +1,35 @@
 uploads = []
-outputs = []
 
 [[generated]]
 id = "WZE5aRmGt3P1V_msghMRn"
 uri = "file://artifacts/rider-app/assets/images/icon.png"
 type = "image"
 title = "rider app icon"
+
+[[outputs]]
+id = "UIMzgGNsTMdnp9SQCOatM"
+uri = "file://generated-artifacts/claude-handoff/RM-Tracker-Claude-Handoff.zip"
+type = "unspecified"
+title = "RM Tracker — Reconciled Claude Handoff"
+description = "Updated ZIP matching local claude-handoff commit 7596fc9f. Includes application source, context, reconciliation notes, schema and verification results. GitHub upload remains blocked by authentication; main is unchanged."
+logical_id = "42018140-336d-4b10-b070-f963b9632e23"
+content_hash = "sha256:1daf96712986fd6af269c1c0c96b973b1186034fa19ca9d1c1a0143b590154ea"
+size = 8869305
+mtime_ms = 1792084735381
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:76412ce6-2ad8-416e-9180-da1e7426c9b9/42018140-336d-4b10-b070-f963b9632e23/1162d7fb-709f-44bd-9d96-3a0f880da0b2"
+storage_version_token = "1792084827189230"
+content_type = "application/octet-stream"
+
+[[outputs]]
+id = "Jg-SrfmvBJ9kMqAlOYb-y"
+uri = "file://generated-artifacts/claude-handoff/APP_CONTEXT.md"
+type = "text"
+title = "RM Tracker — Application Context"
+description = "Standalone Markdown guide to the product, architecture, features, domain rules, recent dashboard decisions, integrations and important engineering constraints. Also included in the ZIP."
+logical_id = "52781e4e-8c2a-4f3f-ac4a-9cc5c6f23182"
+content_hash = "sha256:eca85c344802b86a555def8ae1b47506175c8717e5512efa3e0b35c426807f05"
+size = 17596
+mtime_ms = 1792079241602
+storage_uri = "gcs://replit-rams-assets-spock/rams/assets/repl:76412ce6-2ad8-416e-9180-da1e7426c9b9/52781e4e-8c2a-4f3f-ac4a-9cc5c6f23182/b783d09b-8df4-4a09-9600-1989ea27c3bb"
+storage_version_token = "1792079273075637"
+content_type = "text/markdown"

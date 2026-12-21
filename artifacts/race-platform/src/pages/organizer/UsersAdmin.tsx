@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { TableRowsSkeleton } from "@/components/PageSkeleton";
 import { useListUsers, useCreateUser, useDeleteUser, useResendUserInvite, getListUsersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card } from "@/components/ui/card";
@@ -12,6 +13,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { UserCog, Plus, Mail, Trash2, CheckCircle, Clock, RefreshCw, Copy, Check, AlertTriangle, ShieldCheck } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
 import { format } from "date-fns";
+import { errorText } from "@/lib/friendlyErrors";
 
 const INTERNAL_ROLES = [
   { value: "staff", label: "Staff" },
@@ -62,7 +64,7 @@ export default function UsersAdmin() {
           }
         },
         onError: (err: any) => {
-          toast({ title: "Failed to create account", description: err?.message || "Unknown error", variant: "destructive" });
+          toast({ title: "Couldn't create account", description: err?.message || "Unknown error", variant: "destructive" });
         },
       }
     );
@@ -80,7 +82,7 @@ export default function UsersAdmin() {
             toast({ title: "Invite resent", description: `Setup email sent to ${userName}.` });
           }
         },
-        onError: () => toast({ title: "Failed to resend", variant: "destructive" }),
+        onError: (err) => toast({ title: "Couldn't resend", description: errorText(err), variant: "destructive" }),
       }
     );
   };
@@ -94,7 +96,7 @@ export default function UsersAdmin() {
           toast({ title: "Account deleted" });
         },
         onError: (err: any) => {
-          toast({ title: "Failed to delete", description: err?.message, variant: "destructive" });
+          toast({ title: "Couldn't delete", description: err?.message, variant: "destructive" });
         },
       }
     );
@@ -136,7 +138,7 @@ export default function UsersAdmin() {
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Email Address</label>
-                <Input type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@rockymountainatv.com" className="h-11" />
+                <Input type="email" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="jane@rockymountainatv.com" className="h-11" />
               </div>
               <div className="space-y-1.5">
                 <label className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Role</label>
@@ -214,7 +216,7 @@ export default function UsersAdmin() {
           </TableHeader>
           <TableBody>
             {isLoading ? (
-              <TableRow><TableCell colSpan={6} className="text-center py-16">Loading...</TableCell></TableRow>
+              <TableRowsSkeleton rows={6} cols={6} />
             ) : users.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="text-center py-16 text-muted-foreground">
@@ -264,7 +266,7 @@ export default function UsersAdmin() {
                       </Button>
                       <AlertDialog>
                         <AlertDialogTrigger asChild>
-                          <Button
+                          <Button aria-label="Remove user"
                             variant="ghost"
                             size="sm"
                             className="h-8 w-8 p-0 text-muted-foreground hover:text-destructive"

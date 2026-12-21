@@ -9,6 +9,8 @@ import React, {
 } from "react";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { riderBike, riderBikeLabel } from "@/lib/bike";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -77,7 +79,7 @@ function buildGreeting(
   if (hasBike) {
     return `Hey ${firstName}! I'm Rocky — your AI mechanic and riding coach.\n\nI see you're on a ${bikeStr}${expStr ? ` at the ${expStr} level` : ""}. Whether you've got a bike issue, want to go faster through a corner, or just need to dial in your setup — I'm here. What are we working on?`;
   }
-  return `Hey ${firstName}! I'm Rocky — your AI mechanic and riding coach.\n\nI don't see your bike info yet — you can add it in the Profile tab, or just tell me what you're riding and we'll go from there. What can I help you with today?`;
+  return `Hey ${firstName}! I'm Rocky — your AI mechanic and riding coach.\n\nWhat are you riding these days? Tell me, or add your bike in the Profile tab, and I'll tailor my advice. What can I help you with today?`;
 }
 
 // ─── Provider ─────────────────────────────────────────────────────────────────
@@ -86,10 +88,9 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
   const { activeProfiles, bikeInfoMap, riderFetch } = useRiderAuth();
   const primaryProfile = activeProfiles[0] ?? null;
 
-  const _defaultBike = primaryProfile?.bikes?.find(b => b.isDefault) ?? primaryProfile?.bikes?.[0];
-  const bikeStr = _defaultBike
-    ? [_defaultBike.bikeYear, _defaultBike.bikeManufacturer, _defaultBike.bikeModel].filter(Boolean).join(" ")
-    : "";
+  // The main garage bike, or the bike saved on the profile (Edit profile / registration).
+  const _defaultBike = riderBike(primaryProfile);
+  const bikeStr = riderBikeLabel(primaryProfile);
   const storedInfo = primaryProfile ? (bikeInfoMap[primaryProfile.id] ?? {}) : {};
 
   const greetingText = primaryProfile
@@ -117,9 +118,9 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
     ? {
         riderId: primaryProfile.id,
         name: `${primaryProfile.firstName} ${primaryProfile.lastName}`,
-        bikeMake: (primaryProfile.bikes?.find(b => b.isDefault) ?? primaryProfile.bikes?.[0])?.bikeManufacturer ?? "",
-        bikeModel: (primaryProfile.bikes?.find(b => b.isDefault) ?? primaryProfile.bikes?.[0])?.bikeModel ?? "",
-        bikeYear: (primaryProfile.bikes?.find(b => b.isDefault) ?? primaryProfile.bikes?.[0])?.bikeYear ?? "",
+        bikeMake: _defaultBike?.bikeManufacturer ?? "",
+        bikeModel: _defaultBike?.bikeModel ?? "",
+        bikeYear: _defaultBike?.bikeYear ?? "",
         rideExperience: storedInfo.rideExperience ?? "not specified",
         eventsRaced: primaryProfile.eventsRaced,
         bestPosition: primaryProfile.bestPosition,
@@ -145,6 +146,9 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
   // ── Initialize messages for a profile ────────────────────────────────────
 
   const initializedProfileId = useRef<number | null | "none">("none");
+  // The profile whose saved chat is in `messages`. While another profile's chat is
+  // still loading, nothing is saved, so one rider's chat never lands under another's.
+  const loadedProfileId = useRef<number | null | "none">("none");
 
   useEffect(() => {
     const pid = primaryProfile?.id ?? null;
@@ -152,6 +156,7 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
     // Guard: only run when the profile ID actually changes
     if (initializedProfileId.current === pid) return;
     initializedProfileId.current = pid;
+    loadedProfileId.current = "none";
 
     const key = storageKey(pid);
     const mKey = memoryKey(pid);
@@ -204,7 +209,8 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
           try {
             const saved: ChatMessage[] = JSON.parse(raw);
             if (Array.isArray(saved) && saved.length > 0) {
-              baseMessages = saved;
+              // The greeting follows the current bike, not the one saved with the chat (QA APP-X10).
+              baseMessages = saved.map(m => (m.id === "init" ? { ...m, content: greetingText } : m));
             } else {
               baseMessages = [{ id: "init", role: "assistant", content: greetingText }];
             }
@@ -229,6 +235,7 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
           AsyncStorage.setItem(mCheckKey, Date.now().toString()).catch(() => {});
         }
 
+        loadedProfileId.current = pid;
         messagesRef.current = baseMessages;
         setMessages(baseMessages);
       },
@@ -243,6 +250,7 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const pid = primaryProfile?.id ?? null;
+    if (loadedProfileId.current !== pid) return;
     void saveMessages(messages, pid);
   }, [messages, primaryProfile?.id, saveMessages]);
 
@@ -274,7 +282,11 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
     } catch {
       // non-fatal
     }
-  }, [primaryProfile?.id]);
+    // Clear the server's copy too; otherwise it came back on the next launch.
+    if (pid != null) {
+      riderFetch("/api/rider/memory", { method: "PATCH", body: JSON.stringify({ memory: "" }) }).catch(() => {});
+    }
+  }, [primaryProfile?.id, riderFetch]);
 
   // ── Append a new entry to the memory blob and persist it ─────────────────
 
@@ -343,7 +355,7 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
 
         if (!res.ok) {
           const err = await res.json().catch(() => ({}));
-          throw new Error((err as any).error ?? `Server error ${res.status}`);
+          throw new Error((err as any).error ?? `Rocky couldn't answer just now (error ${res.status}).`);
         }
 
         const data = await res.json();
@@ -380,7 +392,13 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
           })
           .catch(() => {});
       } catch (e: any) {
-        setError(e.message ?? "Something went wrong. Try again.");
+        // Rocky didn't answer: take the question back out of the chat and put it
+        // back in the box, so sending again is one tap and nothing is retyped.
+        messagesRef.current = messagesRef.current.filter(m => m.id !== userMsg.id);
+        setMessages(messagesRef.current);
+        setInputText(trimmed);
+        const why = e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e.message ?? "Rocky couldn't answer just now.");
+        setError(`${why} Your question is back in the box. Send it again.`);
       } finally {
         setIsTyping(false);
       }

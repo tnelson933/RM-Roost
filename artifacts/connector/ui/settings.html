@@ -2,515 +2,231 @@
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; base-uri 'none'; form-action 'none'" />
 <title>RM Connect</title>
 <style>
   :root {
-    --bg: #0f172a;
-    --card: #1e293b;
-    --border: #334155;
-    --text: #e2e8f0;
-    --muted: #94a3b8;
-    --accent: #f97316;
+    /* RM Roost / Rocky Mountain ATV/MC: charcoal surfaces, brand red actions.
+       Brand red is too dark for text on charcoal, so errors use a lighter red. */
+    --bg: #1a1a1a;
+    --card: #242424;
+    --border: #3d3d3d;
+    --field: #141414;
+    --text: #ececec;
+    --muted: #a3a3a3;
+    --accent: #b30000;
+    --accent-hover: #cc1a1a;
+    --focus: #ff5c5c;
     --green: #22c55e;
-    --red: #ef4444;
+    --amber: #f59e0b;
+    --red: #ff6b6b;
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    font-family: Roboto, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     background: var(--bg); color: var(--text); font-size: 13px;
     padding: 16px; user-select: none;
   }
-  h1 { font-size: 16px; margin-bottom: 2px; }
-  .sub { color: var(--muted); margin-bottom: 14px; font-size: 12px; }
+  button, input, select { font-family: inherit; }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; }
+  .brand img { width: 44px; height: 44px; border-radius: 8px; flex-shrink: 0; }
+  h1 { font-family: Barlow, "Segoe UI", Roboto, sans-serif; font-size: 17px; margin-bottom: 2px; }
+  .sub { color: var(--muted); font-size: 12px; line-height: 1.35; }
   .card { background: var(--card); border: 1px solid var(--border); border-radius: 10px; padding: 14px; margin-bottom: 12px; }
   .card h2 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); margin-bottom: 10px; }
   label { display: block; color: var(--muted); font-size: 11px; margin: 8px 0 3px; }
   input, select {
     width: 100%; padding: 7px 9px; border-radius: 6px; border: 1px solid var(--border);
-    background: #0b1220; color: var(--text); font-size: 13px; outline: none;
+    background: var(--field); color: var(--text); font-size: 13px; outline: none;
   }
-  input:focus, select:focus { border-color: var(--accent); }
+  input:focus, select:focus { border-color: var(--focus); }
+  input::placeholder { color: #6b6b6b; }
+  input[type=checkbox] { width: auto; }
   button {
-    margin-top: 10px; padding: 8px 14px; border: none; border-radius: 6px;
-    background: var(--accent); color: #fff; font-weight: 600; font-size: 13px; cursor: pointer;
+    padding: 7px 14px; border: none; border-radius: 999px;
+    background: var(--accent); color: #fff; font-weight: 600; font-size: 12px; cursor: pointer; white-space: nowrap;
   }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
+  button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
   button.secondary { background: transparent; border: 1px solid var(--border); color: var(--text); }
+  button.secondary:hover:not(:disabled) { background: #2e2e2e; }
+  button.link { background: none; border: none; color: var(--muted); padding: 2px 4px; font-weight: 500; text-decoration: underline; }
+  button.link:hover:not(:disabled) { background: none; color: var(--text); }
   button.danger { background: transparent; border: 1px solid var(--red); color: var(--red); }
+  button.danger:hover:not(:disabled) { background: rgba(255, 107, 107, 0.1); }
   button:disabled { opacity: 0.5; cursor: default; }
-  .row { display: flex; gap: 8px; align-items: center; }
-  .row button { flex: 1; }
-  .status-line { display: flex; align-items: center; gap: 8px; padding: 5px 0; }
-  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .grow { flex: 1; min-width: 0; }
+  .toolbar { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .toolbar h2 { flex: 1; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--muted); flex-shrink: 0; }
   .dot.on { background: var(--green); }
+  .dot.wait { background: var(--amber); }
   .dot.off { background: var(--red); }
-  .err { color: var(--red); font-size: 12px; margin-top: 8px; min-height: 15px; }
-  .ok-msg { color: var(--green); font-size: 12px; margin-top: 8px; }
+  .err { color: var(--red); font-size: 12px; margin-top: 6px; line-height: 1.4; }
+  .err:empty { display: none; }
+  .info { color: var(--muted); font-size: 12px; margin-top: 6px; line-height: 1.4; }
+  .info:empty { display: none; }
+  .ok { color: var(--green); }
+  .hint { color: var(--muted); font-size: 11px; margin-top: 4px; line-height: 1.4; }
   .muted { color: var(--muted); font-size: 11px; }
-  .hidden { display: none; }
-  .badge { background: #0b1220; border: 1px solid var(--border); border-radius: 4px; padding: 2px 6px; font-size: 11px; color: var(--muted); }
-  .switch { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; }
-   .checklist { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 7px; }
-   .check { display:flex; gap:7px; padding:4px 0; color:var(--muted); font-size:12px; }
-   .check b { color:var(--text); font-weight:500; }
-   .check .mark { color:var(--red); width:14px; }
-   .check.ready .mark { color:var(--green); }
+  .hidden { display: none !important; }
+  .badge { background: var(--field); border: 1px solid var(--border); border-radius: 4px; padding: 1px 6px; font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+  .mono { font-family: Consolas, "SF Mono", Menlo, monospace; }
+
+  .reader { transition: box-shadow 0.2s, border-color 0.2s; }
+  .reader.found { border-color: var(--green); box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35); }
+  .reader-head { display: flex; align-items: center; gap: 8px; }
+  .reader-name { font-weight: 600; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .this-one { background: var(--green); color: #0b2a14; border-radius: 4px; padding: 1px 7px; font-size: 11px; font-weight: 700; }
+  .reader-line { color: var(--muted); font-size: 12px; margin-top: 5px; line-height: 1.4; }
+  .reader-actions { margin-top: 10px; }
+  .panel { margin-top: 10px; border-top: 1px solid var(--border); padding-top: 10px; }
+  .test-msg { font-size: 14px; font-weight: 600; line-height: 1.4; }
+  .test-msg.ok { color: var(--green); }
+  .reads { margin-top: 8px; border: 1px solid var(--border); border-radius: 6px; max-height: 180px; overflow-y: auto; }
+  .reads:empty { display: none; }
+  .read { display: flex; gap: 10px; padding: 5px 8px; border-bottom: 1px solid var(--border); font-size: 12px; }
+  .read:last-child { border-bottom: none; }
+  .read .tag { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+  .read .meta { color: var(--muted); }
+
+  .banner { border: 1px solid var(--green); background: rgba(34, 197, 94, 0.08); border-radius: 10px; padding: 10px 12px; margin-bottom: 12px; display: flex; gap: 10px; align-items: center; line-height: 1.4; }
+  .device { border: 1px solid var(--border); border-radius: 8px; padding: 10px; margin-top: 8px; }
+  .device-title { font-weight: 600; }
+  .spinner { width: 14px; height: 14px; border: 2px solid var(--border); border-top-color: var(--text); border-radius: 50%; animation: spin 0.8s linear infinite; display: inline-block; vertical-align: -2px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .empty { text-align: center; color: var(--muted); line-height: 1.5; padding: 18px 8px; }
+  .footer { display: flex; align-items: center; gap: 8px; color: var(--muted); font-size: 11px; margin-top: 4px; }
 </style>
 </head>
 <body>
-  <h1>RM Connect</h1>
-  <div class="sub">Bridges your timing hardware to the cloud — leave it running on race day.</div>
-
-  <!-- STATUS -->
-  <div class="card" id="statusCard">
-     <h2>Feibot connection &amp; timing status</h2>
-    <div class="status-line"><span class="dot" id="dotCloud"></span><span id="txtCloud">Cloud: —</span></div>
-    <div class="status-line"><span class="dot" id="dotDevice"></span><span id="txtDevice">Hardware: —</span></div>
-    <div class="status-line"><span class="dot" id="dotMoto"></span><span id="txtMoto">Idle — waiting for a moto to start</span></div>
-    <div class="muted" id="txtReads"></div>
-     <div class="checklist" id="feibotChecklist">
-       <div class="check" id="checkTransport"><span class="mark">●</span><span><b>Network transport</b> — connect to the F2000 on TCP 55555</span></div>
-       <div class="check" id="checkMachine"><span class="mark">●</span><span><b>Machine &amp; heartbeat</b> — waiting for F2000 identification</span></div>
-       <div class="check" id="checkLoops"><span class="mark">●</span><span><b>Finish-gate loops 1 / 2</b> — idle until a moto, practice, or test starts</span></div>
-       <div class="check" id="checkCloud"><span class="mark">●</span><span><b>Cloud registration</b> — reader must be online in RM Race</span></div>
-     </div>
-    <div class="switch">
-      <span>Test mode <span class="muted">(forward reads without a live moto)</span></span>
-      <input type="checkbox" id="chkTest" style="width:auto" />
-    </div>
-    <div class="row">
-      <button id="btnDisconnect" class="secondary">Disconnect</button>
-      <button id="btnReconnect">Reconnect</button>
-    </div>
-      <div id="feibotManagedNotice" class="hidden muted" style="margin-top:10px; line-height:1.45;">
-        F2000 channel, power, loop, and clock settings are managed from Reader Setup in RM Race and sync here automatically.
-      </div>
-      <button id="btnFeibotSettings" class="secondary hidden" style="width:100%">Feibot device settings…</button>
-    <div class="err" id="errStatus"></div>
-    <!-- Reader picker — shown when reader is missing or user clicks "Change reader" -->
-    <div id="readerPickerWrap" class="hidden" style="margin-top:10px; border-top:1px solid var(--border); padding-top:10px;">
-      <label style="display:block; color:var(--muted); font-size:11px; margin-bottom:4px;">Switch reader</label>
-      <div class="row" style="margin-top:0;">
-        <select id="selReaderStatus" style="flex:1;"></select>
-        <button id="btnSwitchReader" style="margin-top:0; flex:0 0 auto; padding:7px 12px;">Switch</button>
-        <button id="btnCancelSwitch" class="secondary" style="margin-top:0; flex:0 0 auto; padding:7px 10px;">✕</button>
-      </div>
-      <div class="muted" style="margin-top:6px; line-height:1.4;">
-        Need to add a reader first? Go to <strong style="color:var(--text);">Reader Setup</strong> in the web app, add the reader there, then come back and the dropdown above will include it.
-      </div>
-      <div class="err" id="errSwitch"></div>
-    </div>
-    <div style="margin-top:8px;">
-      <button id="btnChangeReader" class="secondary" style="margin-top:0; width:100%; font-size:11px; padding:5px 10px;">Change reader…</button>
+  <div class="brand">
+    <img src="logo.png" alt="" />
+    <div>
+      <h1>RM Connect</h1>
+      <div class="sub">Connects your timing readers to RM Roost. Leave it running on race day.</div>
     </div>
   </div>
 
-  <!-- LOGIN -->
-  <div class="card" id="loginCard">
-    <h2>Sign in</h2>
-    <label>Cloud URL</label>
-    <input id="inCloudUrl" placeholder="https://your-app.replit.app" />
-    <label>Organizer email</label>
-    <input id="inEmail" type="email" placeholder="you@yourclub.com" />
-    <label>Password</label>
-    <input id="inPassword" type="password" />
-    <button id="btnLogin">Sign in</button>
+  <!-- SIGN IN -->
+  <div class="card hidden" id="loginCard">
+    <h2>Connect this laptop to RM Roost</h2>
+    <div class="err" id="signInReason" style="margin:0 0 6px;"></div>
+    <div class="sub" style="line-height:1.5;">
+      On the RM Roost website, open <b>Reader Setup</b> and click <b>Connect a laptop</b>. Type the 6-digit code it shows here. No password is needed or saved on this laptop.
+    </div>
+    <label for="inCode">Pairing code</label>
+    <input id="inCode" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123456" spellcheck="false"
+      style="font-size:22px; letter-spacing:0.3em; text-align:center; font-family:Consolas, 'SF Mono', Menlo, monospace;" />
+    <label for="inLaptopName">Laptop name <span class="muted">(shown on Reader Setup)</span></label>
+    <input id="inLaptopName" maxlength="60" placeholder="e.g. Timing tent laptop" />
+    <details style="margin-top:8px;">
+      <summary class="muted" style="cursor:pointer;">Server</summary>
+      <label for="inCloudUrl">RM Roost server</label>
+      <input id="inCloudUrl" type="url" placeholder="https://www.rmroost.com" spellcheck="false" />
+      <div class="hint">Leave this as is unless your club runs its own server.</div>
+    </details>
+    <div class="row" style="margin-top:12px;"><button id="btnLogin">Connect</button></div>
     <div class="err" id="errLogin"></div>
   </div>
 
-  <!-- SETUP -->
-   <div class="card hidden" id="setupCard">
-     <h2 id="setupTitle">Hardware setup</h2>
-    <label>Reader registration <span class="muted">(create readers on Reader Setup in the web app)</span></label>
-    <select id="selReader"></select>
-    <label>Hardware type</label>
-    <select id="selHardware">
-      <option value="impinj">Impinj R700 (RFID)</option>
-      <option value="zebra">Zebra FX7500 / FX9600 (RFID)</option>
-      <option value="generic">Other LLRP reader (RFID)</option>
-      <option value="active_transponder">Feibot F2000 active transponder</option>
-    </select>
-    <label id="lblAddress">Last 6 of reader MAC address</label>
-    <input id="inAddress" placeholder="e.g. 16-25-B2" />
-    <div class="muted" id="hintAddress">Printed on the reader label — we connect via impinj-XX-XX-XX.local</div>
-     <div class="checklist hidden" id="feibotSetupGuide">
-        <div class="check ready"><span class="mark">●</span><span><b>1. Register</b> — select the F2000 reader created in RM Race.</span></div>
-        <div class="check"><span class="mark">●</span><span><b>2. Sync</b> — F2000 address and device settings come from Reader Setup in RM Race.</span></div>
-        <div class="check"><span class="mark">●</span><span><b>3. Verify</b> — connect, then run a PowerTag test through either loop.</span></div>
-     </div>
-     <div class="hidden" id="feibotControls">
-       <label>Active channel <span class="muted">(0–5)</span></label>
-       <select id="selFeibotChannel"><option value="0">0</option><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option></select>
-       <label>Active power <span class="muted">(0–100)</span></label>
-       <input id="inFeibotPower" type="number" min="0" max="100" value="100" />
-       <div class="switch"><span>Enable loop 1</span><input id="chkLoop1" type="checkbox" checked style="width:auto" /></div>
-       <div class="switch"><span>Enable loop 2</span><input id="chkLoop2" type="checkbox" checked style="width:auto" /></div>
-       <div class="row">
-         <button id="btnApplyFeibot" class="secondary" type="button">Apply settings</button>
-         <button id="btnSyncClock" class="secondary" type="button">Sync device clock</button>
-       </div>
-       <div class="err" id="errFeibot"></div>
-     </div>
-    <button id="btnConnect">Save &amp; Connect</button>
-    <div class="err" id="errSetup"></div>
+  <!-- MAIN -->
+  <div id="mainView" class="hidden">
+    <div class="toolbar">
+      <h2>Readers on this laptop</h2>
+      <button id="btnIdentify" class="secondary" title="Find out which reader is which">Identify</button>
+      <button id="btnFind">+ Find readers</button>
+    </div>
+
+    <div class="banner hidden" id="identifyBanner">
+      <div class="grow"><b>Identify is on.</b> Walk a transponder past a reader, or hold a tag near an antenna. The reader that sees it lights up below. No laps are recorded unless a moto is running.</div>
+      <button id="btnStopIdentify" class="secondary">Done</button>
+    </div>
+
+    <!-- FIND READERS -->
+    <div class="card hidden" id="findCard">
+      <div class="row">
+        <h2 class="grow" style="margin:0;">Find readers</h2>
+        <button id="btnCloseFind" class="link">Close</button>
+      </div>
+      <div class="info" id="findStatus"></div>
+      <div id="findResults"></div>
+      <label for="inManualAddress">Or enter the reader's address</label>
+      <div class="row">
+        <input id="inManualAddress" class="grow" placeholder="IP address, or the 6 characters after the MAC on an Impinj label" spellcheck="false" />
+        <button id="btnCheckAddress" class="secondary">Check</button>
+      </div>
+      <div class="err" id="errFind"></div>
+      <div class="hint">Plug the reader in and power it on. Connect the reader and this laptop to the same router or network switch that hands out addresses (any home or travel router works, no internet needed). A cable straight from this laptop to the reader won't work: the reader only gets an address from a router. Then search again.</div>
+      <div class="row" style="margin-top:8px;"><button id="btnRescan" class="secondary">Search again</button></div>
+    </div>
+
+    <div id="readers"></div>
+
+    <div class="footer">
+      <span class="grow" id="txtAccount"></span>
+      <button id="btnLogout" class="link">Disconnect this laptop</button>
+    </div>
   </div>
 
-  <div class="row">
-    <button id="btnLogout" class="danger hidden">Sign out &amp; reset</button>
-  </div>
+  <!-- Reader card template -->
+  <template id="tplReader">
+    <div class="card reader">
+      <div class="reader-head">
+        <span class="dot" data-f="dot"></span>
+        <span class="reader-name" data-f="name"></span>
+        <span class="badge" data-f="model"></span>
+        <span class="this-one hidden" data-f="thisOne">This one!</span>
+        <span class="grow"></span>
+        <button class="link" data-a="rename" title="Rename">Rename</button>
+      </div>
+      <div class="row hidden" data-f="renameRow" style="margin-top:8px;">
+        <input class="grow" data-f="renameInput" maxlength="60" />
+        <button data-a="saveName">Save</button>
+        <button class="secondary" data-a="cancelName">Cancel</button>
+      </div>
+      <div class="reader-line" data-f="status"></div>
+      <div class="reader-line" data-f="checks"></div>
+      <div class="reader-line" data-f="reads"></div>
+      <div class="err" data-f="problem"></div>
+      <div class="info" data-f="note"></div>
+      <div class="row reader-actions">
+        <button data-a="test">Test</button>
+        <button class="secondary" data-a="reconnect">Reconnect</button>
+        <button class="secondary hidden" data-a="settings">RM TrackR settings</button>
+        <span class="grow"></span>
+        <button class="link" data-a="remove">Remove</button>
+      </div>
+      <div class="err" data-f="actionErr"></div>
 
-<script>
-  const $ = (id) => document.getElementById(id);
-  const api = window.connector;
-  let currentStatus = null;
+      <div class="panel hidden" data-f="testPanel">
+        <div class="test-msg" data-f="testMsg"></div>
+        <div class="reads" data-f="readList"></div>
+        <div class="row" style="margin-top:8px;"><button class="secondary" data-a="endTest">Done testing</button></div>
+      </div>
 
-  // ── View state ──────────────────────────────────────────────────────────────
-  // Tracks which panel is active so periodic status pushes don't clobber the
-  // setup card while the user is mid-configuration.
-  // 'login' | 'setup' | 'status'
-  let view = 'login';
+      <div class="panel hidden" data-f="settingsPanel">
+        <div class="hint" style="margin-top:0;">Usually set from Reader Setup in RM Roost. The defaults (channel 0, power 100, both loops) suit most tracks. Channels above 5 need a reader with the 32-channel upgrade.</div>
+        <div class="row">
+          <div class="grow"><label>Channel (0–31)</label><input type="number" min="0" max="31" data-f="channel" /></div>
+          <div class="grow"><label>Power (0–100)</label><input type="number" min="0" max="100" data-f="power" /></div>
+        </div>
+        <div class="row" style="margin-top:8px;">
+          <label class="row" style="margin:0; color:var(--text);"><input type="checkbox" data-f="loop1" /> Loop 1</label>
+          <label class="row" style="margin:0; color:var(--text);"><input type="checkbox" data-f="loop2" /> Loop 2</label>
+        </div>
+        <div class="hint">Both loops sit at the same timing line, so either one records the crossing.</div>
+        <div class="row" style="margin-top:8px;">
+          <button class="secondary" data-a="applySettings">Apply</button>
+          <button class="secondary" data-a="syncClock">Sync clock</button>
+        </div>
+        <div class="err" data-f="settingsErr"></div>
+      </div>
+    </div>
+  </template>
 
-  function showView(v) {
-    view = v;
-    $("loginCard").classList.toggle("hidden", v !== 'login');
-    $("setupCard").classList.toggle("hidden", v !== 'setup');
-    $("statusCard").classList.toggle("hidden", v !== 'status');
-  }
-
-  // ── Helpers ─────────────────────────────────────────────────────────────────
-
-  function fmtAgo(iso) {
-    if (!iso) return "";
-    const s = Math.round((Date.now() - new Date(iso).getTime()) / 1000);
-    if (s < 5) return "just now";
-    if (s < 60) return s + "s ago";
-    return Math.round(s / 60) + "m ago";
-  }
-
-  // ── Status rendering ────────────────────────────────────────────────────────
-   // Keep an explicitly opened setup panel open while live status updates
-   // arrive. Otherwise a configured reader would immediately switch back to
-   // the status panel while the user is editing device settings.
-
-  function renderStatus(st) {
-    currentStatus = st;
-    $("btnLogout").classList.toggle("hidden", !st.email);
-
-     if (st.configured && view !== 'setup') {
-      showView('status');
-    } else if (!st.email) {
-      showView('login');
-    }
-    // else: signed in but not configured — leave view as-is
-
-    if (view !== 'status') return;
-
-    $("dotCloud").className = "dot " + (st.cloud.connected ? "on" : "off");
-    $("txtCloud").textContent = "Cloud: " + (st.cloud.connected ? "connected" : (st.cloud.error || "disconnected"));
-    $("dotDevice").className = "dot " + (st.device.connected ? "on" : "off");
-    const hwName = st.hardware === "impinj" ? "Impinj R700"
-      : st.hardware === "zebra" ? "Zebra reader"
-      : st.hardware === "generic" ? "LLRP reader"
-      : "Feibot F2000";
-    const deviceDetail = st.device.detail ? " — " + st.device.detail : "";
-    let stateLabel = {
-      connecting: "connecting", reconnecting: "reconnecting" + (st.reconnect.secondsUntilAttempt !== null ? " (retry in " + st.reconnect.secondsUntilAttempt + "s)" : ""),
-      connected_idle: "connected, idle", testing: "testing", race_active: "race active", error: "needs attention", disconnected: "disconnected"
-    }[st.state] || "disconnected";
-    if ((st.state === "testing" || st.state === "race_active") && st.hardware === "active_transponder" && !st.device.ready) stateLabel += " — device pending";
-    $("txtDevice").textContent = hwName + ": " + stateLabel + deviceDetail;
-    if (st.activeMoto) {
-      $("dotMoto").className = "dot on";
-      $("txtMoto").textContent = "Racing — " + st.activeMoto.name;
-    } else if (st.testMode || st.testProgress === "confirmed" || st.testProgress === "unresolved") {
-      $("dotMoto").className = "dot on";
-      $("txtMoto").textContent = "Test — " + (st.testMessage || "waiting for a real tag read");
-    } else {
-      $("dotMoto").className = "dot";
-      $("txtMoto").textContent = "Idle — waiting for a moto to start";
-    }
-    $("txtReads").textContent = st.device.readCount
-      ? st.device.readCount + " reads · last " + fmtAgo(st.device.lastReadAt)
-      : "No reads yet";
-    $("chkTest").checked = st.testMode;
-    $("feibotChecklist").classList.toggle("hidden", st.hardware !== "active_transponder");
-     $("btnFeibotSettings").classList.add("hidden");
-     $("feibotManagedNotice").classList.toggle("hidden", st.hardware !== "active_transponder");
-    if (st.hardware === "active_transponder") {
-      const setCheck = (id, ready, text) => {
-        const el = $(id); el.classList.toggle("ready", !!ready); el.querySelector("span:last-child").innerHTML = text;
-      };
-      setCheck("checkTransport", st.device.connected, "<b>Network transport</b> — " + (st.device.connected ? "connected" : "check IP, same network, and TCP 55555"));
-      setCheck("checkMachine", st.device.transportReady && st.device.heartbeatFresh, "<b>Machine & heartbeat</b> — " + (st.device.machineId ? st.device.machineId + (st.device.heartbeatFresh ? " reporting" : " heartbeat is stale") : "waiting for F2000 identification"));
-      setCheck("checkLoops", st.device.ready, "<b>Finish-gate loops 1 / 2</b> — " + (st.device.loop1State || "pending") + " / " + (st.device.loop2State || "pending") + (st.device.ready ? " (same finish gate)" : " (not ready yet)"));
-      setCheck("checkCloud", st.cloud.connected, "<b>Cloud registration</b> — " + (st.cloud.connected ? "connected" : "cloud disconnected; verify internet and reader registration"));
-    }
-    $("errStatus").textContent = st.device.diagnosis || "";
-
-  }
-
-  // ── Status-view reader picker ────────────────────────────────────────────────
-
-  let statusReadersCache = [];
-
-  function populateStatusReaders(readers, currentId) {
-    statusReadersCache = readers || [];
-    const sel = $("selReaderStatus");
-    sel.innerHTML = "";
-    if (!statusReadersCache.length) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "No readers found — create one in the web app";
-      sel.appendChild(opt);
-    } else {
-      for (const r of statusReadersCache) {
-        const opt = document.createElement("option");
-        opt.value = r.id;
-        opt.textContent = r.name + " (" + r.type + ")";
-        if (currentId && r.id === currentId) opt.selected = true;
-        sel.appendChild(opt);
-      }
-    }
-  }
-
-  async function openReaderPicker() {
-    $("errSwitch").textContent = "";
-    $("readerPickerWrap").classList.remove("hidden");
-    // Load fresh reader list from cloud
-    const s = await api.getSettings();
-    const res = await api.listReaders();
-    if (res.ok) populateStatusReaders(res.readers || [], s.readerId);
-    else $("errSwitch").textContent = res.error || "Could not load readers";
-  }
-
-  function closeReaderPicker() {
-    $("readerPickerWrap").classList.add("hidden");
-    $("errSwitch").textContent = "";
-  }
-
-  $("btnChangeReader").addEventListener("click", openReaderPicker);
-  $("btnCancelSwitch").addEventListener("click", closeReaderPicker);
-
-  $("btnSwitchReader").addEventListener("click", async () => {
-    $("errSwitch").textContent = "";
-    const readerId = parseInt($("selReaderStatus").value, 10);
-    if (!readerId) { $("errSwitch").textContent = "Select a reader first"; return; }
-    $("btnSwitchReader").disabled = true;
-    $("btnSwitchReader").textContent = "Switching…";
-    const s = await api.getSettings();
-    const selectedReader = statusReadersCache.find((r) => r.id === readerId);
-    const res = await api.connect({
-      readerId,
-      hardware: s.hardware,
-      hardwareAddress: selectedReader?.hardwareAddress || s.hardwareAddress,
-    });
-    $("btnSwitchReader").disabled = false;
-    $("btnSwitchReader").textContent = "Switch";
-    if (!res.ok) { $("errSwitch").textContent = res.error; return; }
-    $("errStatus").textContent = "";
-    closeReaderPicker();
-    refresh();
-  });
-
-  // ── Reader list ─────────────────────────────────────────────────────────────
-
-  let readersCache = [];
-
-  function populateReaders(readers, selectedId) {
-    readersCache = readers || [];
-    const sel = $("selReader");
-    sel.innerHTML = "";
-    for (const r of readersCache) {
-      const opt = document.createElement("option");
-      opt.value = r.id;
-      opt.textContent = r.name + " (" + r.type + ")";
-      if (selectedId && r.id === selectedId) opt.selected = true;
-      sel.appendChild(opt);
-    }
-    if (!readersCache.length) {
-      const opt = document.createElement("option");
-      opt.value = "";
-      opt.textContent = "No readers yet — create one on Reader Setup in the web app";
-      sel.appendChild(opt);
-    }
-    autofillFromReader();
-  }
-
-  function autofillFromReader() {
-    const reader = readersCache.find((r) => String(r.id) === $("selReader").value);
-    if (!reader) return;
-    if (reader.type === "active_transponder") {
-      $("selHardware").value = "active_transponder";
-      $("selHardware").dispatchEvent(new Event("change"));
-    }
-    if (reader.hardwareAddress) {
-      $("inAddress").value = reader.hardwareAddress;
-    }
-  }
-
-  $("selReader").addEventListener("change", autofillFromReader);
-
-  $("selHardware").addEventListener("change", () => {
-    const hw = $("selHardware").value;
-    if (hw === "impinj") {
-      $("lblAddress").textContent = "Last 6 of reader MAC address";
-      $("inAddress").placeholder = "e.g. 16-25-B2";
-      $("hintAddress").textContent = "Printed on the reader label — we connect via impinj-XX-XX-XX.local";
-    } else if (hw === "zebra" || hw === "generic") {
-      $("lblAddress").textContent = "Reader IP address or hostname";
-      $("inAddress").placeholder = "e.g. 192.168.1.50";
-      $("hintAddress").textContent = "Find it in your router's device list — the reader must have LLRP enabled";
-    } else {
-      $("lblAddress").textContent = "Feibot F2000 IP address (or IP:port)";
-      $("inAddress").placeholder = "e.g. 192.168.1.50 or 192.168.1.50:55555";
-      $("hintAddress").textContent = "Enter the Feibot F2000 network address. TCP port 55555 is used by default; enter IP:port only if your device uses a different port.";
-    }
-    const isFeibot = hw === "active_transponder";
-    $("setupTitle").textContent = isFeibot ? "Guided Feibot F2000 connection" : "RFID hardware setup";
-    $("feibotSetupGuide").classList.toggle("hidden", !isFeibot);
-    $("feibotControls").classList.add("hidden");
-  });
-
-  function feibotInput(syncClock) {
-    return {
-      channel: parseInt($("selFeibotChannel").value, 10),
-      power: parseInt($("inFeibotPower").value, 10),
-      loop1Enabled: $("chkLoop1").checked,
-      loop2Enabled: $("chkLoop2").checked,
-      syncClock: !!syncClock,
-    };
-  }
-
-  async function applyFeibot(syncClock) {
-    $("errFeibot").textContent = "";
-    const res = await api.configureHardware(feibotInput(syncClock));
-    if (!res.ok) $("errFeibot").textContent = res.error || "Unable to apply Feibot settings";
-    else refresh();
-  }
-  $("btnApplyFeibot").addEventListener("click", () => applyFeibot(false));
-  $("btnSyncClock").addEventListener("click", () => applyFeibot(true));
-
-  // ── Button handlers ─────────────────────────────────────────────────────────
-
-  $("btnLogin").addEventListener("click", async () => {
-    $("errLogin").textContent = "";
-    $("btnLogin").disabled = true;
-    const res = await api.login({
-      cloudUrl: $("inCloudUrl").value,
-      email: $("inEmail").value,
-      password: $("inPassword").value,
-    });
-    $("btnLogin").disabled = false;
-    if (!res.ok) { $("errLogin").textContent = res.error; return; }
-    showView('setup');
-    $("btnLogout").classList.remove("hidden");
-    populateReaders(res.readers || []);
-  });
-
-  $("btnConnect").addEventListener("click", async () => {
-    $("errSetup").textContent = "";
-    const readerId = parseInt($("selReader").value, 10);
-    if (!readerId) { $("errSetup").textContent = "Select or create a reader first"; return; }
-    if (!$("inAddress").value.trim()) { $("errSetup").textContent = "Enter the hardware address"; return; }
-    $("btnConnect").disabled = true;
-    $("btnConnect").textContent = "Connecting…";
-    const res = await api.connect({
-      readerId,
-      hardware: $("selHardware").value,
-      hardwareAddress: $("inAddress").value,
-    });
-    $("btnConnect").disabled = false;
-    $("btnConnect").textContent = "Save & Connect";
-    if (!res.ok) { $("errSetup").textContent = res.error; return; }
-    showView('status');
-    refresh();
-  });
-
-  $("btnDisconnect").addEventListener("click", async () => {
-    await api.disconnect();
-    const s = await api.getSettings();
-    const res = await api.listReaders();
-    if (res.ok) populateReaders(res.readers || [], s.readerId);
-    if (s.hardware) $("selHardware").value = s.hardware;
-    if (s.hardwareAddress) $("inAddress").value = s.hardwareAddress;
-     $("selFeibotChannel").value = String(s.feibotChannel ?? 0);
-     $("inFeibotPower").value = String(s.feibotPower ?? 100);
-     $("chkLoop1").checked = s.feibotLoop1Enabled !== false;
-     $("chkLoop2").checked = s.feibotLoop2Enabled !== false;
-    $("selHardware").dispatchEvent(new Event("change"));
-    showView('setup');
-  });
-
-  $("btnFeibotSettings").addEventListener("click", async () => {
-    const s = await api.getSettings();
-    const res = await api.listReaders();
-    if (res.ok) populateReaders(res.readers || [], s.readerId);
-    if (s.hardware) $("selHardware").value = s.hardware;
-    if (s.hardwareAddress) $("inAddress").value = s.hardwareAddress;
-    $("selFeibotChannel").value = String(s.feibotChannel ?? 0);
-    $("inFeibotPower").value = String(s.feibotPower ?? 100);
-    $("chkLoop1").checked = s.feibotLoop1Enabled !== false;
-    $("chkLoop2").checked = s.feibotLoop2Enabled !== false;
-    $("selHardware").dispatchEvent(new Event("change"));
-    showView("setup");
-  });
-
-  $("btnReconnect").addEventListener("click", async () => {
-    $("errStatus").textContent = "";
-    const s = await api.getSettings();
-    const res = await api.connect({
-      readerId: s.readerId,
-      hardware: s.hardware,
-      hardwareAddress: s.hardwareAddress,
-    });
-    if (!res.ok) {
-      $("errStatus").textContent = res.error;
-      if (res.error && res.error.toLowerCase().includes("no longer exists")) {
-        openReaderPicker();
-      }
-    }
-  });
-
-  $("chkTest").addEventListener("change", async () => {
-    const res = await api.toggleTest($("chkTest").checked);
-    if (!res.ok) { $("errStatus").textContent = res.error; $("chkTest").checked = false; }
-  });
-
-  $("btnLogout").addEventListener("click", async () => {
-    if (!confirm("Sign out and clear all saved settings?")) return;
-    await api.logout();
-    location.reload();
-  });
-
-  // ── Init ────────────────────────────────────────────────────────────────────
-
-  async function refresh() {
-    const st = await api.getStatus();
-    renderStatus(st);
-  }
-
-  async function init() {
-    const s = await api.getSettings();
-    if (s.cloudUrl) $("inCloudUrl").value = s.cloudUrl;
-    if (s.email) $("inEmail").value = s.email;
-    await refresh();
-    // Signed in but not fully configured → go straight to setup
-    if (!currentStatus?.configured && s.email && s.cloudUrl) {
-      const res = await api.listReaders();
-      if (res.ok) {
-        showView('setup');
-        populateReaders(res.readers || [], s.readerId);
-        if (s.hardware) $("selHardware").value = s.hardware;
-        if (s.hardwareAddress) $("inAddress").value = s.hardwareAddress;
-         $("selFeibotChannel").value = String(s.feibotChannel ?? 0);
-         $("inFeibotPower").value = String(s.feibotPower ?? 100);
-         $("chkLoop1").checked = s.feibotLoop1Enabled !== false;
-         $("chkLoop2").checked = s.feibotLoop2Enabled !== false;
-        $("selHardware").dispatchEvent(new Event("change"));
-      }
-    }
-    api.onStatus(renderStatus);
-  }
-  init();
-</script>
+<script src="settings.js"></script>
 </body>
 </html>

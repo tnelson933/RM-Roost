@@ -3,7 +3,7 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: RM Tracker API
+  description: RM Roost API
 servers:
   - url: /api
     description: Base API path
@@ -551,6 +551,35 @@ paths:
         "204":
           description: Club deleted
 
+  /clubs/{clubId}/timing-technology-default:
+    get:
+      operationId: getClubTimingTechnologyDefault
+      tags: [clubs]
+      summary: The timing technology a new event starts with (the club's most recent event's, else RM TrackR)
+      parameters:
+        - name: clubId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The default technology
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  timingTechnology:
+                    type: string
+                    enum: [active_transponder, rfid, both]
+                required: [timingTechnology]
+        "403":
+          description: Another club
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
   /clubs/{clubId}/settings:
     get:
       operationId: getClubSettings
@@ -825,6 +854,34 @@ paths:
       responses:
         "204":
           description: Reader deleted
+  /readers/{readerId}/rotate-token:
+    post:
+      operationId: rotateReaderToken
+      tags: [readers]
+      summary: Issue a new token for a reader and revoke the old one
+      description: >
+        The old token stops working immediately, on the per-reader URLs, as a
+        Bearer credential, and for live RM Connect connections. Hardware and
+        RM Connect must be given the new URL or token.
+      parameters:
+        - name: readerId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The reader with its new token
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Reader"
+        "401":
+          description: Not authenticated
+        "403":
+          description: Reader belongs to another club
+        "404":
+          description: Reader not found
 
   # RIDERS
   /riders:
@@ -909,6 +966,89 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Rider"
+        "409":
+          description: The RM TrackR or RFID number is already assigned to another rider (the error names them).
+
+  /riders/{riderId}/transponders:
+    get:
+      operationId: listRiderTransponders
+      tags: [riders]
+      summary: Every RM TrackR / RFID sticker the rider owns (any of them times the rider)
+      parameters:
+        - name: riderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The rider's transponders, oldest first
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RiderTransponder"
+    post:
+      operationId: addRiderTransponder
+      tags: [riders]
+      summary: Add a transponder to the rider (a number belongs to one rider at a time)
+      parameters:
+        - name: riderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AddRiderTransponderInput"
+      responses:
+        "200":
+          description: Already the rider's (label updated); the rider's transponders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RiderTransponder"
+        "201":
+          description: Added; the rider's transponders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RiderTransponder"
+        "409":
+          description: Already assigned to another rider; the error says who
+  /riders/{riderId}/transponders/{transponderId}:
+    delete:
+      operationId: removeRiderTransponder
+      tags: [riders]
+      summary: Remove one of the rider's transponders
+      parameters:
+        - name: riderId
+          in: path
+          required: true
+          schema:
+            type: integer
+        - name: transponderId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: The rider's remaining transponders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/RiderTransponder"
 
   # RIDER DISCOUNT CODES
   /clubs/{clubId}/riders/{riderId}/discount-code:
@@ -1195,6 +1335,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/Checkin"
+        "409":
+          description: The event requires a transponder (or RFID tag #) for check-in and the rider has none of the kind it uses (code timing_number_required, missing transponder / rfid / either)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
 
   # RFID
   /rfid:
@@ -1509,11 +1655,74 @@ paths:
                 items:
                   $ref: "#/components/schemas/EventReaderAssignment"
 
+  /events/{eventId}/race-readers:
+    get:
+      operationId: getRaceReaders
+      tags: [reader-assignments]
+      summary: Enduro Activate readers - whether the event's readers are on, and each reader's place and state
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Readers on this event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RaceReaders"
+
+  /events/{eventId}/race-readers/activate:
+    post:
+      operationId: activateRaceReaders
+      tags: [reader-assignments]
+      summary: Turn every reader on this enduro event on until it is deactivated
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Readers on this event, now active
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RaceReaders"
+        "409":
+          description: Not an enduro on Race Day, or no readers placed on the event
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
+
+  /events/{eventId}/race-readers/deactivate:
+    post:
+      operationId: deactivateRaceReaders
+      tags: [reader-assignments]
+      summary: Turn this enduro event's readers off
+      parameters:
+        - name: eventId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Readers on this event, now off
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RaceReaders"
+
   /events/{eventId}/stagger:
     post:
       operationId: linkStagger
       tags: [motos]
-      summary: Link two motos as a staggered start pair
+      summary: Link motos as a start group (staggered waves, or a combined start when `combined` is true)
       parameters:
         - name: eventId
           in: path
@@ -1652,7 +1861,7 @@ paths:
     post:
       operationId: generateLineups
       tags: [motos]
-      summary: Auto-generate heat lineups from checked-in riders
+      summary: Auto-generate race lineups from checked-in (or all registered) riders
       parameters:
         - name: eventId
           in: path
@@ -2496,6 +2705,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorEnvelope"
+        "409":
+          description: The rider reported their timing numbers as wrong (numbersConfirmed false); not checked in
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorEnvelope"
         "401":
           description: Not authenticated
           content:
@@ -2543,7 +2758,7 @@ paths:
     get:
       operationId: listRecentResults
       tags: [dashboard]
-      summary: Recent published race results across all events (public feed)
+      summary: Recent race results across all events (public feed), flagged official or unofficial
       parameters:
         - name: state
           in: query
@@ -2562,29 +2777,6 @@ paths:
                 type: array
                 items:
                   $ref: "#/components/schemas/RecentResultItem"
-
-  /offline/sync-upload:
-    post:
-      operationId: offlineSyncUpload
-      tags: [reports]
-      summary: Upload a SQLite offline export for cloud import (multipart/form-data, field name "export")
-      responses:
-        "200":
-          description: Upload received
-          content:
-            application/json:
-              schema:
-                type: object
-                required: [received, message]
-                properties:
-                  received:
-                    type: boolean
-                  message:
-                    type: string
-        "400":
-          description: No file or invalid file type
-        "401":
-          description: Not authenticated
 
   /reports/event/{eventId}:
     get:
@@ -3066,7 +3258,7 @@ paths:
             type: integer
       responses:
         "200":
-          description: Number of riders who will receive the notification
+          description: Rider accounts and devices that will receive the notification
           content:
             application/json:
               schema:
@@ -3129,6 +3321,72 @@ paths:
                   message:
                     type: string
                 required: [ok]
+  /timing/readers/{token}/active/crossing:
+    post:
+      operationId: readerActiveCrossing
+      tags: [readers]
+      summary: Per-reader facility URL; routes to the club's in-progress moto or practice
+      description: >
+        Same payload formats and routing as /timing/active/crossing (generic,
+        active transponder, and the RFID reader event formats), but the club
+        comes from the reader token. Use this URL for hardware that cannot send
+        an Authorization header.
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Crossing(s) processed
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        "404":
+          description: Unknown reader token
+        "409":
+          description: No moto or practice session is accepting crossings
+  /timing/readers/{token}/ping:
+    post:
+      operationId: readerPing
+      tags: [readers]
+      summary: Connectivity test for a per-reader URL (records nothing)
+      parameters:
+        - name: token
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {}
+      responses:
+        "200":
+          description: Payload received
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  received:
+                    type: string
+                  clubId:
+                    type: integer
+                required: [ok]
+        "404":
+          description: Unknown reader token
 
 components:
   schemas:
@@ -3137,8 +3395,17 @@ components:
       properties:
         count:
           type: integer
+          description: Same as accounts (kept for older clients)
+        accounts:
+          type: integer
+          description: Distinct rider accounts (owners and invited managers, minus club opt-outs) with at least one device
+        devices:
+          type: integer
+          description: Push-enabled devices the send would target
       required:
         - count
+        - accounts
+        - devices
     HealthStatus:
       type: object
       properties:
@@ -3174,6 +3441,18 @@ components:
           nullable: true
         createdAt:
           type: string
+        durationMs:
+          type: integer
+          nullable: true
+          description: Countdown length; the server ends the session at startedAt + durationMs. Null = no timer.
+        endsAt:
+          type: string
+          nullable: true
+          description: When the countdown ends (null without a timer).
+        timeRemainingMs:
+          type: integer
+          nullable: true
+          description: Time left when this was sent (running timed sessions only).
 
     CreatePracticeSessionInput:
       type: object
@@ -3183,10 +3462,17 @@ components:
           type: string
         debounceMs:
           type: integer
+        durationMinutes:
+          type: number
+          description: Optional practice length, 1 to 240 minutes; blank or 0 for no timer.
 
     UpdatePracticeSessionInput:
       type: object
       properties:
+        durationMinutes:
+          type: number
+          nullable: true
+          description: New practice length (counted from the session's start), 1 to 240 minutes; null or 0 removes the timer.
         name:
           type: string
         status:
@@ -3328,6 +3614,20 @@ components:
             type: string
         createdAt:
           type: string
+        mirror:
+          description: Set while a super admin is mirroring (acting as) this organizer.
+          type: ["object", "null"]
+          properties:
+            adminId:
+              type: integer
+            adminName:
+              type: string
+            adminEmail:
+              type: ["string", "null"]
+            clubName:
+              type: ["string", "null"]
+            startedAt:
+              type: ["string", "null"]
 
     PurchaseOption:
       type: object
@@ -3341,7 +3641,8 @@ components:
           type: number
         categoryId:
           type: ["integer", "null"]
-          description: ID of the discount category this purchase option belongs to
+          deprecated: true
+          description: No longer used. Older events may still carry it; new saves drop it.
 
     ClubOrganizer:
       type: object
@@ -3497,12 +3798,30 @@ components:
           type: ["string", "null"]
         clubLogoUrl:
           type: ["string", "null"]
+        clubWebsite:
+          type: ["string", "null"]
+          description: The club's website as typed in its profile (may have no https://). Sent on a single event only, not in event lists.
         imageUrl:
           type: ["string", "null"]
         timingTechnology:
           type: string
-          enum: [rfid, active_transponder]
-          default: rfid
+          enum: [active_transponder, rfid, both]
+          description: The event's timing technology, picked by the organizer. active_transponder = RM TrackR transponders, rfid = RFID stickers, both = either. Check-in shows only what it needs.
+        timingTags:
+          type: object
+          description: Which kinds of tag the event's timing technology uses. fromReaders is false when either kind will do (technology "both").
+          properties:
+            transponder: { type: boolean, description: RM TrackR active transponder }
+            rfid: { type: boolean, description: Passive RFID sticker }
+            fromReaders: { type: boolean }
+            offered:
+              type: object
+              description: Every kind any of the club's readers use (event, course map and club readers together). Check-in shows and sells these; transponder/rfid above are what a rider must have.
+              properties:
+                transponder: { type: boolean }
+                rfid: { type: boolean }
+              required: [transponder, rfid]
+          required: [transponder, rfid, fromReaders]
         transponderRentalEnabled:
           type: boolean
         transponderRentalFee:
@@ -3511,11 +3830,28 @@ components:
           type: boolean
         requireClubId:
           type: boolean
+        requireTransponder:
+          type: boolean
+          description: Require transponder (or RFID tag #) for check-in. Check-in is refused until the rider has a number of the kind timingTechnology uses (either kind for both). On RM TrackR-only events riders are also asked at registration for their number, a rental or a purchase.
+        groupRace:
+          type: boolean
+          description: When true, each registration is a team whose members take turns; every member's transponder reads count toward the team
+        ridersPerGroup:
+          type: integer
+          nullable: true
+          description: Riders on each team in a group race (2 to 20)
         requireWaiver:
           type: boolean
           description: When true, riders must read and accept the club waiver before completing registration
         scoringTableId:
           type: ["integer", "null"]
+        trackId:
+          type: ["integer", "null"]
+          description: Track Library track this event runs at; its course map is copied to the event
+        courseSource:
+          type: string
+          enum: [track, custom]
+          description: "track: the course map follows the track's; custom: changed for this event"
         entryFeeCategoryId:
           type: ["integer", "null"]
           description: Discount category ID assigned to the base entry fee
@@ -3570,24 +3906,39 @@ components:
           type: boolean
           default: false
           description: When true, riders within 1 mile of the track on race day can self-check-in from the rider app.
+        quickCheckinRequirements:
+          type: ["object", "null"]
+          description: What riders need to Quick Check-In. Each key is on unless set to false; null means all on.
+          properties:
+            paid: { type: boolean, description: Registration is paid }
+            timing: { type: boolean, description: An RFID tag or transponder number is on file }
+            waiver: { type: boolean, description: Any waiver the event requires is signed }
+            pickup: { type: boolean, description: Nothing to pick up at the gate (rental, RM TrackR, RFID sticker) }
+            atTrack: { type: boolean, description: Within 1 mile of the track }
         trackLat:
           type: ["number", "null"]
           description: Latitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.
         trackLng:
           type: ["number", "null"]
           description: Longitude of the track, auto-geocoded when quickCheckinEnabled is toggled on.
+        trackCoordsManual:
+          type: boolean
+          description: True when the organizer gave the coordinates (typed or a map pin); the address lookup never replaces them.
         streetAddress:
           type: ["string", "null"]
           description: Street address of the track venue.
         zip:
           type: ["string", "null"]
           description: ZIP code of the track venue.
+        isTest:
+          type: boolean
+          description: Test event. Hidden from public lists and search (still opens by direct link and for its own club). Optional; older servers leave it out.
         createdAt:
           type: string
 
     EventInput:
       type: object
-      required: [clubId, name, date, state]
+      required: [clubId, name]
       properties:
         clubId:
           type: integer
@@ -3630,8 +3981,8 @@ components:
           type: string
         timingTechnology:
           type: string
-          enum: [rfid, active_transponder]
-          default: rfid
+          enum: [active_transponder, rfid, both]
+          description: RM TrackR transponders, RFID stickers or both. Omitted on create = the club's most recent event's choice, else active_transponder.
         transponderRentalEnabled:
           type: boolean
         transponderRentalFee:
@@ -3640,11 +3991,24 @@ components:
           type: boolean
         requireClubId:
           type: boolean
+        requireTransponder:
+          type: boolean
+          description: Require transponder (or RFID tag #) for check-in. Check-in is refused until the rider has a number of the kind timingTechnology uses (either kind for both). On RM TrackR-only events riders are also asked at registration for their number, a rental or a purchase.
+        groupRace:
+          type: boolean
+          description: When true, each registration is a team whose members take turns; every member's transponder reads count toward the team
+        ridersPerGroup:
+          type: integer
+          nullable: true
+          description: Riders on each team in a group race (2 to 20)
         requireWaiver:
           type: boolean
           description: When true, riders must read and accept the club waiver before completing registration
         scoringTableId:
           type: ["integer", "null"]
+        trackId:
+          type: ["integer", "null"]
+          description: Track Library track (matched by trackName when omitted)
         entryFeeCategoryId:
           type: ["integer", "null"]
           description: Discount category ID assigned to the base entry fee
@@ -3678,16 +4042,55 @@ components:
           type: boolean
           default: false
           description: When true, riders within 1 mile of the track on race day can self-check-in from the rider app.
+        quickCheckinRequirements:
+          type: ["object", "null"]
+          description: What riders need to Quick Check-In. Each key is on unless set to false; null means all on.
+          properties:
+            paid: { type: boolean, description: Registration is paid }
+            timing: { type: boolean, description: An RFID tag or transponder number is on file }
+            waiver: { type: boolean, description: Any waiver the event requires is signed }
+            pickup: { type: boolean, description: Nothing to pick up at the gate (rental, RM TrackR, RFID sticker) }
+            atTrack: { type: boolean, description: Within 1 mile of the track }
+        trackLat:
+          type: ["number", "null"]
+          description: Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+        trackLng:
+          type: ["number", "null"]
+          description: Longitude of the track. Send with trackLat.
         streetAddress:
           type: string
           description: Street address of the track venue.
         zip:
           type: string
           description: ZIP code of the track venue.
+        requireLiabilityWaiver:
+          type: boolean
+          description: When true, riders must e-sign the club liability waiver.
+        rfidStickerFee:
+          type: number
+        raceClassDetails:
+          type: object
+          additionalProperties:
+            type: string
+          description: Maps each race class name to a rules/details paragraph shown to riders.
+        contingencyBrands:
+          type: ["array", "null"]
+          items:
+            type: string
+          description: Brands selected for contingency sponsorships at this event.
+        draft:
+          type: boolean
+          description: Save as a draft. date and state are then optional (date defaults to today, state to TBD); without it both are required.
+        isTest:
+          type: boolean
+          description: Test event, hidden from public lists and search.
 
     EventUpdate:
       type: object
       properties:
+        isTest:
+          type: boolean
+          description: Test event, hidden from public lists and search.
         name:
           type: string
         date:
@@ -3729,8 +4132,8 @@ components:
           type: string
         timingTechnology:
           type: string
-          enum: [rfid, active_transponder]
-          default: rfid
+          enum: [active_transponder, rfid, both]
+          description: RM TrackR transponders, RFID stickers or both. Omitted on create = the club's most recent event's choice, else active_transponder.
         transponderRentalEnabled:
           type: boolean
         transponderRentalFee:
@@ -3739,11 +4142,24 @@ components:
           type: boolean
         requireClubId:
           type: boolean
+        requireTransponder:
+          type: boolean
+          description: Require transponder (or RFID tag #) for check-in. Check-in is refused until the rider has a number of the kind timingTechnology uses (either kind for both). On RM TrackR-only events riders are also asked at registration for their number, a rental or a purchase.
+        groupRace:
+          type: boolean
+          description: When true, each registration is a team whose members take turns; every member's transponder reads count toward the team
+        ridersPerGroup:
+          type: integer
+          nullable: true
+          description: Riders on each team in a group race (2 to 20)
         requireWaiver:
           type: boolean
           description: When true, riders must read and accept the club waiver before completing registration
         scoringTableId:
           type: ["integer", "null"]
+        trackId:
+          type: ["integer", "null"]
+          description: Track Library track (matched by trackName when omitted)
         entryFeeCategoryId:
           type: ["integer", "null"]
           description: Discount category ID assigned to the base entry fee
@@ -3796,6 +4212,21 @@ components:
         quickCheckinEnabled:
           type: boolean
           description: When true, riders within 1 mile of the track on race day can self-check-in from the rider app.
+        quickCheckinRequirements:
+          type: ["object", "null"]
+          description: What riders need to Quick Check-In. Each key is on unless set to false; null means all on.
+          properties:
+            paid: { type: boolean, description: Registration is paid }
+            timing: { type: boolean, description: An RFID tag or transponder number is on file }
+            waiver: { type: boolean, description: Any waiver the event requires is signed }
+            pickup: { type: boolean, description: Nothing to pick up at the gate (rental, RM TrackR, RFID sticker) }
+            atTrack: { type: boolean, description: Within 1 mile of the track }
+        trackLat:
+          type: ["number", "null"]
+          description: Latitude of the track. The organizer's own (typed or a map pin) or looked up from the address. Send with trackLng; both null clears the organizer's coordinates.
+        trackLng:
+          type: ["number", "null"]
+          description: Longitude of the track. Send with trackLat.
         streetAddress:
           type: ["string", "null"]
           description: Street address of the track venue.
@@ -3812,6 +4243,12 @@ components:
         registrationId:
           type: integer
           description: Specific registration to check in (checks in that registration's rider and class)
+        numbersConfirmed:
+          type: boolean
+          description: >-
+            The rider's answer to "are these your RM TrackR and RFID sticker numbers?".
+            false records the report for the check-in booth and does not check the rider in (409).
+            Omitted (older app builds) checks in as before.
 
     QuickCheckinEvent:
       type: object
@@ -3847,7 +4284,22 @@ components:
           type: boolean
         ineligibleReason:
           type: ["string", "null"]
-          enum: [missing_rfid, missing_transponder, missing_waiver, null]
+          enum: [payment_required, missing_rfid, missing_transponder, missing_waiver, pickup_required, numbers_flagged, null]
+        rmTrackrNumber:
+          type: ["string", "null"]
+          description: The rider's RM TrackR transponder number for this event (registration, rental or profile)
+        rfidNumber:
+          type: ["string", "null"]
+          description: The rider's RFID sticker number for this event (event sticker or profile)
+        usesRmTrackr:
+          type: boolean
+          description: The event times with RM TrackR transponders
+        usesRfid:
+          type: boolean
+          description: The event times with RFID stickers
+        numbersFlagged:
+          type: boolean
+          description: The rider reported their numbers as wrong; they must see the check-in booth
 
     Rider:
       type: object
@@ -3899,8 +4351,51 @@ components:
           items:
             type: string
           description: Race disciplines the rider competes in (e.g. Motocross, Supercross, Desert)
+        transponders:
+          type: array
+          description: Every RM TrackR / RFID sticker the rider owns, oldest first. mylapsTransponderId / rfidNumber are each kind's primary (oldest) one.
+          items:
+            $ref: "#/components/schemas/RiderTransponder"
         createdAt:
           type: string
+
+    RiderTransponder:
+      type: object
+      required: [id, number, kind, kindName, primary]
+      properties:
+        id:
+          type: integer
+        number:
+          type: string
+          description: As printed (upper-case). Matched case-insensitively.
+        kind:
+          type: string
+          enum: [trackr, rfid]
+          description: trackr = RM TrackR (active transponder); rfid = RFID sticker
+        kindName:
+          type: string
+          description: RM TrackR or RFID sticker
+        label:
+          type: ["string", "null"]
+          description: Optional note, e.g. the bike it's on
+        primary:
+          type: boolean
+          description: The oldest of its kind, shown in the single-number fields
+        createdAt:
+          type: ["string", "null"]
+
+    AddRiderTransponderInput:
+      type: object
+      required: [number]
+      properties:
+        number:
+          type: string
+        kind:
+          type: string
+          enum: [trackr, rfid]
+          description: Defaults to trackr (RM TrackR)
+        label:
+          type: ["string", "null"]
 
     RiderDetail:
       type: object
@@ -3951,12 +4446,62 @@ components:
           description: Race disciplines the rider competes in (e.g. Motocross, Supercross, Desert)
         recentResults:
           type: array
+          description: Completed motos from the caller's club events (all clubs for super admins), newest event first.
           items:
-            $ref: "#/components/schemas/RaceResult"
+            $ref: "#/components/schemas/RiderRecentResult"
         totalEvents:
           type: integer
+          description: Distinct events the rider registered for (caller's club only).
+        clubIdNumber:
+          type: ["string", "null"]
+          description: Club ID # from the rider's latest registration at the caller's club.
+        transponders:
+          type: array
+          description: Every RM TrackR / RFID sticker the rider owns, oldest first.
+          items:
+            $ref: "#/components/schemas/RiderTransponder"
         createdAt:
           type: string
+
+    RiderRecentResult:
+      type: object
+      required: [id, eventId, motoId, riderId, position, eventName, motoName, official]
+      properties:
+        id:
+          type: integer
+        eventId:
+          type: integer
+        eventName:
+          type: string
+        eventDate:
+          type: ["string", "null"]
+        motoId:
+          type: integer
+        motoName:
+          type: string
+        riderId:
+          type: integer
+        raceClass:
+          type: string
+        position:
+          type: integer
+        totalTime:
+          type: ["string", "null"]
+        lapTimes:
+          type: array
+          items:
+            type: string
+        points:
+          type: ["integer", "null"]
+        dnf:
+          type: boolean
+        dns:
+          type: boolean
+        bibNumber:
+          type: ["string", "null"]
+        official:
+          type: boolean
+          description: True when the moto's results are finalized (or it is a practice moto).
 
     RiderInput:
       type: object
@@ -4054,6 +4599,10 @@ components:
           type: integer
         riderName:
           type: string
+        teamName:
+          type: string
+          nullable: true
+          description: Group races only, the team this entry registers
         raceClass:
           type: string
         status:
@@ -4190,6 +4739,9 @@ components:
           type: ["string", "null"]
         rfidLinked:
           type: boolean
+        numbersFlaggedAt:
+          type: ["string", "null"]
+          description: When the rider reported at Quick Check-In that their RM TrackR / RFID sticker numbers are wrong
 
     CheckinInput:
       type: object
@@ -4201,6 +4753,9 @@ components:
           type: string
         bibNumber:
           type: string
+        checkedIn:
+          type: boolean
+          description: false un-checks the rider (no row is created if none exists); omitted or true checks the rider in
 
     RfidAssignment:
       type: object
@@ -4262,12 +4817,15 @@ components:
           type: integer
         lapCount:
           type: ["integer", "null"]
-          description: Number of laps in this moto
+          minimum: 1
+          description: Positive lap target for a lap-count race; mutually exclusive with timeLimitMs
         timeLimitMs:
           type: ["integer", "null"]
-          description: Time limit in milliseconds (practice sessions only, optional)
+          minimum: 1
+          description: Positive duration in milliseconds for a timed race; mutually exclusive with lapCount
         plusLaps:
           type: ["integer", "null"]
+          minimum: 0
           description: Extra laps after the time limit expires — 1 = one more lap after the flag (standard MX format), 0 = end immediately at the flag
         timeExpiredAt:
           type: ["string", "null"]
@@ -4311,6 +4869,9 @@ components:
             type: integer
           nullable: true
           description: Ordered list of moto IDs in the staggered group (sorted by staggeredOrder)
+        combinedStart:
+          type: boolean
+          description: The start group leaves the gate together (classes combined on one gate, each scored separately) rather than in staggered waves
         enduroHasRfidStart:
           type: boolean
           description: Enduro tests only — true means RFID transponder at the start gate; false means organizer manually enters rider bib to start the clock
@@ -4334,14 +4895,17 @@ components:
         motoNumber:
           type: integer
         lapCount:
-          type: integer
-          description: Number of laps in this moto
+          type: ["integer", "null"]
+          minimum: 1
+          description: Positive lap target for a lap-count race; mutually exclusive with timeLimitMs. Send null for a timed race.
         timeLimitMs:
-          type: integer
-          description: Time limit in milliseconds (practice sessions only, optional)
+          type: ["integer", "null"]
+          minimum: 1
+          description: Positive duration in milliseconds for a timed race; mutually exclusive with lapCount. Send null for a lap-count race.
         plusLaps:
-          type: integer
-          description: Extra laps after the time limit expires — 1 = one more lap after the flag (standard MX format)
+          type: ["integer", "null"]
+          minimum: 0
+          description: Extra laps after the time limit expires; defaults to 1 for timed races and is cleared for lap-count races
         practiceMode:
           type: string
           enum: [lap_count, countdown]
@@ -4372,10 +4936,15 @@ components:
           type: string
         lapCount:
           type: ["integer", "null"]
+          minimum: 1
+          description: Positive lap target; setting it clears timeLimitMs and plusLaps
         timeLimitMs:
           type: ["integer", "null"]
+          minimum: 1
+          description: Positive timed-race duration in milliseconds; setting it clears lapCount
         plusLaps:
           type: ["integer", "null"]
+          minimum: 0
           description: Extra laps after the time limit expires; null to clear
         timeExpiredAt:
           type: ["string", "null"]
@@ -4404,6 +4973,9 @@ components:
             type: integer
           minItems: 2
           description: Ordered list of moto IDs — first element starts first, last starts last
+        combined:
+          type: boolean
+          description: True for a combined start (classes share one gate and leave together, each scored separately); false or omitted for staggered waves
 
     MotoReorderInput:
       type: object
@@ -4466,13 +5038,14 @@ components:
             Motos from unspecified rounds are left untouched.
         gatePickMethod:
           type: string
-          enum: [random, practice, prior_round_finish, first_registered]
+          enum: [random, practice, prior_round_finish, first_registered, series_points]
           description: >
             Controls gate number assignment.
             random = riders shuffled randomly, gates assigned in configured priority order;
             practice = sort by best practice lap time (fastest gets first gate pick);
-            prior_round_finish = sort by prior round finish position, best finisher picks first;
-            first_registered = sort by registration timestamp, earliest registered gets first gate pick.
+            prior_round_finish = sort by the latest finished round's finish (or seedEventId's overall finish), best finisher picks first;
+            first_registered = sort by registration timestamp, earliest registered gets first gate pick;
+            series_points = series leaders first (seriesId, else the event's series), riders without points after them in random order.
             Supersedes gateSeedingMethod when both are present.
         timeLimitMs:
           type: integer
@@ -4510,24 +5083,50 @@ components:
             those who have checked in). Riders who have not yet checked in appear
             in the lineup with checkedIn: false. When a rider later checks in,
             their slot is automatically updated to checkedIn: true.
+        seedEventId:
+          type: integer
+          description: With prior_round_finish, an earlier event of the club whose overall class finish orders the gate picks (default this event's latest finished round).
+        seriesId:
+          type: integer
+          description: With series_points, the club series whose points order the gate picks (default the series this event belongs to).
+        raceType:
+          type: string
+          enum: [moto, enduro_test]
+          description: Enduro events only, the organizer's pick of motos or special tests. Supercross events always get heats and a Main; other events get motos.
 
     GenerateMotoLineupInput:
       type: object
       properties:
         gatePickMethod:
           type: string
-          enum: [random, practice, prior_round_finish, first_registered]
+          enum: [random, practice, prior_round_finish, first_registered, series_points]
           description: >
             Gate pick method for this specific moto.
             random = random gate draw;
             practice = by practice lap time;
-            prior_round_finish = by prior round finish position;
-            first_registered = earliest registered rider gets first gate pick.
+            prior_round_finish = by prior round finish position (or seedEventId's overall finish);
+            first_registered = earliest registered rider gets first gate pick;
+            series_points = series leaders first.
+        useRegistrations:
+          type: boolean
+          description: When true, every registered rider in the class goes in, not only those checked in.
+        seedEventId:
+          type: integer
+          description: With prior_round_finish, an earlier event of the club whose overall class finish orders the gate picks (default this event's latest finished round).
+        seriesId:
+          type: integer
+          description: With series_points, the club series whose points order the gate picks (default the series this event belongs to).
 
     RaceResult:
       type: object
       required: [id, eventId, motoId, riderId, riderName, position]
       properties:
+        official:
+          type: boolean
+          description: The organizer finalized this race (otherwise unofficial results)
+        lowerIsBetter:
+          type: boolean
+          description: The event uses Olympic scoring (lowest overall total wins)
         id:
           type: integer
         eventId:
@@ -4558,6 +5157,9 @@ components:
           type: boolean
         bibNumber:
           type: ["string", "null"]
+        motoType:
+          type: string
+          description: heat, main, practice, enduro_test… (practice isn't scored)
 
     ResultsInput:
       type: object
@@ -4714,7 +5316,7 @@ components:
 
     ClubDashboard:
       type: object
-      required: [totalEvents, upcomingEvents, totalRiders, totalRegistrations, uniqueRegistrations, recentActivity]
+      required: [totalEvents, upcomingEvents, totalRiders, totalRegistrations, uniqueRegistrations, recentActivity, actionItems]
       properties:
         totalEvents:
           type: integer
@@ -4737,6 +5339,62 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Event"
+        nextEventSnapshot:
+          oneOf:
+            - $ref: "#/components/schemas/DashboardEventSnapshot"
+            - type: "null"
+        actionItems:
+          type: array
+          items:
+            $ref: "#/components/schemas/DashboardActionItem"
+
+    DashboardEventSnapshot:
+      type: object
+      required: [id, name, date, registrationCount, newRegistrationsLast7Days, paidCount, unpaidCount, missingWaiversCount, missingTranspondersCount]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        date:
+          type: string
+        location:
+          type: ["string", "null"]
+        trackName:
+          type: ["string", "null"]
+        registrationClose:
+          type: ["string", "null"]
+        maxRiders:
+          type: ["integer", "null"]
+        registrationCount:
+          type: integer
+        newRegistrationsLast7Days:
+          type: integer
+        paidCount:
+          type: integer
+        unpaidCount:
+          type: integer
+        missingWaiversCount:
+          type: integer
+        missingTranspondersCount:
+          type: integer
+
+    DashboardActionItem:
+      type: object
+      required: [type, label, count, href, severity]
+      properties:
+        type:
+          type: string
+          enum: [unpaid, waiver, transponder]
+        label:
+          type: string
+        count:
+          type: integer
+        href:
+          type: string
+        severity:
+          type: string
+          enum: [warning, urgent]
 
     ActivityItem:
       type: object
@@ -4932,6 +5590,13 @@ components:
           type: string
         clubName:
           type: string
+        raceStyle:
+          type: string
+          enum: [motocross, enduro, cross_country]
+        phase:
+          type: string
+          enum: [today, upcoming]
+          description: Racing today or later, by the event's own local date (its time zone).
 
     RecentResultItem:
       type: object
@@ -4955,6 +5620,11 @@ components:
           type: string
         trackName:
           type: string
+        official:
+          type: boolean
+          description: True once the organizer has finalized every finished race; otherwise results are unofficial. Absent when the event has no results.
+        endDate:
+          type: ["string", "null"]
 
     EventReport:
       type: object
@@ -5739,7 +6409,7 @@ components:
           description: UUID used as the URL key for this reader's ingest endpoint
         hardwareAddress:
           type: ["string", "null"]
-          description: Last 6 of MAC address for Impinj R700, or the Feibot F2000 IP address. RM Connect connects to Active Transponder Timing hardware on port 55555.
+          description: Last 6 of MAC address for Impinj R700, or the RM TrackR IP address. RM Connect connects to Active Transponder Timing hardware on port 55555.
         lastSeenAt:
           type: ["string", "null"]
           format: date-time
@@ -5758,7 +6428,7 @@ components:
           enum: [rfid, active_transponder]
         hardwareAddress:
           type: string
-          description: Last 6 of MAC address for Impinj R700, or the Feibot F2000 IP address
+          description: Last 6 of MAC address for Impinj R700, or the RM TrackR IP address
 
     ReaderUpdateInput:
       type: object
@@ -5768,7 +6438,7 @@ components:
           type: string
         hardwareAddress:
           type: ["string", "null"]
-          description: Last 6 of MAC address for Impinj R700, or the Feibot F2000 IP address
+          description: Last 6 of MAC address for Impinj R700, or the RM TrackR IP address
 
     ConnectorStatus:
       type: object
@@ -5792,6 +6462,9 @@ components:
               enum: [impinj, zebra, generic, active_transponder, null]
             connected:
               type: boolean
+            ready:
+              type: boolean
+              description: RFID readers are ready once connected; an RM TrackR is ready once identified, configured and its enabled loops are running.
             detail:
               type: ["string", "null"]
             lastReadAt:
@@ -5799,6 +6472,10 @@ components:
               format: date-time
             readCount:
               type: integer
+            antennaIds:
+              type: array
+              items:
+                type: integer
 
     RecentTag:
       type: object
@@ -5821,6 +6498,49 @@ components:
         riderName:
           type: ["string", "null"]
 
+    RaceReaders:
+      type: object
+      required: [active, activatedAt, readers]
+      properties:
+        active:
+          type: boolean
+          description: True while the organizer has the event's readers on (Activate readers)
+        activatedAt:
+          type: string
+          format: date-time
+          nullable: true
+        readers:
+          type: array
+          items:
+            $ref: "#/components/schemas/RaceReader"
+    RaceReader:
+      type: object
+      required: [readerId, name, kind, places, state, detail, lastReadAt, readCount]
+      properties:
+        readerId:
+          type: integer
+        name:
+          type: string
+        kind:
+          type: string
+          enum: [rfid, rm_trackr]
+        places:
+          type: array
+          description: Where the reader sits on the event, e.g. "Test 1 start" or "Time check 2"
+          items:
+            type: string
+        state:
+          type: string
+          enum: [reading, connected, offline, hand_scanner]
+        detail:
+          type: string
+          nullable: true
+        lastReadAt:
+          type: string
+          nullable: true
+        readCount:
+          type: integer
+          nullable: true
     EventReaderAssignment:
       type: object
       required: [id, eventId, readerId, role]
@@ -5836,13 +6556,20 @@ components:
           description: Specific antenna port (1-4), or null for any antenna on this reader
         role:
           type: string
-          enum: [start, finish, time_check]
+          enum: [start, finish, split, time_check]
+          description: "start/finish with a motoId: an enduro test gate. finish with no motoId: the event finish line that scores laps. split: an event-wide course point that only produces sector times."
         motoId:
           type: ["integer", "null"]
           description: For start/finish roles — the specific test moto this reader covers
         timeCheckId:
           type: ["integer", "null"]
           description: For time_check role — the enduro_time_check this reader is positioned at
+        sequence:
+          type: ["integer", "null"]
+          description: Course order of a split (1 = first after the finish line)
+        label:
+          type: ["string", "null"]
+          description: Organizer name for the course point, e.g. "Whoops"
         createdAt:
           type: string
           format: date-time
@@ -5858,12 +6585,18 @@ components:
           nullable: true
         role:
           type: string
-          enum: [start, finish, time_check]
+          enum: [start, finish, split, time_check]
         motoId:
           type: integer
           nullable: true
         timeCheckId:
           type: integer
+          nullable: true
+        sequence:
+          type: integer
+          nullable: true
+        label:
+          type: string
           nullable: true
 
     SetEventReaderAssignmentsInput:

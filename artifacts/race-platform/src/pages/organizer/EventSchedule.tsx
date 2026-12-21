@@ -1,3 +1,8 @@
+import { inScheduleOrder } from "@/lib/scheduleOrder";
+import { eventToday } from "@workspace/api-zod";
+import { plural } from "@/lib/plural";
+import { DEFAULT_LINEUP_SOURCE, LineupOptions, lineupSourceBody, type LineupSourceValue } from "@/components/organizer/LineupOptions";
+import { localDateString } from "@/lib/eventDates";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
 import { useParams, Link } from "wouter";
 import {
@@ -6,10 +11,9 @@ import {
   useUpdateEvent, useAdvanceToMain, useLinkStagger, useUnlinkStagger,
   useListEnduroTimeChecks, useSetEnduroTimeChecks, useGetEnduroPenaltySummary,
   useListCheckpointArrivals, useRecordCheckpointArrival, useDeleteCheckpointArrival,
-  useListReaders, useListEventReaderAssignments, useSetEventReaderAssignments,
   getListMotosQueryKey, getListCheckinsQueryKey, getListEnduroTimeChecksQueryKey,
-  getListReadersQueryKey, getListEventReaderAssignmentsQueryKey, getListCheckpointArrivalsQueryKey,
-  getGetEnduroPenaltySummaryQueryKey,
+  getListCheckpointArrivalsQueryKey,
+  getGetEnduroPenaltySummaryQueryKey, getGetEventQueryKey,
   type Moto,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
@@ -45,8 +49,17 @@ import {
   Users, Search, Settings, ChevronLeft, ChevronRight, Pencil, Timer, Check, X, ChevronDown, Trash2, Link2, Unlink2,
 } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
+import { errorText } from "@/lib/friendlyErrors";
+import { PageSkeleton } from "@/components/PageSkeleton";
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
+
+/** Typed text that isn't blank but isn't a usable minimum lap time (under an hour). */
+function badMinLapTime(str: string): boolean {
+  if (!str.trim()) return false;
+  const ms = parseMinLapTime(str);
+  return ms == null || ms >= 3_600_000;
+}
 
 function parseMinLapTime(str: string): number | null {
   const s = str.trim();
@@ -125,7 +138,8 @@ function formatRaceFormat(moto: Moto): string | null {
   const plusLaps    = (moto as any).plusLaps    as number | null | undefined;
   const lapCount    = moto.lapCount;
   if (timeLimitMs) {
-    const mins = Math.round(timeLimitMs / 60_000);
+    const rawMins = timeLimitMs / 60_000;
+    const mins = Number.isInteger(rawMins) ? String(rawMins) : rawMins.toFixed(2).replace(/0+$/, "").replace(/\.$/, "");
     const pl   = plusLaps != null && plusLaps > 0 ? plusLaps : null;
     return pl != null
       ? `${mins} min + ${pl} lap${pl > 1 ? "s" : ""}`
@@ -363,10 +377,10 @@ function InlineName({ motoId, name, isEditing, editValue, onEditStart, onChange,
           }}
           className="h-6 text-sm font-medium py-0 px-1 w-48 bg-background border-primary text-foreground"
         />
-        <button onClick={onSave} className="text-green-400 hover:text-green-300 shrink-0">
+        <button aria-label="Save" onClick={onSave} className="text-green-400 hover:text-green-300 shrink-0">
           <Check size={14} />
         </button>
-        <button onClick={onCancel} className="text-muted-foreground hover:text-foreground shrink-0">
+        <button aria-label="Cancel" onClick={onCancel} className="text-muted-foreground hover:text-foreground shrink-0">
           <X size={14} />
         </button>
       </div>
@@ -541,7 +555,9 @@ function StaggerDropZone({ motoId }: { motoId: number }) {
   return (
     <div
       ref={setNodeRef}
-      className={`absolute inset-x-3 top-[18%] bottom-[18%] z-20 flex items-center justify-center rounded-lg border-2 border-dashed pointer-events-auto transition-all ${
+      // A small target on the right, not most of the card: dropping on the card itself
+      // reorders; only this box links a staggered start (QA WEB-SCH-01).
+      className={`absolute right-3 inset-y-2 w-40 z-20 flex items-center justify-center rounded-lg border-2 border-dashed pointer-events-auto transition-all ${
         isOver ? "border-primary bg-primary/20" : "border-primary/50 bg-primary/5"
       }`}
     >
@@ -605,6 +621,8 @@ function SortableMotoCard({
   const isCountdownComplete = isCountdownMode && isCompleted && (moto as any).startedAt != null;
 
   const isAlreadyStaggered = !!(moto as any).staggeredGroupId;
+  // Classes sharing one gate (leave together, scored separately) rather than staggered waves.
+  const isCombinedStart = isAlreadyStaggered && !!(moto as any).combinedStart;
   const staggerOrder: number = (moto as any).staggeredOrder ?? 0;
   const groupMembers = staggerGroup ?? [];
 
@@ -633,18 +651,22 @@ function SortableMotoCard({
           <div className="flex items-center gap-2 flex-wrap">
             <Link2 size={12} className="text-primary shrink-0" />
             <span className="text-xs font-semibold text-primary">
-              Staggered Group — {groupMembers.length} motos
+              {isCombinedStart ? `Combined start — ${groupMembers.length} classes on one gate` : `Staggered Group — ${groupMembers.length} motos`}
             </span>
-            <span className="text-[10px] text-muted-foreground">starts {staggerOrder === 1 ? "1st" : `${staggerOrder}${staggerOrder === 2 ? "nd" : staggerOrder === 3 ? "rd" : "th"}`}</span>
+            <span className="text-[10px] text-muted-foreground">
+              {isCombinedStart
+                ? `${groupMembers.reduce((n, gm) => n + (Array.isArray(gm.lineup) ? gm.lineup.length : 0), 0)} riders · each class scored separately`
+                : `starts ${staggerOrder === 1 ? "1st" : `${staggerOrder}${staggerOrder === 2 ? "nd" : staggerOrder === 3 ? "rd" : "th"}`}`}
+            </span>
             <div className="ml-auto flex items-center gap-1">
-              <button
+              {!isCombinedStart && <button
                 onClick={() => onEditStagger?.(groupMembers.map(m => m.id))}
                 className="flex items-center gap-0.5 text-[10px] px-1.5 py-0.5 rounded border border-border hover:border-primary/60 hover:text-primary text-muted-foreground transition-colors"
                 title="Edit staggered start order"
               >
                 <Pencil size={9} />
                 Edit order
-              </button>
+              </button>}
               {groupMembers.map(gm => (
                 <button
                   key={gm.id}
@@ -737,7 +759,7 @@ function SortableMotoCard({
               onClick={onToggleExpand}
               className="text-xs text-sidebar-foreground/50 flex items-center gap-1 hover:text-sidebar-foreground transition-colors"
             >
-              <Flag size={11} /> {riderCount} riders
+              <Flag size={11} /> {plural(riderCount, "rider")}
               <ChevronDown size={11} className={`transition-transform duration-150 ${isExpanded ? "rotate-180" : ""}`} />
             </button>
             {!isCountdownMode && !!formatRaceFormat(moto) && (
@@ -762,7 +784,7 @@ function SortableMotoCard({
         </div>
 
         {!isCompleted && onDelete && (
-          <button
+          <button aria-label="Delete moto"
             onClick={onDelete}
             className="shrink-0 text-sidebar-foreground/50 hover:text-destructive transition-colors p-0.5 rounded"
             title="Delete moto"
@@ -930,7 +952,7 @@ function StaticMotoCard({
               onClick={onToggleExpand}
               className="text-xs text-sidebar-foreground/50 flex items-center gap-1 hover:text-sidebar-foreground transition-colors"
             >
-              <Flag size={11} /> {riderCount} riders
+              <Flag size={11} /> {plural(riderCount, "rider")}
               <ChevronDown size={11} className={`transition-transform duration-150 ${isExpanded ? "rotate-180" : ""}`} />
             </button>
             {!isCountdownMode && !!formatRaceFormat(moto) && (
@@ -955,7 +977,7 @@ function StaticMotoCard({
         </div>
 
         {!isCompleted && onDelete && (
-          <button
+          <button aria-label="Delete moto"
             onClick={onDelete}
             className="shrink-0 text-sidebar-foreground/50 hover:text-destructive transition-colors p-0.5 rounded"
             title="Delete moto"
@@ -1007,6 +1029,7 @@ function StaticMotoCard({
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 type ViewMode = "run-order" | "by-class";
+const EMPTY_MOTOS: Moto[] = [];
 const MOTO_TYPES = ["practice", "heat", "lcq", "main", "moto", "enduro_test"] as const;
 
 // Time-check durations are entered as "h:mm" or plain minutes; stored as ms.
@@ -1207,9 +1230,10 @@ export default function EventSchedule() {
   const queryClient = useQueryClient();
 
   // ── Data ──
-  const { data: rawMotos = [], isLoading } = useListMotos(eventId, {
+  const { data: motosData, isLoading } = useListMotos(eventId, {
     query: { enabled: !!eventId } as any,
   });
+  const rawMotos = motosData ?? EMPTY_MOTOS;
   const { data: checkins = [] } = useListCheckins(eventId, {
     query: { enabled: !!eventId } as any,
   });
@@ -1228,8 +1252,6 @@ export default function EventSchedule() {
   const raceStyle: "motocross" | "enduro" | "cross_country" = (event as any)?.raceStyle ?? "motocross";
   const isEnduro = raceStyle === "enduro";
   const isCrossCountry = raceStyle === "cross_country";
-  const isActiveTransponder = ((event as any)?.timingTechnology ?? "rfid") === "active_transponder";
-  const timingLabel = isActiveTransponder ? "Active Timing Reader" : "RFID";
 
   // ── Local state ──
   const [viewMode, setViewMode] = useState<ViewMode>("run-order");
@@ -1255,7 +1277,9 @@ export default function EventSchedule() {
   const [generateLapCount, setGenerateLapCount] = useState("");
   const [generateTimeLimitMins, setGenerateTimeLimitMins] = useState("");
   const [generatePlusLaps, setGeneratePlusLaps] = useState("1");
+  const [generateTimingFormat, setGenerateTimingFormat] = useState<"none" | "laps" | "timed">("none");
   const [generateGateMethod, setGenerateGateMethod] = useState<"random" | "practice" | "prior_round_finish" | "first_registered" | "series_points">("random");
+  const [lineupSource, setLineupSource] = useState<LineupSourceValue>(DEFAULT_LINEUP_SOURCE);
   const [generateSelectedRounds, setGenerateSelectedRounds] = useState<number[]>([]);
   const [generateMinRacesBetween, setGenerateMinRacesBetween] = useState<number>(0);
   const [generateClass, setGenerateClass] = useState<string>("all");
@@ -1322,8 +1346,11 @@ export default function EventSchedule() {
   const [addForm, setAddForm] = useState({
     name: "",
     raceClass: "",
-    type: "heat" as typeof MOTO_TYPES[number],
+    type: (isSupercrossFormat ? "heat" : "moto") as typeof MOTO_TYPES[number],
+    raceFormat: "lap_count" as "lap_count" | "timed",
     lapCount: "",
+    durationMinutes: "",
+    plusLaps: "1",
     enduroHasRfidStart: false,
   });
   const [addSelectedRiders, setAddSelectedRiders] = useState<number[]>([]);
@@ -1372,6 +1399,34 @@ export default function EventSchedule() {
   const [staggerPendingGroup, setStaggerPendingGroup] = useState<{ orderedMotoIds: number[] } | null>(null);
   const [staggerSelectMode, setStaggerSelectMode] = useState(false);
   const [staggerSelected, setStaggerSelected] = useState<number[]>([]);
+  // The same picker links motos two ways: staggered waves, or a combined start
+  // (small classes on one gate, leaving together, each scored separately).
+  const [groupMode, setGroupMode] = useState<"stagger" | "combine">("stagger");
+  const [combineGateSize, setCombineGateSize] = useState("");
+  const [combineBusy, setCombineBusy] = useState(false);
+  const [combineOnGenerate, setCombineOnGenerate] = useState(false);
+
+  /** "Combine starts for smaller classes": link the races still to run into combined starts that fit the gate. */
+  const autoCombineStarts = async (gateSize: number): Promise<void> => {
+    setCombineBusy(true);
+    try {
+      const res = await fetch(`/api/events/${eventId}/combine-starts`, {
+        method: "POST", credentials: "include", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ gateSize }),
+      });
+      const body = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(body.error ?? "Try again in a moment.");
+      const groups: Array<{ classes: string[]; riders: number }> = body.groups ?? [];
+      await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
+      toast(groups.length > 0
+        ? { title: `Combined ${groups.length} start${groups.length === 1 ? "" : "s"}`, description: groups.map(g => `${g.classes.join(" + ")} (${g.riders} riders)`).join(" · ") + ". Each class is still scored separately." }
+        : { title: "Nothing to combine", description: `No two classes fit together on ${gateSize} gate spots.` });
+    } catch (err) {
+      toast({ title: "Couldn't combine starts", description: errorText(err), variant: "destructive" });
+    } finally {
+      setCombineBusy(false);
+    }
+  };
 
   // ── Mutations ──
   const reorderMutation = useReorderMotos();
@@ -1411,9 +1466,10 @@ export default function EventSchedule() {
     if (!arrivalPanelCheckId || !arrivalRiderId.trim() || !arrivalTime.trim()) return;
     setArrivalSaving(true);
     try {
-      // Build a full ISO timestamp: use today's date + the entered HH:MM time
-      const today = new Date().toISOString().slice(0, 10);
-      const iso = `${today}T${arrivalTime}:00`;
+      // Today's date + the entered HH:MM, read as this device's clock time and sent
+      // as UTC. Without the zone the hosted server read it as UTC (7 h off in MST).
+      const today = localDateString();
+      const iso = new Date(`${today}T${arrivalTime}:00`).toISOString();
       await recordArrivalMutation.mutateAsync({
         eventId,
         checkId: arrivalPanelCheckId,
@@ -1473,71 +1529,6 @@ export default function EventSchedule() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGenerateOpen]);
 
-  // ── Checkpoint reader assignments (enduro only) ──
-  // Local state: motoId → { startReaderId, startAntennaId, finishReaderId, finishAntennaId }
-  //              timeCheckId → { readerId, antennaId }
-  const [motoRdrs, setMotoRdrs] = useState<Record<number, { startReaderId: string; startAntennaId: string; finishReaderId: string; finishAntennaId: string }>>({});
-  const [tcRdrs, setTcRdrs] = useState<Record<number, { readerId: string; antennaId: string }>>({});
-  // Per-moto: true when the test starts and finishes at the same location (single reader for both roles)
-  const [motoSameReader, setMotoSameReader] = useState<Record<number, boolean>>({});
-
-  const { data: clubReaders = [] } = useListReaders({ query: { enabled: isEnduro } as any });
-  const { data: existingAssignments = [] } = useListEventReaderAssignments(eventId, {
-    query: { enabled: isEnduro && !!eventId } as any,
-  });
-  const setAssignmentsMutation = useSetEventReaderAssignments();
-
-  // Sync saved assignments → local state whenever they load
-  useEffect(() => {
-    const assignments = (existingAssignments as any[]);
-    if (!assignments?.length) return;
-    const newMoto: typeof motoRdrs = {};
-    const newTc: typeof tcRdrs = {};
-    for (const a of assignments) {
-      if (a.role === "start" && a.motoId) {
-        newMoto[a.motoId] = { ...newMoto[a.motoId], startReaderId: String(a.readerId), startAntennaId: a.antennaId != null ? String(a.antennaId) : "", finishReaderId: newMoto[a.motoId]?.finishReaderId ?? "", finishAntennaId: newMoto[a.motoId]?.finishAntennaId ?? "" };
-      } else if (a.role === "finish" && a.motoId) {
-        newMoto[a.motoId] = { ...newMoto[a.motoId], finishReaderId: String(a.readerId), finishAntennaId: a.antennaId != null ? String(a.antennaId) : "", startReaderId: newMoto[a.motoId]?.startReaderId ?? "", startAntennaId: newMoto[a.motoId]?.startAntennaId ?? "" };
-      } else if (a.role === "time_check" && a.timeCheckId) {
-        newTc[a.timeCheckId] = { readerId: String(a.readerId), antennaId: a.antennaId != null ? String(a.antennaId) : "" };
-      }
-    }
-    // Auto-detect same-gate: if start and finish readerId match for a moto, check the box
-    const newSameReader: Record<number, boolean> = {};
-    for (const [motoIdStr, cfg] of Object.entries(newMoto)) {
-      if (cfg.startReaderId && cfg.startReaderId === cfg.finishReaderId) {
-        newSameReader[Number(motoIdStr)] = true;
-      }
-    }
-    setMotoRdrs(newMoto);
-    setTcRdrs(newTc);
-    setMotoSameReader(newSameReader);
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [existingAssignments]);
-
-  async function saveReaderAssignments() {
-    const assignments: Array<{ readerId: number; antennaId: number | null; role: string; motoId: number | null; timeCheckId: number | null }> = [];
-    for (const [motoIdStr, cfg] of Object.entries(motoRdrs)) {
-      const motoId = Number(motoIdStr);
-      const sameGate = motoSameReader[motoId] ?? false;
-      // When same-gate is on, use startReaderId for both roles so the backend detects the pair
-      const effectiveFinishReaderId = sameGate ? cfg.startReaderId : cfg.finishReaderId;
-      const effectiveFinishAntennaId = sameGate ? cfg.startAntennaId : cfg.finishAntennaId;
-      if (cfg.startReaderId) assignments.push({ readerId: Number(cfg.startReaderId), antennaId: cfg.startAntennaId ? Number(cfg.startAntennaId) : null, role: "start", motoId, timeCheckId: null });
-      if (effectiveFinishReaderId) assignments.push({ readerId: Number(effectiveFinishReaderId), antennaId: effectiveFinishAntennaId ? Number(effectiveFinishAntennaId) : null, role: "finish", motoId, timeCheckId: null });
-    }
-    for (const [tcIdStr, cfg] of Object.entries(tcRdrs)) {
-      if (cfg.readerId) assignments.push({ readerId: Number(cfg.readerId), antennaId: cfg.antennaId ? Number(cfg.antennaId) : null, role: "time_check", motoId: null, timeCheckId: Number(tcIdStr) });
-    }
-    try {
-      await setAssignmentsMutation.mutateAsync({ eventId, data: { assignments } as any });
-      queryClient.invalidateQueries({ queryKey: getListEventReaderAssignmentsQueryKey(eventId) });
-      toast({ title: "Reader assignments saved" });
-    } catch {
-      toast({ title: "Failed to save reader assignments", variant: "destructive" });
-    }
-  }
-
   // ── defaultTopPerHeat (Advance to Main) ──
   const defaultTopPerHeat = useMemo(() => {
     const result: Record<string, number> = {};
@@ -1554,10 +1545,14 @@ export default function EventSchedule() {
   useEffect(() => {
     setTopPerHeatByClass(prev => {
       const next = { ...prev };
+      let changed = false;
       for (const [cls, val] of Object.entries(defaultTopPerHeat)) {
-        if (next[cls] === undefined) next[cls] = val;
+        if (next[cls] === undefined) {
+          next[cls] = val;
+          changed = true;
+        }
       }
-      return next;
+      return changed ? next : prev;
     });
   }, [defaultTopPerHeat]);
 
@@ -1622,6 +1617,9 @@ export default function EventSchedule() {
   // ── Always-current save function stored in a ref ──
   const saveMinLapRef = useRef<(input: string) => void>(() => {});
   saveMinLapRef.current = (input: string): void => {
+    // Bad text ("abc", "-1:00", "99:99") is shown as an error and not saved,
+    // instead of silently clearing the minimum.
+    if (badMinLapTime(input)) return;
     const newMs = parseMinLapTime(input) ?? null;
     if (newMs === lastCommittedRef.current) return;
     if (isSavingRef.current) {
@@ -1649,7 +1647,7 @@ export default function EventSchedule() {
         onSuccess: () => {
           if (saveEventId !== currentEventIdRef.current) return;
           lastCommittedRef.current = newMs;
-          queryClient.invalidateQueries({ queryKey: ["getEvent", eventId] as any });
+          queryClient.invalidateQueries({ queryKey: getGetEventQueryKey(eventId) });
           setMinLapSaveStatus('saved');
           minLapSavedTimer.current = setTimeout(() => {
             setMinLapSaveStatus('idle');
@@ -1707,6 +1705,7 @@ export default function EventSchedule() {
       const raw = minLapInputRef.current;
       const eid = currentEventIdRef.current;
       if (!eid) return;
+      if (badMinLapTime(raw)) return;
       const newMs = parseMinLapTime(raw) ?? null;
       if (newMs === lastCommittedRef.current) return;
       fetch(`/api/events/${eid}`, {
@@ -1726,10 +1725,10 @@ export default function EventSchedule() {
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-          toast({ title: `✅ Riders advanced to ${raceClass} Main Event` });
+          toast({ title: `Riders advanced to ${raceClass} Main Event` });
         },
         onError: (err) => {
-          toast({ title: "Failed to advance riders", description: err.message, variant: "destructive" });
+          toast({ title: "Couldn't advance riders", description: err.message, variant: "destructive" });
         },
       }
     );
@@ -1737,30 +1736,7 @@ export default function EventSchedule() {
 
   // ── Derived sorted list ──
   const sortedMotos: Moto[] = (() => {
-    const motos = [...rawMotos];
-    if (isCrossCountry) {
-      // For cross-country / hare-and-hound: sort by (group primary's moto_number, staggered_order)
-      // so the entire A-wave sorts before B-wave even when individual moto_numbers are out of order.
-      const groupPrimaryNum = new Map<number, number>();
-      for (const m of motos) {
-        if ((m as any).staggeredGroupId && (m as any).staggeredOrder === 1) {
-          groupPrimaryNum.set((m as any).staggeredGroupId, m.motoNumber ?? 0);
-        }
-      }
-      motos.sort((a, b) => {
-        const aGid = (a as any).staggeredGroupId as number | null;
-        const bGid = (b as any).staggeredGroupId as number | null;
-        const aKey = aGid ? (groupPrimaryNum.get(aGid) ?? a.motoNumber ?? 0) : (a.motoNumber ?? 0);
-        const bKey = bGid ? (groupPrimaryNum.get(bGid) ?? b.motoNumber ?? 0) : (b.motoNumber ?? 0);
-        if (aKey !== bKey) return aKey - bKey;
-        return ((a as any).staggeredOrder ?? 0) - ((b as any).staggeredOrder ?? 0);
-      });
-    } else {
-      motos.sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
-    }
-    if (!localOrder) return motos;
-    const map = new Map(motos.map(m => [m.id, m]));
-    return localOrder.map(id => map.get(id)).filter(Boolean) as Moto[];
+    return inScheduleOrder(rawMotos, localOrder);
   })();
 
   // ── Multi-class conflict detection ──
@@ -1830,7 +1806,7 @@ export default function EventSchedule() {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
           toast({ title: "Rider removed" });
         },
-        onError: () => toast({ title: "Failed to remove rider", variant: "destructive" }),
+        onError: (err) => toast({ title: "Couldn't remove rider", description: errorText(err), variant: "destructive" }),
       }
     );
   }, [rawMotos, updateMutation, queryClient, eventId, toast]);
@@ -1876,7 +1852,7 @@ export default function EventSchedule() {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
           toast({ title: `Rider moved to ${targetMoto.name}` });
         },
-        onError: () => toast({ title: "Failed to move rider", variant: "destructive" }),
+        onError: (err) => toast({ title: "Couldn't move rider", description: errorText(err), variant: "destructive" }),
       }
     );
   }, [rawMotos, updateMutation, queryClient, eventId, toast]);
@@ -2019,8 +1995,8 @@ export default function EventSchedule() {
             queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
             toast({ title: `${checkin.riderName ?? "Rider"} added to ${targetMoto.name}` });
           },
-          onError: () => {
-            toast({ title: "Failed to add rider", variant: "destructive" });
+          onError: (err) => {
+            toast({ title: "Couldn't add rider", description: errorText(err), variant: "destructive" });
           },
         }
       );
@@ -2075,9 +2051,9 @@ export default function EventSchedule() {
             setLocalOrder(null);
           });
         },
-        onError: () => {
+        onError: (err) => {
           setLocalOrder(null);
-          toast({ title: "Failed to save order", variant: "destructive" });
+          toast({ title: "Couldn't save order", description: errorText(err), variant: "destructive" });
         },
       }
     );
@@ -2104,8 +2080,8 @@ export default function EventSchedule() {
           setEditingNameId(null);
           toast({ title: "Name updated" });
         },
-        onError: () => {
-          toast({ title: "Failed to save name", variant: "destructive" });
+        onError: (err) => {
+          toast({ title: "Couldn't save name", description: errorText(err), variant: "destructive" });
           setEditingNameId(null);
         },
       }
@@ -2123,7 +2099,7 @@ export default function EventSchedule() {
     const eventRaceDate = ((event as any)?.endDate ?? (event as any)?.date) as string | undefined;
     if (eventRaceDate) {
       const effectiveDate = eventRaceDate.substring(0, 10);
-      const todayStr = new Date().toISOString().substring(0, 10);
+      const todayStr = eventToday(event as any);
       if (effectiveDate < todayStr) {
         toast({
           title: "Race date has passed",
@@ -2141,9 +2117,32 @@ export default function EventSchedule() {
       : allClasses;
     const classesToUse = generateClass === "all" ? orderedAllClasses : [generateClass];
     const ridersPerHeatVal = ridersPerHeat.trim() ? parseInt(ridersPerHeat, 10) : undefined;
-    const lapCountVal = generateLapCount.trim() ? parseInt(generateLapCount, 10) : undefined;
-    const timeLimitMsVal = generateTimeLimitMins.trim() ? Math.round(parseFloat(generateTimeLimitMins) * 60 * 1000) : undefined;
-    const plusLapsVal = timeLimitMsVal != null ? (generatePlusLaps.trim() ? parseInt(generatePlusLaps, 10) : 1) : undefined;
+    let lapCountVal: number | undefined;
+    let timeLimitMsVal: number | undefined;
+    let plusLapsVal: number | undefined;
+    if (generateTimingFormat === "laps") {
+      lapCountVal = Number(generateLapCount);
+      if (!Number.isInteger(lapCountVal) || lapCountVal <= 0) {
+        toast({ title: "Enter a valid lap count", description: "Laps per race must be a positive whole number.", variant: "destructive" });
+        return;
+      }
+    } else if (generateTimingFormat === "timed") {
+      const minutes = Number(generateTimeLimitMins);
+      plusLapsVal = generatePlusLaps.trim() === "" ? 1 : Number(generatePlusLaps);
+      if (!Number.isFinite(minutes) || minutes <= 0) {
+        toast({ title: "Enter a valid time limit", description: "Race minutes must be greater than zero.", variant: "destructive" });
+        return;
+      }
+      timeLimitMsVal = Math.round(minutes * 60 * 1000);
+      if (!Number.isInteger(timeLimitMsVal) || timeLimitMsVal <= 0) {
+        toast({ title: "Enter a valid time limit", description: "Race minutes must resolve to a positive whole number of milliseconds.", variant: "destructive" });
+        return;
+      }
+      if (!Number.isInteger(plusLapsVal) || plusLapsVal < 0) {
+        toast({ title: "Enter valid extra laps", description: "Extra laps must be zero or a positive whole number.", variant: "destructive" });
+        return;
+      }
+    }
     const divCount = generateFormat === "three_moto" ? 3 : generateFormat === "two_moto" ? 2 : 1;
     const roundsToSend = generateSelectedRounds.length > 0 && generateSelectedRounds.length < divCount
       ? generateSelectedRounds
@@ -2156,12 +2155,12 @@ export default function EventSchedule() {
           raceFormat: generateFormat,
           classes: classesToUse,
           ridersPerHeat: ridersPerHeatVal,
-          lapCount: lapCountVal,
+          ...(lapCountVal != null ? { lapCount: lapCountVal } : {}),
           ...(timeLimitMsVal != null ? { timeLimitMs: timeLimitMsVal, plusLaps: plusLapsVal } : {}),
           gatePickMethod: generateGateMethod,
           rounds: roundsToSend,
           ...(generateMinRacesBetween > 0 ? { minRacesBetween: generateMinRacesBetween } : {}),
-          useRegistrations: true,
+          ...lineupSourceBody(lineupSource, generateGateMethod, (event as any)?.raceStyle),
         } as any,
       },
       {
@@ -2169,6 +2168,8 @@ export default function EventSchedule() {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
           queryClient.invalidateQueries({ queryKey: getListCheckinsQueryKey(eventId) as any });
           setIsGenerateOpen(false);
+          // Then pair up the small classes on one gate, if asked.
+          if (combineOnGenerate && ridersPerHeatVal && ridersPerHeatVal >= 2) void autoCombineStarts(ridersPerHeatVal);
           if (generateGateMethod === "prior_round_finish") {
             toast({ title: "Lineups generated", description: "Gate picks seeded from prior moto finish order." });
           } else {
@@ -2176,7 +2177,7 @@ export default function EventSchedule() {
           }
         },
         onError: (err) => {
-          toast({ title: "Failed to generate", description: (err as Error).message, variant: "destructive" });
+          toast({ title: "Couldn't generate", description: (err as Error).message, variant: "destructive" });
         },
       }
     );
@@ -2184,7 +2185,11 @@ export default function EventSchedule() {
 
   // ── Generate enduro tests ──
   async function handleGenerateTests() {
-    const count = Math.max(1, Math.min(50, parseInt(genTestCount, 10) || 1));
+    const count = Number(genTestCount.trim());
+    if (!Number.isInteger(count) || count < 1 || count > 50) {
+      toast({ title: "Enter a number of tests from 1 to 50", variant: "destructive" });
+      return;
+    }
     const prefix = genTestPrefix.trim() || "Test";
     const laps = genTestLaps.trim() ? parseInt(genTestLaps, 10) : undefined;
     const allClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
@@ -2263,7 +2268,7 @@ export default function EventSchedule() {
     } catch (err) {
       queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({
-        title: created > 0 ? `Created ${created} of ${count} tests` : "Failed to generate tests",
+        title: created > 0 ? `Created ${created} of ${count} tests` : "Couldn't generate tests",
         description: (err as Error).message,
         variant: "destructive",
       });
@@ -2272,6 +2277,22 @@ export default function EventSchedule() {
 
   // ── Add moto ──
   function handleAddMoto() {
+    const lapCount = Number(addForm.lapCount);
+    const durationMinutes = Number(addForm.durationMinutes);
+    const plusLaps = Number(addForm.plusLaps);
+    if (!isEnduro && addForm.raceFormat === "lap_count" && (!Number.isInteger(lapCount) || lapCount <= 0)) {
+      toast({ title: "Enter a valid lap count", description: "Lap count must be a positive whole number.", variant: "destructive" });
+      return;
+    }
+    if (!isEnduro && addForm.raceFormat === "timed" && (!Number.isFinite(durationMinutes) || durationMinutes <= 0)) {
+      toast({ title: "Enter a valid race duration", description: "Duration must be greater than zero minutes.", variant: "destructive" });
+      return;
+    }
+    if (!isEnduro && addForm.raceFormat === "timed" && (addForm.plusLaps.trim() === "" || !Number.isInteger(plusLaps) || plusLaps < 0)) {
+      toast({ title: "Enter valid laps after time expires", description: "Laps after time expires must be a nonnegative whole number.", variant: "destructive" });
+      return;
+    }
+
     const motoNumber = (rawMotos.length > 0
       ? Math.max(...rawMotos.map(m => m.motoNumber ?? 0))
       : 0) + 1;
@@ -2294,7 +2315,9 @@ export default function EventSchedule() {
           type: effectiveType as typeof MOTO_TYPES[number],
           raceClass: addForm.raceClass,
           motoNumber,
-          lapCount: addForm.lapCount ? parseInt(addForm.lapCount) : undefined,
+          lapCount: isEnduro ? (addForm.lapCount ? parseInt(addForm.lapCount, 10) : null) : addForm.raceFormat === "lap_count" ? lapCount : null,
+          timeLimitMs: !isEnduro && addForm.raceFormat === "timed" ? Math.round(durationMinutes * 60_000) : null,
+          plusLaps: !isEnduro && addForm.raceFormat === "timed" ? plusLaps : null,
           lineup: lineup.length > 0 ? (lineup as any) : undefined,
           enduroHasRfidStart: isEnduro ? addForm.enduroHasRfidStart : undefined,
         },
@@ -2303,12 +2326,16 @@ export default function EventSchedule() {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
           setShowAddDialog(false);
-          setAddForm({ name: "", raceClass: "", type: "heat", lapCount: "", enduroHasRfidStart: false });
+          setAddForm({ name: "", raceClass: "", type: isSupercrossFormat ? "heat" : "moto", raceFormat: "lap_count", lapCount: "", durationMinutes: "", plusLaps: "1", enduroHasRfidStart: false });
           setAddSelectedRiders([]);
           toast({ title: isEnduro ? "Test added" : "Moto added" });
         },
-        onError: () => {
-          toast({ title: isEnduro ? "Failed to add test" : "Failed to add moto", variant: "destructive" });
+        onError: (error) => {
+          toast({
+            title: isEnduro ? "Couldn't add test" : "Couldn't add moto",
+            description: (error as Error).message,
+            variant: "destructive",
+          });
         },
       }
     );
@@ -2364,7 +2391,7 @@ export default function EventSchedule() {
         .then(async (r) => {
           if (!r.ok) {
             const err = await r.json().catch(() => ({}));
-            throw new Error((err as any).error ?? "Failed to generate practice sessions");
+            throw new Error((err as any).error ?? "Couldn't generate practice sessions");
           }
           return r.json() as Promise<unknown[]>;
         })
@@ -2405,8 +2432,8 @@ export default function EventSchedule() {
           setShowPracticeDialog(false);
           toast({ title: "Practice added" });
         },
-        onError: () => {
-          toast({ title: "Failed to add practice", variant: "destructive" });
+        onError: (err) => {
+          toast({ title: "Couldn't add practice", description: errorText(err), variant: "destructive" });
         },
       }
     );
@@ -2436,7 +2463,7 @@ export default function EventSchedule() {
     }
   })();
 
-  if (isLoading) return <div className="p-8 text-muted-foreground">Loading schedule…</div>;
+  if (isLoading) return <PageSkeleton tiles={0} rows={8} />;
 
   return (
     <DndContext
@@ -2477,7 +2504,7 @@ export default function EventSchedule() {
                       </>
                     ) : roundFilter === "practice"
                       ? `${filteredMotos.length} practice session${filteredMotos.length !== 1 ? "s" : ""}`
-                      : `${sortedMotos.length} sessions · Moto ${roundFilter} (${filteredMotos.length} sessions)`
+                      : `${plural(sortedMotos.length, "session")} · Moto ${roundFilter} (${plural(filteredMotos.length, "session")})`
                     }
                 </p>
               </div>
@@ -2486,14 +2513,29 @@ export default function EventSchedule() {
 
               {/* Stagger motos toggle (run-order only, non-enduro) */}
               {viewMode === "run-order" && !isEnduro && (
-                <Button
-                  variant={staggerSelectMode ? "secondary" : "outline"}
-                  size="sm"
-                  onClick={() => { setStaggerSelectMode(v => !v); setStaggerSelected([]); }}
-                >
-                  <Link2 size={14} className="mr-1.5" />
-                  {staggerSelectMode ? "Cancel" : "Stagger Motos"}
-                </Button>
+                <>
+                  {(!staggerSelectMode || groupMode === "stagger") && (
+                    <Button
+                      variant={staggerSelectMode ? "secondary" : "outline"}
+                      size="sm"
+                      onClick={() => { setGroupMode("stagger"); setStaggerSelectMode(v => !v); setStaggerSelected([]); }}
+                    >
+                      <Link2 size={14} className="mr-1.5" />
+                      {staggerSelectMode ? "Cancel" : "Stagger Motos"}
+                    </Button>
+                  )}
+                  {(!staggerSelectMode || groupMode === "combine") && (
+                    <Button
+                      variant={staggerSelectMode ? "secondary" : "outline"}
+                      size="sm"
+                      title="Run two or more small classes on one gate. Each class is still scored separately."
+                      onClick={() => { setGroupMode("combine"); setStaggerSelectMode(v => !v); setStaggerSelected([]); }}
+                    >
+                      <Users size={14} className="mr-1.5" />
+                      {staggerSelectMode ? "Cancel" : "Combine Starts"}
+                    </Button>
+                  )}
+                </>
               )}
 
               {/* Delete All (run-order only, only when there are non-completed motos) */}
@@ -2550,9 +2592,17 @@ export default function EventSchedule() {
 
               {/* Add moto / Add Test */}
               <Button size="sm" onClick={() => {
-                if (isEnduro) {
-                  setAddForm(f => ({ ...f, type: "enduro_test" as typeof MOTO_TYPES[number] }));
-                }
+                setAddForm({
+                  name: "",
+                  raceClass: "",
+                  type: isEnduro ? "enduro_test" : isSupercrossFormat ? "heat" : "moto",
+                  raceFormat: "lap_count",
+                  lapCount: "",
+                  durationMinutes: "",
+                  plusLaps: "1",
+                  enduroHasRfidStart: false,
+                });
+                setAddSelectedRiders([]);
                 setShowAddDialog(true);
               }}>
                 <Plus size={15} className="mr-1" /> {isEnduro ? "Add Test" : "Add Moto"}
@@ -2563,22 +2613,59 @@ export default function EventSchedule() {
             {!isEnduro && staggerSelectMode && staggerSelected.length >= 2 && (
               <div className="flex items-center gap-3 rounded-lg bg-primary/10 border border-primary/30 px-4 py-2.5">
                 <Link2 size={15} className="text-primary shrink-0" />
-                <span className="text-sm font-medium">{staggerSelected.length} motos selected</span>
+                <span className="text-sm font-medium">{plural(staggerSelected.length, "moto")} selected</span>
                 <div className="ml-auto">
-                  <Button size="sm" onClick={() => {
-                    setStaggerPendingGroup({ orderedMotoIds: staggerSelected });
-                    setStaggerSelectMode(false);
-                    setStaggerSelected([]);
-                  }}>
-                    Create Stagger Group
-                  </Button>
+                  {groupMode === "combine" ? (
+                    <Button size="sm" disabled={linkStaggerMutation.isPending} onClick={() => {
+                      const ids = staggerSelected;
+                      linkStaggerMutation.mutate(
+                        { eventId, data: { orderedMotoIds: ids, combined: true } },
+                        {
+                          onSuccess: () => {
+                            queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
+                            toast({ title: `Combined start — ${ids.length} classes on one gate`, description: "They start and finish together. Each class is scored separately." });
+                            setStaggerSelectMode(false);
+                            setStaggerSelected([]);
+                          },
+                          onError: (err) => toast({ title: "Couldn't combine these races", description: errorText(err), variant: "destructive" }),
+                        },
+                      );
+                    }}>
+                      Combine on One Gate
+                    </Button>
+                  ) : (
+                    <Button size="sm" onClick={() => {
+                      setStaggerPendingGroup({ orderedMotoIds: staggerSelected });
+                      setStaggerSelectMode(false);
+                      setStaggerSelected([]);
+                    }}>
+                      Create Stagger Group
+                    </Button>
+                  )}
                 </div>
               </div>
             )}
             {!isEnduro && staggerSelectMode && staggerSelected.length < 2 && (
               <div className="flex items-center gap-2 text-xs text-muted-foreground bg-primary/5 border border-primary/20 rounded-md px-3 py-2">
                 <Link2 size={12} className="shrink-0 text-primary/70" />
-                <span>Select 2 or more motos below, then click <strong>Create Stagger Group</strong>.</span>
+                {groupMode === "combine" ? (
+                  <div className="flex flex-wrap items-center gap-2 w-full">
+                    <span>Select 2 or more races below, then click <strong>Combine on One Gate</strong>. Or let RM Roost pair up the small classes:</span>
+                    <Input
+                      type="number" inputMode="numeric" min={2} value={combineGateSize} onChange={e => setCombineGateSize(e.target.value)}
+                      placeholder="Gate spots" className="h-7 w-24 text-xs" aria-label="Gate spots"
+                    />
+                    <Button
+                      size="sm" variant="outline" className="h-7 text-xs"
+                      disabled={combineBusy || !(parseInt(combineGateSize, 10) >= 2)}
+                      onClick={() => { void autoCombineStarts(parseInt(combineGateSize, 10)).then(() => { setStaggerSelectMode(false); setStaggerSelected([]); }); }}
+                    >
+                      {combineBusy ? "Combining…" : "Combine starts for smaller classes"}
+                    </Button>
+                  </div>
+                ) : (
+                  <span>Select 2 or more motos below, then click <strong>Create Stagger Group</strong>.</span>
+                )}
               </div>
             )}
 
@@ -2677,7 +2764,9 @@ export default function EventSchedule() {
                       onBlur={() => handleMinLapBlur()}
                       onKeyDown={e => { if (e.key === "Enter") (e.target as HTMLInputElement).blur(); }}
                       placeholder="m:ss"
-                      className="h-7 text-xs font-mono w-20 pr-6 rounded-md border border-input bg-background px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                      aria-invalid={badMinLapTime(minLapInput)}
+                      aria-describedby="min-lap-help"
+                      className={`h-7 text-xs font-mono w-20 pr-6 rounded-md border bg-background px-3 py-1 shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-1 ${badMinLapTime(minLapInput) ? "border-destructive focus-visible:ring-destructive" : "border-input focus-visible:ring-ring"}`}
                     />
                     <div className="absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none">
                       {minLapSaveStatus === 'saved' ? (
@@ -2687,9 +2776,15 @@ export default function EventSchedule() {
                       ) : null}
                     </div>
                   </div>
-                  <p className="text-[10px] text-muted-foreground leading-tight">
-                    Applies to all classes.<br />Leave blank to disable.
-                  </p>
+                  {badMinLapTime(minLapInput) ? (
+                    <p id="min-lap-help" role="alert" className="text-[10px] text-destructive leading-tight">
+                      Enter a time like 1:00 (under an hour).<br />Not saved.
+                    </p>
+                  ) : (
+                    <p id="min-lap-help" className="text-[10px] text-muted-foreground leading-tight">
+                      Applies to all classes.<br />Leave blank to disable.
+                    </p>
+                  )}
                 </div>
               </div>
               )}
@@ -2774,7 +2869,7 @@ export default function EventSchedule() {
                             <div className="flex-1 min-w-0">
                               <div className="font-heading font-semibold text-xs uppercase tracking-wide truncate">{cls}</div>
                               <div className="text-[10px] text-muted-foreground">
-                                {completedHeats.length}/{heats.length} heats · {totalInHeats} riders
+                                {completedHeats.length}/{plural(heats.length, "heat")} · {plural(totalInHeats, "rider")}
                               </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
@@ -2787,7 +2882,7 @@ export default function EventSchedule() {
                                   onClick={() => setTopPerHeatByClass(p => ({ ...p, [cls]: Math.max(1, currentVal - 1) }))}
                                 >−</button>
                                 <input
-                                  type="number"
+                                  type="number" inputMode="numeric"
                                   min={1}
                                   max={totalInHeats || 99}
                                   value={currentVal}
@@ -2836,9 +2931,11 @@ export default function EventSchedule() {
             {sortedMotos.length === 0 && (
               <div className="text-center py-16 text-muted-foreground border border-dashed border-border rounded-lg">
                 <Flag size={40} className="mx-auto mb-3 opacity-30" />
-                <p className="font-medium">No motos yet</p>
+                <p className="font-medium">{isEnduro ? "No tests yet" : "No motos yet"}</p>
                 <p className="text-sm mt-1">
-                  Use <strong>Generate Lineups</strong> to auto-create motos from checked-in riders, or add one manually.
+                  {isEnduro
+                    ? <>Use <strong>Generate Tests</strong> to create the special tests (every checked-in rider runs each one), or add one with <strong>Add Test</strong>.</>
+                    : <>Use <strong>Generate Lineups</strong> to auto-create motos from checked-in riders, or add one manually.</>}
                 </p>
                 <Button
                   variant="outline"
@@ -2846,7 +2943,7 @@ export default function EventSchedule() {
                   className="mt-4"
                   onClick={() => setIsGenerateOpen(true)}
                 >
-                  <Settings size={14} className="mr-1.5" /> Generate Lineups
+                  <Settings size={14} className="mr-1.5" /> {isEnduro ? "Generate Tests" : "Generate Lineups"}
                 </Button>
               </div>
             )}
@@ -2939,7 +3036,7 @@ export default function EventSchedule() {
                     <div className="flex items-center gap-2 mb-3">
                       <h3 className="text-sm font-bold uppercase tracking-widest text-foreground">{cls}</h3>
                       <div className="flex-1 h-px bg-border" />
-                      <span className="text-xs text-muted-foreground">{motos.length} sessions</span>
+                      <span className="text-xs text-muted-foreground">{plural(motos.length, "session")}</span>
                     </div>
                     <div className="space-y-2">
                       {motos.map(moto => (
@@ -3102,108 +3199,16 @@ export default function EventSchedule() {
               </div>
             )}
 
-            {/* ── Checkpoint reader assignments (enduro only) ── */}
-            {isEnduro && (() => {
-              const testMotos = sortedMotos.filter(m => m.type === "enduro_test");
-              const timeChecks = (existingTimeChecks as any[] | undefined) ?? [];
-              const readers = (clubReaders as any[]);
-              if (testMotos.length === 0 && timeChecks.length === 0) return null;
-              return (
-                <div className="mt-2 rounded-lg border bg-card">
-                  <div className="flex items-center justify-between px-4 py-3 border-b">
-                    <div>
-                      <p className="font-semibold text-sm">Checkpoint Readers</p>
-                      <p className="text-xs text-muted-foreground mt-0.5">Assign a registered reader to each start gate, finish line, and time check.</p>
-                    </div>
-                    <Button size="sm" onClick={saveReaderAssignments} disabled={setAssignmentsMutation.isPending}>
-                      {setAssignmentsMutation.isPending ? "Saving…" : "Save"}
-                    </Button>
-                  </div>
-                  <div className="p-4 space-y-4">
-                    {readers.length === 0 && (
-                      <p className="text-xs text-muted-foreground italic">No readers registered for this club yet. Go to <strong>RFID Setup → Registered Readers</strong> to add one.</p>
-                    )}
-                    {testMotos.length > 0 && (
-                      <div className="space-y-3">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Test Motos — Gates</p>
-                        {testMotos.map(moto => {
-                          const cfg = motoRdrs[moto.id] ?? { startReaderId: "", startAntennaId: "", finishReaderId: "", finishAntennaId: "" };
-                          const sameGate = motoSameReader[moto.id] ?? false;
-                          const readerSelect = (value: string, onChange: (v: string) => void) => (
-                            <Select value={value || "none"} onValueChange={v => onChange(v === "none" ? "" : v)}>
-                              <SelectTrigger className="h-8 text-xs">
-                                <SelectValue placeholder="None" />
-                              </SelectTrigger>
-                              <SelectContent>
-                                <SelectItem value="none">None</SelectItem>
-                                {readers.map((r: any) => (
-                                  <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
-                                ))}
-                              </SelectContent>
-                            </Select>
-                          );
-                          return (
-                            <div key={moto.id} className="rounded-md border p-3 space-y-2">
-                              <p className="text-sm font-medium">{moto.name ?? `Test ${moto.id}`}</p>
-                              <div className={`grid gap-3 ${sameGate ? "grid-cols-1" : "grid-cols-2"}`}>
-                                <div className="space-y-1">
-                                  <Label className="text-xs text-muted-foreground">
-                                    {sameGate ? "Start / Finish Reader" : "Start Reader"}
-                                  </Label>
-                                  {readerSelect(cfg.startReaderId, v => setMotoRdrs(prev => ({ ...prev, [moto.id]: { ...cfg, startReaderId: v } })))}
-                                </div>
-                                {!sameGate && (
-                                  <div className="space-y-1">
-                                    <Label className="text-xs text-muted-foreground">Finish Reader</Label>
-                                    {readerSelect(cfg.finishReaderId, v => setMotoRdrs(prev => ({ ...prev, [moto.id]: { ...cfg, finishReaderId: v } })))}
-                                  </div>
-                                )}
-                              </div>
-                              <label className="flex items-center gap-2 cursor-pointer select-none mt-1">
-                                <input
-                                  type="checkbox"
-                                  checked={sameGate}
-                                  onChange={e => setMotoSameReader(prev => ({ ...prev, [moto.id]: e.target.checked }))}
-                                  className="rounded border-border accent-primary"
-                                />
-                                <span className="text-xs text-muted-foreground">Start and finish are at the same location (one reader for both)</span>
-                              </label>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                    {timeChecks.length > 0 && (
-                      <div className="space-y-2">
-                        <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">Time Checks</p>
-                        {timeChecks.map((tc: any) => {
-                          const cfg = tcRdrs[tc.id] ?? { readerId: "", antennaId: "" };
-                          return (
-                            <div key={tc.id} className="flex items-center gap-3">
-                              <span className="text-sm flex-1 truncate">{tc.name || `TC ${tc.checkNumber}`}</span>
-                              <Select
-                                value={cfg.readerId || "none"}
-                                onValueChange={v => setTcRdrs(prev => ({ ...prev, [tc.id]: { ...cfg, readerId: v === "none" ? "" : v } }))}
-                              >
-                                <SelectTrigger className="h-8 text-xs w-44">
-                                  <SelectValue placeholder="None" />
-                                </SelectTrigger>
-                                <SelectContent>
-                                  <SelectItem value="none">None</SelectItem>
-                                  {readers.map((r: any) => (
-                                    <SelectItem key={r.id} value={String(r.id)}>{r.name}</SelectItem>
-                                  ))}
-                                </SelectContent>
-                              </Select>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
-                  </div>
+            {/* Reader placement for sections and time checks lives on the Course Map tab. */}
+            {isEnduro && (
+              <div className="mt-2 rounded-lg border bg-card px-4 py-3 flex items-center justify-between gap-3">
+                <div>
+                  <p className="font-semibold text-sm">Section readers</p>
+                  <p className="text-xs text-muted-foreground mt-0.5">Place a start and end reader on each special test, and readers on time checks, on the Course Map tab.</p>
                 </div>
-              );
-            })()}
+                <Link href={`/events/${eventId}/course`}><Button size="sm" variant="outline">Open Course Map</Button></Link>
+              </div>
+            )}
 
           </div>
           {/* ── Multi-class conflict panel (sticky top-right) — not applicable to enduro ── */}
@@ -3341,9 +3346,9 @@ export default function EventSchedule() {
                       {
                         onSuccess: () => {
                           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
-                          toast({ title: `🔗 Stagger group linked — ${orderedIds.length} motos` });
+                          toast({ title: `Stagger group linked — ${orderedIds.length} motos` });
                         },
-                        onError: () => toast({ title: "Failed to link stagger", variant: "destructive" }),
+                        onError: (err) => toast({ title: "Couldn't link stagger", description: errorText(err), variant: "destructive" }),
                       }
                     );
                     setStaggerPendingGroup(null);
@@ -3395,7 +3400,7 @@ export default function EventSchedule() {
                       }
                       toast({ title: "Moto deleted" });
                     },
-                    onError: () => toast({ title: "Failed to delete moto", variant: "destructive" }),
+                    onError: (err) => toast({ title: "Couldn't delete moto", description: errorText(err), variant: "destructive" }),
                   }
                 );
               }}
@@ -3429,7 +3434,7 @@ export default function EventSchedule() {
                       queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
                       toast({ title: "All motos deleted" });
                     },
-                    onError: () => toast({ title: "Failed to delete motos", variant: "destructive" }),
+                    onError: (err) => toast({ title: "Couldn't delete motos", description: errorText(err), variant: "destructive" }),
                   }
                 );
               }}
@@ -3456,9 +3461,9 @@ export default function EventSchedule() {
             <div className="space-y-5 py-2 overflow-y-auto flex-1 min-h-0 pr-1">
               {/* Number of tests */}
               <div className="space-y-2">
-                <Label>Number of Tests</Label>
-                <Input
-                  type="number"
+                <Label htmlFor="gen-test-count">Number of Tests</Label>
+                <Input id="gen-test-count"
+                  type="number" inputMode="numeric"
                   min={1}
                   max={50}
                   value={genTestCount}
@@ -3473,9 +3478,9 @@ export default function EventSchedule() {
 
               {/* Default name prefix */}
               <div className="space-y-2">
-                <Label>Default Name Prefix</Label>
+                <Label htmlFor="gen-test-prefix">Default Name Prefix</Label>
                 <div className="flex gap-2">
-                  <Input
+                  <Input id="gen-test-prefix"
                     value={genTestPrefix}
                     onChange={e => setGenTestPrefix(e.target.value)}
                     placeholder="Test"
@@ -3506,7 +3511,7 @@ export default function EventSchedule() {
                     {genTestNames.map((name, i) => (
                       <div key={i} className="flex items-center gap-2">
                         <span className="text-xs text-muted-foreground w-6 shrink-0 text-right">{i + 1}.</span>
-                        <Input
+                        <Input aria-label={`Name of test ${i + 1}`}
                           value={name}
                           onChange={e => {
                             const v = e.target.value;
@@ -3526,9 +3531,9 @@ export default function EventSchedule() {
 
               {/* Laps per test */}
               <div className="space-y-2">
-                <Label>Laps per Test</Label>
-                <Input
-                  type="number"
+                <Label htmlFor="gen-test-laps">Laps per Test</Label>
+                <Input id="gen-test-laps"
+                  type="number" inputMode="numeric"
                   min={1}
                   value={genTestLaps}
                   onChange={e => setGenTestLaps(e.target.value)}
@@ -3553,8 +3558,8 @@ export default function EventSchedule() {
                       {genTestRfidStart && <div className="h-2 w-2 rounded-full bg-primary" />}
                     </div>
                     <div>
-                      <p className="text-sm font-semibold">{timingLabel} at start &amp; finish</p>
-                      <p className="text-xs text-muted-foreground">Rider's transponder starts the clock at the test entrance and stops it at the finish — fully automatic.</p>
+                      <p className="text-sm font-semibold">Automatic start &amp; finish</p>
+                      <p className="text-xs text-muted-foreground">A reader at the test entrance starts each rider's clock and one at the finish stops it, from their RM TrackR or RFID tag. Fully automatic.</p>
                     </div>
                   </button>
                   <button
@@ -3566,8 +3571,8 @@ export default function EventSchedule() {
                       {!genTestRfidStart && <div className="h-2 w-2 rounded-full bg-primary" />}
                     </div>
                     <div>
-                      <p className="text-sm font-semibold">Manual start, {timingLabel} finish</p>
-                      <p className="text-xs text-muted-foreground">Enter the rider's number at the start to kick off their time; the finish transponder stops it automatically.</p>
+                      <p className="text-sm font-semibold">Manual start, automatic finish</p>
+                      <p className="text-xs text-muted-foreground">Enter the rider's number at the start to begin their time; the reader at the finish stops it automatically.</p>
                     </div>
                   </button>
                 </div>
@@ -3651,7 +3656,7 @@ export default function EventSchedule() {
                             <div className="space-y-2">
                               <Label>How many time checks?</Label>
                               <Input
-                                type="number"
+                                type="number" inputMode="numeric"
                                 min={1}
                                 max={20}
                                 value={genTimeCheckCount}
@@ -3733,7 +3738,7 @@ export default function EventSchedule() {
                         <div className="space-y-1.5">
                           <Label className="text-xs">Sec per min early</Label>
                           <Input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min={0}
                             step={1}
                             value={penaltyEarlySecPerMin}
@@ -3746,7 +3751,7 @@ export default function EventSchedule() {
                         <div className="space-y-1.5">
                           <Label className="text-xs">Sec per min late</Label>
                           <Input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min={0}
                             step={1}
                             value={penaltyLateSecPerMin}
@@ -3760,7 +3765,7 @@ export default function EventSchedule() {
                         <div className="space-y-1.5">
                           <Label className="text-xs">DQ if early &gt; (min)</Label>
                           <Input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min={0}
                             step={1}
                             value={penaltyEarlyDqMin}
@@ -3772,7 +3777,7 @@ export default function EventSchedule() {
                         <div className="space-y-1.5">
                           <Label className="text-xs">DQ if late &gt; (min)</Label>
                           <Input
-                            type="number"
+                            type="number" inputMode="numeric"
                             min={0}
                             step={1}
                             value={penaltyLateDqMin}
@@ -3931,7 +3936,7 @@ export default function EventSchedule() {
                 <span className="text-muted-foreground font-normal">(optional)</span>
               </Label>
               <Input
-                type="number"
+                type="number" inputMode="numeric"
                 min={1}
                 value={ridersPerHeat}
                 onChange={e => setRidersPerHeat(e.target.value)}
@@ -3941,57 +3946,95 @@ export default function EventSchedule() {
               <p className="text-xs text-muted-foreground">
                 If a class exceeds this number, riders are split into separate motos. Leave blank for no limit.
               </p>
+              <label className={`flex items-start gap-2 text-sm ${ridersPerHeat.trim() ? "" : "opacity-60"}`}>
+                <input
+                  type="checkbox" className="mt-1"
+                  checked={combineOnGenerate && !!ridersPerHeat.trim()}
+                  disabled={!ridersPerHeat.trim()}
+                  onChange={e => setCombineOnGenerate(e.target.checked)}
+                />
+                <span>
+                  <strong>Combine starts for smaller classes</strong>
+                  <span className="block text-xs text-muted-foreground">
+                    Small classes that fit together within the number above share one gate and race together, and each class is still scored separately. Enter the number of gate spots above to use this.
+                  </span>
+                </span>
+              </label>
             </div>
 
-            {/* Time + Laps */}
+            {/* Race timing format */}
             <div className="space-y-2">
-              <Label>
-                Time + Laps{" "}
-                <span className="text-muted-foreground font-normal">(optional)</span>
-              </Label>
-              <div className="flex items-center gap-2">
-                <Input
-                  type="number"
-                  min={1}
-                  value={generateTimeLimitMins}
-                  onChange={e => setGenerateTimeLimitMins(e.target.value)}
-                  placeholder="Minutes"
-                  className="h-9 flex-1"
-                />
-                <span className="text-sm text-muted-foreground shrink-0">min +</span>
-                <Input
-                  type="number"
-                  min={0}
-                  value={generatePlusLaps}
-                  onChange={e => setGeneratePlusLaps(e.target.value)}
-                  placeholder="1"
-                  className="h-9 w-20 shrink-0"
-                />
-                <span className="text-sm text-muted-foreground shrink-0">lap(s)</span>
+              <Label>Race Timing Format</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {([
+                  ["none", "Not set"],
+                  ["laps", "Fixed laps"],
+                  ["timed", "Timed + laps"],
+                ] as const).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => setGenerateTimingFormat(value)}
+                    className={`rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                      generateTimingFormat === value
+                        ? "bg-primary/10 border-primary text-primary"
+                        : "bg-muted/30 border-border text-muted-foreground hover:bg-muted/50"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-              <p className="text-xs text-muted-foreground">
-                Classic timed format — race runs for the set minutes, then riders complete the remaining lap(s). Leave minutes blank to skip.
-              </p>
             </div>
 
-            {/* Lap count */}
-            <div className="space-y-2">
-              <Label>
-                Laps per Race{" "}
-                <span className="text-muted-foreground font-normal">(optional)</span>
-              </Label>
-              <Input
-                type="number"
-                min={1}
-                value={generateLapCount}
-                onChange={e => setGenerateLapCount(e.target.value)}
-                placeholder="e.g. 6"
-                className="h-9"
-              />
-              <p className="text-xs text-muted-foreground">
-                For laps-based races. Sets the target lap count on every moto — shown to the timer and displayed on the race card.
-              </p>
-            </div>
+            {generateTimingFormat === "timed" && (
+              <div className="space-y-2">
+                <Label>Time + Laps</Label>
+                <div className="flex items-center gap-2">
+                  <Input
+                    type="number" inputMode="decimal"
+                    min={0.01}
+                    step="any"
+                    value={generateTimeLimitMins}
+                    onChange={e => setGenerateTimeLimitMins(e.target.value)}
+                    placeholder="Minutes"
+                    className="h-9 flex-1"
+                  />
+                  <span className="text-sm text-muted-foreground shrink-0">min +</span>
+                  <Input
+                    type="number" inputMode="numeric"
+                    min={0}
+                    step={1}
+                    value={generatePlusLaps}
+                    onChange={e => setGeneratePlusLaps(e.target.value)}
+                    placeholder="1"
+                    className="h-9 w-20 shrink-0"
+                  />
+                  <span className="text-sm text-muted-foreground shrink-0">lap(s)</span>
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Race runs for the set minutes, then riders complete the remaining lap(s).
+                </p>
+              </div>
+            )}
+
+            {generateTimingFormat === "laps" && (
+              <div className="space-y-2">
+                <Label>Laps per Race</Label>
+                <Input
+                  type="number" inputMode="numeric"
+                  min={1}
+                  step={1}
+                  value={generateLapCount}
+                  onChange={e => setGenerateLapCount(e.target.value)}
+                  placeholder="e.g. 6"
+                  className="h-9"
+                />
+                <p className="text-xs text-muted-foreground">
+                  Sets the target lap count on every moto — shown to the timer and displayed on the race card.
+                </p>
+              </div>
+            )}
 
             {/* Multi-class spacing */}
             <div className="space-y-2">
@@ -4024,7 +4067,6 @@ export default function EventSchedule() {
 
             {/* Gate Pick Method */}
             {(() => {
-              const hasCompletedRaceMotos = rawMotos.some(m => m.status === "completed" && m.type !== "practice");
               const methods: { value: "random" | "practice" | "prior_round_finish" | "first_registered" | "series_points"; label: string; description: string; disabled?: boolean; disabledReason?: string }[] = [
                 {
                   value: "random",
@@ -4045,18 +4087,12 @@ export default function EventSchedule() {
                 {
                   value: "prior_round_finish",
                   label: "Prior Moto Finish",
-                  description: "Riders are seeded by their finish position in the most recently completed moto.",
-                  disabled: !hasCompletedRaceMotos,
-                  disabledReason: "No completed race motos yet — run Moto 1 first.",
+                  description: "Finish order from this event's last finished round, or from an earlier event you pick. Ties go to the faster lap.",
                 },
                 {
                   value: "series_points",
                   label: "Series Points",
-                  description: eventSeries
-                    ? `Riders with the most ${eventSeries.name} points get first gate pick. Riders with zero points are placed randomly below.`
-                    : "Riders are seeded by current series championship points — most points gets first gate pick.",
-                  disabled: !eventSeries,
-                  disabledReason: "This event is not part of a series.",
+                  description: "Series leaders pick first. Choose the series below.",
                 },
               ];
               return (
@@ -4104,20 +4140,11 @@ export default function EventSchedule() {
                 </div>
               );
             })()}
-
+            <LineupOptions value={lineupSource} onChange={setLineupSource} gatePick={generateGateMethod} event={event as any} />
 
             <Button
               onClick={handleGenerate}
-              disabled={
-                generateMutation.isPending ||
-                (() => {
-                  if (generateGateMethod === "prior_round_finish") return false;
-                  const allClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
-                  return allClasses.length > 0 && allClasses.every(cls =>
-                    rawMotos.some(m => m.raceClass === cls && m.status === "completed")
-                  );
-                })()
-              }
+              disabled={generateMutation.isPending}
               className="w-full font-heading uppercase"
             >
               {generateMutation.isPending ? "Generating…" : "Generate Lineups"}
@@ -4230,7 +4257,7 @@ export default function EventSchedule() {
               <div className="space-y-1.5">
                 <Label>Lap Count</Label>
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
                   value={practiceForm.lapCount}
                   onChange={e => setPracticeForm(f => ({ ...f, lapCount: e.target.value }))}
@@ -4244,7 +4271,7 @@ export default function EventSchedule() {
               <div className="space-y-1.5">
                 <Label>Duration (minutes)</Label>
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
                   max={120}
                   value={practiceForm.countdownMinutes}
@@ -4265,7 +4292,7 @@ export default function EventSchedule() {
                 <span className="text-xs text-muted-foreground">Optional</span>
               </div>
               <Input
-                type="number"
+                type="number" inputMode="numeric"
                 min={1}
                 value={practiceForm.maxRidersPerSession}
                 onChange={e => setPracticeForm(f => ({ ...f, maxRidersPerSession: e.target.value }))}
@@ -4306,7 +4333,7 @@ export default function EventSchedule() {
       {/* ── Add Moto dialog ── */}
       <Dialog open={showAddDialog} onOpenChange={open => {
         setShowAddDialog(open);
-        if (!open) { setAddForm({ name: "", raceClass: "", type: "heat", lapCount: "", enduroHasRfidStart: false }); setAddSelectedRiders([]); }
+        if (!open) { setAddForm({ name: "", raceClass: "", type: isSupercrossFormat ? "heat" : "moto", raceFormat: "lap_count", lapCount: "", durationMinutes: "", plusLaps: "1", enduroHasRfidStart: false }); setAddSelectedRiders([]); }
       }}>
         <DialogContent className="sm:max-w-lg flex flex-col max-h-[90vh]">
           <DialogHeader className="shrink-0">
@@ -4385,17 +4412,75 @@ export default function EventSchedule() {
                   onChange={e => setAddForm(f => ({ ...f, name: e.target.value }))}
                 />
               </div>
+              {isEnduro ? (
+                <div className="space-y-1.5">
+                  <Label>Lap Count <span className="text-muted-foreground text-xs">(optional)</span></Label>
+                  <Input
+                    type="number" inputMode="numeric"
+                    min={1}
+                    step={1}
+                    placeholder="e.g. 5"
+                    value={addForm.lapCount}
+                    onChange={e => setAddForm(f => ({ ...f, lapCount: e.target.value }))}
+                  />
+                </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <Label>Race Format</Label>
+                  <Select
+                    value={addForm.raceFormat}
+                    onValueChange={v => setAddForm(f => ({ ...f, raceFormat: v as "lap_count" | "timed" }))}
+                  >
+                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="lap_count">Lap Count</SelectItem>
+                      <SelectItem value="timed">Timed Race</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+              )}
+            </div>
+
+            {!isEnduro && addForm.raceFormat === "lap_count" && (
               <div className="space-y-1.5">
-                <Label>Lap Count <span className="text-muted-foreground text-xs">(optional)</span></Label>
+                <Label>Lap Count</Label>
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
+                  step={1}
                   placeholder="e.g. 5"
                   value={addForm.lapCount}
                   onChange={e => setAddForm(f => ({ ...f, lapCount: e.target.value }))}
                 />
               </div>
-            </div>
+            )}
+
+            {!isEnduro && addForm.raceFormat === "timed" && (
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>Duration (minutes)</Label>
+                  <Input
+                    type="number" inputMode="decimal"
+                    min={0.01}
+                    step="any"
+                    placeholder="e.g. 15"
+                    value={addForm.durationMinutes}
+                    onChange={e => setAddForm(f => ({ ...f, durationMinutes: e.target.value }))}
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>Laps after time expires</Label>
+                  <Input
+                    type="number" inputMode="numeric"
+                    min={0}
+                    step={1}
+                    value={addForm.plusLaps}
+                    onChange={e => setAddForm(f => ({ ...f, plusLaps: e.target.value }))}
+                  />
+                  <p className="text-xs text-muted-foreground">1 is standard motocross timed-plus-one-lap.</p>
+                </div>
+              </div>
+            )}
 
             {/* ── Enduro start mode ── */}
             {isEnduro && (
@@ -4409,10 +4494,10 @@ export default function EventSchedule() {
                 />
                 <div>
                   <label htmlFor="enduroRfidStart" className="text-sm font-medium cursor-pointer">
-                    {timingLabel} start gate
+                    Automatic start (reader at the start)
                   </label>
                   <p className="text-xs text-muted-foreground mt-0.5">
-                    When checked, the start transponder crossing triggers the timer. Otherwise riders are started manually by bib number.
+                    When checked, a rider's tag (RM TrackR or RFID) crossing the start reader starts their time. Otherwise riders are started manually by bib number.
                   </p>
                 </div>
               </div>
@@ -4525,7 +4610,7 @@ export default function EventSchedule() {
               onClick={handleAddMoto}
               disabled={!addForm.raceClass || createMutation.isPending}
             >
-              {createMutation.isPending ? "Adding…" : `Add Moto${addSelectedRiders.length > 0 ? ` (${addSelectedRiders.length} riders)` : ""}`}
+              {createMutation.isPending ? "Adding…" : `Add Moto${addSelectedRiders.length > 0 ? ` (${plural(addSelectedRiders.length, "rider")})` : ""}`}
             </Button>
           </DialogFooter>
         </DialogContent>

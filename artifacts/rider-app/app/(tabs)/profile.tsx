@@ -1,3 +1,7 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { PressableScale } from "@/components/PressableScale";
+import { PressableDim } from "@/components/PressableDim";
+import { API_BASE_URL } from "@/lib/apiBase";
 import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -6,6 +10,7 @@ import {
   ActivityIndicator,
   Alert,
   KeyboardAvoidingView,
+  Linking,
   Platform,
   Pressable,
   RefreshControl,
@@ -16,16 +21,23 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
+import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
-import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { RiderCard } from "@/components/RiderCard";
+import { NETWORK_ERROR_MESSAGE, postJson } from "@/lib/friendlyErrors";
+import { openInApp } from "@/lib/inAppBrowser";
+import { NoProfileLinked } from "@/components/NoProfileLinked";
+import { appVersionLabel } from "@/lib/appVersion";
+
+const BASE_URL = API_BASE_URL;
+const PRIVACY_URL = `${BASE_URL}/privacy`;
 
 const ACCENT = "#B30000";
 
@@ -97,7 +109,7 @@ function AuthForm() {
 
         <View style={s.inputWrapper}>
           <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
-          <TextInput accessibilityLabel="Email address"
+          <TextInput accessibilityLabel="Email address" autoComplete="email" textContentType="username"
             style={s.input} placeholder="Email address" placeholderTextColor={colors.fieldHint}
             value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoCorrect={false}
           />
@@ -105,28 +117,28 @@ function AuthForm() {
 
         <View style={s.inputWrapper}>
           <Feather name="lock" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
-          <TextInput accessibilityLabel="Password"
+          <TextInput accessibilityLabel="Password" autoComplete="current-password" textContentType="password"
             style={s.input} placeholder="Password" placeholderTextColor={colors.fieldHint}
             value={password} onChangeText={setPassword} secureTextEntry={!showPassword}
           />
-          <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(v => !v)}>
+          <PressableDim onPress={() => setShowPassword(v => !v)} hitSlop={10} accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"}>
             <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.fieldHint} />
-          </Pressable>
+          </PressableDim>
         </View>
 
-        <Pressable accessibilityRole="button"
+        <PressableScale
           style={[s.btn, (loading || !email.trim() || !password) && s.btnDisabled]}
           onPress={handleSubmit}
           disabled={loading || !email.trim() || !password}
         >
           {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>{mode === "login" ? "Sign In" : "Create Account"}</Text>}
-        </Pressable>
+        </PressableScale>
 
         <View style={s.switchRow}>
           <Text style={s.switchText}>{mode === "login" ? "Don't have an account?" : "Already have an account?"}</Text>
-          <Pressable accessibilityRole="button" onPress={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
+          <PressableDim onPress={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
             <Text style={s.switchLink}>{mode === "login" ? "Sign up" : "Sign in"}</Text>
-          </Pressable>
+          </PressableDim>
         </View>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -140,9 +152,10 @@ function ProfileList() {
   const { preference: themePref, setPreference: setThemePref } = useTheme();
   const insets = useSafeAreaInsets();
   const tabBarHeight = React.useContext(BottomTabBarHeightContext) ?? 0;
+  const bottomSpace = useBottomSpace();
   const router = useRouter();
   const {
-    account, profiles, activeProfiles, selectedProfileIds,
+    account, profiles, profilesStatus, activeProfiles, selectedProfileIds,
     setSelectedProfileIds, logout, refreshProfiles,
     bikeInfoMap, setBikeInfo, riderFetch,
     changePassword, enableBiometric, disableBiometric, biometricEnabled,
@@ -150,6 +163,7 @@ function ProfileList() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedGarageId, setExpandedGarageId] = useState<number | null>(null);
+  const [showLinkHelp, setShowLinkHelp] = useState(false);
   const [garageEdit, setGarageEdit] = useState<{ rideExperience: string; bikeHours: string; raceTypes: string[] }>({ rideExperience: "", bikeHours: "", raceTypes: [] });
   const [garageSaving, setGarageSaving] = useState(false);
   const [showAddBike, setShowAddBike] = useState<number | null>(null);
@@ -166,6 +180,12 @@ function ProfileList() {
   const [pwSuccess, setPwSuccess] = useState(false);
   const [biometricHardware, setBiometricHardware] = useState(false);
   const [biometricType, setBiometricType] = useState<"face" | "fingerprint">("face");
+  // Enabling biometric sign-in asks for the password once so it can be saved securely.
+  const [bioSetupOpen, setBioSetupOpen] = useState(false);
+  const [bioPassword, setBioPassword] = useState("");
+  const [bioSaving, setBioSaving] = useState(false);
+  const [bioError, setBioError] = useState<string | null>(null);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   React.useEffect(() => {
     if (Platform.OS === "web") return;
@@ -198,7 +218,7 @@ function ProfileList() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       setTimeout(() => { setPwSuccess(false); setShowSecurity(false); }, 2000);
     } catch (e: any) {
-      setPwError(e.message ?? "Failed to update password");
+      setPwError(e.message ?? "Couldn't update your password");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
       setPwSaving(false);
@@ -210,9 +230,94 @@ function ProfileList() {
       await disableBiometric();
       await Haptics.selectionAsync();
     } else {
-      await enableBiometric();
-      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      setBioError(null);
+      setBioPassword("");
+      setBioSetupOpen(v => !v);
     }
+  }
+
+  async function handleConfirmBiometric() {
+    if (!bioPassword) { setBioError("Enter your password"); return; }
+    setBioSaving(true);
+    setBioError(null);
+    try {
+      await enableBiometric(bioPassword);
+      setBioSetupOpen(false);
+      setBioPassword("");
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    } catch (e: any) {
+      setBioError(e.message ?? "Couldn't turn on biometric sign-in");
+      await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
+    } finally {
+      setBioSaving(false);
+    }
+  }
+
+  function handleOpenPrivacy() {
+    void openInApp(PRIVACY_URL);
+  }
+
+  // Garage changes (add / pick / remove a bike): one at a time, and a failed one says so.
+  const [bikeBusy, setBikeBusy] = useState(false);
+  async function bikeRequest(path: string, options: RequestInit, failTitle: string): Promise<boolean> {
+    if (bikeBusy) return false;
+    setBikeBusy(true);
+    try {
+      const res = await riderFetch(path, options);
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        throw new Error(data?.error ?? `That didn't save (error ${res.status}). Try again.`);
+      }
+      await refreshProfiles();
+      return true;
+    } catch (e: any) {
+      Alert.alert(failTitle, e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e?.message ?? "Try again."));
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+      return false;
+    } finally {
+      setBikeBusy(false);
+    }
+  }
+
+  async function submitDeletion() {
+    if (!account) return;
+    setDeletingAccount(true);
+    try {
+      await postJson(`${BASE_URL}/api/account-deletion-request`,
+        { email: account.email, reason: "Requested in the RM Roost app" },
+        "Couldn't send your deletion request");
+    } catch (e: any) {
+      setDeletingAccount(false);
+      Alert.alert("Request not sent", e.message ?? "Couldn't send your deletion request");
+      return;
+    }
+    await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+    const done = async () => {
+      await disableBiometric();
+      await logout();
+      setDeletingAccount(false);
+    };
+    const message = "We received your request to delete your RM Roost account and its data. " +
+      "We'll confirm by email when it's complete. You'll now be signed out.";
+    if (Platform.OS === "web") {
+      (globalThis as Record<string, any>)["alert"]?.(message);
+      await done();
+      return;
+    }
+    Alert.alert("Deletion requested", message, [{ text: "OK", onPress: () => { void done(); } }], { cancelable: false });
+  }
+
+  function handleDeleteAccount() {
+    const prompt = "This permanently deletes your RM Roost account, rider profiles and race history. This can't be undone.";
+    if (Platform.OS === "web") {
+      if (!(globalThis as Record<string, any>)["confirm"]?.(`Delete your account? ${prompt}`)) return;
+      void submitDeletion();
+      return;
+    }
+    Alert.alert("Delete account?", prompt, [
+      { text: "Cancel", style: "cancel" },
+      { text: "Delete Account", style: "destructive", onPress: () => { void submitDeletion(); } },
+    ]);
   }
 
   const RACE_TYPES = ["Motocross", "Supercross", "Desert", "Cross Country", "Flat / Dirt Track", "Supermoto"] as const;
@@ -277,52 +382,21 @@ function ProfileList() {
 
   const s = StyleSheet.create({
     scroll: { flex: 1 },
-    container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 16, gap: 14 },
+    container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: Math.max(bottomSpace, (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 96), gap: 14 },
     pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" },
     pageSubtitle: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
-    accountCard: {
-      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 16,
-      borderWidth: 2, ...colors.glassEdge,
-      flexDirection: "row", alignItems: "center", gap: 12,
-    },
-    accountIcon: { width: 40, height: 40, borderRadius: 20, ...colors.tintFill(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
-    accountEmail: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    accountLabel: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 2 },
     sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
     sectionLabel: { fontSize: 11, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", letterSpacing: 0.8, textTransform: "uppercase" },
     sectionHint: { fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
-    // Active summary banner
-    activeBanner: {
-      flexDirection: "row", alignItems: "center", gap: 8,
-      backgroundColor: colors.control, borderRadius: 10, padding: 10,
-      borderWidth: 2, borderColor: colors.outline,
-    },
-    activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.onControl, fontFamily: "Roboto_700Bold" },
-    activeBannerBtn: {
-      paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
-      backgroundColor: ACCENT, flexDirection: "row", alignItems: "center", gap: 4,
-    },
-    activeBannerBtnText: { fontSize: 11, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" },
-    // Profile card
-    profileCard: {
-      backgroundColor: colors.cardOverlay, borderRadius: 14,
-      borderWidth: 2, ...colors.glassEdge, overflow: "hidden",
-    },
-    profileCardSelected: { borderWidth: 2, borderColor: ACCENT },
-    profileCardInner: { padding: 14 },
-    profileRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 },
-    profileLeft: { flexDirection: "row", alignItems: "center", gap: 12, flex: 1 },
-    profileAvatar: { width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
-    profileName: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    profileBib: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
-    statsRow: { flexDirection: "row", marginTop: 12, gap: 8 },
-    statBox: { flex: 1, backgroundColor: colors.controlInset, borderRadius: 6, padding: 10, alignItems: "center" },
-    statLabel: { fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_400Regular", marginBottom: 2 },
-    statValue: { fontSize: 18, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold" },
-    statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold" },
-    lastRaced: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 8 },
-    // Checkbox
-    checkOuter: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
+    // Settings and account lists: one glass card, a row per setting
+    listCard: { backgroundColor: colors.cardOverlay, borderRadius: 14, borderWidth: 2, ...colors.glassEdge, overflow: "hidden" },
+    settingRow: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 13 },
+    settingIcon: { width: 32, height: 32, borderRadius: 10, ...colors.tintFill(ACCENT, "18"), alignItems: "center", justifyContent: "center" },
+    settingLabel: { fontSize: 15, color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    settingSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    settingDivider: { height: 1, backgroundColor: colors.border, marginLeft: 58 },
+    miniSeg: { flexDirection: "row", backgroundColor: colors.controlInset, borderRadius: 999, padding: 3, gap: 2 },
+    miniSegBtn: { flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 10, paddingVertical: 6, borderRadius: 999 },
     // Other
     addBtn: {
       backgroundColor: colors.control, borderRadius: 14, padding: 16,
@@ -330,12 +404,6 @@ function ProfileList() {
       borderWidth: 2, borderColor: colors.outline, borderStyle: "dashed",
     },
     addBtnText: { fontSize: 14, color: colors.onControl, fontFamily: "Roboto_700Bold" },
-    signOutBtn: {
-      backgroundColor: colors.control, borderRadius: 999, padding: 14,
-      flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-      borderWidth: 2, borderColor: colors.outline,
-    },
-    signOutText: { fontSize: 14, color: colors.onControl, fontFamily: "Roboto_700Bold" },
     emptyBox: {
       backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 32,
       alignItems: "center", gap: 8,
@@ -343,11 +411,6 @@ function ProfileList() {
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" },
-    infoCard: {
-      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 14,
-      borderWidth: 2, ...colors.glassEdge, gap: 4,
-    },
-    infoTitle: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 },
     infoText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 18 },
   });
 
@@ -357,11 +420,13 @@ function ProfileList() {
     <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20 }}>
       <BrandBar />
     </View>
-    <KeyboardAwareScrollView
-      bottomOffset={24}
+    <ScrollView
       style={s.scroll}
       contentContainerStyle={s.container}
       showsVerticalScrollIndicator={false}
+      // Buttons work on the first tap while the keyboard is up, and iOS scrolls the field above it.
+      keyboardShouldPersistTaps="handled"
+      automaticallyAdjustKeyboardInsets
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
@@ -370,58 +435,39 @@ function ProfileList() {
           <Text style={s.pageTitle}>My Profiles</Text>
           <MaterialCommunityIcons name="account-circle-outline" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
         </View>
-        <Text style={s.pageSubtitle}>Select which riders drive the app data</Text>
+        <Text style={s.pageSubtitle} numberOfLines={1}>
+          Signed in as <Text style={{ fontFamily: "Roboto_700Bold", color: colors.onGround }}>{account?.email}</Text>
+        </Text>
       </View>
 
-      {/* Account email */}
-      <View style={s.accountCard}><GlassBlur />
-        <View style={s.accountIcon}>
-          <Feather name="mail" size={18} color={colors.onMark} />
-        </View>
+      {/* Rider profiles */}
+      <View style={s.sectionRow}>
         <View style={{ flex: 1 }}>
-          <Text style={s.accountLabel}>Account Email</Text>
-          <Text style={s.accountEmail} numberOfLines={1}>{account?.email}</Text>
+          <Text style={s.sectionLabel}>Riders</Text>
+          <Text style={s.sectionHint}>Checked riders drive the app. Tap the check to show or hide a rider.</Text>
         </View>
+        {profiles.length > 1 && (
+          <Pressable accessibilityRole="button"
+            onPress={handleSelectAll}
+            style={({ pressed }) => ({
+              paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
+              backgroundColor: allSelected ? ACCENT : colors.control,
+              borderWidth: 2, borderColor: allSelected ? ACCENT : colors.outline,
+              opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 4,
+            })}
+          >
+            <Feather name={allSelected ? "minus" : "check-square"} size={12} color={allSelected ? "#fff" : colors.onControlMuted} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: allSelected ? "#fff" : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
+              {allSelected ? "Solo" : "All"}
+            </Text>
+          </Pressable>
+        )}
       </View>
 
-      {/* Rider profiles section */}
-      {profiles.length > 0 && (
-        <>
-          <View style={s.sectionRow}>
-            <View>
-              <Text style={s.sectionLabel}>Rider Profiles</Text>
-              <Text style={s.sectionHint}>Tap a card to activate or deactivate</Text>
-            </View>
-            {profiles.length > 1 && (
-              <Pressable accessibilityRole="button"
-                onPress={handleSelectAll}
-                style={({ pressed }) => ({
-                  paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
-                  backgroundColor: allSelected ? ACCENT : colors.control,
-                  borderWidth: 2, borderColor: allSelected ? ACCENT : colors.outline,
-                  opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 4,
-                })}
-              >
-                <Feather name={allSelected ? "minus" : "check-square"} size={12} color={allSelected ? "#fff" : colors.onControlMuted} />
-                <Text style={{ fontSize: 12, fontWeight: "700", color: allSelected ? "#fff" : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
-                  {allSelected ? "Solo" : "All"}
-                </Text>
-              </Pressable>
-            )}
-          </View>
-
-          {/* Active summary banner */}
-          <View style={s.activeBanner}>
-            <Feather name="check-circle" size={14} color={colors.onControl} />
-            <Text style={s.activeBannerText} numberOfLines={1}>
-              Showing: {activeSummary()}
-            </Text>
-          </View>
-        </>
-      )}
-
-      {/* Profile cards */}
-      {profiles.length === 0 ? (
+      {profiles.length === 0 && profilesStatus !== "loaded" ? (
+        // Still loading, or the list couldn't be fetched: not "no profiles".
+        <View style={{ marginHorizontal: -16 }}><NoProfileLinked variant="card" /></View>
+      ) : profiles.length === 0 ? (
         <View style={s.emptyBox}><GlassBlur />
           <Feather name="user" size={36} color={colors.mutedForeground} />
           <Text style={s.emptyTitle}>No Rider Profiles</Text>
@@ -430,134 +476,26 @@ function ProfileList() {
           </Text>
         </View>
       ) : (
-        profiles.map((profile) => {
-          const isSelected = selectedProfileIds.includes(profile.id);
-          const isOnlyOne = selectedProfileIds.length === 1 && isSelected;
-          return (
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: isSelected }}
-              key={profile.id}
-              onPress={() => toggleProfile(profile.id)}
-              style={({ pressed }) => [
-                s.profileCard,
-                isSelected && s.profileCardSelected,
-                { opacity: pressed ? 0.85 : 1 },
-              ]}
-            ><GlassBlur />
-
-              <View style={s.profileCardInner}>
-                <View style={s.profileRow}>
-                  <View style={s.profileLeft}>
-                    {/* Avatar */}
-                    <View style={[s.profileAvatar, { backgroundColor: isSelected ? colors.tint(ACCENT, "20") : colors.chip }]}>
-                      <Feather name="user" size={20} color={isSelected ? colors.accentText : colors.accentText} />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={s.profileName}>
-                        {profile.firstName} {profile.lastName}
-                      </Text>
-                      <Text style={s.profileBib}>
-                        {profile.bibNumber ? `#${profile.bibNumber}` : "No bib number"}
-                      </Text>
-                    </View>
-                  </View>
-
-                  {/* Checkbox */}
-                  <View style={[
-                    s.checkOuter,
-                    { borderColor: isSelected ? ACCENT : colors.mutedForeground, backgroundColor: isSelected ? ACCENT : "transparent" },
-                  ]}>
-                    {/* Not selected: an empty ring. A dot inside would read as a selected radio button. */}
-                    {isSelected ? <Feather name="check" size={14} color="#fff" /> : null}
-                  </View>
-                </View>
-
-                {/* Stats */}
-                <View style={s.statsRow}>
-                  <View style={s.statBox}>
-                    <Text style={s.statLabel}>Events</Text>
-                    <Text style={s.statValue}>{profile.eventsRaced}</Text>
-                  </View>
-                  <View style={s.statBox}>
-                    <Text style={s.statLabel}>Best Finish</Text>
-                    <Text style={s.statValue}>{profile.bestPosition ? `P${profile.bestPosition}` : "—"}</Text>
-                  </View>
-                  <View style={s.statBox}>
-                    <Text style={s.statLabel}>Points</Text>
-                    <Text style={s.statValuePrimary}>{profile.totalPoints}</Text>
-                  </View>
-                </View>
-
-                {profile.lastRaced && (
-                  <Text style={s.lastRaced}>
-                    Last raced:{" "}
-                    {new Date(profile.lastRaced.includes("T") ? profile.lastRaced : profile.lastRaced + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
-                  </Text>
-                )}
-
-                {/* Can't-deselect hint */}
-                {isOnlyOne && (
-                  <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 6 }}>
-                    At least one rider must be active
-                  </Text>
-                )}
-
-                {/* Edit profile button — nested Pressable captures touch before outer toggle */}
-                <Pressable accessibilityRole="button"
-                  onPress={() => router.push(`/rider/${profile.id}` as any)}
-                  style={({ pressed }) => ({
-                    marginTop: 10,
-                    paddingTop: 10,
-                    borderTopWidth: 2,
-                    borderTopColor: colors.outline,
-                    flexDirection: "row",
-                    alignItems: "center",
-                    justifyContent: "center",
-                    gap: 6,
-                    opacity: pressed ? 0.5 : 1,
-                  })}
-                >
-                  <Feather name="edit-2" size={12} color={colors.accentText} />
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
-                    Edit Profile
-                  </Text>
-                  <Feather name="chevron-right" size={12} color={colors.accentText} />
-                </Pressable>
-              </View>
-            </Pressable>
-          );
-        })
-      )}
-
-      {/* ─── My Race Organizations ───────────────────── */}
-      {profiles.length > 0 && (
-        <Pressable accessibilityRole="button"
-          onPress={() => router.push("/organizations" as any)}
-          style={({ pressed }) => ({
-            backgroundColor: colors.cardOverlay,
-            borderRadius: 14,
-            borderWidth: 2,
-            ...colors.glassEdge,
-            flexDirection: "row",
-            alignItems: "center",
-            padding: 16,
-            gap: 12,
-            opacity: pressed ? 0.75 : 1,
+        <View style={{ gap: 10 }}>
+          {profiles.map(profile => {
+            const isSelected = selectedProfileIds.includes(profile.id);
+            return (
+              <RiderCard
+                key={profile.id}
+                profile={profile}
+                selected={isSelected}
+                isOnlyOne={isSelected && selectedProfileIds.length === 1}
+                onToggle={() => { void toggleProfile(profile.id); }}
+              />
+            );
           })}
-        ><GlassBlur />
-          <View style={{ width: 40, height: 40, borderRadius: 10, ...colors.tintFill(ACCENT, "15"), alignItems: "center", justifyContent: "center" }}>
-            <Feather name="flag" size={18} color={colors.onMark} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-              My Race Organizations
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
-              Clubs you've raced with &amp; notification settings
-            </Text>
-          </View>
-          <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
-        </Pressable>
+        </View>
       )}
+
+      <PressableScale style={s.addBtn} onPress={() => router.push("/rider/new" as any)}>
+        <Feather name="user-plus" size={16} color={colors.onControl} />
+        <Text style={s.addBtnText}>Add Rider Profile</Text>
+      </PressableScale>
 
       {/* ─── My Garage ───────────────────────────────── */}
       {profiles.length > 0 && (
@@ -639,12 +577,12 @@ function ProfileList() {
                       {(profile.bikes ?? []).map(bike => {
                         const bs = [bike.bikeYear, bike.bikeManufacturer, bike.bikeModel].filter(Boolean).join(" ") || "Unnamed bike";
                         return (
-                          <Pressable accessibilityRole="button"
+                          <Pressable
                             key={bike.id}
+                            accessibilityRole="button"
+                            accessibilityLabel={bike.isDefault ? `${bs}, your main bike` : `Make ${bs} your main bike`}
                             onPress={async () => {
-                              if (!bike.isDefault) {
-                                await riderFetch(`/api/rider/profiles/${profile.id}/bikes/${bike.id}/set-default`, { method: "POST" });
-                                await refreshProfiles();
+                              if (!bike.isDefault && await bikeRequest(`/api/rider/profiles/${profile.id}/bikes/${bike.id}/set-default`, { method: "POST" }, "Bike not changed")) {
                                 await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                               }
                             }}
@@ -661,14 +599,20 @@ function ProfileList() {
                               {bike.isDefault && <Feather name="check" size={11} color="#fff" />}
                             </View>
                             <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{bs}</Text>
-                            <Pressable accessibilityRole="button" accessibilityLabel="Remove bike"
-                              onPress={async () => {
-                                await riderFetch(`/api/rider/profiles/${profile.id}/bikes/${bike.id}`, { method: "DELETE" });
-                                await refreshProfiles();
-                                await Haptics.selectionAsync();
+                            <Pressable
+                              onPress={() => {
+                                // A small icon inside a tappable row: ask before removing.
+                                Alert.alert("Remove this bike?", bs, [
+                                  { text: "Cancel", style: "cancel" },
+                                  { text: "Remove", style: "destructive", onPress: async () => {
+                                    if (await bikeRequest(`/api/rider/profiles/${profile.id}/bikes/${bike.id}`, { method: "DELETE" }, "Bike not removed")) await Haptics.selectionAsync();
+                                  } },
+                                ]);
                               }}
                               style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1 })}
                               hitSlop={8}
+                              accessibilityRole="button"
+                              accessibilityLabel={`Remove ${bs}`}
                             >
                               <Feather name="trash-2" size={14} color={colors.errorText} />
                             </Pressable>
@@ -709,13 +653,15 @@ function ProfileList() {
                             <Pressable accessibilityRole="button"
                               disabled={addBikeSaving}
                               onPress={async () => {
+                                const bike = { bikeManufacturer: addBikeForm.manufacturer.trim() || null, bikeModel: addBikeForm.model.trim() || null, bikeYear: addBikeForm.year.trim() || null };
+                                if (!bike.bikeManufacturer && !bike.bikeModel) {
+                                  Alert.alert("Add a bike", "Enter the bike's make or model.");
+                                  return;
+                                }
                                 setAddBikeSaving(true);
                                 try {
-                                  await riderFetch(`/api/rider/profiles/${profile.id}/bikes`, {
-                                    method: "POST",
-                                    body: JSON.stringify({ bikeManufacturer: addBikeForm.manufacturer || null, bikeModel: addBikeForm.model || null, bikeYear: addBikeForm.year || null }),
-                                  });
-                                  await refreshProfiles();
+                                  // The form closes only once the bike is really saved.
+                                  if (!(await bikeRequest(`/api/rider/profiles/${profile.id}/bikes`, { method: "POST", body: JSON.stringify(bike) }, "Bike not added"))) return;
                                   setShowAddBike(null);
                                   setAddBikeForm({ manufacturer: "", model: "", year: "" });
                                   await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -836,16 +782,24 @@ function ProfileList() {
                       onPress={async () => {
                         setGarageSaving(true);
                         try {
-                          await Promise.all([
+                          const [, res] = await Promise.all([
                             setBikeInfo(profile.id, { rideExperience: garageEdit.rideExperience, bikeHours: garageEdit.bikeHours }),
                             riderFetch(`/api/rider/profiles/${profile.id}`, {
                               method: "PATCH",
                               body: JSON.stringify({ raceTypes: garageEdit.raceTypes }),
                             }),
                           ]);
+                          if (!res.ok) {
+                            const data = await res.json().catch(() => null);
+                            throw new Error(data?.error ?? `Couldn't save your race types (error ${res.status}).`);
+                          }
                           await refreshProfiles();
                           setExpandedGarageId(null);
                           await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+                        } catch (e: any) {
+                          const msg = e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e?.message ?? "Couldn't save garage settings");
+                          Alert.alert("Garage not saved", msg);
+                          await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
                         } finally {
                           setGarageSaving(false);
                         }
@@ -865,235 +819,281 @@ function ProfileList() {
                   </View>
                 )}
 
-                {/* Maintenance schedule link */}
-                <Pressable accessibilityRole="button"
-                  onPress={() => router.push(`/maintenance/${profile.id}` as any)}
-                  style={({ pressed }) => ({
-                    flexDirection: "row", alignItems: "center", gap: 8,
-                    paddingHorizontal: 14, paddingVertical: 11,
-                    opacity: pressed ? 0.7 : 1,
-                    borderTopWidth: 2, borderTopColor: colors.outline,
-                  })}
-                >
-                  <Feather name="tool" size={14} color={colors.accentText} />
-                  <Text style={{ flex: 1, fontSize: 13, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
-                    Maintenance Schedule
-                  </Text>
-                  <Feather name="chevron-right" size={14} color={colors.accentText} />
-                </Pressable>
               </View>
             );
           })}
         </>
       )}
 
-      {/* Add profile */}
-      <Pressable accessibilityRole="button" style={s.addBtn} onPress={() => router.push("/rider/new" as any)}>
-        <Feather name="user-plus" size={16} color={colors.onControl} />
-        <Text style={s.addBtnText}>Add Rider Profile</Text>
-      </Pressable>
-
-      {/* Info */}
-      <View style={s.infoCard}><GlassBlur />
-        <Text style={s.infoTitle}>How profiles are linked</Text>
-        <Text style={s.infoText}>
-          Rider profiles are automatically linked by email address. If you register a family member using this email, their profile will appear here. Select multiple riders to view their combined schedule, history, and stats across the app.
-        </Text>
-      </View>
-
-      {/* ─── Appearance ──────────────────────────────── */}
-      <View>
-        <Text style={[s.sectionLabel, { marginBottom: 8 }]}>Appearance</Text>
-        <View style={{
-          backgroundColor: colors.control, borderRadius: 999,
-          padding: 3,
-          flexDirection: "row",
-        }}>
-          {(["light", "dark"] as ThemePreference[]).map((option) => {
-            const isActive = themePref === option;
-            const label = option === "light" ? "Light" : "Dark";
-            const icon = option === "light" ? "sun" : "moon";
-            return (
-              <Pressable accessibilityRole="button" accessibilityState={{ selected: isActive }}
-                key={option}
-                onPress={async () => {
-                  setThemePref(option);
-                  await Haptics.selectionAsync();
-                }}
-                style={({ pressed }) => ({
-                  flex: 1,
-                  alignItems: "center",
-                  justifyContent: "center",
-                  paddingVertical: 12,
-                  gap: 4,
-                  borderRadius: 999,
-                  backgroundColor: isActive ? ACCENT : "transparent",
-                  opacity: pressed ? 0.75 : 1,
-                })}
-              >
-                <Feather
-                  name={icon as any}
-                  size={16}
-                  color={isActive ? "#fff" : colors.onControlMuted}
-                />
-                <Text style={{
-                  fontSize: 12, fontWeight: "700",
-                  fontFamily: "Roboto_700Bold",
-                  color: isActive ? "#fff" : colors.onControlMuted,
-                }}>
-                  {label}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
-
-      {/* ─── Security ─────────────────────────────────── */}
-      <View>
-        <Pressable accessibilityRole="button"
-          onPress={() => { setShowSecurity(v => !v); setPwError(null); setPwSuccess(false); }}
-          style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}
-        >
-          <Text style={[s.sectionLabel, { flex: 1 }]}>Security</Text>
-          <Feather name={showSecurity ? "chevron-up" : "chevron-down"} size={16} color={colors.onGroundMuted} />
-        </Pressable>
-
-        {showSecurity && (
-          <View style={{
-            backgroundColor: colors.cardOverlay, borderRadius: 14,
-            borderWidth: 2, ...colors.glassEdge, padding: 16, gap: 12,
-          }}><GlassBlur />
-            {/* Biometric toggle */}
-            {biometricHardware && (
-              <Pressable accessibilityRole="button"
-                onPress={handleToggleBiometric}
-                style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
-              >
-                <Feather
-                  name={biometricType === "face" ? "aperture" : "check-circle"}
-                  size={18}
-                  color={biometricEnabled ? colors.accentText : colors.mutedForeground}
-                />
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                    {biometricType === "face" ? "Face ID" : "Fingerprint"} sign-in
-                  </Text>
-                  <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
-                    {biometricEnabled ? "Enabled — tap to disable" : "Tap to enable quick biometric sign-in"}
-                  </Text>
-                </View>
-                <View style={{
-                  width: 44, height: 26, borderRadius: 14,
-                  backgroundColor: biometricEnabled ? ACCENT : colors.muted,
-                  justifyContent: "center",
-                  paddingHorizontal: 3,
-                }}>
-                  <View style={{
-                    width: 20, height: 20, borderRadius: 10, backgroundColor: "#fff",
-                    alignSelf: biometricEnabled ? "flex-end" : "flex-start",
-                  }} />
-                </View>
-              </Pressable>
-            )}
-
-            {biometricHardware && (
-              <View style={{ height: 2, backgroundColor: colors.outline }} />
-            )}
-
-            {/* Change password */}
-            <Text style={{ fontSize: 13, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
-              Change Password
-            </Text>
-
-            {pwSuccess ? (
-              <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: "#D1FAE5", borderRadius: 6, padding: 10 }}>
-                <Feather name="check-circle" size={14} color="#065F46" />
-                <Text style={{ fontSize: 13, color: "#065F46", fontFamily: "Roboto_400Regular" }}>Password updated successfully</Text>
-              </View>
-            ) : (
-              <>
-                {pwError && (
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10 }}>
-                    <Feather name="alert-circle" size={14} color={colors.errorText} style={{ marginTop: 1 }} />
-                    <Text style={{ flex: 1, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{pwError}</Text>
-                  </View>
-                )}
-                <View style={{
-                  borderWidth: 2, borderColor: colors.outline,
-                  borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
-                }}>
-                  <TextInput accessibilityLabel="Current password"
-                    style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
-                    placeholder="Current password"
-                    placeholderTextColor={colors.fieldHint}
-                    secureTextEntry
-                    value={pwCurrent}
-                    onChangeText={setPwCurrent}
-                    autoCapitalize="none"
-                  />
-                </View>
-                <View style={{
-                  borderWidth: 2, borderColor: colors.outline,
-                  borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
-                }}>
-                  <TextInput accessibilityLabel="New password, minimum 8 characters"
-                    style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
-                    placeholder="New password (min 8 characters)"
-                    placeholderTextColor={colors.fieldHint}
-                    secureTextEntry
-                    value={pwNew}
-                    onChangeText={setPwNew}
-                    autoCapitalize="none"
-                  />
-                </View>
-                <View style={{
-                  borderWidth: 2, borderColor: colors.outline,
-                  borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
-                }}>
-                  <TextInput accessibilityLabel="Confirm new password"
-                    style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
-                    placeholder="Confirm new password"
-                    placeholderTextColor={colors.fieldHint}
-                    secureTextEntry
-                    value={pwConfirm}
-                    onChangeText={setPwConfirm}
-                    autoCapitalize="none"
-                    returnKeyType="done"
-                    onSubmitEditing={handleChangePassword}
-                  />
-                </View>
-                <Pressable accessibilityRole="button"
-                  onPress={handleChangePassword}
-                  disabled={pwSaving}
-                  style={({ pressed }) => ({
-                    backgroundColor: ACCENT, borderRadius: 999, paddingVertical: 13,
-                    alignItems: "center", opacity: pressed || pwSaving ? 0.75 : 1,
-                  })}
+      {/* ─── Settings ─────────────────────────────────── */}
+      <Text style={[s.sectionLabel, { marginTop: 6 }]}>Settings</Text>
+      <View style={s.listCard}><GlassBlur />
+          <Pressable accessibilityRole="button" onPress={() => router.push("/organizations" as any)} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="flag" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>Race organizations</Text>
+              <Text style={s.settingSub}>Clubs you race with and their alerts</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        <View style={s.settingDivider} />
+        <View style={s.settingRow}>
+          <View style={s.settingIcon}><Feather name={themePref === "dark" ? "moon" : "sun"} size={15} color={colors.onMark} /></View>
+          <Text style={[s.settingLabel, { flex: 1 }]}>Appearance</Text>
+          <View style={s.miniSeg}>
+            {(["light", "dark"] as ThemePreference[]).map(option => {
+              const isActive = themePref === option;
+              return (
+                <PressableScale accessibilityState={{ selected: isActive }}
+                  key={option}
+                  onPress={async () => { setThemePref(option); await Haptics.selectionAsync(); }}
+                  style={[s.miniSegBtn, isActive && { backgroundColor: ACCENT }]}
                 >
-                  {pwSaving
-                    ? <ActivityIndicator color="#fff" size="small" />
-                    : <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Update Password</Text>
-                  }
-                </Pressable>
-              </>
-            )}
+                  <Feather name={option === "light" ? "sun" : "moon"} size={12} color={isActive ? "#fff" : colors.onControlMuted} />
+                  <Text style={{ fontSize: 11, fontFamily: "Roboto_700Bold", color: isActive ? "#fff" : colors.onControlMuted }}>{option === "light" ? "Light" : "Dark"}</Text>
+                </PressableScale>
+              );
+            })}
           </View>
+        </View>
+        <View style={s.settingDivider} />
+          <Pressable accessibilityRole="button" onPress={() => { setShowSecurity(v => !v); setPwError(null); setPwSuccess(false); }} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="lock" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>Security</Text>
+              <Text style={s.settingSub}>{biometricHardware ? "Face ID / fingerprint and password" : "Change your password"}</Text>
+            </View>
+            <Feather name={showSecurity ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
+          </Pressable>
+        {showSecurity && (
+            <View style={{ paddingHorizontal: 14, paddingTop: 4, paddingBottom: 16, gap: 12 }}>
+              {/* Biometric toggle */}
+              {biometricHardware && (
+                <PressableDim
+                  onPress={handleToggleBiometric}
+                  accessibilityRole="switch"
+                  accessibilityState={{ checked: biometricEnabled }}
+                  accessibilityLabel={biometricType === "face" ? "Face ID sign-in" : "Fingerprint sign-in"}
+                  style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
+                >
+                  <Feather
+                    name={biometricType === "face" ? "aperture" : "check-circle"}
+                    size={18}
+                    color={biometricEnabled ? colors.accentText : colors.mutedForeground}
+                  />
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                      {biometricType === "face" ? "Face ID" : "Fingerprint"} sign-in
+                    </Text>
+                    <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
+                      {biometricEnabled ? "Enabled — tap to disable" : "Tap to enable quick biometric sign-in"}
+                    </Text>
+                  </View>
+                  <View style={{
+                    width: 44, height: 26, borderRadius: 14,
+                    backgroundColor: biometricEnabled ? ACCENT : colors.muted,
+                    justifyContent: "center",
+                    paddingHorizontal: 3,
+                  }}>
+                    <View style={{
+                      width: 20, height: 20, borderRadius: 10, backgroundColor: "#fff",
+                      alignSelf: biometricEnabled ? "flex-end" : "flex-start",
+                    }} />
+                  </View>
+                </PressableDim>
+              )}
+
+              {biometricHardware && !biometricEnabled && bioSetupOpen && (
+                <View style={{ gap: 8 }}>
+                  <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                    Enter your password once. It's stored in this device's secure keychain and used only for {biometricType === "face" ? "Face ID" : "fingerprint"} sign-in.
+                  </Text>
+                  {bioError && (
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10 }}>
+                      <Feather name="alert-circle" size={14} color={colors.errorText} style={{ marginTop: 1 }} />
+                      <Text style={{ flex: 1, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{bioError}</Text>
+                    </View>
+                  )}
+                  <View style={{
+                    borderWidth: 2, borderColor: colors.outline,
+                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                  }}>
+                    <TextInput accessibilityLabel="Your password" autoComplete="current-password" textContentType="password"
+                      style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                      placeholder="Your password"
+                      placeholderTextColor={colors.fieldHint}
+                      secureTextEntry
+                      value={bioPassword}
+                      onChangeText={setBioPassword}
+                      autoCapitalize="none"
+                      returnKeyType="done"
+                      onSubmitEditing={handleConfirmBiometric}
+                    />
+                  </View>
+                  <Pressable accessibilityRole="button"
+                    onPress={handleConfirmBiometric}
+                    disabled={bioSaving}
+                    style={({ pressed }) => ({
+                      backgroundColor: ACCENT, borderRadius: 999, paddingVertical: 13,
+                      alignItems: "center", opacity: pressed || bioSaving ? 0.75 : 1,
+                    })}
+                  >
+                    {bioSaving
+                      ? <ActivityIndicator color="#fff" size="small" />
+                      : <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>
+                          Turn On {biometricType === "face" ? "Face ID" : "Fingerprint"}
+                        </Text>
+                    }
+                  </Pressable>
+                </View>
+              )}
+
+              {biometricHardware && (
+                <View style={{ height: 1, backgroundColor: colors.border }} />
+              )}
+
+              {/* Change password */}
+              <Text style={{ fontSize: 13, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
+                Change Password
+              </Text>
+
+              {pwSuccess ? (
+                <View style={{ flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.successTint, borderRadius: 6, padding: 10 }}>
+                  <Feather name="check-circle" size={14} color={colors.success} />
+                  <Text style={{ fontSize: 13, color: colors.success, fontFamily: "Roboto_400Regular" }}>Password updated successfully</Text>
+                </View>
+              ) : (
+                <>
+                  {pwError && (
+                    <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10 }}>
+                      <Feather name="alert-circle" size={14} color={colors.errorText} style={{ marginTop: 1 }} />
+                      <Text style={{ flex: 1, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{pwError}</Text>
+                    </View>
+                  )}
+                  <View style={{
+                    borderWidth: 2, borderColor: colors.outline,
+                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                  }}>
+                    <TextInput accessibilityLabel="Current password" autoComplete="current-password" textContentType="password"
+                      style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                      placeholder="Current password"
+                      placeholderTextColor={colors.fieldHint}
+                      secureTextEntry
+                      value={pwCurrent}
+                      onChangeText={setPwCurrent}
+                      autoCapitalize="none"
+                    />
+                  </View>
+                  <View style={{
+                    borderWidth: 2, borderColor: colors.outline,
+                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                  }}>
+                    <TextInput accessibilityLabel="New password, minimum 8 characters" autoComplete="new-password" textContentType="newPassword"
+                      style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                      placeholder="New password (min 8 characters)"
+                      placeholderTextColor={colors.fieldHint}
+                      secureTextEntry
+                      value={pwNew}
+                      onChangeText={setPwNew}
+                      autoCapitalize="none"
+                    />
+                  </View>
+                  <View style={{
+                    borderWidth: 2, borderColor: colors.outline,
+                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                  }}>
+                    <TextInput accessibilityLabel="Confirm new password" autoComplete="new-password" textContentType="newPassword"
+                      style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                      placeholder="Confirm new password"
+                      placeholderTextColor={colors.fieldHint}
+                      secureTextEntry
+                      value={pwConfirm}
+                      onChangeText={setPwConfirm}
+                      autoCapitalize="none"
+                      returnKeyType="done"
+                      onSubmitEditing={handleChangePassword}
+                    />
+                  </View>
+                  <Pressable accessibilityRole="button"
+                    onPress={handleChangePassword}
+                    disabled={pwSaving}
+                    style={({ pressed }) => ({
+                      backgroundColor: ACCENT, borderRadius: 999, paddingVertical: 13,
+                      alignItems: "center", opacity: pressed || pwSaving ? 0.75 : 1,
+                    })}
+                  >
+                    {pwSaving
+                      ? <ActivityIndicator color="#fff" size="small" />
+                      : <Text style={{ color: "#fff", fontSize: 14, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Update Password</Text>
+                    }
+                  </Pressable>
+                </>
+              )}
+            </View>
         )}
+        <View style={s.settingDivider} />
+          <Pressable accessibilityRole="button" onPress={() => setShowLinkHelp(v => !v)} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="link" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>How profiles link</Text>
+            </View>
+            <Feather name={showLinkHelp ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
+          </Pressable>
+        {showLinkHelp && (
+          <Text style={[s.infoText, { paddingHorizontal: 16, paddingBottom: 14 }]}>
+            Rider profiles link by email. Register a family member with this email and they show up here. Check several riders to see their combined schedule, history and stats.
+          </Text>
+        )}
+        <View style={s.settingDivider} />
+          <Pressable accessibilityRole="button" onPress={handleOpenPrivacy} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="shield" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>Privacy policy</Text>
+            </View>
+            <Feather name="external-link" size={15} color={colors.mutedForeground} />
+          </Pressable>
+        <View style={s.settingDivider} />
+          <Pressable accessibilityRole="button" onPress={() => router.push("/blocked" as any)} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="slash" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>Blocked riders</Text>
+            </View>
+            <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+          </Pressable>
+        <View style={s.settingDivider} />
+          <Pressable accessibilityRole="button"
+            onPress={() => { Linking.openURL("mailto:support@rockymountainatv.com?subject=RM%20Roost%20app").catch(() => Alert.alert("Contact support", "Email support@rockymountainatv.com")); }}
+            style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="mail" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>Contact support</Text>
+              <Text style={s.infoText}>Report a problem or a rider: support@rockymountainatv.com</Text>
+            </View>
+            <Feather name="external-link" size={15} color={colors.mutedForeground} />
+          </Pressable>
       </View>
 
-      {/* Sign out */}
-      <Pressable accessibilityRole="button" style={s.signOutBtn} onPress={handleSignOut} disabled={loggingOut}>
-        {loggingOut ? (
-          <ActivityIndicator color={colors.onControl} size="small" />
-        ) : (
-          <>
-            <Feather name="log-out" size={16} color={colors.onControl} />
-            <Text style={s.signOutText}>Sign Out</Text>
-          </>
-        )}
-      </Pressable>
-    </KeyboardAwareScrollView>
+      {/* ─── Account ──────────────────────────────────── */}
+      <View style={s.listCard}><GlassBlur />
+        <Pressable accessibilityRole="button" onPress={handleSignOut} disabled={loggingOut} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+          <View style={[s.settingIcon, { backgroundColor: colors.chip }]}>
+            {loggingOut ? <ActivityIndicator color={colors.onChip} size="small" /> : <Feather name="log-out" size={15} color={colors.onChip} />}
+          </View>
+          <Text style={[s.settingLabel, { flex: 1 }]}>Sign out</Text>
+        </Pressable>
+        <View style={s.settingDivider} />
+        <Pressable accessibilityRole="button" onPress={handleDeleteAccount} disabled={deletingAccount || loggingOut} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+          <View style={[s.settingIcon, { backgroundColor: colors.errorFill }]}>
+            {deletingAccount ? <ActivityIndicator color={colors.errorText} size="small" /> : <Feather name="trash-2" size={15} color={colors.errorText} />}
+          </View>
+          <Text style={[s.settingLabel, { flex: 1, color: colors.errorText }]}>Delete account</Text>
+        </Pressable>
+      </View>
+
+      <Text style={[s.infoText, { textAlign: "center", marginTop: 4, color: colors.onGroundMuted }]} accessibilityLabel={appVersionLabel()}>
+        {appVersionLabel()}
+      </Text>
+    </ScrollView>
     </View>
   );
 }

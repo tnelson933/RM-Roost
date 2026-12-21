@@ -1,11 +1,12 @@
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { PressableDim } from "@/components/PressableDim";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import React, { useEffect, useRef } from "react";
 import {
   ActivityIndicator,
+  Alert,
   FlatList,
   KeyboardAvoidingView,
-  Linking,
   Platform,
   Pressable,
   ScrollView,
@@ -22,12 +23,27 @@ import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useRockyChat, type ChatMessage } from "@/context/RockyChatContext";
 import { resolveFollowUpChips } from "@/utils/rockyFollowUps";
-
-const CONFIRM_CLEAR_LABEL = "Clear chat";
+import { goBack } from "@/lib/navigation";
+import { ROCKY_QUICK_QUESTIONS, RockyAvatar } from "@/components/RockyAvatar";
+import { ROCKY_HINT_PENDING_KEY, ROCKY_INTRO_SEEN_KEY } from "@/components/RockyLauncher";
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { openInApp } from "@/lib/inAppBrowser";
+import { riderBikeLabel } from "@/lib/bike";
 
 const ACCENT = "#B30000";
 
-const URL_REGEX = /(https?:\/\/[^\s]+)/g;
+// A link stops before closing punctuation, so "…/shop." opens /shop (QA APP-X10).
+const URL_REGEX = /(https?:\/\/[^\s<>()"']*[^\s<>()"'.,;:!?])/g;
+
+/** Rocky is asked for plain text; this strips any Markdown that slips through (QA APP-X07). */
+function plainText(text: string): string {
+  return text
+    .replace(/\*\*(.+?)\*\*/g, "$1")
+    .replace(/__(.+?)__/g, "$1")
+    .replace(/^#{1,6}\s+/gm, "")
+    .replace(/`([^`]+)`/g, "$1")
+    .replace(/^\s*[-*]\s+/gm, "• ");
+}
 
 // ─── Linked text — renders URLs as tappable links ─────────────────────────────
 
@@ -50,7 +66,7 @@ function LinkedText({
             <Text
               key={i}
               style={{ color: linkColor, textDecorationLine: "underline" }}
-              onPress={() => Linking.openURL(part).catch(() => {})}
+              onPress={() => void openInApp(part)}
               accessibilityRole="link"
             >
               {part}
@@ -84,7 +100,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
           : { backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, maxWidth: "82%" },
       ]}><GlassBlur />
         <LinkedText
-          text={msg.content}
+          text={isUser ? msg.content : plainText(msg.content)}
           textStyle={[
             styles.bubbleText,
             { color: isUser ? "#fff" : colors.foreground, fontFamily: "Roboto_400Regular" },
@@ -110,6 +126,9 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
     </View>
   );
 }
+
+const ROCKY_DISCLAIMER =
+  "Rocky's advice is for information only. Check your owner's manual, and use a qualified mechanic for safety-critical repairs.";
 
 // ─── Memory panel ─────────────────────────────────────────────────────────────
 
@@ -137,26 +156,29 @@ function MemoryPanel({
   }
 
   return (
-    <View style={[styles.memoryContainer, { borderBottomColor: colors.outline, backgroundColor: colors.card }]}>
+    <View style={[styles.memoryContainer, { backgroundColor: colors.cardOverlay, ...colors.glassEdge }]}>
+      <GlassBlur />
       {/* Header row — always visible */}
       <Pressable accessibilityRole="button"
         onPress={() => setExpanded((v) => !v)}
         style={({ pressed }) => [styles.memoryHeader, { opacity: pressed ? 0.7 : 1 }]}
       >
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Feather name="cpu" size={13} color={colors.accentText} />
-          <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: colors.accentText, letterSpacing: 0.3 }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.chip, alignItems: "center", justifyContent: "center" }}>
+            <Feather name="cpu" size={14} color={colors.onChip} />
+          </View>
+          <Text style={{ fontSize: 14, fontFamily: "Roboto_700Bold", color: colors.foreground }}>
             Rocky's Memory
           </Text>
           {memory.length > 0 && (
-            <View style={[styles.memoryBadge, { ...colors.tintFill(ACCENT, "20"), borderColor: colors.tint(ACCENT, "40") }]}>
-              <Text style={{ fontSize: 10, color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
+            <View style={[styles.memoryBadge, { backgroundColor: ACCENT }]}>
+              <Text style={{ fontSize: 11, color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
             </View>
           )}
         </View>
         <Feather
           name={expanded ? "chevron-up" : "chevron-down"}
-          size={14}
+          size={18}
           color={colors.mutedForeground}
         />
       </Pressable>
@@ -169,7 +191,7 @@ function MemoryPanel({
               No memory yet — Rocky will learn from your conversations over time.
             </Text>
           ) : (
-            <ScrollView
+            <ScrollView keyboardShouldPersistTaps="handled"
               style={{ maxHeight: 180 }}
               showsVerticalScrollIndicator={false}
               nestedScrollEnabled
@@ -180,9 +202,8 @@ function MemoryPanel({
                   style={[
                     styles.memoryEntry,
                     {
-                      backgroundColor: colors.muted,
-                      borderColor: colors.outline,
-                      borderBottomWidth: i < memory.length - 1 ? 2 : 0,
+                      borderColor: colors.border,
+                      borderBottomWidth: i < memory.length - 1 ? StyleSheet.hairlineWidth : 0,
                     },
                   ]}
                 >
@@ -229,14 +250,20 @@ export default function MechanicScreen() {
   const router = useRouter();
   const { activeProfiles, bikeInfoMap } = useRiderAuth();
   const { messages, isTyping, error, setError, inputText, setInputText, sendMessage, clearChat, memory, clearMemory, suggestedFollowUps } = useRockyChat();
-  const [confirmingClear, setConfirmingClear] = React.useState(false);
+  // First-run intro: Rocky opens himself once and explains what he does
+  const { intro } = useLocalSearchParams<{ intro?: string }>();
+  const [showIntro, setShowIntro] = React.useState(intro === "1");
+  useEffect(() => {
+    if (intro === "1") void AsyncStorage.setItem(ROCKY_INTRO_SEEN_KEY, "1");
+  }, [intro]);
+
+  function minimize() {
+    if (showIntro) void AsyncStorage.setItem(ROCKY_HINT_PENDING_KEY, "1");
+    goBack(router);
+  }
 
   const primaryProfile = activeProfiles[0] ?? null;
-  const bikeStr = [
-    primaryProfile?.bikeYear,
-    primaryProfile?.bikeManufacturer,
-    primaryProfile?.bikeModel,
-  ].filter(Boolean).join(" ");
+  const bikeStr = riderBikeLabel(primaryProfile);
   const storedInfo = primaryProfile ? (bikeInfoMap[primaryProfile.id] ?? {}) : {};
 
   const listRef = useRef<FlatList>(null);
@@ -267,8 +294,9 @@ export default function MechanicScreen() {
         backgroundColor: colors.chrome,
         borderBottomColor: colors.outline,
       }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close"
-          onPress={() => router.back()}
+        <Pressable accessibilityRole="button"
+          onPress={minimize}
+          accessibilityLabel="Minimize Rocky"
           hitSlop={12}
           style={({ pressed }) => ({
             width: 36, height: 36, borderRadius: 18,
@@ -280,49 +308,43 @@ export default function MechanicScreen() {
           <Feather name="chevron-down" size={20} color={colors.foreground} />
         </Pressable>
 
-        <View style={{ flex: 1, alignItems: "center" }}>
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
-            <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "22"), borderWidth: 2, borderColor: colors.tint(ACCENT, "44") }}>
-              <Text style={{ fontSize: 9, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
+        <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
+          <RockyAvatar size={42} />
+          <View style={{ flex: 1 }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+              <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
+              <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "22"), borderWidth: 2, borderColor: colors.tint(ACCENT, "44") }}>
+                <Text style={{ fontSize: 9, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
+              </View>
             </View>
+            <Text style={{ fontSize: 11, color: colors.success, fontFamily: "Roboto_500Medium", marginTop: 1 }}>
+              {isTyping ? "Rocky is typing…" : "Online · Mechanic & riding coach"}
+            </Text>
           </View>
-          <Text style={{ fontSize: 11, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
-            Mechanic & Riding Coach
-          </Text>
         </View>
 
         {/* Clear chat button */}
-        <Pressable accessibilityRole="button"
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Clear chat"
+          // A real confirmation instead of "tap again within 3 seconds" (QA APP-X09).
           onPress={() => {
-            if (confirmingClear) {
-              void clearChat();
-              setConfirmingClear(false);
-            } else {
-              setConfirmingClear(true);
-              setTimeout(() => setConfirmingClear(false), 3000);
-            }
+            Alert.alert("Clear chat?", "This removes the conversation from this phone. Rocky's memory stays.", [
+              { text: "Cancel", style: "cancel" },
+              { text: "Clear", style: "destructive", onPress: () => void clearChat() },
+            ]);
           }}
           hitSlop={12}
           style={({ pressed }) => ({
             height: 36, borderRadius: 16,
             paddingHorizontal: 10,
-            backgroundColor: confirmingClear ? colors.errorFill : colors.muted,
+            backgroundColor: colors.muted,
             alignItems: "center", justifyContent: "center",
             opacity: pressed ? 0.6 : 1,
             flexDirection: "row", gap: 4,
           })}
         >
-          <Feather
-            name="trash-2"
-            size={15}
-            color={confirmingClear ? colors.errorText : colors.mutedForeground}
-          />
-          {confirmingClear && (
-            <Text style={{ fontSize: 11, color: colors.errorText, fontFamily: "Roboto_700Bold" }}>
-              {CONFIRM_CLEAR_LABEL}
-            </Text>
-          )}
+          <Feather name="trash-2" size={15} color={colors.mutedForeground} />
         </Pressable>
       </View>
 
@@ -340,24 +362,90 @@ export default function MechanicScreen() {
         </View>
       )}
 
-      {/* Disclaimer */}
-      <View style={{ paddingHorizontal: 14, paddingVertical: 7, borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.background }}>
-        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 14 }}>
-          Rocky's advice is for informational purposes only. Always consult your owner's manual, a qualified mechanic for safety-critical repairs, and a certified riding coach before making technique changes.
-        </Text>
-      </View>
+      {/* First-run intro */}
+      {showIntro && (
+        <View style={{ marginHorizontal: 16, marginTop: 16, marginBottom: 14, borderRadius: 16, backgroundColor: colors.cardOverlay, ...colors.glassEdge, padding: 22, gap: 16 }}>
+          <GlassBlur />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 14, marginBottom: 4 }}>
+            <RockyAvatar size={52} />
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Barlow_600SemiBold", letterSpacing: 1.2, textTransform: "uppercase" }}>Your new crew chief</Text>
+              <Text style={{ fontSize: 22, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Meet Rocky</Text>
+            </View>
+          </View>
+          {([
+            ["tool", "Bike problems, setup and maintenance: just describe it."],
+            ["trending-up", "Riding tips to get faster: starts, corners, ruts, whoops."],
+            ["cpu", "Remembers your bike and riding, so advice fits you."],
+            ["message-circle", "Minimize me and I'll wait in the corner of every screen."],
+          ] as const).map(([icon, text]) => (
+            <View key={text} style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+              <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: colors.chip, alignItems: "center", justifyContent: "center" }}>
+                <Feather name={icon} size={14} color={colors.onChip} />
+              </View>
+              <Text style={{ flex: 1, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_500Medium", lineHeight: 19 }}>{text}</Text>
+            </View>
+          ))}
+          <View style={{ flexDirection: "row", gap: 10, marginTop: 8 }}>
+            <Pressable accessibilityRole="button" onPress={minimize} style={({ pressed }) => ({ flex: 1, flexDirection: "row", gap: 6, alignItems: "center", justifyContent: "center", backgroundColor: ACCENT, borderRadius: 999, paddingVertical: 13, opacity: pressed ? 0.85 : 1 })}>
+              <Feather name="minimize-2" size={15} color="#fff" />
+              <Text style={{ color: "#fff", fontSize: 14, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.8, textTransform: "uppercase" }}>Minimize Rocky</Text>
+            </Pressable>
+            <Pressable accessibilityRole="button" onPress={() => setShowIntro(false)} style={({ pressed }) => ({ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.controlInset, borderRadius: 999, paddingVertical: 13, borderWidth: 2, borderColor: colors.outline, opacity: pressed ? 0.85 : 1 })}>
+              <Text style={{ color: colors.onControl, fontSize: 14, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.8, textTransform: "uppercase" }}>Ask a question</Text>
+            </Pressable>
+          </View>
+          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 15 }}>
+            {ROCKY_DISCLAIMER}
+          </Text>
+        </View>
+      )}
+
+      {/* Disclaimer: inside the intro card while it shows, otherwise its own strip. */}
+      {!showIntro && (
+        <View style={{ paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.background }}>
+          <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 14 }}>
+            {ROCKY_DISCLAIMER}
+          </Text>
+        </View>
+      )}
 
       {/* Rocky's Memory panel */}
       <MemoryPanel colors={colors} memory={memory} onClear={clearMemory} />
 
       {/* Messages */}
-      <FlatList
+      <FlatList keyboardShouldPersistTaps="handled"
         ref={listRef}
         data={messages}
         keyExtractor={item => item.id}
         renderItem={({ item }) => <MessageBubble msg={item} colors={colors} />}
-        ListFooterComponent={isTyping ? <TypingIndicator colors={colors} /> : null}
-        contentContainerStyle={{ paddingTop: 16, paddingBottom: 12 }}
+        ListFooterComponent={isTyping ? <TypingIndicator colors={colors} /> : !lastUser ? (
+          <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
+            <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", letterSpacing: 1, textTransform: "uppercase", marginBottom: 12, marginLeft: 2 }}>
+              Try asking
+            </Text>
+            <View style={{ flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 }}>
+              {ROCKY_QUICK_QUESTIONS.map(q => (
+                <Pressable accessibilityRole="button"
+                  key={q.label}
+                  onPress={() => void sendMessage(q.question)}
+                  style={({ pressed }) => ({
+                    width: "48.5%", flexDirection: "row", alignItems: "center", gap: 8,
+                    paddingHorizontal: 12, paddingVertical: 14, borderRadius: 12,
+                    backgroundColor: colors.cardOverlay, ...colors.glassEdge, opacity: pressed ? 0.72 : 1,
+                  })}
+                >
+                  <GlassBlur />
+                  <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.chip, alignItems: "center", justifyContent: "center" }}>
+                    <Feather name={q.icon} size={14} color={colors.onChip} />
+                  </View>
+                  <Text style={{ flex: 1, fontSize: 12, color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{q.label}</Text>
+                </Pressable>
+              ))}
+            </View>
+          </View>
+        ) : undefined}
+        contentContainerStyle={{ paddingTop: 20, paddingBottom: 16 }}
         showsVerticalScrollIndicator={false}
         onContentSizeChange={() => listRef.current?.scrollToEnd({ animated: true })}
       />
@@ -367,9 +455,9 @@ export default function MechanicScreen() {
         <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 6, backgroundColor: colors.errorFill, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Feather name="alert-circle" size={14} color={colors.errorText} />
           <Text style={{ flex: 1, fontSize: 12, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{error}</Text>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss error" onPress={() => setError(null)}>
+          <PressableDim onPress={() => setError(null)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Dismiss">
             <Feather name="x" size={14} color={colors.errorText} />
-          </Pressable>
+          </PressableDim>
         </View>
       )}
 
@@ -378,7 +466,9 @@ export default function MechanicScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.followUpChipsRow, { borderTopColor: colors.outline }]}
+          // Without this a horizontal ScrollView grows to fill spare height and stretches the chips.
+          style={{ flexGrow: 0 }}
+          contentContainerStyle={[styles.followUpChipsRow, { borderTopColor: colors.outline, alignItems: "center" }]}
           keyboardShouldPersistTaps="handled"
         >
           {followUpChips.map((chip) => (
@@ -394,7 +484,8 @@ export default function MechanicScreen() {
                 },
               ]}
             >
-              <Text style={[styles.followUpChipText, { color: colors.onControl }]} numberOfLines={1}>
+              {/* No numberOfLines: on Android a one-line Text in a horizontal row can measure to zero width (QA APP-X08). */}
+              <Text style={[styles.followUpChipText, { color: colors.onControl }]}>
                 {chip.label}
               </Text>
             </Pressable>
@@ -427,10 +518,12 @@ export default function MechanicScreen() {
             returnKeyType="send"
             onSubmitEditing={handleSend}
             blurOnSubmit={false}
-            editable={!isTyping}
+            editable
           />
-          <Pressable accessibilityRole="button" accessibilityLabel="Send message"
+          <Pressable
             onPress={handleSend}
+            accessibilityRole="button"
+            accessibilityLabel="Send"
             disabled={!inputText.trim() || isTyping}
             style={({ pressed }) => ({
               width: 42, height: 42, borderRadius: 21,
@@ -465,24 +558,27 @@ const styles = StyleSheet.create({
     borderBottomWidth: 2,
   },
   memoryContainer: {
-    borderBottomWidth: 2,
+    marginHorizontal: 16,
+    marginTop: 12,
+    borderRadius: 14,
   },
   memoryHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingVertical: 9,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
   },
   memoryBadge: {
-    borderRadius: 6,
-    borderWidth: 2,
-    paddingHorizontal: 5,
-    paddingVertical: 1,
+    borderRadius: 999,
+    minWidth: 22,
+    alignItems: "center",
+    paddingHorizontal: 7,
+    paddingVertical: 2,
   },
   memoryBody: {
-    paddingHorizontal: 12,
-    paddingBottom: 10,
+    paddingHorizontal: 14,
+    paddingBottom: 14,
     gap: 8,
   },
   memoryEmpty: {
@@ -496,14 +592,13 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "flex-start",
     gap: 8,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    borderRadius: 0,
+    paddingHorizontal: 2,
+    paddingVertical: 10,
   },
   memoryEntryText: {
     flex: 1,
-    fontSize: 12,
-    lineHeight: 17,
+    fontSize: 13,
+    lineHeight: 18,
     fontFamily: "Roboto_400Regular",
   },
   clearMemoryBtn: {
@@ -562,6 +657,7 @@ const styles = StyleSheet.create({
     flexShrink: 0,
   },
   followUpChipText: {
+    flexShrink: 0,
     fontSize: 12,
     fontWeight: "600",
     fontFamily: "Roboto_700Bold",

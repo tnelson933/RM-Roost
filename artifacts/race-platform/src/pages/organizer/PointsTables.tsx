@@ -1,4 +1,9 @@
 import { useState, useEffect } from "react";
+import { formulaPoints } from "@workspace/race-day-engine/safe-formula";
+import { activateOnKey } from "@/lib/activateOnKey";
+import { confirmAction } from "@/components/ConfirmHost";
+import { ListSkeleton } from "@/components/PageSkeleton";
+import { AMA_POINTS } from "@workspace/race-day-engine/overall-order";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   useListPointsTables,
@@ -26,7 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Separator } from "@/components/ui/separator";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { useToast } from "@/hooks/use-toast";
-import {
+import { AlertTriangle,
   ListOrdered,
   Plus,
   Pencil,
@@ -43,22 +48,43 @@ import {
   Users,
   FunctionSquare,
 } from "lucide-react";
+import { errorText } from "@/lib/friendlyErrors";
 
-const isDesktop = typeof (window as any).electronAPI !== "undefined";
+// A 503 means the AI service can't be reached (in RM Roost: no internet).
+// Show the server's message instead of blaming the organizer's wording.
+function unavailableMessage(err: unknown): string | undefined {
+  const e = err as { status?: number; data?: { error?: unknown } } | null;
+  if (e?.status !== 503) return undefined;
+  return typeof e.data?.error === "string" ? e.data.error : undefined;
+}
 
-const SUPERCROSS_SCALE = [25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+// AMA Pro Motocross motos and Supercross main events (same scale since 2024).
+const AMA_SCALE = AMA_POINTS;
 const OLYMPIC_SCALE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20];
 const ENDURO_SCALE = [25, 22, 20, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+/** AMA National Enduro, National Hare & Hound, GNCC Pro, RMEC: 30, 25, 21, 18, 16 … 20th = 1. */
+const AMA_OFFROAD_SCALE = [30, 25, 21, 18, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1];
+/** GNCC amateur classes: 20 down to 1. */
+const GNCC_AMATEUR_SCALE = Array.from({ length: 20 }, (_, i) => 20 - i);
 
 function scaleToText(scale: number[]): string {
   return scale.join(", ");
 }
 
 function parseScale(text: string): number[] {
-  return text
-    .split(/[,\s]+/)
-    .map((v) => Number(v.trim()))
-    .filter((v) => !isNaN(v) && v > 0);
+  // Keep every position, including 0 points, so later positions don't shift.
+  return scaleTokens(text)
+    .map((v) => Number(v))
+    .filter((v) => Number.isInteger(v) && v >= 0);
+}
+
+function scaleTokens(text: string): string[] {
+  return text.split(/[,\s]+/).map((v) => v.trim()).filter(Boolean);
+}
+
+/** Entries that aren't whole numbers of 0 or more (e.g. "22.5", "-3", "abc"). */
+function invalidScaleTokens(text: string): string[] {
+  return scaleTokens(text).filter((v) => !/^\d+$/.test(v));
 }
 
 function getMethodLabel(method: string) {
@@ -91,7 +117,7 @@ const defaultForm: FormState = {
   description: "",
   scoringMethod: "highest_points",
   mainEventOnly: false,
-  scaleText: scaleToText(SUPERCROSS_SCALE),
+  scaleText: scaleToText(AMA_SCALE),
   scoringFormula: "",
 };
 
@@ -156,7 +182,7 @@ function PointsPreview({ scale, method }: { scale: number[]; method: ScoringMeth
             {scale.slice(0, 5).map((pts, i) => (
               <div key={i} className={`flex items-center justify-between px-3 py-1.5 border-b last:border-b-0 ${i === 0 ? "bg-primary/5" : ""}`}>
                 <span className="text-xs text-muted-foreground">
-                  {i === 0 ? "🥇 1st" : i === 1 ? "🥈 2nd" : i === 2 ? "🥉 3rd" : `${i + 1}th`}
+                  {i === 0 ? "1st" : i === 1 ? "2nd" : i === 2 ? "3rd" : `${i + 1}th`}
                 </span>
                 <span className={`text-xs font-mono font-bold ${i === 0 ? "text-primary" : ""}`}>{pts}</span>
               </div>
@@ -188,13 +214,10 @@ const EXAMPLE_RIDERS = ["Jake Miller", "Tyler Cruz", "Marcus Reed", "Devon White
 
 function getPoints(method: ScoringMethod, scale: number[], formula: string, position: number, totalRiders: number): number {
   if (method === "per_rider") return Math.max(0, totalRiders - position + 1);
-  if (method === "lowest_positions") return position;
-  if (method === "formula") {
-    try {
-      // eslint-disable-next-line no-new-func
-      return Math.max(0, Math.round(new Function("position", "riders", `return ${formula}`)(position, totalRiders)));
-    } catch { return 0; }
-  }
+  // Same as the server: the table's value for the position, or the position itself.
+  if (method === "lowest_positions") return scale[position - 1] ?? position;
+  // The server's own formula parser: no eval, so the page's security policy allows it.
+  if (method === "formula") return formulaPoints(formula, position, totalRiders);
   return scale[position - 1] ?? 0;
 }
 
@@ -256,7 +279,7 @@ function AiResultExplanation({ form }: { form: FormState }) {
       <div className="px-4 py-3 border-b">
         {isLowest && (
           <div className="text-xs text-muted-foreground space-y-1">
-            <p><span className="font-semibold text-foreground">Olympic / Lowest Position:</span> Like golf — every finish earns a score equal to the position number. Add them up across all races. The rider with the <em>lowest</em> total wins the championship.</p>
+            <p><span className="font-semibold text-foreground">Olympic / Lowest Position:</span> Like golf — every finish earns a score equal to the position number. Add them up across all races. The rider with the <em>lowest</em> total wins. As in AMA amateur racing, a DNF scores the number of riders in the class (at least 20), a DNS or missed moto scores riders + 30, and a tie goes to the better finish in the last moto.</p>
             <p className="text-muted-foreground/70">Finishing 1st earns 1 point. Finishing 10th earns 10. Lower is better.</p>
           </div>
         )}
@@ -275,7 +298,8 @@ function AiResultExplanation({ form }: { form: FormState }) {
         {!isLowest && !isPerRider && !isFormula && scale.length > 0 && (
           <div className="text-xs text-muted-foreground space-y-1">
             <p><span className="font-semibold text-foreground">Fixed Scale:</span> Each finishing position earns a predetermined number of points regardless of field size. {scale[0]} points for 1st, {scale[1] ?? "—"} for 2nd, {scale[2] ?? "—"} for 3rd, and so on.</p>
-            {scale.length < 10 && <p className="text-amber-600">⚠ Only {scale.length} positions are scored — riders finishing outside the top {scale.length} earn <strong>0 points</strong>.</p>}
+            {scale.length < 10 && <p className="text-amber-600 flex items-start gap-1"><AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden /><span>Only {scale.length} positions are scored — riders finishing outside the top {scale.length} earn <strong>0 points</strong>.</span></p>}
+            <p className="text-muted-foreground/70">Ties are broken like AMA Pro racing: an event overall goes to the better finish in the last moto; a series goes to the most wins, then most 2nds, 3rds…, then the final moto.</p>
           </div>
         )}
         {form.mainEventOnly && (
@@ -303,7 +327,7 @@ function AiResultExplanation({ form }: { form: FormState }) {
             return (
               <div key={name} className={`grid grid-cols-3 px-3 py-1.5 border-t items-center ${i === 0 ? "bg-primary/5" : ""}`}>
                 <span className={`font-medium ${i === 0 ? "text-primary" : "text-muted-foreground"}`}>
-                  {i === 0 ? "🥇 1st" : i === 1 ? "🥈 2nd" : i === 2 ? "🥉 3rd" : `${i + 1}th`}
+                  {i === 0 ? "1st" : i === 1 ? "2nd" : i === 2 ? "3rd" : `${i + 1}th`}
                 </span>
                 <span className={i === 0 ? "font-semibold" : ""}>{name}</span>
                 <span className={`text-right font-mono font-bold tabular-nums ${i === 0 ? "text-primary" : isScoredZero ? "text-muted-foreground/40" : ""}`}>
@@ -383,11 +407,10 @@ function AiAssistPanel({
   }) => void;
 }) {
   const [scoringDesc, setScoringDesc] = useState("");
-  const [motoTerminology, setMotoTerminology] = useState<"heats" | "divisions" | "motos">("motos");
+  const [motoTerminology, setMotoTerminology] = useState<"heats" | "divisions" | "motos" | "tests">("motos");
   const [motoDesc, setMotoDesc] = useState("");
   const [motoNotes, setMotoNotes] = useState<string | null>(null);
   const suggestMutation = useAiSuggestPointsTable();
-  const [aiSuggestPending, setAiSuggestPending] = useState(false);
   const { toast } = useToast();
 
   async function handleGenerate() {
@@ -401,33 +424,20 @@ function AiAssistPanel({
         : "";
       const combinedMotoDesc = terminologyNote + (motoDesc.trim() || "");
 
-      let result: any;
-      if (isDesktop) {
-        setAiSuggestPending(true);
-        try {
-          const ipcResult = await (window as any).electronAPI.ai.suggestPointsTable({
-            scoringDescription: scoringDesc.trim(),
-            motoDescription: combinedMotoDesc || undefined,
-          });
-          if (!ipcResult.ok) throw new Error((ipcResult.data as any)?.error ?? "AI request failed");
-          result = ipcResult.data;
-        } finally {
-          setAiSuggestPending(false);
-        }
-      } else {
-        result = await suggestMutation.mutateAsync({
-          data: {
-            scoringDescription: scoringDesc.trim(),
-            motoDescription: combinedMotoDesc || undefined,
-          },
-        });
-      }
+      const result: any = await suggestMutation.mutateAsync({
+        data: {
+          scoringDescription: scoringDesc.trim(),
+          motoDescription: combinedMotoDesc || undefined,
+        },
+      });
 
       setMotoNotes(result.motoNotes ?? null);
       onApply(result);
-      toast({ title: "Form filled from your description ✓", description: "Review and adjust anything below." });
-    } catch {
-      toast({ title: "AI couldn't parse that description", description: "Try adding more detail.", variant: "destructive" });
+      // The form switches to "Refine" right away, so the AI's note (a rule that's
+      // automatic or set elsewhere, e.g. Auto DNF) goes in the confirmation.
+      toast({ title: "Form filled from your description", description: result.motoNotes ? `${result.motoNotes} Review and adjust anything below.` : "Review and adjust anything below." });
+    } catch (err) {
+      toast({ title: "AI couldn't parse that description", description: unavailableMessage(err) ?? "Try adding more detail.", variant: "destructive" });
     }
   }
 
@@ -456,7 +466,7 @@ function AiAssistPanel({
 
       <div className="space-y-1.5">
         <Label className="text-xs font-medium">What should races be called?</Label>
-        <Select value={motoTerminology} onValueChange={(v) => setMotoTerminology(v as "heats" | "divisions" | "motos")}>
+        <Select value={motoTerminology} onValueChange={(v) => setMotoTerminology(v as "heats" | "divisions" | "motos" | "tests")}>
           <SelectTrigger className="bg-background text-sm h-9">
             <SelectValue />
           </SelectTrigger>
@@ -464,6 +474,7 @@ function AiAssistPanel({
             <SelectItem value="motos">Motos</SelectItem>
             <SelectItem value="heats">Heats</SelectItem>
             <SelectItem value="divisions">Divisions</SelectItem>
+            <SelectItem value="tests">Tests (enduro)</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -486,9 +497,9 @@ function AiAssistPanel({
         type="button"
         className="w-full gap-2"
         onClick={handleGenerate}
-        disabled={suggestMutation.isPending || aiSuggestPending || !scoringDesc.trim()}
+        disabled={suggestMutation.isPending || !scoringDesc.trim()}
       >
-        {(suggestMutation.isPending || aiSuggestPending) ? (
+        {suggestMutation.isPending ? (
           <>
             <span className="animate-spin">✦</span>
             Generating…
@@ -534,7 +545,6 @@ function AiTweakPanel({
 }) {
   const [instruction, setInstruction] = useState("");
   const tweakMutation = useAiTweakPointsTable();
-  const [aiTweakPending, setAiTweakPending] = useState(false);
   const { toast } = useToast();
 
   async function handleTweak() {
@@ -552,33 +562,19 @@ function AiTweakPanel({
         scoringFormula: currentForm.scoringFormula || null,
       };
 
-      let result: any;
-      if (isDesktop) {
-        setAiTweakPending(true);
-        try {
-          const ipcResult = await (window as any).electronAPI.ai.tweakPointsTable({
-            instruction: instruction.trim(),
-            currentTable: tablePayload,
-          });
-          if (!ipcResult.ok) throw new Error((ipcResult.data as any)?.error ?? "AI request failed");
-          result = ipcResult.data;
-        } finally {
-          setAiTweakPending(false);
-        }
-      } else {
-        result = await tweakMutation.mutateAsync({
-          data: {
-            instruction: instruction.trim(),
-            currentTable: tablePayload,
-          },
-        });
-      }
+      const result: any = await tweakMutation.mutateAsync({
+        data: {
+          instruction: instruction.trim(),
+          currentTable: tablePayload,
+        },
+      });
 
       onApply(result);
       setInstruction("");
-      toast({ title: "Table updated by AI ✓", description: "Review the changes below before saving." });
-    } catch {
-      toast({ title: "AI couldn't apply that change", description: "Try rephrasing.", variant: "destructive" });
+      // A note says when the change is automatic or set elsewhere (e.g. Auto DNF).
+      toast({ title: "Table updated", description: result.motoNotes ? `${result.motoNotes} Review the changes below before saving.` : "Review the changes below before saving." });
+    } catch (err) {
+      toast({ title: "AI couldn't apply that change", description: unavailableMessage(err) ?? "Try rephrasing.", variant: "destructive" });
     }
   }
 
@@ -618,9 +614,9 @@ function AiTweakPanel({
         type="button"
         className="w-full gap-2"
         onClick={handleTweak}
-        disabled={tweakMutation.isPending || aiTweakPending || !instruction.trim()}
+        disabled={tweakMutation.isPending || !instruction.trim()}
       >
-        {(tweakMutation.isPending || aiTweakPending) ? (
+        {tweakMutation.isPending ? (
           <>
             <span className="animate-spin">✦</span>
             {isRefine ? "Refining…" : "Applying…"}
@@ -702,6 +698,11 @@ function TableFormDialog({
     e.preventDefault();
     const pointsScale = needsScale ? parseScale(form.scaleText) : [];
     if (!form.name.trim()) { toast({ title: "Name is required", variant: "destructive" }); return; }
+    const badTokens = needsScale ? invalidScaleTokens(form.scaleText) : [];
+    if (badTokens.length > 0) {
+      toast({ title: "Points must be whole numbers", description: `Fix: ${badTokens.slice(0, 5).join(", ")}`, variant: "destructive" });
+      return;
+    }
     if (needsScale && pointsScale.length === 0) { toast({ title: "Enter at least one points value", variant: "destructive" }); return; }
     if (isFormula && !form.scoringFormula.trim()) { toast({ title: "Enter a scoring formula", variant: "destructive" }); return; }
 
@@ -724,8 +725,10 @@ function TableFormDialog({
       }
       onSaved();
       onClose();
-    } catch {
-      toast({ title: "Something went wrong", variant: "destructive" });
+    } catch (err: any) {
+      // Show the server's reason (e.g. an invalid formula), not a generic error.
+      const message = err?.response?.data?.error ?? err?.data?.error ?? err?.message;
+      toast({ title: "Couldn't save the points table", description: message, variant: "destructive" });
     }
   }
 
@@ -840,15 +843,26 @@ function TableFormDialog({
 
                 <div className="space-y-2">
                   <Label>Presets</Label>
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs"
-                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "highest_points", scaleText: scaleToText(SUPERCROSS_SCALE) }))}
+                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "highest_points", mainEventOnly: false, scaleText: scaleToText(AMA_SCALE) }))}
+                      title="AMA Pro Motocross: every moto scores 25, 22, 20, 18, 17, 16 … 21st = 1"
                     >
-                      AMA
+                      AMA MX
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs"
+                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "highest_points", mainEventOnly: true, scaleText: scaleToText(AMA_SCALE) }))}
+                      title="AMA Supercross: only the main event scores, 25, 22, 20, 18, 17, 16 … 21st = 1"
+                    >
+                      Supercross
                     </Button>
                     <Button
                       type="button"
@@ -856,15 +870,36 @@ function TableFormDialog({
                       size="sm"
                       className="flex-1 text-xs"
                       onClick={() => setForm((f) => ({ ...f, scoringMethod: "highest_points", mainEventOnly: false, scaleText: scaleToText(ENDURO_SCALE) }))}
+                      title="Regional enduro and hare scramble (ECEA, WORCS): 25, 22, 20, 18, 16, 15 … 20th = 1"
                     >
-                      Enduro
+                      Enduro / HS
                     </Button>
                     <Button
                       type="button"
                       variant="outline"
                       size="sm"
                       className="flex-1 text-xs"
-                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "lowest_positions", scaleText: scaleToText(OLYMPIC_SCALE) }))}
+                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "highest_points", mainEventOnly: false, scaleText: scaleToText(AMA_OFFROAD_SCALE) }))}
+                      title="AMA National Enduro, National Hare & Hound, GNCC Pro, RMEC: 30, 25, 21, 18, 16, 15 … 20th = 1"
+                    >
+                      AMA Off-Road
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs"
+                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "highest_points", mainEventOnly: false, scaleText: scaleToText(GNCC_AMATEUR_SCALE) }))}
+                      title="GNCC amateur classes: 20, 19, 18 … 20th = 1"
+                    >
+                      GNCC Am
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="flex-1 text-xs"
+                      onClick={() => setForm((f) => ({ ...f, scoringMethod: "lowest_positions", mainEventOnly: false, scaleText: scaleToText(OLYMPIC_SCALE) }))}
                     >
                       Olympic
                     </Button>
@@ -926,7 +961,7 @@ function TableFormDialog({
                       ["position <= 3 ? (4 - position) * 10 : 0", "30/20/10 for podium only, 0 elsewhere"],
                       ["Math.round(riders / position)", "Ratio-based: scales with field size"],
                     ].map(([expr, desc]) => (
-                      <div
+                      <div role="button" tabIndex={0} onKeyDown={activateOnKey}
                         key={expr}
                         className="flex items-center gap-3 px-3 py-2 hover:bg-muted/50 cursor-pointer transition-colors"
                         onClick={() => setForm((f) => ({ ...f, scoringFormula: expr }))}
@@ -1054,6 +1089,21 @@ function TableDetailSheet({
             </div>
           )}
 
+          {table.scoringMethod === "formula" || table.scoringMethod === "per_rider" ? (
+            // These tables have no fixed list: show the rule instead of an empty table.
+            <div className="rounded-lg border p-4 text-sm space-y-2">
+              <div className="text-xs font-heading font-semibold uppercase tracking-wider text-muted-foreground">How points are scored</div>
+              {table.scoringMethod === "per_rider" ? (
+                <p>Each finisher scores one point for every rider they beat, plus one (last place scores 1).</p>
+              ) : (
+                <>
+                  <p>Points come from this formula (<code>position</code> = finishing place, <code>riders</code> = starters):</p>
+                  <pre className="bg-muted/50 rounded p-2 font-mono text-xs whitespace-pre-wrap break-all">{(table as any).scoringFormula ?? "—"}</pre>
+                </>
+              )}
+            </div>
+          ) : (
+          <>
           <PointsPreview scale={scale} method={table.scoringMethod as "highest_points" | "lowest_positions"} />
 
           <div>
@@ -1077,9 +1127,6 @@ function TableDetailSheet({
                     <TableRow key={i} className={i === 0 ? "bg-primary/5" : ""}>
                       <TableCell className="py-1.5 font-medium text-sm">
                         <span className={`inline-flex items-center gap-1.5 ${i === 0 ? "text-primary font-bold" : ""}`}>
-                          {i === 0 && "🥇"}
-                          {i === 1 && "🥈"}
-                          {i === 2 && "🥉"}
                           {i > 2 && <span className="text-muted-foreground">{i + 1}th</span>}
                           {i === 0 && "1st"}
                           {i === 1 && "2nd"}
@@ -1095,6 +1142,8 @@ function TableDetailSheet({
               </Table>
             </div>
           </div>
+          </>
+          )}
 
           {!table.isSystemDefault && (
             <>
@@ -1131,7 +1180,7 @@ function TableCard({ table, onClick }: { table: PointsTable; onClick: () => void
   return (
     <button
       onClick={onClick}
-      className="group w-full text-left rounded-xl border bg-card hover:border-primary/40 hover:shadow-md transition-all duration-200 p-5 flex flex-col gap-3"
+      className="group w-full text-left rounded-xl border bg-card press-card p-5 flex flex-col gap-3"
     >
       <div className="flex items-start justify-between gap-2">
         <div className="flex-1 min-w-0">
@@ -1186,7 +1235,7 @@ function TableCard({ table, onClick }: { table: PointsTable; onClick: () => void
           )}
         </div>
         <span className="ml-auto text-[10px] text-muted-foreground font-heading uppercase tracking-wider">
-          {scale.length} positions
+          {table.scoringMethod === "formula" ? "Formula" : table.scoringMethod === "per_rider" ? "1 pt per rider beaten" : `${scale.length} positions`}
         </span>
       </div>
     </button>
@@ -1199,7 +1248,7 @@ export default function PointsTables() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
 
-  const { data: tables = [], isLoading } = useListPointsTables({ query: {} as any });
+  const { data: tables = [], isLoading, isError } = useListPointsTables({ query: {} as any });
   const deleteMutation = useDeletePointsTable();
 
   const [selectedTable, setSelectedTable] = useState<PointsTable | null>(null);
@@ -1242,7 +1291,7 @@ export default function PointsTables() {
   }
 
   async function handleDelete(table: PointsTable) {
-    if (!confirm(`Delete "${table.name}"? This cannot be undone.`)) return;
+    if (!(await confirmAction({ title: `Delete "${table.name}"?`, description: "This can't be undone.", confirmLabel: "Delete", destructive: true }))) return;
     try {
       await deleteMutation.mutateAsync({ tableId: table.id });
       toast({ title: "Points table deleted" });
@@ -1250,7 +1299,7 @@ export default function PointsTables() {
       queryClient.invalidateQueries({ queryKey: getListPointsTablesQueryKey() });
     } catch (err: any) {
       const message = err?.message || err?.response?.data?.error || "Could not delete this scoring table.";
-      toast({ title: "Failed to delete", description: message, variant: "destructive" });
+      toast({ title: "Couldn't delete", description: message, variant: "destructive" });
     }
   }
 
@@ -1291,9 +1340,9 @@ export default function PointsTables() {
                 });
                 queryClient.invalidateQueries({ queryKey: getListClubsQueryKey() });
                 toast({ title: v ? "Auto DNF enabled for all races" : "Auto DNF disabled" });
-              } catch {
+              } catch (err) {
                 setDnfEnabled(!v);
-                toast({ title: "Failed to save setting", variant: "destructive" });
+                toast({ title: "Couldn't save setting", description: errorText(err), variant: "destructive" });
               }
             }}
           />
@@ -1308,7 +1357,7 @@ export default function PointsTables() {
             <div className={`mt-3 flex flex-wrap items-center gap-3 transition-opacity ${dnfEnabled ? "" : "opacity-50 pointer-events-none"}`}>
               <div className="flex items-center gap-2">
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
                   max={100}
                   value={dnfThreshold}
@@ -1322,8 +1371,8 @@ export default function PointsTables() {
                     try {
                       await updateClubMutation.mutateAsync({ clubId: club.id, data: { autoDnfEnabled: true, autoDnfThreshold: t } });
                       queryClient.invalidateQueries({ queryKey: getListClubsQueryKey() });
-                    } catch {
-                      toast({ title: "Failed to save threshold", variant: "destructive" });
+                    } catch (err) {
+                      toast({ title: "Couldn't save threshold", description: errorText(err), variant: "destructive" });
                     } finally {
                       setDnfSaving(false);
                     }
@@ -1344,8 +1393,8 @@ export default function PointsTables() {
                     await updateClubMutation.mutateAsync({ clubId: club.id, data: { autoDnfEnabled: true, autoDnfThreshold: t } });
                     queryClient.invalidateQueries({ queryKey: getListClubsQueryKey() });
                     toast({ title: "Threshold saved" });
-                  } catch {
-                    toast({ title: "Failed to save threshold", variant: "destructive" });
+                  } catch (err) {
+                    toast({ title: "Couldn't save threshold", description: errorText(err), variant: "destructive" });
                   } finally {
                     setDnfSaving(false);
                   }
@@ -1356,7 +1405,8 @@ export default function PointsTables() {
               {(() => {
                 const pct = parseInt(dnfThreshold, 10);
                 if (isNaN(pct) || pct < 1 || pct > 100) return null;
-                const minLaps = Math.floor(10 * pct / 100);
+                // Laps needed round up, as the scoring engine does (lib/motoPoints.ts).
+                const minLaps = Math.ceil(10 * pct / 100 - 1e-9);
                 return (
                   <p className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded px-3 py-1.5">
                     e.g. leader completes <strong>10 laps</strong> → riders below <strong>{minLaps} lap{minLaps !== 1 ? "s" : ""}</strong> score 0 pts
@@ -1368,8 +1418,10 @@ export default function PointsTables() {
         </div>
       )}
 
-      {isLoading ? (
-        <div className="text-center py-16 text-muted-foreground">Loading...</div>
+      {isError ? (
+        <div className="text-center py-16 text-muted-foreground">Couldn't load points tables. Check your connection and refresh.</div>
+      ) : isLoading ? (
+        <ListSkeleton rows={4} rowClassName="h-32" />
       ) : (
         <div className="space-y-8">
           <section>

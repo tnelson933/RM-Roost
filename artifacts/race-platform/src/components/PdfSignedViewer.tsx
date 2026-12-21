@@ -1,12 +1,16 @@
 import { useState, useEffect, useRef } from "react";
 import type { WaiverField } from "./PdfFieldEditor";
 import { loadPdfJs, PDF_JS_WORKER_URL } from "@/lib/pdfJs";
+import type { SignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
+import { SignatureMark } from "./SignatureMark";
+import { responseErrorMessage } from "@/lib/friendlyErrors";
 
 const FIELD_COLORS: Record<string, string> = {
   name:      "#3b82f6",
   email:     "#8b5cf6",
   date:      "#10b981",
   signature: "#ef4444",
+  event_name: "#d97706",
 };
 
 interface PageDim { width: number; height: number }
@@ -15,10 +19,14 @@ interface Props {
   url: string;
   fields: WaiverField[];
   signerName: string;
+  /** Drawn with a finger in the rider app: shown in the signature box instead of the typed name. */
+  drawing?: SignatureDrawing | null;
   signerEmail: string;
   signedAt: string;
   signerType?: "self" | "guardian";
   minorRiderName?: string;
+  /** Fills Event Name boxes, unless the signed copy kept the name it was signed with. */
+  eventName?: string;
   onScrolledToBottom?: () => void;
 }
 
@@ -29,11 +37,13 @@ function getFieldValue(
   signedAt: string,
   signerType?: "self" | "guardian",
   minorRiderName?: string,
+  eventName?: string,
 ) {
   switch (field.type) {
     case "name":      return signerName;
     case "email":     return signerEmail;
     case "date":      return signedAt;
+    case "event_name": return field.value ?? eventName ?? "";
     case "signature":
       if (signerType === "guardian" && minorRiderName?.trim()) {
         return `${signerName} — parent/guardian of ${minorRiderName.trim()}`;
@@ -48,6 +58,7 @@ function getPlaceholder(type: string) {
     case "name":      return "Full Name";
     case "email":     return "Email Address";
     case "date":      return "Date";
+    case "event_name": return "Event Name";
     case "signature": return "Signature";
     default:          return "";
   }
@@ -81,7 +92,7 @@ function fitFontSize(
   }
 }
 
-export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt, signerType, minorRiderName, onScrolledToBottom }: Props) {
+export function PdfSignedViewer({ url, fields, signerName, drawing, signerEmail, signedAt, signerType, minorRiderName, eventName, onScrolledToBottom }: Props) {
   const [numPages, setNumPages] = useState(0);
   const [loading, setLoading]   = useState(true);
   const [pdfError, setPdfError] = useState<string | null>(null);
@@ -106,7 +117,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
         if (!lib.GlobalWorkerOptions.workerSrc)
           lib.GlobalWorkerOptions.workerSrc = PDF_JS_WORKER_URL;
         const resp = await fetch(url, { credentials: "include" });
-        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        if (!resp.ok) throw new Error(responseErrorMessage(resp.status));
         const data = await resp.arrayBuffer();
         if (dead) return;
         const doc = await lib.getDocument({ data }).promise;
@@ -115,7 +126,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
         setNumPages(doc.numPages);
         setLoading(false);
       } catch {
-        if (!dead) { setPdfError("Could not load PDF."); setLoading(false); }
+        if (!dead) { setPdfError(navigator.onLine === false ? "The PDF viewer needs an internet connection. Connect to the internet, then open this again." : "Could not load PDF."); setLoading(false); }
       }
     })();
     return () => { dead = true; };
@@ -181,7 +192,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
                 <canvas ref={el => { canvasRefs.current[i] = el; }} style={{ display: "block" }} />
 
                 {d && pageFields.map(field => {
-                  const value = getFieldValue(field, signerName, signerEmail, signedAt, signerType, minorRiderName);
+                  const value = getFieldValue(field, signerName, signerEmail, signedAt, signerType, minorRiderName, eventName);
                   const isSignature = field.type === "signature";
                   const color = FIELD_COLORS[field.type] ?? "#6b7280";
                   const pxH = field.height * d.height;
@@ -214,7 +225,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
                         overflow: "hidden",
                       }}
                     >
-                      <span
+                      {isSignature && drawing ? <SignatureMark drawing={drawing} className="h-full w-full" /> : <span
                         style={{
                           fontFamily,
                           fontStyle,
@@ -225,7 +236,7 @@ export function PdfSignedViewer({ url, fields, signerName, signerEmail, signedAt
                         }}
                       >
                         {displayText}
-                      </span>
+                      </span>}
                     </div>
                   );
                 })}

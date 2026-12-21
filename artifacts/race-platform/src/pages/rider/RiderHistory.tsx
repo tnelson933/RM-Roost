@@ -1,13 +1,17 @@
-import { useState, useMemo, useEffect, useRef } from "react";
+import { registrationIsOpen } from "@/lib/eventInfo";
+import { plural } from "@/lib/plural";
+import { eventTimingTags, timingTagsLabel } from "@/components/organizer/timingTags";
+import { useState, useMemo, useEffect, useRef, type ReactNode } from "react";
+import { OfficialResultsBadge } from "@/components/OfficialResultsBadge";
 import { formatEventDates } from "@/lib/eventDates";
 import { useRoute, useLocation, useSearch } from "wouter";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   Trophy, Clock, Star, ChevronDown, ChevronUp,
   Flag, AlertTriangle, Calendar, MapPin, Hash, User, Timer,
-  Wifi, Pencil, Check, X, Loader2, Radio, DoorOpen,
+  Wifi, Lock, Pencil, Check, X, Loader2, Radio, DoorOpen,
   Navigation, LocateFixed, ExternalLink, LayoutList, LayoutGrid,
-  Settings, Phone, Shield, Bike, Ribbon
+  Settings, Phone, Shield, Bike, Ribbon, TrendingUp, BarChart3, Zap, Award, ChevronRight
 } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +27,14 @@ import {
 } from "@/components/ui/dialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { RiderLayout } from "@/components/layout/RiderLayout";
+import { RaceReportCard } from "@/components/rider/RaceReport";
+import { SeasonPanel } from "@/components/rider/SeasonPanel";
+import { FormTrend, NextRaceHero, RecentForm } from "@/components/rider/Overview";
+import { CareerStatsPanel } from "@/components/rider/CareerStatsPanel";
+import { SessionLapChart, TrackProgressChart } from "@/components/rider/PracticeCharts";
+import { ProfileManagers, RacerProfileSettings } from "@/components/rider/ProfileSettings";
+import { BikeBrandChips } from "@/components/BikeBrandChips";
+import { RiderTranspondersCard, useRiderTransponders } from "@/components/rider/RiderTransponders";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -45,12 +57,46 @@ import {
   type EventPracticeLeaderboardEntry,
   type PracticeLeaderboardEntry,
 } from "@/lib/rider-api";
+import { responseErrorMessage } from "@/lib/friendlyErrors";
+
+// Podium fills from the rider app (components/RaceStats.tsx), with dark text so they stay readable.
+const PODIUM = { 1: "#F5B700", 2: "#C9D1DB", 3: "#D08A4A" } as Record<number, string>;
 
 function positionBadge(pos: number) {
-  if (pos === 1) return "bg-yellow-400/20 text-yellow-600 border-yellow-400/40";
-  if (pos === 2) return "bg-slate-200/40 text-slate-600 border-slate-300/60";
-  if (pos === 3) return "bg-amber-500/20 text-amber-700 border-amber-400/40";
+  if (pos === 1) return "bg-[#F5B700] text-[#161616] border-[#F5B700]";
+  if (pos === 2) return "bg-[#C9D1DB] text-[#161616] border-[#C9D1DB]";
+  if (pos === 3) return "bg-[#D08A4A] text-[#161616] border-[#D08A4A]";
   return "bg-muted text-muted-foreground border-border";
+}
+
+/** The app's red calendar block (rider-app components/RaceCards.tsx): month over day. */
+function DateBlock({ iso }: { iso: string | null | undefined }) {
+  const d = iso ? new Date(iso) : null;
+  const ok = d && !Number.isNaN(d.getTime());
+  return (
+    <div className="w-[52px] h-[56px] shrink-0 rounded-xl bg-primary text-white flex flex-col items-center justify-center leading-none">
+      <span className="text-[10px] font-bold tracking-[1.2px]">{ok ? d!.toLocaleDateString("en-US", { month: "short", timeZone: "UTC" }).toUpperCase() : "TBD"}</span>
+      <span className="text-[23px] font-bold mt-1">{ok ? d!.getUTCDate() : "–"}</span>
+    </div>
+  );
+}
+
+/** The app's big-number stat tile: card with a red race stripe (podium colour for a P1-P3 finish). */
+function StatTile({ value, label, position, onClick }: { value: ReactNode; label: string; position?: number | null; onClick?: () => void }) {
+  const metal = position ? PODIUM[position] : undefined;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="relative overflow-hidden rounded-[14px] border bg-card px-2 py-4 text-center hover:bg-[#2A2A2A] transition-colors"
+      style={{ borderColor: metal ? `${metal}66` : undefined }}
+    >
+      <span className="absolute top-0 left-[14px] right-[14px] h-[3px] rounded-b-[3px]" style={{ backgroundColor: metal ?? "#B30000" }} />
+      <ChevronRight size={12} className="absolute right-2 top-2.5 text-muted-foreground" />
+      <span className="block font-heading font-extrabold italic text-[30px] sm:text-[36px] leading-none tracking-[-0.5px] truncate" style={{ color: metal ?? "#FAFAFA" }}>{value}</span>
+      <span className="block mt-1.5 text-[12px] font-bold uppercase tracking-[1px] text-muted-foreground truncate">{label}</span>
+    </button>
+  );
 }
 
 function formatMs(ms: number | null | undefined): string {
@@ -62,83 +108,44 @@ function formatMs(ms: number | null | undefined): string {
   return `${mins}:${String(secs).padStart(2, "0")}.${String(dec).padStart(2, "0")}`;
 }
 
-// ─── RFID editor ────────────────────────────────────────────────────────────
+function parseLapMs(value: unknown): number | null {
+  if (typeof value === "number") return Number.isFinite(value) && value > 0 ? value : null;
+  if (typeof value !== "string") return null;
+  const colon = value.indexOf(":");
+  const seconds = colon >= 0
+    ? parseInt(value.slice(0, colon), 10) * 60 + parseFloat(value.slice(colon + 1))
+    : parseFloat(value.replace("s", ""));
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : null;
+}
 
-function RfidEditor({ riderId, currentRfid }: { riderId: number; currentRfid: string | null }) {
-  const queryClient = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(currentRfid ?? "");
-  const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+function isLapEligible(lapNumber: number, raceStyle?: string | null): boolean {
+  return raceStyle !== "motocross" || lapNumber > 1;
+}
 
-  function startEdit() {
-    setValue(currentRfid ?? "");
-    setError(null);
-    setEditing(true);
-  }
+// ─── Timing numbers (read only) ──────────────────────────────────────────────
 
-  function cancel() {
-    setEditing(false);
-    setError(null);
-  }
-
-  async function save() {
-    setSaving(true);
-    setError(null);
-    try {
-      await riderApi.updateRfid(riderId, value.trim() || null);
-      queryClient.invalidateQueries({ queryKey: ["rider-history", riderId] });
-      queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
-      queryClient.invalidateQueries({ queryKey: ["rider-practice", riderId] });
-      setEditing(false);
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setSaving(false);
-    }
-  }
-
-  if (editing) {
-    return (
-      <div className="flex flex-col gap-1.5 mt-2">
-        <div className="flex items-center gap-2">
-          <Wifi size={13} className="text-muted-foreground shrink-0" />
-          <Input
-            value={value}
-            onChange={e => setValue(e.target.value)}
-            placeholder="e.g. AB12CD34"
-            className="h-8 text-sm font-mono w-48"
-            autoFocus
-            onKeyDown={e => { if (e.key === "Enter") save(); if (e.key === "Escape") cancel(); }}
-          />
-          <Button size="sm" className="h-8 px-2" onClick={save} disabled={saving}>
-            {saving ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />}
-          </Button>
-          <Button size="sm" variant="ghost" className="h-8 px-2" onClick={cancel} disabled={saving}>
-            <X size={13} />
-          </Button>
-        </div>
-        {error && <p className="text-xs text-destructive ml-5">{error}</p>}
-      </div>
-    );
-  }
-
+// Sits under the dark page title, so text and icons use white/gray, never red.
+// Riders see their numbers here but can't change them: only the organizer can
+// (the API refuses rider changes too). RM TrackR always comes first.
+function TimingNumbers({ riderId, rmTrackr, rfid }: { riderId: number; rmTrackr: string | null; rfid: string | null }) {
+  // Every number the rider owns (one per bike); the single fields until the list loads.
+  const { data: owned } = useRiderTransponders(riderId);
+  const all = (kind: "trackr" | "rfid", fallback: string | null) =>
+    owned ? owned.filter((t) => t.kind === kind).map((t) => t.number).join(", ") || null : fallback;
+  const row = (label: string, value: string | null) => (
+    <span className="flex items-center gap-1.5 text-[15px]">
+      <Wifi size={15} className="text-white/70 shrink-0" />
+      <span className="text-white/75">{label}:</span>
+      {value
+        ? <span className="font-mono text-white/90">{value}</span>
+        : <span className="text-white/75">None on file</span>}
+    </span>
+  );
   return (
-    <div className="flex items-center gap-1.5 mt-1">
-      <Wifi size={13} className="text-muted-foreground shrink-0" />
-      {currentRfid ? (
-        <span className="text-sm font-mono text-muted-foreground">{currentRfid}</span>
-      ) : (
-        <span className="text-sm text-muted-foreground italic">No transponder set</span>
-      )}
-      <button
-        onClick={startEdit}
-        className="ml-1 text-muted-foreground hover:text-primary transition-colors"
-        title="Edit transponder number"
-      >
-        <Pencil size={11} />
-      </button>
-    </div>
+    <span className="flex flex-col gap-1 mt-2" data-testid="rider-timing-numbers">
+      {row("RM TrackR", all("trackr", rmTrackr))}
+      {row("RFID sticker", all("rfid", rfid))}
+    </span>
   );
 }
 
@@ -173,9 +180,8 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
     amaNumber: rider.amaNumber ?? "",
     bikeManufacturer: rider.bikeManufacturer ?? "",
     sponsors: rider.sponsors ?? "",
-    hometown: rider.hometown ?? "",
+    city: rider.city ?? "",
     homeState: rider.homeState ?? "",
-    myLapsTransponderNumber: rider.myLapsTransponderNumber ?? "",
   });
 
   function startEdit() {
@@ -190,9 +196,8 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
       amaNumber: rider.amaNumber ?? "",
       bikeManufacturer: rider.bikeManufacturer ?? "",
       sponsors: rider.sponsors ?? "",
-      hometown: rider.hometown ?? "",
+      city: rider.city ?? "",
       homeState: rider.homeState ?? "",
-      myLapsTransponderNumber: rider.myLapsTransponderNumber ?? "",
     });
     setError(null);
     setSaved(false);
@@ -255,7 +260,7 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
         {!editing ? (
           <div className="flex items-center gap-2">
             {saved && (
-              <span className="flex items-center gap-1 text-sm text-green-600 font-medium">
+              <span className="flex items-center gap-1 text-sm text-[#22c55e] font-medium">
                 <Check size={14} /> Saved
               </span>
             )}
@@ -292,7 +297,7 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
           {field("Last Name", "lastName", "Last name")}
           {field("Phone", "phone", "e.g. 555-867-5309")}
           {field("Date of Birth", "dateOfBirth", "YYYY-MM-DD")}
-          {field("Hometown", "hometown", "City")}
+          {field("Hometown", "city", "City")}
           {field("Home State", "homeState", "e.g. AZ")}
         </CardContent>
       </Card>
@@ -307,7 +312,7 @@ function ProfileEditor({ rider }: { rider: RiderFull }) {
         <CardContent className="px-5 pb-5 grid grid-cols-2 gap-4">
           {field("#", "bibNumber", "e.g. 42")}
           {field("AMA Number", "amaNumber", "AMA membership #")}
-          {field("Active Timing Transponder #", "myLapsTransponderNumber", "e.g. 4012345")}
+          {/* Timing numbers: the My Transponders list below the garage. */}
           <div className="col-span-2 space-y-1.5">
             <Label className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Sponsors</Label>
             {editing ? (
@@ -375,23 +380,44 @@ function GarageCard({ riderId }: { riderId: number }) {
       queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
       setShowAdd(false);
       setAddForm({ manufacturer: "", model: "", year: "" });
-    } catch {
-      setAddError("Failed to add bike. Please try again.");
+    } catch (e) {
+      setAddError(e instanceof Error && e.message ? e.message : "Couldn't add bike. Please try again.");
     } finally {
       setAddSaving(false);
     }
   }
 
+  const [pendingBikeId, setPendingBikeId] = useState<number | null>(null);
+  const [bikeError, setBikeError] = useState<string | null>(null);
+
   async function handleDelete(bikeId: number) {
-    await riderApi.deleteBike(riderId, bikeId);
-    queryClient.invalidateQueries({ queryKey: ["rider-bikes", riderId] });
-    queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
+    if (pendingBikeId !== null) return;
+    setPendingBikeId(bikeId);
+    setBikeError(null);
+    try {
+      await riderApi.deleteBike(riderId, bikeId);
+      queryClient.invalidateQueries({ queryKey: ["rider-bikes", riderId] });
+      queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
+    } catch (err) {
+      setBikeError(err instanceof Error && err.message ? err.message : "Couldn't remove bike. Please try again.");
+    } finally {
+      setPendingBikeId(null);
+    }
   }
 
   async function handleSetDefault(bikeId: number) {
-    await riderApi.setDefaultBike(riderId, bikeId);
-    queryClient.invalidateQueries({ queryKey: ["rider-bikes", riderId] });
-    queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
+    if (pendingBikeId !== null) return;
+    setPendingBikeId(bikeId);
+    setBikeError(null);
+    try {
+      await riderApi.setDefaultBike(riderId, bikeId);
+      queryClient.invalidateQueries({ queryKey: ["rider-bikes", riderId] });
+      queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
+    } catch (err) {
+      setBikeError(err instanceof Error && err.message ? err.message : "Couldn't set default bike. Please try again.");
+    } finally {
+      setPendingBikeId(null);
+    }
   }
 
   return (
@@ -413,17 +439,20 @@ function GarageCard({ riderId }: { riderId: number }) {
         <p className="text-sm text-muted-foreground italic">No bikes in your garage yet. Add one above.</p>
       )}
 
+      {bikeError && <p className="text-xs text-destructive">{bikeError}</p>}
+
       <div className="space-y-2">
         {(bikes as any[]).map((bike: any) => {
           const label = [bike.bikeYear, bike.bikeManufacturer, bike.bikeModel].filter(Boolean).join(" ") || "Unnamed bike";
           const brand = BIKE_BRANDS.find(b => b.name === bike.bikeManufacturer);
           return (
-            <div key={bike.id} className={`flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${bike.isDefault ? "border-primary/50 bg-primary/5" : "border-border bg-card"}`}>
+            <div key={bike.id} className={`flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${bike.isDefault ? "border-primary/50 bg-primary/15" : "border-border bg-card"}`}>
               <button
                 type="button"
                 title={bike.isDefault ? "Default bike" : "Set as default"}
                 onClick={() => !bike.isDefault && handleSetDefault(bike.id)}
-                className={`flex-shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${bike.isDefault ? "border-primary bg-primary" : "border-muted-foreground/40 hover:border-primary"}`}
+                disabled={pendingBikeId !== null}
+                className={`flex-shrink-0 disabled:opacity-50 disabled:cursor-not-allowed w-5 h-5 rounded-full border-2 flex items-center justify-center transition-colors ${bike.isDefault ? "border-primary bg-primary" : "border-muted-foreground/40 hover:border-primary"}`}
               >
                 {bike.isDefault && <Check size={11} strokeWidth={3} className="text-white" />}
               </button>
@@ -432,15 +461,17 @@ function GarageCard({ riderId }: { riderId: number }) {
               ) : null}
               <span className="flex-1 text-sm font-medium">{bike.bikeModel ? `${bike.bikeYear ?? ""} ${bike.bikeModel}`.trim() : label}</span>
               {bike.isDefault && (
-                <Badge variant="outline" className="text-xs text-primary border-primary/40">Default</Badge>
+                <Badge variant="outline" className="text-xs text-white border-primary/40">Default</Badge>
               )}
               <Button
                 size="sm"
                 variant="ghost"
                 className="h-7 px-2 text-destructive hover:text-destructive hover:bg-destructive/10"
                 onClick={() => handleDelete(bike.id)}
+                disabled={pendingBikeId !== null}
+                title="Remove bike"
               >
-                <X size={13} />
+                {pendingBikeId === bike.id ? <Loader2 size={13} className="animate-spin" /> : <X size={13} />}
               </Button>
             </div>
           );
@@ -480,25 +511,7 @@ function GarageCard({ riderId }: { riderId: number }) {
               />
             </div>
           </div>
-          <div className="grid grid-cols-4 gap-2">
-            {BIKE_BRANDS.map(brand => {
-              const selected = addForm.manufacturer === brand.name;
-              return (
-                <button
-                  key={brand.name}
-                  type="button"
-                  onClick={() => setAddForm(f => ({ ...f, manufacturer: selected ? "" : brand.name }))}
-                  className="rounded-md px-2 py-2 text-xs font-bold font-heading uppercase tracking-wide transition-all border-2"
-                  style={selected
-                    ? { backgroundColor: brand.color, color: brand.text, borderColor: brand.color }
-                    : { backgroundColor: "transparent", color: "inherit", borderColor: brand.color + "60" }
-                  }
-                >
-                  {brand.name}
-                </button>
-              );
-            })}
-          </div>
+          <BikeBrandChips brands={BIKE_BRANDS} value={addForm.manufacturer} onChange={v => setAddForm(f => ({ ...f, manufacturer: v }))} dark />
           {addError && <p className="text-xs text-destructive">{addError}</p>}
           <div className="flex gap-2">
             <Button size="sm" variant="outline" onClick={() => { setShowAdd(false); setAddForm({ manufacturer: "", model: "", year: "" }); setAddError(null); }}>
@@ -517,25 +530,25 @@ function GarageCard({ riderId }: { riderId: number }) {
 
 // ─── Race history components ────────────────────────────────────────────────
 
-function MotoRow({ moto }: { moto: MotoResult }) {
-  const [lapOpen, setLapOpen] = useState(false);
+function MotoRow({ moto, raceStyle, defaultLapsOpen }: { moto: MotoResult; raceStyle?: string | null; defaultLapsOpen?: boolean }) {
+  const [lapOpen, setLapOpen] = useState(!!defaultLapsOpen);
   const [gapMode, setGapMode] = useState<"best" | "leader" | "ahead">("best");
   const hasTimes = moto.lapTimes && moto.lapTimes.length > 0;
   const hasGaps = (moto.lapGaps ?? []).some((g) => g.leader != null);
 
   const parseLapMsLocal = (s: string): number => {
-    const c = s.indexOf(":");
-    if (c >= 0) return (parseInt(s.slice(0, c)) * 60 + parseFloat(s.slice(c + 1))) * 1000;
-    return parseFloat(s.replace("s", "")) * 1000;
+    return parseLapMs(s) ?? NaN;
   };
   const lapMsArr = hasTimes ? moto.lapTimes.map(parseLapMsLocal) : [];
-  const trueLapMs = lapMsArr.slice(1); // exclude lap 1 (gate-to-line partial lap)
+  const trueLapMs = lapMsArr.filter((ms, i) =>
+    isLapEligible(i + 1, raceStyle) && Number.isFinite(ms) && ms > 0
+  );
   const bestMs = trueLapMs.length ? Math.min(...trueLapMs) : Infinity;
   const gapMsStr = (ms: number) => `+${(ms / 1000).toFixed(3)}s`;
 
   const gapLabel = (i: number): { text: string; highlight: boolean } | null => {
     if (gapMode === "best") {
-      if (i > 0 && lapMsArr[i] === bestMs) return { text: "BEST", highlight: true };
+      if (isLapEligible(i + 1, raceStyle) && lapMsArr[i] === bestMs) return { text: "BEST", highlight: true };
       const d = lapMsArr[i] - bestMs;
       return isFinite(d) && d > 0 ? { text: gapMsStr(d), highlight: false } : null;
     }
@@ -553,6 +566,7 @@ function MotoRow({ moto }: { moto: MotoResult }) {
           <div className="flex items-center gap-2 flex-wrap">
             <span className="font-medium text-sm">{moto.motoName}</span>
             <Badge variant="outline" className="text-xs capitalize">{moto.motoType}</Badge>
+            {moto.official != null && <OfficialResultsBadge official={moto.official} compact />}
           </div>
         </div>
 
@@ -568,7 +582,7 @@ function MotoRow({ moto }: { moto: MotoResult }) {
           )}
 
           {moto.points !== null && !moto.dnf && !moto.dns && (
-            <span className="flex items-center gap-1 text-primary font-bold text-sm">
+            <span className="flex items-center gap-1 text-white font-bold text-sm">
               <Star size={12} /> {moto.points}
             </span>
           )}
@@ -587,14 +601,14 @@ function MotoRow({ moto }: { moto: MotoResult }) {
               onClick={() => setLapOpen((v) => !v)}
             >
               {lapOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
-              <span className="ml-1">{moto.lapTimes.length} laps</span>
+              <span className="ml-1">{plural(moto.lapTimes.length, "lap")}</span>
             </Button>
           )}
         </div>
       </div>
 
       {lapOpen && hasTimes && (
-        <div className="px-4 py-3 bg-background border-t">
+        <div className="px-4 py-3 bg-card border-t">
           <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
             <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider">Lap Times</div>
             {hasGaps && (
@@ -625,7 +639,7 @@ function MotoRow({ moto }: { moto: MotoResult }) {
                   <div className="text-xs text-muted-foreground">Lap {i + 1}</div>
                   <div className="font-mono text-xs font-medium">{t}</div>
                   {gl && (
-                    <div className={`text-[10px] font-mono ${gl.highlight ? "text-primary font-bold" : "text-muted-foreground"}`}>
+                    <div className={`text-[10px] font-mono ${gl.highlight ? "text-white font-bold" : "text-muted-foreground"}`}>
                       {gl.text}
                     </div>
                   )}
@@ -635,77 +649,60 @@ function MotoRow({ moto }: { moto: MotoResult }) {
           </div>
         </div>
       )}
+      {moto.team && moto.team.members.length > 0 && <TeamLaps team={moto.team} />}
     </div>
   );
 }
 
-function EventCard({ event }: { event: EventHistory }) {
-  const [open, setOpen] = useState(true);
-
+/** Group race: the team's total above, and each rider's own laps to compare. */
+function TeamLaps({ team }: { team: NonNullable<MotoResult["team"]> }) {
+  const [open, setOpen] = useState(false);
   return (
-    <Card>
-      <CardHeader
-        className="cursor-pointer select-none"
-        onClick={() => setOpen((v) => !v)}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <CardTitle className="font-heading font-bold text-lg uppercase tracking-tight">
-              {event.eventName}
-            </CardTitle>
-            <div className="flex items-center gap-3 mt-1.5 flex-wrap">
-              <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                <Calendar size={13} />
-                {event.eventDate ? new Date(event.eventDate).toLocaleDateString("en-US", { month: "long", day: "numeric", year: "numeric" }) : "—"}
-              </span>
-              {(event.eventLocation || event.eventState) && (
-                <span className="flex items-center gap-1 text-sm text-muted-foreground">
-                  <MapPin size={13} />
-                  {event.eventLocation ?? event.eventState}
-                </span>
-              )}
-              <Badge variant="secondary" className="text-xs">{event.raceClass}</Badge>
-              {event.timingTechnology && (
-                <span className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <Timer size={11} />
-                  {event.timingTechnology === "active_transponder" ? "Timed with Active Timing Reader" : "Timed with RFID"}
-                </span>
-              )}
-            </div>
-          </div>
-
-          <div className="flex items-center gap-4 flex-shrink-0">
-            {event.bestPosition !== null && (
-              <div className="text-center">
-                <div className="text-xs text-muted-foreground mb-0.5">Best</div>
-                <Badge variant="outline" className={`font-heading font-bold border ${positionBadge(event.bestPosition)}`}>
-                  P{event.bestPosition}
-                </Badge>
-              </div>
-            )}
-            <div className="text-center">
-              <div className="text-xs text-muted-foreground mb-0.5">Points</div>
-              <div className="font-heading font-bold text-primary text-lg">{event.totalPoints}</div>
-            </div>
-            {open ? <ChevronUp size={16} className="text-muted-foreground" /> : <ChevronDown size={16} className="text-muted-foreground" />}
-          </div>
-        </div>
-      </CardHeader>
-
+    <div className="px-4 pb-3">
+      <button type="button" className="text-xs font-semibold text-white hover:underline" onClick={() => setOpen(o => !o)}>
+        {open ? "Hide" : "Show"} each rider's laps{team.name ? ` (Team ${team.name})` : ""}
+      </button>
       {open && (
-        <CardContent className="pt-0 space-y-2">
-          {event.motos.map((moto) => (
-            <MotoRow key={moto.motoId} moto={moto} />
-          ))}
-        </CardContent>
+        <div className="mt-2 overflow-x-auto">
+          <table className="w-full text-xs">
+            <thead>
+              <tr className="text-muted-foreground text-left">
+                <th className="py-1 pr-3 font-medium">Rider</th>
+                <th className="py-1 pr-3 font-medium">Laps</th>
+                <th className="py-1 pr-3 font-medium">Best</th>
+                <th className="py-1 pr-3 font-medium">Riding time</th>
+                <th className="py-1 font-medium">Lap times</th>
+              </tr>
+            </thead>
+            <tbody>
+              {team.members.map(m => (
+                <tr key={m.position} className={`border-t ${m.isYou ? "bg-primary/15 font-semibold" : ""}`}>
+                  <td className="py-1.5 pr-3 whitespace-nowrap">{m.name}{m.isYou ? " (you)" : ""}</td>
+                  <td className="py-1.5 pr-3 font-mono">{m.lapCount}</td>
+                  <td className="py-1.5 pr-3 font-mono">{m.bestLap ?? "—"}</td>
+                  <td className="py-1.5 pr-3 font-mono">{m.totalTime ?? "—"}</td>
+                  <td className="py-1.5 font-mono text-muted-foreground">{m.lapTimes.join("  ") || "—"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
       )}
-    </Card>
+    </div>
   );
 }
 
 // ─── Event practice components ────────────────────────────────────────────────
 
-function EventPracticeSessionCard({ session, riderId }: { session: EventPracticeSession; riderId: number }) {
+function EventPracticeSessionCard({
+  session,
+  riderId,
+  raceStyle,
+}: {
+  session: EventPracticeSession;
+  riderId: number;
+  raceStyle?: string | null;
+}) {
   const [showMyLaps, setShowMyLaps] = useState(false);
   const [liveLeaderboard, setLiveLeaderboard] = useState<EventPracticeLeaderboardEntry[] | null>(null);
   const [sseConnected, setSseConnected] = useState(false);
@@ -721,7 +718,19 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
         const data = JSON.parse(evt.data);
         if (!data?.leaderboard) return;
         // Re-rank by fastest single lap — this is gate pick order
-        const sorted = [...data.leaderboard].sort((a: any, b: any) => {
+        const withEligibleBests = data.leaderboard.map((r: any) => {
+          const eligibleLapMs = Array.isArray(r.lapTimes)
+            ? r.lapTimes
+                .filter((_: unknown, i: number) => isLapEligible(i + 1, raceStyle))
+                .map(parseLapMs)
+                .filter((ms: number | null): ms is number => ms !== null)
+            : [];
+          return {
+            ...r,
+            bestLapMs: eligibleLapMs.length > 0 ? Math.min(...eligibleLapMs) : null,
+          };
+        });
+        const sorted = withEligibleBests.sort((a: any, b: any) => {
           if (a.bestLapMs == null && b.bestLapMs == null) return 0;
           if (a.bestLapMs == null) return 1;
           if (b.bestLapMs == null) return -1;
@@ -745,9 +754,16 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
       es.close();
       setSseConnected(false);
     };
-  }, [session.motoId, isLive, riderId]);
+  }, [session.motoId, isLive, riderId, raceStyle]);
 
-  const rawLeaderboard = liveLeaderboard ?? session.leaderboard;
+  const myLapsWithTime = session.myLaps.filter(l => l.lapTimeMs !== null && l.lapTimeMs > 0);
+  const myEligibleLaps = myLapsWithTime.filter(l => isLapEligible(l.lapNumber, raceStyle));
+  const myBestLapMs = myEligibleLaps.length > 0
+    ? Math.min(...myEligibleLaps.map(l => l.lapTimeMs!))
+    : null;
+  const rawLeaderboard = liveLeaderboard ?? session.leaderboard.map(entry =>
+    entry.isMe ? { ...entry, bestLapMs: myBestLapMs } : entry
+  );
   const displayLeaderboard = [...rawLeaderboard]
     .sort((a, b) => {
       if (a.bestLapMs == null && b.bestLapMs == null) return 0;
@@ -756,15 +772,13 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
       return a.bestLapMs - b.bestLapMs;
     })
     .map((e, i) => ({ ...e, rank: i + 1 }));
-  const myEntry = displayLeaderboard.find(e => e.isMe);
-  const myLapsWithTime = session.myLaps.filter(l => l.lapTimeMs !== null && l.lapTimeMs > 0);
 
   return (
     <Card>
       <CardHeader className="py-4">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-2 flex-1 min-w-0">
-            <Timer size={14} className="text-primary shrink-0" />
+            <Timer size={14} className="text-white shrink-0" />
             <CardTitle className="font-heading font-bold text-base uppercase tracking-tight truncate">
               {session.sessionName}
             </CardTitle>
@@ -772,7 +786,7 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
           {isLive ? (
             <span className={`flex items-center gap-1.5 text-xs font-bold uppercase px-2.5 py-1 rounded-full border shrink-0 ${
               sseConnected
-                ? "text-primary bg-primary/10 border-primary/20"
+                ? "text-white bg-primary/20 border-primary/50"
                 : "text-muted-foreground bg-muted border-border"
             }`}>
               <Radio size={10} className={sseConnected ? "animate-pulse" : ""} />
@@ -804,18 +818,18 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
               <div
                 key={entry.rank}
                 className={`grid grid-cols-[2.25rem_1fr_2.75rem_5rem] gap-2 items-center px-3 py-2.5 border-b border-border/50 last:border-b-0 ${
-                  entry.isMe ? "bg-primary/10 border-l-2 border-l-primary" : ""
+                  entry.isMe ? "bg-primary/20 border-l-2 border-l-primary" : ""
                 }`}
               >
                 <div className="text-center">
                   {entry.rank === 1 ? (
-                    <Trophy size={13} className="text-primary mx-auto" />
+                    <Trophy size={13} className="text-white mx-auto" />
                   ) : (
                     <span className="text-xs font-mono font-bold text-muted-foreground">{entry.rank}</span>
                   )}
                 </div>
                 <div className="flex items-center gap-1.5 min-w-0">
-                  <span className={`text-sm truncate ${entry.isMe ? "font-bold text-primary" : "text-foreground"}`}>
+                  <span className={`text-sm truncate ${entry.isMe ? "font-bold text-white" : "text-foreground"}`}>
                     {entry.riderName}
                   </span>
                   {entry.bibNumber && (
@@ -826,7 +840,7 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
                   )}
                 </div>
                 <div className="text-center text-sm font-heading font-bold text-foreground">{entry.lapCount}</div>
-                <div className={`text-center font-mono text-sm font-bold ${entry.isMe || entry.rank === 1 ? "text-primary" : "text-foreground"}`}>
+                <div className={`text-center font-mono text-sm font-bold ${entry.isMe || entry.rank === 1 ? "text-white" : "text-foreground"}`}>
                   {formatMs(entry.bestLapMs)}
                 </div>
               </div>
@@ -838,27 +852,30 @@ function EventPracticeSessionCard({ session, riderId }: { session: EventPractice
           <div className="mt-3">
             <button
               onClick={() => setShowMyLaps(v => !v)}
-              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors"
+              className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-white transition-colors"
             >
               {showMyLaps ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
               Lap times ({myLapsWithTime.length})
             </button>
             {showMyLaps && (
+              <div className="mt-2"><SessionLapChart laps={session.myLaps} raceStyle={raceStyle} /></div>
+            )}
+            {showMyLaps && (
               <div className="mt-2 grid grid-cols-3 sm:grid-cols-4 md:grid-cols-6 gap-2">
                 {myLapsWithTime.map((lap) => {
-                  const isBest = lap.lapTimeMs === myEntry?.bestLapMs;
+                  const isBest = isLapEligible(lap.lapNumber, raceStyle) && lap.lapTimeMs === myBestLapMs;
                   return (
                     <div
                       key={lap.lapNumber}
                       className={`rounded px-2 py-2 text-center border ${
-                        isBest ? "bg-primary/10 border-primary/30" : "bg-muted border-transparent"
+                        isBest ? "bg-primary/20 border-primary/50" : "bg-muted border-transparent"
                       }`}
                     >
                       <div className="text-xs text-muted-foreground">Lap {lap.lapNumber}</div>
-                      <div className={`font-mono text-xs font-bold mt-0.5 ${isBest ? "text-primary" : ""}`}>
+                      <div className={`font-mono text-xs font-bold mt-0.5 ${isBest ? "text-white" : ""}`}>
                         {formatMs(lap.lapTimeMs)}
                       </div>
-                      {isBest && <div className="text-xs text-primary font-bold mt-0.5">Best</div>}
+                      {isBest && <div className="text-xs text-white font-bold mt-0.5">Best</div>}
                     </div>
                   );
                 })}
@@ -884,7 +901,7 @@ function EventPracticePanel({
     return (
       <div className="space-y-3">
         {[1, 2].map(i => (
-          <div key={i} className="h-32 bg-muted animate-pulse rounded-xl" />
+          <div key={i} className="h-32 bg-muted skeleton-shimmer rounded-xl" />
         ))}
       </div>
     );
@@ -911,7 +928,7 @@ function EventPracticePanel({
       {eventsWithSessions.map(event => (
         <div key={event.eventId}>
           <div className="flex items-center gap-2 mb-3 flex-wrap">
-            <Flag size={13} className="text-primary shrink-0" />
+            <Flag size={13} className="text-white shrink-0" />
             <h3 className="font-heading font-bold uppercase tracking-wider text-sm text-foreground">
               {event.eventName}
             </h3>
@@ -920,13 +937,18 @@ function EventPracticePanel({
             )}
             {event.eventDate && (
               <span className="text-xs text-muted-foreground">
-                {new Date(event.eventDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}
+                {new Date(event.eventDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" })}
               </span>
             )}
           </div>
           <div className="space-y-3">
             {event.sessions.map(session => (
-              <EventPracticeSessionCard key={session.motoId} session={session} riderId={riderId} />
+              <EventPracticeSessionCard
+                key={session.motoId}
+                session={session}
+                riderId={riderId}
+                raceStyle={event.raceStyle}
+              />
             ))}
           </div>
         </div>
@@ -1023,7 +1045,10 @@ function PracticeSessionCard({
           const newLaps: { lapNumber: number; lapTimeMs: number | null; crossingTime: string }[] = myRider.laps ?? [];
           setLiveLaps(newLaps);
 
-          const myBestMs: number | null = myRider.bestLapMs ?? null;
+          const eligibleLaps = newLaps.filter(l => l.lapTimeMs !== null && l.lapTimeMs > 0);
+          const myBestMs: number | null = eligibleLaps.length > 0
+            ? Math.min(...eligibleLaps.map(l => l.lapTimeMs!))
+            : null;
 
           // On initial SSE message (including after reconnect), absorb existing laps without flashing
           if (isFirstMessageRef.current) {
@@ -1085,8 +1110,12 @@ function PracticeSessionCard({
 
   // Merge live laps into display (live overrides static when connected)
   const displayLaps = (liveLaps ?? session.laps).filter(l => l.lapTimeMs !== null && l.lapTimeMs > 0);
-  const displayLapCount = liveLaps != null ? liveLaps.length : session.lapCount;
-  const displayBestMs = displayLaps.length > 0 ? Math.min(...displayLaps.map(l => l.lapTimeMs!)) : null;
+  // Timed laps only: the first pass just starts the clock.
+  const displayLapCount = liveLaps != null ? displayLaps.length : session.lapCount;
+  const eligibleDisplayLaps = displayLaps;
+  const displayBestMs = eligibleDisplayLaps.length > 0
+    ? Math.min(...eligibleDisplayLaps.map(l => l.lapTimeMs!))
+    : null;
 
   // Persistent venue-PB indicator: true whenever this session's best is better than all prior sessions
   const isVenuePb = displayBestMs != null &&
@@ -1101,14 +1130,14 @@ function PracticeSessionCard({
         <div className="flex items-center justify-between gap-4">
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <Timer size={15} className="text-primary shrink-0" />
+              <Timer size={15} className="text-white shrink-0" />
               <CardTitle className="font-heading font-bold text-base uppercase tracking-tight truncate">
                 {session.sessionName}
               </CardTitle>
               {isLive && (
                 <span className={`flex items-center gap-1.5 text-xs font-bold uppercase px-2 py-0.5 rounded-full border shrink-0 ${
                   sseConnected
-                    ? "text-primary bg-primary/10 border-primary/20"
+                    ? "text-white bg-primary/20 border-primary/50"
                     : "text-muted-foreground bg-muted border-border"
                 }`}>
                   <Radio size={9} className={sseConnected ? "animate-pulse" : ""} />
@@ -1116,7 +1145,7 @@ function PracticeSessionCard({
                 </span>
               )}
               {isVenuePb && !pbFlash && (
-                <span className="flex items-center gap-1 bg-yellow-400/20 text-yellow-700 border border-yellow-400/50 text-xs font-bold px-2 py-0.5 rounded-full shrink-0">
+                <span className="flex items-center gap-1 bg-yellow-400/20 text-[#F5B700] border border-yellow-400/50 text-xs font-bold px-2 py-0.5 rounded-full shrink-0">
                   <Ribbon size={10} /> PB ★
                 </span>
               )}
@@ -1154,7 +1183,7 @@ function PracticeSessionCard({
             </div>
             <div className="text-center">
               <div className="text-xs text-muted-foreground mb-0.5">Best Lap</div>
-              <div className={`font-mono font-bold text-sm transition-colors duration-300 ${pbFlash ? "text-yellow-500" : "text-primary"}`}>
+              <div className={`font-mono font-bold text-sm transition-colors duration-300 ${pbFlash ? "text-[#F5B700]" : "text-white"}`}>
                 {formatMs(displayBestMs)}
               </div>
             </div>
@@ -1165,6 +1194,9 @@ function PracticeSessionCard({
 
       {open && displayLaps.length > 0 && (
         <CardContent className="pt-0">
+          <div className="border-t pt-3 mb-3">
+            <SessionLapChart laps={liveLaps ?? session.laps} />
+          </div>
           <div className="border-t pt-3">
             <div className="text-xs text-muted-foreground mb-3 font-heading uppercase tracking-wider">
               Lap Times
@@ -1180,20 +1212,55 @@ function PracticeSessionCard({
                       isVenuePb
                         ? "bg-yellow-400/15 border-yellow-400/40"
                         : isSessionBest
-                          ? "bg-primary/10 border-primary/30"
+                          ? "bg-primary/20 border-primary/50"
                           : "bg-muted border-transparent"
                     }`}
                   >
                     <div className="text-xs text-muted-foreground">Lap {lap.lapNumber}</div>
-                    <div className={`font-mono text-xs font-bold mt-0.5 ${isVenuePb ? "text-yellow-600" : isSessionBest ? "text-primary" : ""}`}>
+                    <div className={`font-mono text-xs font-bold mt-0.5 ${isVenuePb ? "text-[#F5B700]" : isSessionBest ? "text-white" : ""}`}>
                       {formatMs(lap.lapTimeMs)}
                     </div>
-                    {isVenuePb && <div className="text-xs text-yellow-600 font-bold mt-0.5">PB ★</div>}
-                    {!isVenuePb && isSessionBest && <div className="text-xs text-primary font-bold mt-0.5">Best</div>}
+                    {isVenuePb && <div className="text-xs text-[#F5B700] font-bold mt-0.5">PB ★</div>}
+                    {!isVenuePb && isSessionBest && <div className="text-xs text-white font-bold mt-0.5">Best</div>}
                   </div>
                 );
               })}
             </div>
+            {(session.sectorNames?.length ?? 0) > 0 && (session.sectorLaps?.length ?? 0) > 0 && (
+              <div className="mt-4">
+                <div className="text-xs text-muted-foreground mb-2 font-heading uppercase tracking-wider">Segments</div>
+                <div className="overflow-x-auto">
+                  <table className="text-xs font-mono w-max">
+                    <thead>
+                      <tr className="text-muted-foreground">
+                        <th className="text-left px-1 py-1">Lap</th>
+                        {session.sectorNames!.map((n, i) => <th key={i} className="text-right px-2 py-1" title={n}>Seg {i + 1}</th>)}
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {session.sectorLaps!.filter(l => l.complete).map(l => (
+                        <tr key={l.lapNumber}>
+                          <td className="px-1 py-0.5 text-muted-foreground">{l.lapNumber}</td>
+                          {session.sectorNames!.map((_, i) => {
+                            const v = l.sectorsMs[i] ?? null;
+                            const best = v != null && v === session.bestSectors?.[i];
+                            return <td key={i} className={`text-right px-2 py-0.5 ${best ? "text-white font-bold" : ""}`}>{v == null ? "—" : (v / 1000).toFixed(3)}</td>;
+                          })}
+                        </tr>
+                      ))}
+                      <tr className="border-t">
+                        <td className="px-1 py-1 font-bold text-white">Best</td>
+                        {session.sectorNames!.map((_, i) => {
+                          const v = session.bestSectors?.[i] ?? null;
+                          return <td key={i} className="text-right px-2 py-1 font-bold text-white">{v == null ? "—" : (v / 1000).toFixed(3)}</td>;
+                        })}
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+                <p className="text-[11px] text-muted-foreground mt-1">{session.sectorNames!.map((n, i) => `Seg ${i + 1} ${n}`).join(" · ")}</p>
+              </div>
+            )}
           </div>
         </CardContent>
       )}
@@ -1247,25 +1314,27 @@ interface UpcomingEvent {
   status: string;
   clubName: string;
   dist?: number | null;
+  registrationOpenNow?: boolean;
 }
 
 function statusLabel(s: string, date?: string | null) {
   const todayStr = new Date().toLocaleDateString("en-CA");
   const isToday = !!date && date.substring(0, 10) === todayStr;
-  if (isToday && s !== "completed" && s !== "draft") return { label: "Race Day", cls: "bg-primary/15 text-primary border-primary/40" };
-  if (s === "registration_open") return { label: "Registration Open", cls: "bg-green-500/15 text-green-700 border-green-400/40" };
-  if (s === "race_day") return { label: "Race Day", cls: "bg-primary/15 text-primary border-primary/40" };
+  if (isToday && s !== "completed" && s !== "draft") return { label: "Race Day", cls: "bg-primary text-white border-primary" };
+  if (s === "registration_open") return { label: "Registration Open", cls: "bg-green-500/15 text-[#22c55e] border-green-400/40" };
+  if (s === "race_day") return { label: "Race Day", cls: "bg-primary/15 text-white border-primary/40" };
   return { label: s.replace(/_/g, " "), cls: "bg-muted text-muted-foreground border-border" };
 }
 
 function NearbyEventCard({ event, riderEmail }: { event: UpcomingEvent; riderEmail?: string | null }) {
   const [, navigate] = useLocation();
   const { label, cls } = statusLabel(event.status, event.date);
-  const canRegister = event.status === "registration_open";
+  const canRegister = registrationIsOpen(event);
 
   return (
-    <div className={`rounded-xl border overflow-hidden ${canRegister ? "border-green-400/50 bg-green-500/5" : "border-border bg-card"}`}>
-      <div className="p-4">
+    <div className="relative rounded-2xl border border-border bg-card overflow-hidden">
+      <span aria-hidden className={`absolute left-0 inset-y-0 w-1 ${canRegister ? "bg-[#22c55e]" : "bg-[#3A3A3A]"}`} />
+      <div className="p-4 pl-5">
         <div className="flex items-start justify-between gap-3">
           <div className="flex-1 min-w-0">
             <h3 className="font-heading font-bold text-base uppercase tracking-tight leading-tight truncate">
@@ -1305,7 +1374,7 @@ function NearbyEventCard({ event, riderEmail }: { event: UpcomingEvent; riderEma
 
         {canRegister && (
           <Button
-            className="w-full mt-3 font-heading uppercase tracking-wider gap-2"
+            className="w-full mt-3 min-h-12 font-heading uppercase tracking-wider gap-2"
             onClick={() => navigate(`/register/${event.eventId}${riderEmail ? `?email=${encodeURIComponent(riderEmail)}` : ""}`)}
           >
             <ExternalLink size={14} />
@@ -1323,7 +1392,12 @@ function NearMeTab({ riderEmail }: { riderEmail?: string | null }) {
 
   const { data: rawEvents = [], isLoading } = useQuery<UpcomingEvent[]>({
     queryKey: ["public-upcoming-nearbytab"],
-    queryFn: () => fetch("/api/public/upcoming").then(r => r.json()),
+    queryFn: async () => {
+      const r = await fetch("/api/public/upcoming");
+      if (!r.ok) throw new Error(responseErrorMessage(r.status));
+      const data = await r.json();
+      return Array.isArray(data) ? data : [];
+    },
     staleTime: 5 * 60_000,
   } as any);
 
@@ -1353,7 +1427,7 @@ function NearMeTab({ riderEmail }: { riderEmail?: string | null }) {
   if (isLoading) {
     return (
       <div className="space-y-3">
-        {[1, 2, 3].map(i => <div key={i} className="h-28 bg-muted animate-pulse rounded-xl" />)}
+        {[1, 2, 3].map(i => <div key={i} className="h-28 bg-muted skeleton-shimmer rounded-xl" />)}
       </div>
     );
   }
@@ -1362,9 +1436,9 @@ function NearMeTab({ riderEmail }: { riderEmail?: string | null }) {
     <div className="space-y-4">
       {/* Location banner */}
       {geoStatus === "idle" && (
-        <div className="flex items-center justify-between gap-4 rounded-xl border border-dashed border-primary/40 bg-primary/5 px-4 py-3">
+        <div className="flex items-center justify-between gap-4 rounded-xl border border-dashed border-primary/40 bg-primary/15 px-4 py-3">
           <div className="flex items-center gap-2 text-sm text-muted-foreground min-w-0">
-            <LocateFixed size={16} className="text-primary shrink-0" />
+            <LocateFixed size={16} className="text-white shrink-0" />
             <span>Allow location to sort by distance from you</span>
           </div>
           <Button size="sm" variant="outline" className="shrink-0 font-heading uppercase text-xs tracking-wider" onClick={requestLocation}>
@@ -1379,7 +1453,7 @@ function NearMeTab({ riderEmail }: { riderEmail?: string | null }) {
         </div>
       )}
       {geoStatus === "granted" && (
-        <div className="flex items-center gap-2 rounded-xl border border-green-400/40 bg-green-500/5 px-4 py-3 text-sm text-green-700">
+        <div className="flex items-center gap-2 rounded-xl border border-green-400/40 bg-green-500/10 px-4 py-3 text-sm text-[#22c55e]">
           <LocateFixed size={14} className="shrink-0" />
           Sorted closest to farthest from your location
         </div>
@@ -1395,8 +1469,8 @@ function NearMeTab({ riderEmail }: { riderEmail?: string | null }) {
         <Card>
           <CardContent className="p-12 text-center">
             <MapPin size={40} className="mx-auto text-muted-foreground/30 mb-3" />
-            <h3 className="font-heading font-bold text-lg uppercase mb-1">No Upcoming Events</h3>
-            <p className="text-muted-foreground text-sm">Check back soon — new events are added regularly.</p>
+            <h3 className="font-heading font-extrabold text-lg uppercase mb-1">No open races nearby</h3>
+            <p className="text-muted-foreground text-sm">Nothing's open for registration around you right now. Check back soon.</p>
           </CardContent>
         </Card>
       ) : (
@@ -1447,8 +1521,8 @@ function PracticeCountdown({ startedAt, timeLimitMs, variant = "badge" }: {
         remaining < 60000
           ? "text-destructive bg-destructive/10 border-destructive/20 animate-pulse"
           : remaining < 120000
-          ? "text-primary bg-primary/10 border-primary/20"
-          : "text-sky-600 bg-sky-500/10 border-sky-400/20"
+          ? "text-white bg-primary/20 border-primary/50"
+          : "text-sky-400 bg-sky-500/10 border-sky-400/20"
       }`}>
         <Timer size={9} />
         <span className="font-mono tabular-nums">{formatCountdownMs(remaining)}</span>
@@ -1464,8 +1538,8 @@ function PracticeCountdown({ startedAt, timeLimitMs, variant = "badge" }: {
         : remaining < 60000
         ? "bg-destructive/10 border-destructive/30 text-destructive animate-pulse"
         : remaining < 120000
-        ? "bg-primary/10 border-primary/30 text-primary"
-        : "bg-sky-500/5 border-sky-400/20 text-sky-700 dark:text-sky-400"
+        ? "bg-primary/20 border-primary/50 text-white"
+        : "bg-sky-500/5 border-sky-400/20 text-sky-400"
     }`}>
       <Timer size={14} className="shrink-0" />
       <span className="flex-1 text-xs font-bold uppercase tracking-wider">
@@ -1479,20 +1553,32 @@ function PracticeCountdown({ startedAt, timeLimitMs, variant = "badge" }: {
 }
 
 function motoStatusBadge(status: string) {
-  if (status === "in_progress") return "bg-green-500/20 text-green-700 border-green-400/50";
+  if (status === "in_progress") return "bg-green-500/20 text-[#22c55e] border-green-400/50";
   if (status === "completed") return "bg-muted text-muted-foreground border-border";
   return "bg-muted/50 text-muted-foreground border-border/50";
 }
 
 function motoTypeLabel(type: string) {
   if (type === "heat") return "Heat";
+  if (type === "moto") return "Moto";
+  if (type === "enduro_test") return "Test";
   if (type === "main") return "Main Event";
   if (type === "lcq") return "LCQ";
   if (type === "practice") return "Practice";
   return type;
 }
 
-function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isNowUp?: boolean; isUpNext?: boolean }) {
+function ScheduleMotoCard({
+  moto,
+  isNowUp,
+  isUpNext,
+  raceStyle,
+}: {
+  moto: ScheduleMoto;
+  isNowUp?: boolean;
+  isUpNext?: boolean;
+  raceStyle?: string | null;
+}) {
   const [open, setOpen] = useState(false);
   const isLive = moto.status === "in_progress";
   const isDone = moto.status === "completed";
@@ -1505,7 +1591,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
         isLive
           ? "border-green-400/60 bg-green-500/5"
           : isUpNext
-          ? "border-primary/40 bg-primary/5"
+          ? "border-primary/40 bg-primary/15"
           : isDone
           ? "border-border bg-muted/20 opacity-50"
           : "border-border bg-card"
@@ -1523,7 +1609,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
             </span>
             {moto.type === "practice" ? (
               <span className="text-xs text-muted-foreground">
-                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-600 border border-sky-400/30 mr-1">Practice</span>
+                <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-400/30 mr-1">Practice</span>
                 {moto.raceClass ?? "All Classes"}
               </span>
             ) : moto.raceClass ? (
@@ -1541,12 +1627,12 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
               <PracticeCountdown startedAt={moto.startedAt} timeLimitMs={moto.timeLimitMs} variant="badge" />
             )}
             {(isLive || isNowUp) && (
-              <span className="flex items-center gap-1 text-xs font-bold text-green-700 bg-green-500/15 border border-green-400/50 rounded-full px-2 py-0.5">
+              <span className="flex items-center gap-1 text-xs font-bold text-[#22c55e] bg-green-500/15 border border-green-400/50 rounded-full px-2 py-0.5">
                 <Radio size={9} className={isLive ? "animate-pulse" : undefined} /> Now Up
               </span>
             )}
             {isUpNext && !isLive && !isNowUp && (
-              <span className="text-xs font-bold text-primary bg-primary/10 border border-primary/20 rounded-full px-2 py-0.5">
+              <span className="text-xs font-bold text-white bg-primary/20 border border-primary/50 rounded-full px-2 py-0.5">
                 Up Next
               </span>
             )}
@@ -1558,7 +1644,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
         </button>
 
         {open && (
-          <div className="border-t bg-background">
+          <div className="border-t bg-card">
             {moto.lineup.length > 0 ? (
               <>
                 <div className="px-4 pt-2 pb-1 text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground">
@@ -1600,7 +1686,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
     }`}>
       {/* Header */}
       <div className={`px-4 py-3 flex items-center justify-between gap-3 ${
-        isLive ? "bg-green-500 text-white" : isDone ? "bg-muted" : "bg-primary text-primary-foreground"
+        isLive ? "bg-green-600 text-white" : isDone ? "bg-muted" : "bg-primary text-primary-foreground"
       }`}>
         <div className="flex items-center gap-2 min-w-0 flex-wrap">
           {isLive && <Radio size={14} className="animate-pulse shrink-0" />}
@@ -1630,11 +1716,19 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
       {moto.type === "practice" ? (
         <>
           {/* Slot assignment or open practice */}
-          <div className="px-4 py-3 bg-background border-b space-y-3">
+          <div className="px-4 py-3 bg-card border-b space-y-3">
             {moto.familyGates.length > 0 ? (
               <div className="space-y-3">
                 {moto.familyGates.map(fg => {
                   const myEntry = (moto.practiceLeaderboard ?? []).find(e => e.isMe && e.riderId === fg.riderId);
+                  const eligibleLaps = (moto.practiceLaps ?? []).filter(l =>
+                    l.riderId === fg.riderId &&
+                    isLapEligible(l.lapNumber, raceStyle) &&
+                    (l.lapTimeMs ?? 0) > 0
+                  );
+                  const myBestLapMs = eligibleLaps.length > 0
+                    ? Math.min(...eligibleLaps.map(l => l.lapTimeMs!))
+                    : null;
                   return (
                     <div key={fg.riderId} className="flex items-center gap-3">
                       <div className="flex flex-col items-center justify-center w-14 h-14 rounded-xl bg-sky-500 text-white shrink-0">
@@ -1643,18 +1737,18 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
                         <span className="text-[8px] font-bold uppercase tracking-wider opacity-70 mt-0.5">Slot</span>
                       </div>
                       <div className="min-w-0 flex-1">
-                        <div className="text-sm font-bold text-primary leading-tight">{fg.riderName}</div>
+                        <div className="text-sm font-bold text-white leading-tight">{fg.riderName}</div>
                         <div className="text-xs text-muted-foreground mt-0.5">
                           {moto.raceClass ? <span className="font-medium text-foreground">{moto.raceClass} · </span> : null}
-                          Practice Session{moto.lineup.length > 0 ? ` · ${moto.lineup.length} riders` : ""}
+                          Practice Session{moto.lineup.length > 0 ? ` · ${plural(moto.lineup.length, "rider")}` : ""}
                         </div>
-                        {myEntry && myEntry.bestLapMs ? (
+                        {myEntry && myBestLapMs ? (
                           <div className="flex items-center gap-2 mt-1.5 flex-wrap">
                             <span className={`inline-flex items-center gap-1 text-xs font-bold px-1.5 py-0.5 rounded border ${positionBadge(myEntry.rank)}`}>
                               P{myEntry.rank}
                             </span>
                             <span className="text-xs font-mono text-muted-foreground">
-                              Best: <span className="font-bold text-foreground">{formatMs(myEntry.bestLapMs)}</span>
+                              Best: <span className="font-bold text-foreground">{formatMs(myBestLapMs)}</span>
                             </span>
                           </div>
                         ) : null}
@@ -1665,7 +1759,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
               </div>
             ) : (
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-sky-500/10 text-sky-600 border border-sky-400/30">Practice</span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-xs font-bold bg-sky-500/10 text-sky-400 border border-sky-400/30">Practice</span>
                 <span className="text-sm text-muted-foreground">Open to all checked-in riders</span>
                 {moto.scheduledTime && !isLive && (
                   <span className="flex items-center gap-1 text-xs text-muted-foreground font-mono ml-auto">
@@ -1684,22 +1778,28 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
           {/* My lap times */}
           {(moto.practiceLaps?.length ?? 0) > 0 && (() => {
             const laps = moto.practiceLaps!;
-            const bestMs = Math.min(...laps.map(l => l.lapTimeMs ?? Infinity));
+            const eligibleLaps = laps.filter(l =>
+              isLapEligible(l.lapNumber, raceStyle) && (l.lapTimeMs ?? 0) > 0
+            );
+            const bestMs = eligibleLaps.length > 0
+              ? Math.min(...eligibleLaps.map(l => l.lapTimeMs!))
+              : null;
             return (
-              <div className="px-4 py-3 bg-background border-b">
+              <div className="px-4 py-3 bg-card border-b">
                 <div className="text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground mb-2">Lap Times</div>
                 <div className="flex flex-wrap gap-2">
                   {laps.map((lap, i) => {
-                    const isPB = lap.lapTimeMs != null && lap.lapTimeMs === bestMs;
+                    const isPB = isLapEligible(lap.lapNumber, raceStyle) &&
+                      bestMs != null && lap.lapTimeMs === bestMs;
                     return (
                       <div key={i} className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs border ${
                         isPB
-                          ? "bg-yellow-400/10 border-yellow-400/30 text-yellow-700 dark:text-yellow-400 font-bold"
+                          ? "bg-yellow-400/10 border-yellow-400/30 text-[#F5B700] font-bold"
                           : "bg-muted/50 border-border text-muted-foreground"
                       }`}>
                         <span className="text-[10px] uppercase tracking-wide opacity-60">L{lap.lapNumber}</span>
                         <span className="font-mono">{formatMs(lap.lapTimeMs)}</span>
-                        {isPB && <span className="text-[9px] font-black uppercase text-yellow-600">PB</span>}
+                        {isPB && <span className="text-[9px] font-black uppercase text-[#F5B700]">PB</span>}
                       </div>
                     );
                   })}
@@ -1709,7 +1809,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
           })()}
         </>
       ) : (
-      <div className="px-4 py-3 bg-background border-b">
+      <div className="px-4 py-3 bg-card border-b">
         <div className="text-xs text-muted-foreground uppercase tracking-wider font-bold mb-2">
           {moto.familyGates.length === 1 ? "Gate Pick" : "Gate Picks"}
         </div>
@@ -1722,12 +1822,12 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
                 <span className="text-[9px] font-bold uppercase tracking-wider opacity-60 mt-0.5">Gate Pick</span>
               </div>
               <div>
-                <div className="text-sm font-bold text-primary leading-tight">{fg.riderName}</div>
+                <div className="text-sm font-bold text-white leading-tight">{fg.riderName}</div>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   {moto.raceClass && <span className="text-foreground font-medium">{moto.raceClass}</span>}
                   {moto.raceClass && " · "}
                   {motoTypeLabel(moto.type)}
-                  {moto.lapCount && <span> · {moto.lapCount} laps</span>}
+                  {moto.lapCount && <span> · {plural(moto.lapCount, "lap")}</span>}
                 </div>
                 <div className="text-xs text-muted-foreground mt-0.5">
                   {moto.lineup.length} rider{moto.lineup.length !== 1 ? "s" : ""} in moto
@@ -1743,21 +1843,21 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
       {moto.type === "practice" ? (
         <>
           {open && (moto.practiceLeaderboard?.length ?? 0) > 0 && (
-            <div className="bg-background">
+            <div className="bg-card">
               <div className="px-4 pt-3 pb-1 text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground">
                 Session Leaderboard
               </div>
               <div className="divide-y">
                 {(moto.practiceLeaderboard ?? []).map(entry => (
-                  <div key={`${entry.riderId}-${entry.rank}`} className={`flex items-center gap-3 px-4 py-2.5 ${entry.isMe ? "bg-primary/5" : ""}`}>
+                  <div key={`${entry.riderId}-${entry.rank}`} className={`flex items-center gap-3 px-4 py-2.5 ${entry.isMe ? "bg-primary/15" : ""}`}>
                     <span className={`w-8 h-8 rounded-full flex items-center justify-center font-heading font-bold text-xs shrink-0 border ${positionBadge(entry.rank)}`}>
                       {entry.rank}
                     </span>
-                    <span className={`flex-1 text-sm ${entry.isMe ? "font-bold text-primary" : "font-medium text-foreground"}`}>
+                    <span className={`flex-1 text-sm ${entry.isMe ? "font-bold text-white" : "font-medium text-foreground"}`}>
                       {entry.riderName}
-                      {entry.isMe && <span className="text-[10px] text-primary ml-1.5 font-normal opacity-70">You</span>}
+                      {entry.isMe && <span className="text-[10px] text-white ml-1.5 font-normal opacity-70">You</span>}
                     </span>
-                    <span className={`text-xs font-mono shrink-0 ${entry.isMe ? "text-primary font-bold" : "text-muted-foreground"}`}>
+                    <span className={`text-xs font-mono shrink-0 ${entry.isMe ? "text-white font-bold" : "text-muted-foreground"}`}>
                       {formatMs(entry.bestLapMs)}
                     </span>
                   </div>
@@ -1766,17 +1866,17 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
             </div>
           )}
           {open && (moto.practiceLeaderboard?.length ?? 0) === 0 && moto.lineup.length > 0 && (
-            <div className="bg-background">
+            <div className="bg-card">
               <div className="px-4 pt-3 pb-1 text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground">
                 Session Lineup
               </div>
               <div className="divide-y">
                 {moto.lineup.map(entry => (
-                  <div key={entry.gate} className={`flex items-center gap-3 px-4 py-2.5 ${entry.isFamilyMember ? "bg-primary/5" : ""}`}>
+                  <div key={entry.gate} className={`flex items-center gap-3 px-4 py-2.5 ${entry.isFamilyMember ? "bg-primary/15" : ""}`}>
                     <span className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0 ${
                       entry.isFamilyMember ? "bg-sky-500 text-white" : "bg-muted text-muted-foreground"
                     }`}>{entry.gate}</span>
-                    <span className={`flex-1 text-sm ${entry.isFamilyMember ? "font-bold text-primary" : "font-medium text-foreground"}`}>
+                    <span className={`flex-1 text-sm ${entry.isFamilyMember ? "font-bold text-white" : "font-medium text-foreground"}`}>
                       {entry.riderName}
                     </span>
                     {entry.bibNumber && (
@@ -1794,14 +1894,14 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
             >
               {(moto.practiceLeaderboard?.length ?? 0) > 0
                 ? `${moto.practiceLeaderboard!.length} riders · tap to see leaderboard`
-                : `${moto.lineup.length} riders · tap to expand`}
+                : `${plural(moto.lineup.length, "rider")} · tap to expand`}
             </button>
           )}
         </>
       ) : (
         <>
           {open && moto.lineup.length > 0 && (
-            <div className="bg-background">
+            <div className="bg-card">
               <div className="px-4 pt-3 pb-1 text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground">
                 Gate Pick
               </div>
@@ -1810,7 +1910,7 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
                   <div
                     key={entry.gate}
                     className={`flex items-center gap-3 px-4 py-2.5 ${
-                      entry.isFamilyMember ? "bg-primary/5" : ""
+                      entry.isFamilyMember ? "bg-primary/15" : ""
                     }`}
                   >
                     <span className={`w-8 h-8 rounded-full flex items-center justify-center font-heading font-bold text-sm shrink-0 ${
@@ -1822,14 +1922,14 @@ function ScheduleMotoCard({ moto, isNowUp, isUpNext }: { moto: ScheduleMoto; isN
                     </span>
                     <span className={`flex-1 text-sm ${
                       entry.isFamilyMember
-                        ? "font-bold text-primary"
+                        ? "font-bold text-white"
                         : "font-medium text-foreground"
                     }`}>
                       {entry.riderName}
                     </span>
                     {entry.bibNumber && (
                       <span className={`text-xs font-mono shrink-0 ${
-                        entry.isFamilyMember ? "text-primary font-bold" : "text-muted-foreground"
+                        entry.isFamilyMember ? "text-white font-bold" : "text-muted-foreground"
                       }`}>
                         #{entry.bibNumber}
                       </span>
@@ -1924,7 +2024,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
   const finished = sortedMotos.filter(m => m.status === "completed" || m.status === "cancelled");
 
   return (
-    <div className="rounded-2xl border-2 overflow-hidden shadow-sm">
+    <div className="rounded-2xl border border-border bg-card overflow-hidden">
       {/* Event header — prominent, clickable to collapse */}
       <button
         onClick={() => setCollapsed(v => !v)}
@@ -1951,7 +2051,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
             {event.eventDate && (
               <span className="flex items-center gap-1">
                 <Calendar size={12} />
-                {new Date(event.eventDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })}
+                {new Date(event.eventDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" })}
               </span>
             )}
             {(event.eventLocation || event.eventState) && (
@@ -1968,7 +2068,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                 <span key={r.riderId} className={`inline-flex items-center gap-1 text-xs rounded-full px-2.5 py-0.5 font-semibold border ${
                   isRaceDay
                     ? "bg-white/15 text-white border-white/25"
-                    : "bg-primary/10 text-primary border-primary/20"
+                    : "bg-primary/20 text-white border-primary/50"
                 }`}>
                   {r.riderName}{r.raceClass ? ` · ${r.raceClass}` : ""}
                 </span>
@@ -1985,7 +2085,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                 enduroStartTimes.length === 1 ? (
                   <>
                     <div className={`text-xs ${isRaceDay ? "text-white/60" : "text-muted-foreground"}`}>Test Start</div>
-                    <div className={`font-heading font-black text-xl leading-none ${isRaceDay ? "text-white" : "text-primary"}`}>
+                    <div className={`font-heading font-black text-xl leading-none text-white`}>
                       {fmtStartTime(enduroStartTimes[0].startTime)}
                     </div>
                   </>
@@ -1994,7 +2094,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                     {enduroStartTimes.map(cs => (
                       <div key={cs.raceClass} className="text-right">
                         <div className={`text-[10px] ${isRaceDay ? "text-white/60" : "text-muted-foreground"}`}>{cs.riderName.split(" ")[0]}</div>
-                        <div className={`font-heading font-black text-lg leading-none ${isRaceDay ? "text-white" : "text-primary"}`}>
+                        <div className={`font-heading font-black text-lg leading-none text-white`}>
                           {fmtStartTime(cs.startTime)}
                         </div>
                       </div>
@@ -2027,7 +2127,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                   </div>
                 ) : (
                   <>
-                    <div className={`font-heading font-black text-3xl leading-none text-right ${isRaceDay ? "text-white" : "text-primary"}`}>{racesUntilTurn}</div>
+                    <div className={`font-heading font-black text-3xl leading-none text-right text-white`}>{racesUntilTurn}</div>
                     <div className={`text-xs leading-tight text-right ${isRaceDay ? "text-white/60" : "text-muted-foreground"}`}>races away</div>
                   </>
                 )}
@@ -2035,7 +2135,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
             ) : (
               <>
                 <div className={`text-xs ${isRaceDay ? "text-white/60" : "text-muted-foreground"}`}>Your Races</div>
-                <div className={`font-heading font-black text-3xl ${isRaceDay ? "text-white" : "text-primary"}`}>{myMotos.length}</div>
+                <div className={`font-heading font-black text-3xl text-white`}>{myMotos.length}</div>
               </>
             )}
           </div>
@@ -2048,7 +2148,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
 
       {/* Motos — toggle bar + content */}
       {!collapsed && (
-        <div className="bg-background">
+        <div className="bg-card">
           {/* View toggle bar */}
           {sortedMotos.length > 0 && (
             <div className="flex items-center justify-between px-3 pt-3 pb-1 gap-2">
@@ -2061,7 +2161,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                   title="My schedule view"
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
                     !showRunOrder
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-primary text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -2073,7 +2173,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                   title="Full run order"
                   className={`flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-bold transition-colors ${
                     showRunOrder
-                      ? "bg-background text-foreground shadow-sm"
+                      ? "bg-primary text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -2109,7 +2209,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                           isLive
                             ? "bg-green-500/8 border-l-[3px] border-l-green-500"
                             : isMine && !isDone
-                            ? "bg-primary/5 border-l-[3px] border-l-primary"
+                            ? "bg-primary/15 border-l-[3px] border-l-primary"
                             : isDone
                             ? "opacity-50"
                             : isFirstScheduled
@@ -2120,13 +2220,13 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                         {/* Moto number circle */}
                         <div className={`w-7 h-7 rounded-full flex items-center justify-center font-heading font-bold text-sm shrink-0 ${
                           isLive
-                            ? "bg-green-500 text-white"
+                            ? "bg-green-600 text-white"
                             : isMine && !isDone
                             ? "bg-primary text-primary-foreground"
                             : isDone
                             ? "bg-muted text-muted-foreground"
                             : isFirstScheduled
-                            ? "bg-amber-500/20 text-amber-700 border border-amber-400/40"
+                            ? "bg-amber-500/20 text-[#f59e0b] border border-amber-400/40"
                             : "bg-muted/60 text-muted-foreground"
                         }`}>
                           {moto.motoNumber}
@@ -2145,17 +2245,17 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                               </span>
                             )}
                             {isMine && !isDone && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-primary shrink-0">
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-white shrink-0">
                                 {isNowUp ? "Now Up" : isUpNext ? "Up Next" : "Mine"}
                               </span>
                             )}
                             {isFirstScheduled && !isMine && (
-                              <span className="text-[10px] font-bold uppercase tracking-wider text-amber-600 shrink-0">Next</span>
+                              <span className="text-[10px] font-bold uppercase tracking-wider text-[#f59e0b] shrink-0">Next</span>
                             )}
                           </div>
                           {moto.type === "practice" ? (
                             <span className="text-xs text-muted-foreground">
-                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-600 border border-sky-400/30 mr-1">Practice</span>
+                              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-bold bg-sky-500/10 text-sky-400 border border-sky-400/30 mr-1">Practice</span>
                               {moto.raceClass ?? "All Classes"}
                             </span>
                           ) : moto.raceClass ? (
@@ -2169,7 +2269,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                         {/* Status */}
                         <div className="shrink-0">
                           {isLive ? (
-                            <span className="flex items-center gap-1 text-xs font-bold text-green-700 bg-green-500/15 border border-green-400/40 rounded-full px-2 py-0.5">
+                            <span className="flex items-center gap-1 text-xs font-bold text-[#22c55e] bg-green-500/15 border border-green-400/40 rounded-full px-2 py-0.5">
                               <Radio size={9} className="animate-pulse" /> Live
                             </span>
                           ) : isDone ? (
@@ -2195,6 +2295,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                   moto={moto}
                   isNowUp={moto.motoId === nowUpMotoId}
                   isUpNext={moto.motoId === upNextMotoId}
+                  raceStyle={event.raceStyle}
                 />
               ))}
               {finished.length > 0 && upcoming.length > 0 && (
@@ -2211,6 +2312,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
                   key={moto.motoId}
                   moto={moto}
                   isUpNext={false}
+                  raceStyle={event.raceStyle}
                 />
               ))}
             </div>
@@ -2223,15 +2325,31 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
 
 // ─── Main page ────────────────────────────────────────────────────────────────
 
-export default function RiderHistory() {
+/**
+ * A rider's races (the rider app's My Races screen). Used at /rider/portal/:riderId,
+ * and by /rider/races with `riderId` and a rider switcher when several riders are active.
+ */
+export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { riderId?: number; riderSwitcher?: ReactNode } = {}) {
   const [, params] = useRoute("/rider/portal/:riderId");
-  const riderId = parseInt(params?.riderId ?? "0", 10);
+  const riderId = riderIdProp ?? parseInt(params?.riderId ?? "0", 10);
   const searchStr = useSearch();
   const tabParam = new URLSearchParams(searchStr).get("tab");
-  const validTabs = ["today", "upcoming", "nearby", "races", "practice", "profile"] as const;
-  const initialTab = validTabs.includes(tabParam as any) ? (tabParam as typeof validTabs[number]) : "today";
+  const validTabs = ["today", "upcoming", "nearby", "season", "races", "stats", "practice", "profile"] as const;
+  const hasExplicitTab = validTabs.includes(tabParam as any);
+  const initialTab = hasExplicitTab ? (tabParam as typeof validTabs[number]) : "today";
   const [activeTab, setActiveTab] = useState<typeof validTabs[number]>(initialTab);
+  // Follow ?tab= changes while the page stays mounted (e.g. in-app deep links).
+  useEffect(() => {
+    if (hasExplicitTab) setActiveTab(tabParam as typeof validTabs[number]);
+  }, [tabParam]);
   const [practiceMode, setPracticeMode] = useState<"event" | "open">("event");
+  // A race picked in the Season tab opens (and scrolls to) in Race History.
+  const [focusRace, setFocusRace] = useState<string | null>(null);
+  useEffect(() => {
+    if (activeTab !== "races" || !focusRace) return;
+    const t = setTimeout(() => document.getElementById(`race-${focusRace}`)?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+    return () => clearTimeout(t);
+  }, [activeTab, focusRace]);
   const [practiceVenueFilter, setPracticeVenueFilter] = useState<string | null>(null);
   const [cancelModal, setCancelModal] = useState<{
     eventId: number;
@@ -2253,7 +2371,7 @@ export default function RiderHistory() {
       queryClient.invalidateQueries({ queryKey: ["rider-schedule", riderId] });
       setCancelModal(null);
     } catch (e) {
-      setCancelError((e as Error).message || "Failed to cancel registration");
+      setCancelError((e as Error).message || "Couldn't cancel registration");
     } finally {
       setCancelLoading(false);
     }
@@ -2280,8 +2398,9 @@ export default function RiderHistory() {
   } as any);
 
   const { data: scheduleData, isLoading: scheduleLoading } = useQuery<RiderScheduleResponse>({
-    queryKey: ["rider-schedule", riderId],
-    queryFn: () => riderApi.schedule(riderId),
+    // This profile's races only, not the whole account's (QA WEB-RID-X04).
+    queryKey: ["rider-schedule", riderId, "profile"],
+    queryFn: () => riderApi.schedule(riderId, { profileOnly: true }),
     enabled: !!riderId,
     refetchInterval: 15_000,
   } as any);
@@ -2309,11 +2428,13 @@ export default function RiderHistory() {
     (!e.eventDate || e.eventDate.substring(0, 10) !== _todayStr)
   );
 
-  // Auto-switch tab based on what the rider has scheduled
+  // Auto-switch tab based on what the rider has scheduled, unless the URL
+  // asked for a specific tab with ?tab=.
   const didAutoTab = useRef(false);
   useEffect(() => {
     if (!scheduleLoading && scheduleData && !didAutoTab.current) {
       didAutoTab.current = true;
+      if (hasExplicitTab) return;
       if (todayEvents.length > 0) {
         setActiveTab("today");
       } else if (upcomingEvents.length > 0) {
@@ -2330,7 +2451,9 @@ export default function RiderHistory() {
   const bestPosition = allFinishes.length > 0 ? Math.min(...allFinishes.map((m) => m.position)) : null;
 
   const totalPracticeLaps = filteredPracticeSessions.reduce((s, sess) => s + sess.lapCount, 0);
-  const allPracticeTimes = filteredPracticeSessions.flatMap(s => s.laps.filter(l => l.lapTimeMs !== null && l.lapTimeMs > 0).map(l => l.lapTimeMs!));
+  const allPracticeTimes = filteredPracticeSessions.flatMap(s => s.laps.filter(l =>
+    l.lapTimeMs !== null && l.lapTimeMs > 0
+  ).map(l => l.lapTimeMs!));
   const overallBestPracticeMs = allPracticeTimes.length > 0 ? Math.min(...allPracticeTimes) : null;
 
   const venueBestLapMs = new Map<string, number>();
@@ -2345,12 +2468,34 @@ export default function RiderHistory() {
   const allTracksBestMs = venueBestLapMs.size > 0 ? Math.min(...Array.from(venueBestLapMs.values())) : null;
 
   return (
-    <RiderLayout showBack backTo="/rider/portal" backLabel="My Profiles">
+    <RiderLayout
+      showBack={!riderSwitcher}
+      backTo="/rider/portal"
+      backLabel="My Profiles"
+      eyebrow="My Races"
+      title={rider ? `${rider.firstName} ${rider.lastName}` : undefined}
+      subtitle={rider ? (
+        <span className="block">
+          {(rider.bibNumber || rider.dateOfBirth) && (
+            <span className="flex items-center gap-x-5 gap-y-1 flex-wrap text-[15px]">
+              {rider.bibNumber && (
+                <span className="flex items-center gap-1.5"><Hash size={15} className="text-white/70" /> #{rider.bibNumber}</span>
+              )}
+              {rider.dateOfBirth && (
+                <span className="flex items-center gap-1.5"><Calendar size={15} className="text-white/70" /> Born {rider.dateOfBirth}</span>
+              )}
+            </span>
+          )}
+          <TimingNumbers riderId={rider.id} rmTrackr={rider.myLapsTransponderNumber ?? null} rfid={rider.rfidNumber ?? null} />
+        </span>
+      ) : undefined}
+    >
+      {riderSwitcher && <div className="mb-5">{riderSwitcher}</div>}
       {isLoading ? (
         <div className="space-y-4">
-          <div className="h-24 bg-muted animate-pulse rounded-xl" />
+          <div className="h-24 bg-muted skeleton-shimmer rounded-xl" />
           {[1, 2, 3].map((i) => (
-            <div key={i} className="h-40 bg-muted animate-pulse rounded-xl" />
+            <div key={i} className="h-40 bg-muted skeleton-shimmer rounded-xl" />
           ))}
         </div>
       ) : error ? (
@@ -2362,189 +2507,94 @@ export default function RiderHistory() {
         </Card>
       ) : rider ? (
         <div className="space-y-6">
-          {/* Rider header */}
-          <div className="flex items-start gap-4">
-            <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center flex-shrink-0">
-              <User size={24} className="text-primary" />
-            </div>
-            <div className="flex-1">
-              <h1 className="font-heading font-bold text-3xl uppercase tracking-tight">
-                {rider.firstName} {rider.lastName}
-              </h1>
-              <div className="flex items-center gap-3 mt-1 flex-wrap">
-                {rider.bibNumber && (
-                  <span className="flex items-center gap-1 text-muted-foreground text-sm">
-                    <Hash size={13} /> #{rider.bibNumber}
-                  </span>
-                )}
-                {rider.dateOfBirth && (
-                  <span className="flex items-center gap-1 text-muted-foreground text-sm">
-                    <Calendar size={13} /> Born {rider.dateOfBirth}
-                  </span>
-                )}
+          {/* Next race, recent form and one trend (same as the rider app's Home) */}
+          <div className="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
+            <NextRaceHero
+              events={scheduleData?.events ?? []}
+              onOpen={ev => setActiveTab(ev.status === "race_day" ? "today" : "upcoming")}
+              onFind={() => setActiveTab("nearby")}
+            />
+            {history.length > 0 && (
+              <div className="space-y-4">
+                <RecentForm history={history} onOpen={ev => { setFocusRace(`${ev.eventId}-${ev.raceClass}`); setActiveTab("races"); }} />
+                <FormTrend history={history} />
               </div>
-              <RfidEditor riderId={rider.id} currentRfid={rider.rfidNumber ?? null} />
-            </div>
+            )}
           </div>
 
-          {/* Summary stats */}
-          <div className="grid grid-cols-3 gap-3">
-            <Card>
-              <CardContent className="p-4 text-center">
-                <div className="flex items-center justify-center gap-1 text-muted-foreground text-xs mb-1.5">
-                  <Calendar size={11} /> Events Raced
-                </div>
-                <div className="font-heading font-bold text-3xl">{eventsRaced}</div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <div className="flex items-center justify-center gap-1 text-muted-foreground text-xs mb-1.5">
-                  <Trophy size={11} /> Best Finish
-                </div>
-                <div className="font-heading font-bold text-3xl">
-                  {bestPosition ? `P${bestPosition}` : "—"}
-                </div>
-              </CardContent>
-            </Card>
-            <Card>
-              <CardContent className="p-4 text-center">
-                <div className="flex items-center justify-center gap-1 text-muted-foreground text-xs mb-1.5">
-                  <Star size={11} /> Total Points
-                </div>
-                <div className="font-heading font-bold text-3xl text-primary">{totalPoints}</div>
-              </CardContent>
-            </Card>
+          {/* Stat tiles (the app's My Racing header: Events, Points, Best Finish) */}
+          <div className="grid grid-cols-3 gap-2.5 sm:gap-4">
+            <StatTile value={eventsRaced} label="Events" onClick={() => setActiveTab("races")} />
+            <StatTile value={totalPoints} label="Points" onClick={() => setActiveTab("season")} />
+            <StatTile value={bestPosition ? `P${bestPosition}` : "—"} position={bestPosition} label="Best Finish" onClick={() => setActiveTab("stats")} />
           </div>
 
           {/* Track records */}
           {venueBestLapMs.size > 0 && (
-            <Card>
-              <CardContent className="px-4 py-3">
-                <div className="flex items-center gap-2 mb-3 text-xs font-heading font-bold uppercase tracking-wider text-muted-foreground">
-                  <MapPin size={11} /> Track Records
-                </div>
-                <div className="space-y-1.5">
-                  {Array.from(venueBestLapMs.entries())
-                    .sort((a, b) => a[0].localeCompare(b[0]))
-                    .map(([venue, bestMs]) => (
-                      <div key={venue} className="flex items-center justify-between gap-3">
-                        <span className="text-sm text-foreground truncate">{venue}</span>
-                        <span className="font-mono text-sm font-medium text-primary shrink-0">{formatMs(bestMs)}</span>
-                      </div>
-                    ))}
-                </div>
-              </CardContent>
-            </Card>
+            <div className="rounded-2xl border border-border bg-card px-4 py-3">
+              <div className="flex items-center gap-2 mb-3 text-[15px] font-heading font-extrabold uppercase tracking-[0.5px] text-foreground">
+                <MapPin size={15} className="text-muted-foreground" /> Track Records
+              </div>
+              <div className="space-y-1.5">
+                {Array.from(venueBestLapMs.entries())
+                  .sort((a, b) => a[0].localeCompare(b[0]))
+                  .map(([venue, bestMs]) => (
+                    <div key={venue} className="flex items-center justify-between gap-3">
+                      <span className="text-sm text-foreground truncate">{venue}</span>
+                      <span className="font-mono text-sm font-bold text-white shrink-0">{formatMs(bestMs)}</span>
+                    </div>
+                  ))}
+              </div>
+            </div>
           )}
 
-          {/* Tab switcher */}
-          <div className="flex gap-1 border-b border-border overflow-x-auto">
-            {/* Today tab */}
-            {(() => {
-              const hasLive = todayEvents.some(e => e.motos.some(m => m.status === "in_progress"));
-              return (
-                <button
-                  onClick={() => setActiveTab("today")}
-                  className={`flex items-center gap-2 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider transition-colors border-b-2 -mb-px shrink-0 ${
-                    activeTab === "today"
-                      ? "border-primary text-primary"
-                      : "border-transparent text-muted-foreground hover:text-foreground"
-                  }`}
-                >
-                  {hasLive ? <Radio size={14} className="animate-pulse text-green-500" /> : <Flag size={14} />}
-                  Today
-                  {todayEvents.length > 0 && (
-                    <span className={`text-xs rounded-full px-1.5 py-0.5 font-mono ${
-                      activeTab === "today"
-                        ? hasLive ? "bg-green-500/10 text-green-600" : "bg-primary/10 text-primary"
-                        : "bg-muted text-muted-foreground"
-                    }`}>
-                      {todayEvents.length}
-                    </span>
-                  )}
-                </button>
-              );
-            })()}
-            {/* Upcoming tab */}
-            <button
-              onClick={() => setActiveTab("upcoming")}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider transition-colors border-b-2 -mb-px shrink-0 ${
-                activeTab === "upcoming"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Calendar size={14} />
-              Upcoming
-              {upcomingEvents.length > 0 && (
-                <span className={`text-xs rounded-full px-1.5 py-0.5 font-mono ${
-                  activeTab === "upcoming" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                }`}>
-                  {upcomingEvents.length}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => setActiveTab("nearby")}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider transition-colors border-b-2 -mb-px shrink-0 ${
-                activeTab === "nearby"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <MapPin size={14} />
-              Near Me
-            </button>
-            <button
-              onClick={() => setActiveTab("races")}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider transition-colors border-b-2 -mb-px shrink-0 ${
-                activeTab === "races"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Trophy size={14} />
-              Race History
-              {eventsRaced > 0 && (
-                <span className={`text-xs rounded-full px-1.5 py-0.5 font-mono ${
-                  activeTab === "races" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                }`}>
-                  {eventsRaced}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => setActiveTab("practice")}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider transition-colors border-b-2 -mb-px shrink-0 ${
-                activeTab === "practice"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Timer size={14} />
-              Practice
-              {practiceSessions.length > 0 && (
-                <span className={`text-xs rounded-full px-1.5 py-0.5 font-mono ${
-                  activeTab === "practice" ? "bg-primary/10 text-primary" : "bg-muted text-muted-foreground"
-                }`}>
-                  {practiceSessions.length}
-                </span>
-              )}
-            </button>
-            <button
-              onClick={() => setActiveTab("profile")}
-              className={`flex items-center gap-2 px-4 py-2.5 text-sm font-heading font-bold uppercase tracking-wider transition-colors border-b-2 -mb-px shrink-0 ${
-                activeTab === "profile"
-                  ? "border-primary text-primary"
-                  : "border-transparent text-muted-foreground hover:text-foreground"
-              }`}
-            >
-              <Settings size={14} />
-              Profile
-            </button>
-          </div>
-
+          {/* Filter tab bar (the app's segmented pills: red fill on the active tab) */}
+          {(() => {
+            const hasLive = todayEvents.some(e => e.motos.some(m => m.status === "in_progress"));
+            const tabs: { key: typeof validTabs[number]; label: string; Icon: typeof Flag; count?: number; live?: boolean }[] = [
+              { key: "today", label: "Today", Icon: hasLive ? Radio : Zap, count: todayEvents.length, live: hasLive },
+              { key: "upcoming", label: "Upcoming", Icon: Calendar, count: upcomingEvents.length },
+              { key: "nearby", label: "Near Me", Icon: MapPin },
+              { key: "season", label: "Season", Icon: TrendingUp },
+              { key: "races", label: "History", Icon: Award, count: eventsRaced },
+              { key: "stats", label: "Stats", Icon: BarChart3 },
+              { key: "practice", label: "Practice", Icon: Timer, count: practiceSessions.length },
+              { key: "profile", label: "Profile", Icon: Settings },
+            ];
+            return (
+              <div role="tablist" aria-label="My races" className="flex gap-1.5 p-2 rounded-xl border border-border bg-card overflow-x-auto hide-scrollbar">
+                {tabs.map(({ key, label, Icon, count, live }) => {
+                  const on = activeTab === key;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      role="tab"
+                      aria-selected={on}
+                      onClick={() => setActiveTab(key)}
+                      className={`flex-1 min-w-[76px] flex flex-col items-center justify-center gap-0.5 px-2 min-h-[48px] rounded-lg border text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.5px] whitespace-nowrap transition-colors shrink-0 ${
+                        on
+                          ? "bg-primary border-primary text-white"
+                          : "bg-muted border-border text-muted-foreground hover:text-white hover:bg-[#383838]"
+                      }`}
+                    >
+                      <span className="flex items-center gap-1.5">
+                        <Icon size={14} className={live ? `animate-pulse ${on ? "text-white" : "text-[#22c55e]"}` : undefined} />
+                        {!!count && count > 0 && (
+                          <span className={`text-[11px] leading-none rounded-full px-1.5 py-0.5 font-bold ${
+                            live ? "bg-[#22c55e] text-[#161616]" : on ? "bg-white/25 text-white" : "bg-[#3A3A3A] text-white"
+                          }`}>
+                            {count}
+                          </span>
+                        )}
+                      </span>
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            );
+          })()}
           {/* Near Me tab */}
           {activeTab === "nearby" && <NearMeTab riderEmail={rider?.email} />}
 
@@ -2553,17 +2603,17 @@ export default function RiderHistory() {
             <div>
               {scheduleLoading ? (
                 <div className="space-y-4">
-                  {[1, 2].map(i => <div key={i} className="h-40 bg-muted animate-pulse rounded-xl" />)}
+                  {[1, 2].map(i => <div key={i} className="h-40 bg-muted skeleton-shimmer rounded-xl" />)}
                 </div>
               ) : todayEvents.length === 0 ? (
                 <Card>
                   <CardContent className="p-12 text-center">
                     <Flag size={40} className="mx-auto text-muted-foreground/30 mb-3" />
-                    <h3 className="font-heading font-bold text-lg uppercase mb-1">No Events Today</h3>
+                    <h3 className="font-heading font-extrabold text-lg uppercase mb-1">No racing today</h3>
                     <p className="text-muted-foreground text-sm">
-                      You don't have any races scheduled for today.
+                      Nothing on the gate today.
                       {upcomingEvents.length > 0 && (
-                        <> Check the <button onClick={() => setActiveTab("upcoming")} className="text-primary underline underline-offset-2">Upcoming</button> tab for future events.</>
+                        <> Check the <button onClick={() => setActiveTab("upcoming")} className="text-white underline underline-offset-2">Upcoming</button> tab for future events.</>
                       )}
                     </p>
                   </CardContent>
@@ -2583,24 +2633,29 @@ export default function RiderHistory() {
             <div>
               {scheduleLoading ? (
                 <div className="space-y-4">
-                  {[1, 2].map(i => <div key={i} className="h-40 bg-muted animate-pulse rounded-xl" />)}
+                  {[1, 2].map(i => <div key={i} className="h-40 bg-muted skeleton-shimmer rounded-xl" />)}
                 </div>
               ) : upcomingEvents.length === 0 ? (
                 <Card>
                   <CardContent className="p-12 text-center">
                     <Calendar size={40} className="mx-auto text-muted-foreground/30 mb-3" />
-                    <h3 className="font-heading font-bold text-lg uppercase mb-1">No Upcoming Events</h3>
+                    <h3 className="font-heading font-extrabold text-lg uppercase mb-1">Calendar's wide open</h3>
                     <p className="text-muted-foreground text-sm">
-                      You're not registered for any future events yet.
+                      You're not entered in any upcoming races. Find one near you and get registered.
                     </p>
+                    <Button className="mt-4 font-heading uppercase tracking-wider gap-2" onClick={() => setActiveTab("nearby")}>
+                      <MapPin size={14} /> Find a race near me
+                    </Button>
                   </CardContent>
                 </Card>
               ) : (
                 <div className="space-y-4">
                   {upcomingEvents.map(event => (
-                    <div key={event.eventId} className="rounded-2xl border-2 overflow-hidden shadow-sm">
-                      <div className="p-5 bg-muted">
+                    <div key={event.eventId} className="relative rounded-2xl border border-border bg-card overflow-hidden">
+                      <span aria-hidden className="absolute left-0 inset-y-0 w-1 bg-primary" />
+                      <div className="p-5 pl-6">
                         <div className="flex items-start justify-between gap-4">
+                          <DateBlock iso={event.eventDate} />
                           <div className="flex-1 min-w-0">
                             <h3 className="font-heading font-black text-xl uppercase tracking-tight leading-none">
                               {event.eventName}
@@ -2609,7 +2664,7 @@ export default function RiderHistory() {
                               {event.eventDate && (
                                 <span className="flex items-center gap-1">
                                   <Calendar size={13} />
-                                  {new Date(event.eventDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" })}
+                                  {new Date(event.eventDate).toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric", timeZone: "UTC" })}
                                 </span>
                               )}
                               {(event.eventLocation || event.eventState) && (
@@ -2623,7 +2678,7 @@ export default function RiderHistory() {
                             {event.registrations.length > 0 && (
                               <div className="flex flex-wrap gap-1.5 mt-2.5">
                                 {event.registrations.map(r => (
-                                  <span key={r.riderId} className="inline-flex items-center gap-1 text-xs bg-primary/10 text-primary border border-primary/20 rounded-full px-2.5 py-0.5 font-semibold">
+                                  <span key={r.riderId} className="inline-flex items-center gap-1 text-xs bg-primary/20 text-white border border-primary/50 rounded-full px-2.5 py-0.5 font-semibold">
                                     {r.riderName}{r.raceClass ? ` · ${r.raceClass}` : ""}
                                   </span>
                                 ))}
@@ -2635,7 +2690,7 @@ export default function RiderHistory() {
                               const days = Math.ceil((new Date(event.eventDate).getTime() - Date.now()) / 86_400_000);
                               return days > 0 ? (
                                 <>
-                                  <div className="font-heading font-black text-3xl text-primary leading-none">{days}</div>
+                                  <div className="font-heading font-black text-3xl text-white leading-none">{days}</div>
                                   <div className="text-xs text-muted-foreground">day{days !== 1 ? "s" : ""} away</div>
                                 </>
                               ) : null;
@@ -2644,16 +2699,16 @@ export default function RiderHistory() {
                         </div>
                       </div>
                       {event.motos.length > 0 ? (
-                        <div className="px-5 py-3 bg-background border-t text-sm text-muted-foreground">
+                        <div className="px-5 py-3 bg-card border-t text-sm text-muted-foreground">
                           {event.motos.length} race{event.motos.length !== 1 ? "s" : ""} scheduled — full lineup available on race day
                         </div>
                       ) : (
-                        <div className="px-5 py-3 bg-background border-t text-sm text-muted-foreground">
+                        <div className="px-5 py-3 bg-card border-t text-sm text-muted-foreground">
                           Race schedule not posted yet — check back closer to race day
                         </div>
                       )}
                       {event.status === "registration_open" && event.registrations.length > 0 && (
-                        <div className="px-5 py-3 bg-background border-t flex justify-end">
+                        <div className="px-5 py-3 bg-card border-t flex justify-end">
                           <Button
                             variant="destructive"
                             size="sm"
@@ -2678,6 +2733,15 @@ export default function RiderHistory() {
             </div>
           )}
 
+          {/* Season tab */}
+          {activeTab === "season" && (
+            <SeasonPanel
+              riderId={riderId}
+              history={history}
+              onOpenEvent={ev => { setFocusRace(`${ev.eventId}-${ev.raceClass}`); setActiveTab("races"); }}
+            />
+          )}
+
           {/* Race History tab */}
           {activeTab === "races" && (
             <div>
@@ -2685,18 +2749,31 @@ export default function RiderHistory() {
                 <Card>
                   <CardContent className="p-12 text-center">
                     <Flag size={40} className="mx-auto text-muted-foreground/30 mb-3" />
-                    <p className="text-muted-foreground text-sm">No race results yet</p>
+                    <h3 className="font-heading font-extrabold text-lg uppercase mb-1">Your story starts here</h3>
+                    <p className="text-muted-foreground text-sm">Results from every race you run land here: finishes, laps and points.</p>
                   </CardContent>
                 </Card>
               ) : (
-                <div className="space-y-3">
-                  {history.map((event) => (
-                    <EventCard key={event.eventId} event={event} />
-                  ))}
+                <div className="space-y-6">
+                  {history.map((event, i) => {
+                    const key = `${event.eventId}-${event.raceClass}`;
+                    return (
+                    <div key={`${key}-${focusRace === key ? "focus" : ""}`} id={`race-${key}`} className="scroll-mt-4">
+                    <RaceReportCard
+                      event={event}
+                      defaultOpen={focusRace ? focusRace === key : i === 0}
+                      renderMotoTable={moto => <MotoRow moto={moto} raceStyle={event.raceStyle} defaultLapsOpen />}
+                    />
+                    </div>
+                    );
+                  })}
                 </div>
               )}
             </div>
           )}
+
+          {/* Stats tab (career stats, same as the app) */}
+          {activeTab === "stats" && <CareerStatsPanel riderId={riderId} />}
 
           {/* Practice tab */}
           {activeTab === "practice" && (
@@ -2707,7 +2784,7 @@ export default function RiderHistory() {
                   onClick={() => setPracticeMode("event")}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
                     practiceMode === "event"
-                      ? "bg-background text-primary shadow-sm"
+                      ? "bg-primary text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -2718,7 +2795,7 @@ export default function RiderHistory() {
                   onClick={() => setPracticeMode("open")}
                   className={`flex-1 flex items-center justify-center gap-1.5 py-2 rounded-md text-xs font-heading font-bold uppercase tracking-wider transition-colors ${
                     practiceMode === "open"
-                      ? "bg-background text-primary shadow-sm"
+                      ? "bg-primary text-white shadow-sm"
                       : "text-muted-foreground hover:text-foreground"
                   }`}
                 >
@@ -2741,7 +2818,7 @@ export default function RiderHistory() {
                 practiceLoading ? (
                   <div className="space-y-3">
                     {[1, 2].map(i => (
-                      <div key={i} className="h-24 bg-muted animate-pulse rounded-xl" />
+                      <div key={i} className="h-24 bg-muted skeleton-shimmer rounded-xl" />
                     ))}
                   </div>
                 ) : practiceSessions.length === 0 ? (
@@ -2821,12 +2898,23 @@ export default function RiderHistory() {
                           <div className="flex items-center justify-center gap-1 text-muted-foreground text-xs mb-1.5">
                             <Clock size={11} /> Best Lap
                           </div>
-                          <div className="font-heading font-bold text-xl text-primary font-mono">
+                          <div className="font-heading font-bold text-xl text-white font-mono">
                             {formatMs(overallBestPracticeMs)}
                           </div>
                         </CardContent>
                       </Card>
                     </div>
+
+                    {/* Best and average lap per session at each track shown (same as the app's Train tab) */}
+                    {Array.from(new Set(filteredPracticeSessions.map(s => s.venueName).filter((v): v is string => v != null))).map(venue => (
+                      <TrackProgressChart
+                        key={venue}
+                        trackLabel={venue}
+                        sessions={filteredPracticeSessions.filter(s => s.venueName === venue).map(s => ({
+                          key: String(s.sessionId), label: s.sessionName, startedAt: s.startedAt, myLaps: s.laps,
+                        }))}
+                      />
+                    ))}
 
                     {filteredPracticeSessions.length === 0 ? (
                       <Card>
@@ -2837,17 +2925,23 @@ export default function RiderHistory() {
                       </Card>
                     ) : (
                       [...filteredPracticeSessions].sort((a, b) => {
-                        if (a.bestLapMs == null && b.bestLapMs == null) return 0;
-                        if (a.bestLapMs == null) return 1;
-                        if (b.bestLapMs == null) return -1;
-                        return a.bestLapMs - b.bestLapMs;
+                        const aEligible = a.laps.filter(l => l.lapTimeMs != null && l.lapTimeMs > 0);
+                        const bEligible = b.laps.filter(l => l.lapTimeMs != null && l.lapTimeMs > 0);
+                        const aBest = aEligible.length > 0 ? Math.min(...aEligible.map(l => l.lapTimeMs!)) : null;
+                        const bBest = bEligible.length > 0 ? Math.min(...bEligible.map(l => l.lapTimeMs!)) : null;
+                        if (aBest == null && bBest == null) return 0;
+                        if (aBest == null) return 1;
+                        if (bBest == null) return -1;
+                        return aBest - bBest;
                       }).map((session) => {
                         // Best lap at this venue from all OTHER sessions (the personal record to beat)
                         const venueBestBeforeSessionMs = session.venueName
                           ? (() => {
                               const otherLaps = practiceSessions
                                 .filter(s => s.sessionId !== session.sessionId && s.venueName === session.venueName)
-                                .flatMap(s => s.laps.filter(l => l.lapTimeMs != null && l.lapTimeMs > 0).map(l => l.lapTimeMs!));
+                                .flatMap(s => s.laps.filter(l =>
+                                  l.lapTimeMs != null && l.lapTimeMs > 0
+                                ).map(l => l.lapTimeMs!));
                               return otherLaps.length > 0 ? Math.min(...otherLaps) : null;
                             })()
                           : null;
@@ -2869,8 +2963,11 @@ export default function RiderHistory() {
           {/* Profile tab */}
           {activeTab === "profile" && (
             <>
+              <RacerProfileSettings riderId={rider.id} />
+              <ProfileManagers riderId={rider.id} />
               <ProfileEditor rider={rider} />
               <GarageCard riderId={rider.id} />
+              <RiderTranspondersCard riderId={rider.id} />
             </>
           )}
         </div>
@@ -2893,7 +2990,7 @@ export default function RiderHistory() {
                   <label
                     key={r.id}
                     className={`flex items-center gap-3 rounded-lg border-2 px-4 py-3 cursor-pointer transition-colors ${
-                      checked ? "border-destructive bg-destructive/5" : "border-border bg-background hover:border-border/80"
+                      checked ? "border-destructive bg-destructive/5" : "border-border bg-card hover:border-border/80"
                     }`}
                   >
                     <Checkbox

@@ -1,8 +1,12 @@
 import { Switch, Route, Redirect, useRoute, useLocation } from "wouter";
+import { StatusPanel } from "@/components/StatusPanel";
+import { useAuth } from "@/contexts/AuthContext";
+import { Button } from "@/components/ui/button";
 import { Link } from "wouter";
-import { Component, type ReactNode } from "react";
+import { Component, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useGetEvent } from "@workspace/api-client-react";
-import { ChevronLeft, Users, CheckCircle, Flag, FileText, Settings, Activity, CalendarDays, AlertTriangle, Radio, XCircle } from "lucide-react";
+import { ChevronLeft, Users, CheckCircle, Flag, FileText, Settings, Activity, CalendarDays, AlertTriangle, Radio, XCircle, Route as RouteIcon, ChevronDown } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 class PageErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
   constructor(props: { children: ReactNode }) {
@@ -43,12 +47,18 @@ import EventDetail from "./EventDetail";
 import Registrations from "./Registrations";
 import Checkin from "./Checkin";
 import EventSchedule from "./EventSchedule";
+import CourseMap from "./CourseMap";
 import Motos from "./Motos";
-import EnterResults from "./EnterResults";
 import Report from "./Report";
 import TransponderRentals from "./TransponderRentals";
 import Cancellations from "./Cancellations";
 import { useListEventCancellations } from "@workspace/api-client-react";
+import { PageSkeleton } from "@/components/PageSkeleton";
+
+function ResultsRedirect() {
+  const [, params] = useRoute("/events/:eventId/results");
+  return <Redirect to={`/events/${params?.eventId ?? ""}/motos`} />;
+}
 
 function PracticeRedirect() {
   const [, params] = useRoute("/events/:eventId/practice");
@@ -60,12 +70,49 @@ export default function EventLayout() {
   const [location] = useLocation();
   const eventId = parseInt(params?.eventId || "0");
   
-  const { data: event, isLoading } = useGetEvent(eventId, { query: { enabled: !!eventId } as any });
+  const { data: event, isLoading, error: eventError, refetch: refetchEvent, isFetching: eventFetching } = useGetEvent(eventId, { query: { enabled: !!eventId } as any });
   const { data: cancellationsData } = useListEventCancellations(eventId, { query: { enabled: !!eventId } as any });
   const unverifiedCount = cancellationsData?.unverifiedCount ?? 0;
+  const tabRow = useRef<HTMLDivElement>(null);
+  const tabBar = useSlidingTabBar(tabRow, location, !!event);
+  const { user } = useAuth();
 
-  if (isLoading) return <div className="p-8">Loading event...</div>;
-  if (!event) return <div className="p-8">Event not found</div>;
+  if (isLoading) return <PageSkeleton />;
+  if (!event) {
+    const missing = !eventError || (eventError as { status?: number }).status === 404;
+    return (
+      <StatusPanel
+        role="alert"
+        title={missing ? "We can't find this event" : "Couldn't load this event"}
+        actions={<>
+          {!missing && (
+            <Button disabled={eventFetching} onClick={() => { void refetchEvent(); }}>{eventFetching ? "Trying…" : "Try again"}</Button>
+          )}
+          <Link href="/events"><Button variant={missing ? "default" : "outline"} className="w-full sm:w-auto">All events</Button></Link>
+        </>}
+      >
+        {missing ? "It may have been deleted, or it belongs to another club." : "Check your connection and try again."}
+      </StatusPanel>
+    );
+  }
+
+  // The public event record loads for anyone; the organizer pages are only for
+  // the club that runs the event (the server refuses other clubs' changes too).
+  const otherClub = user?.role !== "super_admin" && user?.clubId != null && event.clubId != null && event.clubId !== user.clubId;
+  if (otherClub) {
+    return (
+      <StatusPanel
+        role="alert"
+        title="This event belongs to another club"
+        actions={<>
+          <Link href={`/results/${eventId}`}><Button variant="outline" className="w-full sm:w-auto">See its public page</Button></Link>
+          <Link href="/events"><Button className="w-full sm:w-auto">Your events</Button></Link>
+        </>}
+      >
+        Only that club's organizers and staff can manage it.
+      </StatusPanel>
+    );
+  }
 
   const basePath = `/events/${eventId}`;
 
@@ -79,24 +126,42 @@ export default function EventLayout() {
           <h1 className="text-2xl md:text-3xl font-heading font-bold uppercase tracking-tight text-white">
             {event.name}
           </h1>
-          <span className="bg-primary/20 text-primary border border-primary/30 px-3 py-1 rounded text-xs font-bold uppercase tracking-wider">
+          <span className="bg-primary text-white border border-primary px-3 py-1 rounded text-xs font-bold uppercase tracking-wider">
             {event.status.replace('_', ' ')}
           </span>
         </div>
         
         {/* Horizontal Sub-nav */}
-        <div className="flex gap-1 overflow-x-auto mt-6">
+        {/* Compact so every tab fits; wraps rather than scrolling on narrow screens.
+            Hick's law: everyday tabs first, in race-day order; occasional pages under More.
+            Cancellations stays out front because its badge flags work to do. */}
+        <div ref={tabRow} className="relative flex flex-wrap gap-x-0.5 gap-y-1 mt-5">
           <NavLink href={`${basePath}`} exact icon={<Settings size={16} />}>Overview</NavLink>
           <NavLink href={`${basePath}/registrations`} icon={<Users size={16} />}>Registrations</NavLink>
           <NavLink href={`${basePath}/checkin`} icon={<CheckCircle size={16} />}>Check-In</NavLink>
+          {/* Same order for every race type, in setup order: the course and schedule are
+              set up before racing runs on Race Day Management. */}
+          <NavLink href={`${basePath}/course`} icon={<RouteIcon size={16} />}>Course Map</NavLink>
           <NavLink href={`${basePath}/schedule`} icon={<CalendarDays size={16} />}>Schedule</NavLink>
           <NavLink href={`${basePath}/motos`} icon={<Flag size={16} />}>Race Day Management</NavLink>
-          <NavLink href={`${basePath}/results`} icon={<Activity size={16} />}>Enter Results</NavLink>
-          <NavLink href={`${basePath}/report`} icon={<FileText size={16} />}>Report</NavLink>
           <NavLink href={`${basePath}/cancellations`} icon={<XCircle size={16} />} badge={unverifiedCount > 0 ? unverifiedCount : undefined}>Cancellations</NavLink>
-          {(event as any).transponderRentalEnabled && (
-            <NavLink href={`${basePath}/transponder-rentals`} icon={<Radio size={16} />}>Transponder Rentals</NavLink>
-          )}
+          <MoreTabs items={[
+            { href: `${basePath}/report`, icon: <FileText size={14} />, label: "Report" },
+            ...((event as any).transponderRentalEnabled
+              ? [{ href: `${basePath}/transponder-rentals`, icon: <Radio size={14} />, label: "Transponder Rentals" }]
+              : []),
+          ]} />
+          {/* One red underline that glides to the open tab (it wraps rows on narrow screens). */}
+          <span
+            aria-hidden
+            className="pointer-events-none absolute left-0 top-0 h-0.5 bg-primary motion-reduce:transition-none"
+            style={{
+              width: tabBar.pos?.w ?? 0,
+              transform: `translate(${tabBar.pos?.x ?? 0}px, ${tabBar.pos?.y ?? 0}px)`,
+              opacity: tabBar.pos ? 1 : 0,
+              transition: tabBar.animate ? "transform 260ms var(--ease-in-out), width 260ms var(--ease-in-out)" : "none",
+            }}
+          />
         </div>
       </div>
       
@@ -108,11 +173,17 @@ export default function EventLayout() {
             <Route path="/events/:eventId/checkin" component={Checkin} />
             <Route path="/events/:eventId/schedule" component={EventSchedule} />
             <Route path="/events/:eventId/practice" component={PracticeRedirect} />
+            <Route path="/events/:eventId/course" component={CourseMap} />
             <Route path="/events/:eventId/motos" component={Motos} />
-            <Route path="/events/:eventId/results" component={EnterResults} />
+            {/* Results are reviewed and finalized on Race Day Management now. */}
+            <Route path="/events/:eventId/results" component={ResultsRedirect} />
             <Route path="/events/:eventId/report" component={Report} />
             <Route path="/events/:eventId/cancellations" component={Cancellations} />
             <Route path="/events/:eventId/transponder-rentals" component={TransponderRentals} />
+            {/* Unknown event sub-route: send back to the event overview instead of a blank pane. */}
+            <Route>
+              <Redirect to={basePath} replace />
+            </Route>
           </Switch>
         </PageErrorBoundary>
       </div>
@@ -127,11 +198,9 @@ function NavLink({ href, children, icon, exact = false, badge }: { href: string,
   return (
     <Link
       href={href}
-      className={`relative flex items-center gap-2 px-4 py-2.5 rounded-t font-heading uppercase text-sm font-bold tracking-wider transition-colors whitespace-nowrap border-b-2 ${
-        active
-          ? "bg-background text-foreground border-primary"
-          : "text-sidebar-foreground/60 hover:text-white hover:bg-white/10 border-transparent"
-      }`}
+      data-tab-active={active ? "" : undefined}
+      aria-current={active ? "page" : undefined}
+      className={`${TAB_CLASS} ${active ? TAB_ACTIVE : TAB_IDLE}`}
     >
       {icon} {children}
       {badge != null && badge > 0 && (
@@ -141,4 +210,56 @@ function NavLink({ href, children, icon, exact = false, badge }: { href: string,
       )}
     </Link>
   );
+}
+
+const TAB_CLASS = "relative flex items-center gap-1.5 px-2 pt-2 pb-2.5 rounded-t font-heading uppercase text-xs font-bold tracking-wide transition-colors whitespace-nowrap [&>svg]:w-3.5 [&>svg]:h-3.5";
+// The red underline is drawn by the sliding bar (useSlidingTabBar), so the active tab's own border stays clear.
+const TAB_ACTIVE = "bg-background text-foreground";
+const TAB_IDLE = "text-sidebar-foreground/60 hover:text-white hover:bg-white/10";
+
+/** The "More" tab: occasional event pages. Shows the open page's name when one of them is open. */
+function MoreTabs({ items }: { items: { href: string; icon: React.ReactNode; label: string }[] }) {
+  const [location, navigate] = useLocation();
+  const current = items.find(i => location === i.href || location.startsWith(i.href + "/"));
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger data-tab-active={current ? "" : undefined} className={`${TAB_CLASS} ${current ? TAB_ACTIVE : TAB_IDLE}`}>
+        {current ? <>{current.icon} {current.label}</> : "More"}
+        <ChevronDown size={14} aria-hidden />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start">
+        {items.map(i => (
+          <DropdownMenuItem key={i.href} className="gap-2" onSelect={() => navigate(i.href)}>
+            {i.icon}{i.label}
+          </DropdownMenuItem>
+        ))}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** Measures the active tab ([data-tab-active]) in the row and returns where the
+ *  underline goes. It slides only after it has been placed once. */
+function useSlidingTabBar(row: React.RefObject<HTMLDivElement | null>, location: string, ready: boolean) {
+  const [pos, setPos] = useState<{ x: number; y: number; w: number } | null>(null);
+  const placed = useRef(false);
+  const [animate, setAnimate] = useState(false);
+  useLayoutEffect(() => {
+    const el = row.current;
+    if (!el) return;
+    const place = () => {
+      const t = el.querySelector<HTMLElement>("[data-tab-active]");
+      setPos(t ? { x: t.offsetLeft, y: t.offsetTop + t.offsetHeight - 2, w: t.offsetWidth } : null);
+    };
+    place();
+    let id = 0;
+    if (!placed.current) {
+      placed.current = true;
+      id = requestAnimationFrame(() => setAnimate(true));
+    }
+    const ro = new ResizeObserver(place);
+    ro.observe(el);
+    return () => { cancelAnimationFrame(id); ro.disconnect(); };
+  }, [row, location, ready]);
+  return { pos, animate };
 }

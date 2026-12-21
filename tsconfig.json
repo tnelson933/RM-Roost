@@ -10,6 +10,15 @@
       "path": "./lib/api-client-react"
     },
     {
+      "path": "./lib/rider-insights"
+    },
+    {
+      "path": "./lib/pricing"
+    },
+    {
+      "path": "./lib/race-day-engine"
+    },
+    {
       "path": "./lib/api-zod"
     },
     {

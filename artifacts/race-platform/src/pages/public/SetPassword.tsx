@@ -69,7 +69,7 @@ function RequestSetupForm() {
           Email Address
         </label>
         <Input
-          type="email"
+          type="email" autoComplete="username"
           value={email}
           onChange={(e) => setEmail(e.target.value)}
           placeholder="official@club.com"
@@ -163,7 +163,7 @@ function SetPasswordForm({ token }: { token: string }) {
       <div className="space-y-2">
         <label className="text-sm font-bold uppercase tracking-wider text-muted-foreground">New Password</label>
         <Input
-          type="password"
+          type="password" autoComplete="new-password"
           value={password}
           onChange={(e) => setPassword(e.target.value)}
           placeholder="Minimum 8 characters"
@@ -176,7 +176,7 @@ function SetPasswordForm({ token }: { token: string }) {
       <div className="space-y-2">
         <label className="text-sm font-bold uppercase tracking-wider text-muted-foreground">Confirm Password</label>
         <Input
-          type="password"
+          type="password" autoComplete="new-password"
           value={confirm}
           onChange={(e) => setConfirm(e.target.value)}
           placeholder="Repeat your password"
@@ -210,7 +210,7 @@ export default function SetPassword() {
       <Card className="w-full max-w-md shadow-2xl border-sidebar-border/20">
         <div className="bg-sidebar p-8 text-center border-b border-sidebar-border relative overflow-hidden">
           <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPgo8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiBmaWxsPSIjMWExYTFhIj48L3JlY3Q+CjxwYXRoIGQ9Ik0wIDBMOCA4Wk04IDBMMCA4WiIgc3Ryb2tlPSIjMjI0IiBzdHJva2Utd2lkdGg9IjEiPjwvcGF0aD4KPC9zdmc+')] opacity-20" />
-          <img src={rmLogo} alt="RM Tracker" className="w-16 h-16 mx-auto mb-4 relative z-10 drop-shadow-lg" />
+          <img src={rmLogo} alt="RM Roost" className="w-16 h-16 mx-auto mb-4 relative z-10 drop-shadow-lg" />
           <h1 className="text-3xl font-heading font-bold uppercase tracking-tight text-sidebar-foreground relative z-10">
             Organizer Portal
           </h1>

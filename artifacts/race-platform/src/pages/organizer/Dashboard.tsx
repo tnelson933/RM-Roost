@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect } from "react";
+import { removeImageBackground } from "@/lib/removeBackground";
+import { StatusPanel } from "@/components/StatusPanel";
 import { useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import {
@@ -16,15 +18,24 @@ import { Textarea } from "@/components/ui/textarea";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
-  Calendar, Users, CheckCircle, Plus, Tag, Activity,
+  Calendar, Users, CheckCircle, Plus, Tag, AlertTriangle, CreditCard, FileSignature, Radio, ArrowRight,
   Upload, ImageIcon, Loader2, X, Sparkles, Save, Building2, LayoutDashboard, Mail, Copy, ClipboardCheck,
 } from "lucide-react";
 import { Link } from "wouter";
-import { format, parseISO } from "date-fns";
+import { differenceInCalendarDays, format, parseISO } from "date-fns";
+import { PageSkeleton } from "@/components/PageSkeleton";
+import { OwnerDashboard } from "@/components/organizer/OwnerDashboard";
+import { isPlatformTeam } from "@/lib/platformTeam";
+import { apiErrorText } from "@/lib/friendlyErrors";
 
+/** Super admins and RM staff get the platform-wide owner view; clubs get their account overview. */
 export default function Dashboard() {
   const { user } = useAuth();
-  const isDesktop = typeof (window as any).electronAPI !== "undefined";
+  return isPlatformTeam(user) ? <OwnerDashboard /> : <ClubDashboard />;
+}
+
+function ClubDashboard() {
+  const { user } = useAuth();
   const queryClient = useQueryClient();
   const clubId = user?.clubId;
 
@@ -41,7 +52,7 @@ export default function Dashboard() {
   const { mutateAsync: updateMe } = useUpdateMe();
 
   // ── Logo upload ──────────────────────────────────────────────────────────
-  const LOGO_ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp", "image/svg+xml"];
+  const LOGO_ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif", "image/webp"];
   const LOGO_MAX_BYTES = 10 * 1024 * 1024;
   const [uploadState, setUploadState] = useState<"idle" | "processing" | "uploading" | "done" | "error">("idle");
   const [uploadErrorMsg, setUploadErrorMsg] = useState<string | null>(null);
@@ -54,7 +65,7 @@ export default function Dashboard() {
     if (!file || !clubId) return;
     setUploadErrorMsg(null);
     if (!LOGO_ALLOWED_TYPES.includes(file.type)) {
-      setUploadErrorMsg(`"${file.type || file.name.split(".").pop()}" is not supported — please use a JPEG, PNG, GIF, WebP, or SVG file.`);
+      setUploadErrorMsg(`"${file.type || file.name.split(".").pop()}" is not supported — please use a JPEG, PNG, GIF, or WebP file.`);
       setUploadState("error");
       if (fileInputRef.current) fileInputRef.current.value = "";
       return;
@@ -71,8 +82,7 @@ export default function Dashboard() {
     let processedName = file.name.replace(/\.[^.]+$/, ".png");
     if (removeBg) {
       try {
-        const { removeBackground } = await import("@imgly/background-removal");
-        const result = await removeBackground(file);
+        const result = await removeImageBackground(file);
         processedBlob = result;
         setPreviewUrl(URL.createObjectURL(result));
       } catch {
@@ -155,11 +165,22 @@ export default function Dashboard() {
 
   const handleSaveProfile = async () => {
     if (!clubId) return;
-    setProfileSaving(true);
     setProfileSaved(false);
     setProfileError("");
+    if (!clubName.trim()) {
+      setProfileError("Enter a club name, then save again.");
+      document.getElementById("clubName")?.focus();
+      return;
+    }
+    if (!organizerName.trim()) {
+      setProfileError("Enter your name in Your Name (Organizer), then save again.");
+      document.getElementById("organizerName")?.focus();
+      return;
+    }
+    setProfileSaving(true);
     try {
-      await Promise.all([
+      // Your name and the club's details are two separate saves; say which one failed.
+      const [me, details] = await Promise.allSettled([
         updateMe({ data: { name: organizerName } }),
         updateClub({
           clubId,
@@ -172,19 +193,34 @@ export default function Dashboard() {
           },
         }),
       ]);
+      const problems = [
+        me.status === "rejected" ? { what: "Your name", why: apiErrorText(me.reason) } : null,
+        details.status === "rejected" ? { what: "The club details", why: apiErrorText(details.reason) } : null,
+      ].filter(p => p !== null);
+      if (problems.length > 0) {
+        const sameReason = problems.every(p => p.why === problems[0].why);
+        setProfileError(problems.length === 2 && sameReason
+          ? `Nothing was saved. ${problems[0].why}`
+          : problems.map(p => `${p.what} didn't save. ${p.why}`).join(" "));
+        return;
+      }
       await refetchClub();
       await queryClient.invalidateQueries({ queryKey: getGetMeQueryKey() });
       setProfileSaved(true);
       setTimeout(() => setProfileSaved(false), 3000);
-    } catch {
-      setProfileError("Failed to save — please try again.");
+    } catch (err) {
+      setProfileError(apiErrorText(err));
     } finally {
       setProfileSaving(false);
     }
   };
 
-  if (isLoading) return <div className="p-8">Loading dashboard...</div>;
-  if (!clubId) return <div className="p-8">No club associated with your account.</div>;
+  if (isLoading) return <PageSkeleton tiles={4} />;
+  if (!clubId) return (
+    <StatusPanel role="status" title="No club linked yet">
+      Your account isn't attached to a club. Ask your club's admin to invite you, or contact RM Roost support.
+    </StatusPanel>
+  );
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-6">
@@ -216,14 +252,14 @@ export default function Dashboard() {
         {/* ── OVERVIEW TAB ─────────────────────────────────────────────── */}
         <TabsContent value="overview" className="space-y-8 mt-4">
           {/* Summary Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-6">
             <Card className="border-sidebar-border bg-sidebar text-sidebar-foreground">
               <CardContent className="p-6 flex items-center justify-between">
                 <div>
                   <p className="text-sm font-bold text-sidebar-foreground/70 uppercase tracking-widest mb-1">Upcoming Events</p>
                   <h2 className="text-4xl font-heading font-bold">{dashboard?.upcomingEvents || 0}</h2>
                 </div>
-                <div className="h-12 w-12 rounded-full bg-primary/20 flex items-center justify-center text-primary">
+                <div className="h-12 w-12 rounded-full bg-primary flex items-center justify-center text-white">
                   <Calendar size={24} />
                 </div>
               </CardContent>
@@ -262,17 +298,6 @@ export default function Dashboard() {
                 </div>
               </CardContent>
             </Card>
-            <Card className="border-secondary bg-secondary/5">
-              <CardContent className="p-6 flex items-center justify-between">
-                <div>
-                  <p className="text-sm font-bold text-secondary uppercase tracking-widest mb-1">Total Checked In</p>
-                  <h2 className="text-4xl font-heading font-bold text-secondary">{dashboard?.checkedInToday || 0}</h2>
-                </div>
-                <div className="h-12 w-12 rounded-full bg-secondary/20 flex items-center justify-center text-secondary">
-                  <CheckCircle size={24} />
-                </div>
-              </CardContent>
-            </Card>
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-3 gap-8">
@@ -284,7 +309,7 @@ export default function Dashboard() {
                 {dashboard?.upcomingEventList?.length ? (
                   dashboard.upcomingEventList.map(event => (
                     <Link key={event.id} href={`/events/${event.id}`}>
-                      <Card className="hover:border-primary transition-colors cursor-pointer hover-elevate">
+                      <Card className="press-card cursor-pointer">
                         <CardContent className="p-4 flex items-center justify-between">
                           <div className="flex items-center gap-4">
                             <div className="bg-muted px-4 py-2 rounded text-center min-w-16">
@@ -318,44 +343,117 @@ export default function Dashboard() {
             </div>
 
             <div className="space-y-6">
-              <h2 className="text-2xl font-heading font-bold uppercase tracking-tight flex items-center gap-2">
-                <Activity className="text-primary" /> Recent Activity
-              </h2>
-              <Card>
-                <CardContent className="p-0">
-                  {dashboard?.recentActivity?.length ? (
-                    <div className="divide-y">
-                      {dashboard.recentActivity.map((activity, i) => (
-                        <div key={i} className="p-4 flex items-start gap-4">
-                          <div className="mt-1">
-                            {activity.type === 'registration' && <Tag size={16} className="text-primary" />}
-                            {activity.type === 'checkin' && <CheckCircle size={16} className="text-secondary" />}
-                            {activity.type === 'result' && <Activity size={16} className="text-sidebar-primary" />}
-                          </div>
+              <section className="space-y-3">
+                <h2 className="text-2xl font-heading font-bold uppercase tracking-tight flex items-center gap-2">
+                  <Calendar className="text-primary" /> Next Event Snapshot
+                </h2>
+                {dashboard?.nextEventSnapshot ? (
+                  <Card className="overflow-hidden border-primary/30">
+                    <CardContent className="p-0">
+                      <div className="bg-sidebar px-5 py-4 text-sidebar-foreground">
+                        <div className="flex items-start justify-between gap-4">
                           <div>
-                            <p className="text-sm font-medium">{activity.description}</p>
-                            <p className="text-xs text-muted-foreground mt-1">{new Date(activity.timestamp).toLocaleString()}</p>
+                            <p className="text-xs font-bold uppercase tracking-widest text-sidebar-foreground/60">
+                              {differenceInCalendarDays(parseISO(dashboard.nextEventSnapshot.date.substring(0, 10)), new Date()) === 0
+                                ? "Today"
+                                : `${differenceInCalendarDays(parseISO(dashboard.nextEventSnapshot.date.substring(0, 10)), new Date())} days away`}
+                            </p>
+                            <h3 className="mt-1 font-heading text-xl font-bold uppercase leading-tight">
+                              {dashboard.nextEventSnapshot.name}
+                            </h3>
+                            <p className="mt-1 text-sm text-sidebar-foreground/70">
+                              {format(parseISO(dashboard.nextEventSnapshot.date.substring(0, 10)), "EEE, MMM d")}
+                              {(dashboard.nextEventSnapshot.trackName || dashboard.nextEventSnapshot.location)
+                                ? ` · ${dashboard.nextEventSnapshot.trackName || dashboard.nextEventSnapshot.location}`
+                                : ""}
+                            </p>
+                          </div>
+                          <div className="rounded-md bg-primary px-3 py-2 text-center text-primary-foreground">
+                            <div className="font-heading text-2xl font-bold leading-none">{dashboard.nextEventSnapshot.registrationCount}</div>
+                            <div className="mt-1 text-[10px] font-bold uppercase tracking-wider">Entries</div>
                           </div>
                         </div>
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="p-8 text-center text-muted-foreground text-sm">No recent activity to display.</div>
-                  )}
-                </CardContent>
-              </Card>
+                      </div>
+                      <div className="grid grid-cols-3 divide-x border-b">
+                        <div className="p-3 text-center">
+                          <div className="font-heading text-xl font-bold">{dashboard.nextEventSnapshot.newRegistrationsLast7Days}</div>
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">New this week</div>
+                        </div>
+                        <div className="p-3 text-center">
+                          <div className="font-heading text-xl font-bold text-green-600">{dashboard.nextEventSnapshot.paidCount}</div>
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Paid</div>
+                        </div>
+                        <div className="p-3 text-center">
+                          <div className="font-heading text-xl font-bold">
+                            {dashboard.nextEventSnapshot.maxRiders
+                              ? `${Math.round((dashboard.nextEventSnapshot.registrationCount / dashboard.nextEventSnapshot.maxRiders) * 100)}%`
+                              : "—"}
+                          </div>
+                          <div className="text-[10px] uppercase tracking-wide text-muted-foreground">Capacity</div>
+                        </div>
+                      </div>
+                      <Link href={`/events/${dashboard.nextEventSnapshot.id}/registrations`}>
+                        <Button variant="ghost" className="h-11 w-full justify-between rounded-none px-5 font-heading uppercase tracking-wider">
+                          Manage registrations <ArrowRight size={15} />
+                        </Button>
+                      </Link>
+                    </CardContent>
+                  </Card>
+                ) : (
+                  <Card><CardContent className="p-6 text-center text-sm text-muted-foreground">Create an upcoming event to see its registration snapshot.</CardContent></Card>
+                )}
+              </section>
+
+              <section className="space-y-3">
+                <h2 className="text-2xl font-heading font-bold uppercase tracking-tight flex items-center gap-2">
+                  <AlertTriangle className="text-amber-500" /> Action Needed
+                </h2>
+                <Card>
+                  <CardContent className="p-0">
+                    {dashboard?.actionItems?.length ? (
+                      <div className="divide-y">
+                        {dashboard.actionItems.map((item) => {
+                          const Icon = item.type === "unpaid" ? CreditCard : item.type === "waiver" ? FileSignature : Radio;
+                          return (
+                            <Link key={item.type} href={item.href}>
+                              <div className="flex cursor-pointer items-center gap-3 p-4 transition-colors hover:bg-muted/60">
+                                <div className={item.severity === "urgent" ? "rounded-full bg-destructive/10 p-2 text-destructive" : "rounded-full bg-amber-500/10 p-2 text-amber-600"}>
+                                  <Icon size={16} />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-semibold">{item.label}</p>
+                                  <p className="text-xs text-muted-foreground">For {dashboard.nextEventSnapshot?.name}</p>
+                                </div>
+                                <span className="font-heading text-2xl font-bold">{item.count}</span>
+                                <ArrowRight size={15} className="text-muted-foreground" />
+                              </div>
+                            </Link>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-3 p-5">
+                        <div className="rounded-full bg-green-500/10 p-2 text-green-600"><CheckCircle size={17} /></div>
+                        <div>
+                          <p className="text-sm font-semibold">You&apos;re all caught up</p>
+                          <p className="text-xs text-muted-foreground">No registration issues need attention for the next event.</p>
+                        </div>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
+              </section>
             </div>
           </div>
         </TabsContent>
 
         {/* ── CLUB PROFILE TAB ─────────────────────────────────────────── */}
         <TabsContent value="profile" className="space-y-8 mt-4">
-          {/* Logo — upload is cloud-only; hidden on desktop */}
-          {!isDesktop && <>
+          {/* Logo */}
           <input
             ref={fileInputRef}
             type="file"
-            accept="image/png,image/jpeg,image/jpg,image/svg+xml,image/webp"
+            accept="image/png,image/jpeg,image/jpg,image/webp"
             onChange={handleFileChange}
             className="hidden"
             id="logo-upload"
@@ -398,7 +496,7 @@ export default function Dashboard() {
                 <div className="space-y-3 text-center sm:text-left">
                   <div>
                     <h3 className="font-heading font-bold uppercase tracking-tight text-lg">No Club Logo</h3>
-                    <p className="text-xs text-muted-foreground mt-1">PNG, JPG, SVG or WebP · Recommended square, at least 200×200px</p>
+                    <p className="text-xs text-muted-foreground mt-1">PNG, JPG or WebP · Recommended square, at least 200×200px</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-3">
                     <label htmlFor="logo-upload" className="cursor-pointer">
@@ -418,7 +516,6 @@ export default function Dashboard() {
               </CardContent>
             )}
           </Card>
-          </>}
 
           {/* Club ID — read-only, for RFID bridge / internal reference */}
           <Card>
@@ -481,7 +578,7 @@ export default function Dashboard() {
                   <Label htmlFor="contactEmail" className="font-heading uppercase tracking-wider text-xs">Contact Email</Label>
                   <Input
                     id="contactEmail"
-                    type="email"
+                    type="email" autoComplete="email"
                     value={contactEmail}
                     onChange={e => setContactEmail(e.target.value)}
                     placeholder="info@yourclub.com"
@@ -498,6 +595,7 @@ export default function Dashboard() {
                   />
                 </div>
               </div>
+              <p className="-mt-2 text-xs text-muted-foreground">Contact email, phone and website are shown to riders on your event and registration pages.</p>
 
               <div className="space-y-2">
                 <Label htmlFor="website" className="font-heading uppercase tracking-wider text-xs">Website</Label>
@@ -535,7 +633,7 @@ export default function Dashboard() {
                   </span>
                 )}
                 {profileError && (
-                  <span className="text-sm text-destructive font-medium">{profileError}</span>
+                  <span role="alert" className="text-sm text-destructive font-medium">{profileError}</span>
                 )}
               </div>
             </CardContent>

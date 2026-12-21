@@ -1,19 +1,31 @@
 import { Router } from "express";
+import { isLowerBetter } from "@workspace/race-day-engine/overall-order";
 import { getDb } from "../db";
+import { computeSeriesStandings } from "../lib/series-standings";
+import { newDesktopId } from "../lib/desktop-ids";
+import { isoTime } from "../lib/cloud-shape";
+import { SCORING_STYLE_MISMATCH, seriesMismatchesEvents } from "../lib/scoringStyle";
 
 const router = Router();
+
+/** The season as the website returns it: a whole number ("2026.0" pulled from the cloud is 2026). */
+function seasonOf(s: any): number | string {
+  const raw = s.season ?? s.year ?? "";
+  const n = Number(raw);
+  return raw !== "" && Number.isFinite(n) ? n : String(raw);
+}
 
 function serializeSeries(s: any) {
   return {
     id: s.id,
-    clubId: s.club_id,
     name: s.name,
-    season: s.season ?? String(s.year ?? ""),
+    clubId: s.club_id,
+    season: seasonOf(s),
     classes: (() => { try { return JSON.parse(s.classes || "[]"); } catch { return []; } })(),
     eventIds: (() => { try { return JSON.parse(s.event_ids || "[]"); } catch { return []; } })(),
     scoringTableId: s.scoring_table_id ?? null,
     pointsSystem: s.points_system ?? "standard",
-    createdAt: s.created_at,
+    createdAt: isoTime(s.created_at),
   };
 }
 
@@ -26,9 +38,38 @@ function getUserClubId(session: any): number | null {
 }
 
 // GET /series
+/** Olympic series (lowest total wins), from the series' points table. */
+function seriesLowerIsBetter(series: any): boolean {
+  if (!series?.scoring_table_id) return false;
+  const table = getDb().prepare("SELECT scoring_method FROM points_tables WHERE id = ?").get(series.scoring_table_id) as any;
+  return isLowerBetter(table?.scoring_method);
+}
+
+/** Event ids without duplicates (a duplicate would count an event twice). */
+function uniqueIds(ids: unknown): number[] {
+  return Array.isArray(ids) ? [...new Set(ids.map(Number).filter(Number.isFinite))] : [];
+}
+
+/** A system scoring table or one of this club's own (the website's rule for events and series). */
+function scoringTableUsable(tableId: unknown, clubId: number): boolean {
+  if (tableId == null || tableId === "") return true;
+  const table = getDb().prepare("SELECT club_id FROM points_tables WHERE id = ?").get(Number(tableId)) as { club_id: number | null } | undefined;
+  return !!table && (table.club_id == null || table.club_id === clubId);
+}
+
+/** Event ids from `eventIds` that aren't this club's events. */
+function foreignEventIds(eventIds: unknown, clubId: number): number[] {
+  if (!Array.isArray(eventIds) || eventIds.length === 0) return [];
+  const ids = eventIds.map(Number);
+  const own = new Set(
+    (getDb().prepare(`SELECT id FROM events WHERE club_id = ? AND id IN (${ids.map(() => "?").join(",")})`).all(clubId, ...ids) as Array<{ id: number }>).map(r => r.id),
+  );
+  return ids.filter(id => !own.has(id));
+}
+
 router.get("/series", (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const db = getDb();
   const clubId = getUserClubId(session);
@@ -43,27 +84,36 @@ router.get("/series", (req, res) => {
 // POST /series
 router.post("/series", (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const db = getDb();
   const clubId = getUserClubId(session);
-  if (!clubId) return res.status(403).json({ error: "No club associated with account" });
+  if (!clubId) return res.status(403).json({ error: "Your account isn't linked to a club yet. Ask your club's owner to add you on the Team page." });
 
   const { name, season, classes, pointsSystem, scoringTableId, eventIds } = req.body;
   if (!name || !season) {
-    return res.status(400).json({ error: "name and season are required" });
+    return res.status(400).json({ error: "Enter a series name and season." });
   }
+  if (seriesMismatchesEvents(null, clubId, scoringTableId, uniqueIds(eventIds))) {
+    return res.status(400).json({ error: SCORING_STYLE_MISMATCH });
+  }
+
+  // The website's checks, in its order.
+  if (!scoringTableUsable(scoringTableId, clubId)) return res.status(400).json({ error: "That scoring table isn't available to this club." });
+  const foreignOnCreate = foreignEventIds(eventIds, clubId);
+  if (foreignOnCreate.length > 0) return res.status(400).json({ error: `Events ${foreignOnCreate.join(", ")} don't belong to this club.` });
 
   const result = db
     .prepare(
-      `INSERT INTO series (club_id, name, season, year, classes, event_ids, points_system, scoring_table_id, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
+      `INSERT INTO series (id, club_id, name, season, year, classes, event_ids, points_system, scoring_table_id, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))`,
     )
     .run(
+      newDesktopId(db, "series"),
       clubId, String(name), String(season),
       Number(season) || 0,
       JSON.stringify(classes ?? []),
-      JSON.stringify(eventIds ?? []),
+      JSON.stringify(uniqueIds(eventIds)),
       pointsSystem ?? "standard",
       scoringTableId ?? null,
     );
@@ -77,10 +127,30 @@ router.post("/series", (req, res) => {
 // PATCH /series/:seriesId
 router.patch("/series/:seriesId", (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const db = getDb();
   const id = Number(req.params.seriesId);
+  const existing = db.prepare("SELECT * FROM series WHERE id = ?").get(id) as any;
+  if (!existing) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+
+  // The website's checks, in its order.
+  const { eventIds, scoringTableId } = req.body;
+  const foreignOnUpdate = foreignEventIds(eventIds, existing.club_id);
+  if (foreignOnUpdate.length > 0) return res.status(400).json({ error: `Events ${foreignOnUpdate.join(", ")} don't belong to this club.` });
+  if (scoringTableId !== undefined && !scoringTableUsable(scoringTableId, existing.club_id)) {
+    return res.status(400).json({ error: "That scoring table isn't available to this club." });
+  }
+  // Every event that counts toward the series (listed or linked per class)
+  // must be scored the same way, whether the events or the table change.
+  const existingIds = uniqueIds((() => { try { return JSON.parse(existing.event_ids || "[]"); } catch { return []; } })());
+  if (eventIds !== undefined || scoringTableId !== undefined) {
+    const nextTable = scoringTableId !== undefined ? (scoringTableId ?? null) : existing.scoring_table_id;
+    const nextEvents = eventIds !== undefined ? uniqueIds(eventIds) : existingIds;
+    if (seriesMismatchesEvents(id, existing.club_id, nextTable, nextEvents)) {
+      return res.status(400).json({ error: SCORING_STYLE_MISMATCH });
+    }
+  }
 
   const fields: string[] = [];
   const values: unknown[] = [];
@@ -91,8 +161,7 @@ router.patch("/series/:seriesId", (req, res) => {
     fields.push("year = ?"); values.push(Number(req.body.season) || 0);
   }
   if (req.body.classes !== undefined) { fields.push("classes = ?"); values.push(JSON.stringify(req.body.classes)); }
-  if (req.body.eventIds !== undefined) { fields.push("event_ids = ?"); values.push(JSON.stringify(req.body.eventIds)); }
-  if (req.body.pointsSystem !== undefined) { fields.push("points_system = ?"); values.push(String(req.body.pointsSystem)); }
+  if (req.body.eventIds !== undefined) { fields.push("event_ids = ?"); values.push(JSON.stringify(uniqueIds(req.body.eventIds))); }
   if (req.body.scoringTableId !== undefined) { fields.push("scoring_table_id = ?"); values.push(req.body.scoringTableId ?? null); }
 
   if (fields.length === 0) return res.status(400).json({ error: "No fields to update" });
@@ -101,202 +170,58 @@ router.patch("/series/:seriesId", (req, res) => {
   db.prepare(`UPDATE series SET ${fields.join(", ")} WHERE id = ?`).run(...(values as any[]));
 
   const row = db.prepare("SELECT * FROM series WHERE id = ?").get(id) as any;
-  if (!row) return res.status(404).json({ error: "Not found" });
+  if (!row) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   return res.json(serializeSeries(row));
 });
 
-// DELETE /series/:seriesId
-router.delete("/series/:seriesId", (req, res) => {
-  const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
-
-  const db = getDb();
-  const id = Number(req.params.seriesId);
-  const result = db.prepare("DELETE FROM series WHERE id = ?").run(id);
-  if (result.changes === 0) return res.status(404).json({ error: "Not found" });
-  return res.status(204).send();
-});
+// A series can't be deleted on the website, so there is no delete here either:
+// one removed only on this computer would come back with the next sync.
 
 // GET /series/:seriesId/leaderboard — computed standings (matches OpenAPI spec)
 router.get("/series/:seriesId/leaderboard", (req, res) => {
-  const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
-
   const db = getDb();
   const id = Number(req.params.seriesId);
 
   const series = db.prepare("SELECT * FROM series WHERE id = ?").get(id) as any;
-  if (!series) return res.status(404).json({ error: "Not found" });
-
-  const eventIds: number[] = (() => { try { return JSON.parse(series.event_ids || "[]"); } catch { return []; } })();
-  if (eventIds.length === 0) return res.json([]);
-
-  const ph = eventIds.map(() => "?").join(",");
-
-  const events = db.prepare(`SELECT id, name FROM events WHERE id IN (${ph})`).all(...eventIds) as any[];
-  const eventNameMap: Record<number, string> = {};
-  events.forEach((e: any) => { eventNameMap[e.id] = e.name; });
-
-  const motos = db.prepare(`SELECT * FROM motos WHERE event_id IN (${ph}) AND status = 'completed'`).all(...eventIds) as any[];
-  if (motos.length === 0) return res.json([]);
-
-  const motoIds = motos.map((m: any) => m.id);
-  const motoPh = motoIds.map(() => "?").join(",");
-
-  const results = db.prepare(`
-    SELECT rr.moto_id, rr.rider_id, r.first_name, r.last_name,
-           rr.race_class, rr.position, rr.points, rr.dnf, rr.dns
-    FROM race_results rr
-    LEFT JOIN riders r ON rr.rider_id = r.id
-    WHERE rr.moto_id IN (${motoPh})
-  `).all(...motoIds) as any[];
-
-  const classByEvent: Record<string, Record<number, { moto: any; results: any[] }[]>> = {};
-
-  for (const moto of motos) {
-    const cls = moto.race_class ?? "";
-    if (!classByEvent[cls]) classByEvent[cls] = {};
-    if (!classByEvent[cls][moto.event_id]) classByEvent[cls][moto.event_id] = [];
-    const motoResults = results.filter((r: any) => r.moto_id === moto.id);
-    classByEvent[cls][moto.event_id].push({ moto, results: motoResults });
-  }
-
-  const standings: any[] = [];
-
-  for (const [raceClass, eventMap] of Object.entries(classByEvent)) {
-    const riderNames: Record<number, string> = {};
-    for (const motoEntries of Object.values(eventMap)) {
-      for (const { results: rs } of motoEntries) {
-        for (const r of rs) {
-          riderNames[r.rider_id] = `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim();
-        }
-      }
-    }
-
-    const classRows: any[] = [];
-    for (const riderId of Object.keys(riderNames).map(Number)) {
-      let totalScore = 0;
-      let eventsEntered = 0;
-      const eventBreakdowns: any[] = [];
-
-      for (const eventId of eventIds) {
-        const motoEntries = eventMap[eventId];
-        if (!motoEntries?.length) continue;
-
-        const sortedMotos = [...motoEntries].sort((a, b) => (a.moto.moto_number ?? 0) - (b.moto.moto_number ?? 0));
-        let eventScore = 0;
-        const motoPositions: number[] = [];
-        let attended = false;
-
-        for (const { results: motoResults } of sortedMotos) {
-          const result = motoResults.find((r: any) => r.rider_id === riderId);
-          if (result) {
-            attended = true;
-            const pts = (result.dnf || result.dns) ? 0 : (result.points ?? 0);
-            eventScore += pts;
-            motoPositions.push(pts);
-          } else {
-            motoPositions.push(0);
-          }
-        }
-
-        if (attended) eventsEntered++;
-        totalScore += eventScore;
-        eventBreakdowns.push({
-          eventId,
-          eventName: eventNameMap[eventId] ?? `Event ${eventId}`,
-          eventScore,
-          attended,
-          motos: motoPositions,
-        });
-      }
-
-      classRows.push({ position: 0, riderId, riderName: riderNames[riderId], raceClass, totalScore, eventsEntered, events: eventBreakdowns });
-    }
-
-    classRows.sort((a, b) => b.totalScore - a.totalScore);
-    classRows.forEach((row, idx) => {
-      row.position = (idx > 0 && row.totalScore === classRows[idx - 1].totalScore)
-        ? classRows[idx - 1].position
-        : idx + 1;
-    });
-
-    standings.push(...classRows);
-  }
-
-  return res.json(standings);
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  // Same standings as the website: finished races count, each class flagged
+  // official once all its races are finalized.
+  return res.json(computeSeriesStandings(series).standings);
 });
 
 // POST /series/:seriesId/recalculate — compute & upsert series_points from race_results
 router.post("/series/:seriesId/recalculate", (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const db = getDb();
   const id = Number(req.params.seriesId);
 
   const series = db.prepare("SELECT * FROM series WHERE id = ?").get(id) as any;
-  if (!series) return res.status(404).json({ error: "Not found" });
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const lowerIsBetter = seriesLowerIsBetter(series);
 
-  const eventIds: number[] = (() => { try { return JSON.parse(series.event_ids || "[]"); } catch { return []; } })();
-
-  db.prepare("DELETE FROM series_points WHERE series_id = ?").run(id);
-
-  if (eventIds.length === 0) return res.json({ ok: true, rows: 0 });
-
-  const ph = eventIds.map(() => "?").join(",");
-  const motos = db.prepare(`SELECT * FROM motos WHERE event_id IN (${ph}) AND status = 'completed'`).all(...eventIds) as any[];
-
-  if (motos.length === 0) return res.json({ ok: true, rows: 0 });
-
-  const motoIds = motos.map((m: any) => m.id);
-  const motoPh = motoIds.map(() => "?").join(",");
-
-  const results = db.prepare(`
-    SELECT rr.rider_id, rr.race_class, rr.points, rr.dnf, rr.dns, rr.moto_id,
-           r.first_name, r.last_name
-    FROM race_results rr
-    LEFT JOIN riders r ON rr.rider_id = r.id
-    WHERE rr.moto_id IN (${motoPh})
-  `).all(...motoIds) as any[];
-
-  const motoEventMap: Record<number, number> = {};
-  for (const m of motos) motoEventMap[m.id] = m.event_id;
-
-  const pointsMap: Record<string, { riderId: number; raceClass: string; totalPoints: number; byEvent: Record<number, number> }> = {};
-
-  for (const r of results) {
-    const key = `${r.rider_id}:${r.race_class}`;
-    if (!pointsMap[key]) {
-      pointsMap[key] = { riderId: r.rider_id, raceClass: r.race_class, totalPoints: 0, byEvent: {} };
-    }
-    const pts = (r.dnf || r.dns) ? 0 : (Number(r.points) || 0);
-    const eventId = motoEventMap[r.moto_id];
-    pointsMap[key].totalPoints += pts;
-    pointsMap[key].byEvent[eventId] = (pointsMap[key].byEvent[eventId] ?? 0) + pts;
-  }
-
+  // The stored totals are the standings pages' totals (same events and classes,
+  // penalties and missed motos), so anything reading them agrees with the pages.
+  const { standings } = computeSeriesStandings(series);
   const insert = db.prepare(
     `INSERT INTO series_points (series_id, rider_id, race_class, total_points, event_results, updated_at)
      VALUES (?, ?, ?, ?, ?, datetime('now'))`
   );
-
   db.transaction(() => {
-    for (const entry of Object.values(pointsMap)) {
-      const eventResults = JSON.stringify(
-        eventIds.map(eid => ({ eventId: eid, points: entry.byEvent[eid] ?? 0 }))
-      );
-      insert.run(id, entry.riderId, entry.raceClass, entry.totalPoints, eventResults);
+    db.prepare("DELETE FROM series_points WHERE series_id = ?").run(id);
+    for (const row of standings as Array<{ riderId: number; raceClass: string; totalScore: number; events: Array<{ eventId: number; eventScore: number }> }>) {
+      insert.run(id, row.riderId, row.raceClass, row.totalScore, JSON.stringify(row.events.map(e => ({ eventId: e.eventId, points: e.eventScore }))));
     }
   })();
 
-  return res.json({ ok: true, rows: Object.keys(pointsMap).length });
+  return res.json({ ok: true, rows: standings.length });
 });
 
 // GET /series/:seriesId/points — legacy alias kept for backward compat
 router.get("/series/:seriesId/points", (req, res) => {
   const session = req.session as any;
-  if (!session?.userId) return res.status(401).json({ error: "Unauthorized" });
+  if (!session?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const db = getDb();
   const id = Number(req.params.seriesId);
@@ -331,14 +256,18 @@ router.get("/series/:seriesId/points", (req, res) => {
 // Mirrors the cloud API's GET /public/series/:seriesId.
 // On the local server we show ALL series events (no publication gate) so the
 // organizer can preview the widget even before publishing to cloud.
-router.get("/public/series/:seriesId", (req, res) => {
+// Only numeric ids: other paths (like /public/series/states, which lists every
+// club's series states) fall through to the cloud pass-through, as /public/series does.
+router.get("/public/series/:seriesId", (req, res, next) => {
+  if (!/^\d+$/.test(req.params.seriesId)) return next();
   const db = getDb();
   const id = Number(req.params.seriesId);
 
   const series = db.prepare("SELECT * FROM series WHERE id = ?").get(id) as any;
-  if (!series) return res.status(404).json({ error: "Not found" });
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const lowerIsBetter = seriesLowerIsBetter(series);
 
-  const eventIds: number[] = (() => { try { return JSON.parse(series.event_ids || "[]"); } catch { return []; } })();
+  const eventIds: number[] = uniqueIds((() => { try { return JSON.parse(series.event_ids || "[]"); } catch { return []; } })());
 
   const events = eventIds.length > 0
     ? (db.prepare(
@@ -352,7 +281,7 @@ router.get("/public/series/:seriesId", (req, res) => {
   return res.json({
     id: series.id,
     name: series.name,
-    season: series.season ?? String(series.year ?? ""),
+    season: seasonOf(series),
     classes: (() => { try { return JSON.parse(series.classes || "[]"); } catch { return []; } })(),
     eventIds,
     events: sortedEvents,
@@ -362,107 +291,24 @@ router.get("/public/series/:seriesId", (req, res) => {
 // ── Public: series standings (no auth required) ───────────────────────────────
 // Mirrors the cloud API's GET /public/series/:seriesId/standings.
 // Computes live from race_results + adds amaNumber/bikeBrand from registrations.
-router.get("/public/series/:seriesId/standings", (req, res) => {
+router.get("/public/series/:seriesId/standings", (req, res, next) => {
+  if (!/^\d+$/.test(req.params.seriesId)) return next();
   const db = getDb();
   const id = Number(req.params.seriesId);
 
   const series = db.prepare("SELECT * FROM series WHERE id = ?").get(id) as any;
-  if (!series) return res.status(404).json({ error: "Not found" });
+  if (!series) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
 
-  const eventIds: number[] = (() => { try { return JSON.parse(series.event_ids || "[]"); } catch { return []; } })();
-  if (eventIds.length === 0) return res.json([]);
+  const { standings: rows, eventIds } = computeSeriesStandings(series);
+  const standings = rows.map(row => ({ ...row, amaNumber: null as string | null, bikeBrand: null as string | null }));
 
-  const ph = eventIds.map(() => "?").join(",");
-
-  const events = db.prepare(`SELECT id, name FROM events WHERE id IN (${ph})`).all(...eventIds) as any[];
-  const eventNameMap: Record<number, string> = {};
-  events.forEach((e: any) => { eventNameMap[e.id] = e.name; });
-
-  const motos = db.prepare(`SELECT * FROM motos WHERE event_id IN (${ph}) AND status = 'completed'`).all(...eventIds) as any[];
-  if (motos.length === 0) return res.json([]);
-
-  const motoIds = motos.map((m: any) => m.id);
-  const motoPh = motoIds.map(() => "?").join(",");
-
-  const results = db.prepare(`
-    SELECT rr.moto_id, rr.rider_id, r.first_name, r.last_name,
-           rr.race_class, rr.position, rr.points, rr.dnf, rr.dns
-    FROM race_results rr
-    LEFT JOIN riders r ON rr.rider_id = r.id
-    WHERE rr.moto_id IN (${motoPh})
-  `).all(...motoIds) as any[];
-
-  const classByEvent: Record<string, Record<number, { moto: any; results: any[] }[]>> = {};
-  for (const moto of motos) {
-    const cls = moto.race_class ?? "";
-    if (!classByEvent[cls]) classByEvent[cls] = {};
-    if (!classByEvent[cls][moto.event_id]) classByEvent[cls][moto.event_id] = [];
-    classByEvent[cls][moto.event_id].push({ moto, results: results.filter((r: any) => r.moto_id === moto.id) });
-  }
-
-  const standings: any[] = [];
-
-  for (const [raceClass, eventMap] of Object.entries(classByEvent)) {
-    const riderNames: Record<number, string> = {};
-    for (const motoEntries of Object.values(eventMap)) {
-      for (const { results: rs } of motoEntries) {
-        for (const r of rs) {
-          riderNames[r.rider_id] = `${r.first_name ?? ""} ${r.last_name ?? ""}`.trim();
-        }
-      }
-    }
-
-    const classRows: any[] = [];
-    for (const riderId of Object.keys(riderNames).map(Number)) {
-      let totalScore = 0;
-      let eventsEntered = 0;
-      const eventBreakdowns: any[] = [];
-
-      for (const eventId of eventIds) {
-        const motoEntries = eventMap[eventId];
-        if (!motoEntries?.length) continue;
-        const sortedMotos = [...motoEntries].sort((a, b) => (a.moto.moto_number ?? 0) - (b.moto.moto_number ?? 0));
-        let eventScore = 0;
-        const motoPositions: number[] = [];
-        let attended = false;
-
-        for (const { results: motoResults } of sortedMotos) {
-          const result = motoResults.find((r: any) => r.rider_id === riderId);
-          if (result) {
-            attended = true;
-            const pts = (result.dnf || result.dns) ? 0 : (result.points ?? 0);
-            eventScore += pts;
-            motoPositions.push(pts);
-          } else {
-            motoPositions.push(0);
-          }
-        }
-
-        if (attended) eventsEntered++;
-        totalScore += eventScore;
-        eventBreakdowns.push({ eventId, eventName: eventNameMap[eventId] ?? `Event ${eventId}`, eventScore, attended, motos: motoPositions });
-      }
-
-      classRows.push({ position: 0, riderId, riderName: riderNames[riderId], raceClass, totalScore, eventsEntered, amaNumber: null, bikeBrand: null, events: eventBreakdowns });
-    }
-
-    classRows.sort((a, b) => b.totalScore - a.totalScore);
-    classRows.forEach((row, idx) => {
-      row.position = (idx > 0 && row.totalScore === classRows[idx - 1].totalScore)
-        ? classRows[idx - 1].position
-        : idx + 1;
-    });
-    standings.push(...classRows);
-  }
-
-  // Enrich with amaNumber and bikeBrand from registrations
+  // AMA number and bike from the riders' entries in the series' events.
   const allRiderIds = [...new Set(standings.map((s: any) => s.riderId))];
-  if (allRiderIds.length > 0) {
-    const ridPh = allRiderIds.map(() => "?").join(",");
+  if (allRiderIds.length > 0 && eventIds.length > 0) {
     const regs = db.prepare(
-      `SELECT rider_id, ama_number, bike_brand FROM registrations WHERE rider_id IN (${ridPh}) AND event_id IN (${ph})`
+      `SELECT rider_id, ama_number, bike_brand FROM registrations
+       WHERE rider_id IN (${allRiderIds.map(() => "?").join(",")}) AND event_id IN (${eventIds.map(() => "?").join(",")}) ORDER BY id`
     ).all(...allRiderIds, ...eventIds) as any[];
-
     const riderInfo: Record<number, { amaNumber: string | null; bikeBrand: string | null }> = {};
     for (const reg of regs) {
       if (!riderInfo[reg.rider_id]) riderInfo[reg.rider_id] = { amaNumber: null, bikeBrand: null };

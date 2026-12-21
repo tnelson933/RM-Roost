@@ -1,8 +1,11 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { PressableDim } from "@/components/PressableDim";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   RefreshControl,
   ScrollView,
@@ -17,6 +20,8 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
+import { goBack } from "@/lib/navigation";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 
 const ACCENT = "#B30000";
 
@@ -31,6 +36,7 @@ interface Organization {
 export default function OrganizationsScreen() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const router = useRouter();
   const { riderFetch } = useRiderAuth();
 
@@ -45,13 +51,13 @@ export default function OrganizationsScreen() {
       const res = await riderFetch("/api/rider/my-organizations");
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
-        throw new Error((data as any).error ?? `Error ${res.status}`);
+        throw new Error((data as any).error ?? `Couldn't load your clubs (error ${res.status}).`);
       }
       const data: Organization[] = await res.json();
       setOrganizations(data);
       setError(null);
     } catch (e: any) {
-      setError(e.message);
+      setError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : e.message);
     }
   }, [riderFetch]);
 
@@ -89,9 +95,12 @@ export default function OrganizationsScreen() {
               org.clubId === clubId ? { ...org, notificationsEnabled: !newValue } : org,
             ),
           );
+          const body = await res.json().catch(() => null);
+          Alert.alert("Notifications not changed", body?.error ?? `Try again (error ${res.status}).`);
         }
       } catch {
         // Revert on network error
+        Alert.alert("Notifications not changed", NETWORK_ERROR_MESSAGE);
         setOrganizations((prev) =>
           prev.map((org) =>
             org.clubId === clubId ? { ...org, notificationsEnabled: !newValue } : org,
@@ -139,7 +148,7 @@ export default function OrganizationsScreen() {
     content: {
       paddingHorizontal: 16,
       paddingTop: 16,
-      paddingBottom: insets.bottom + 32,
+      paddingBottom: bottomSpace,
       gap: 12,
     },
     description: {
@@ -222,8 +231,10 @@ export default function OrganizationsScreen() {
       <DirtBackground />
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back"
-          onPress={() => router.back()}
+        <Pressable
+          onPress={() => goBack(router)}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
         >
           <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -251,13 +262,16 @@ export default function OrganizationsScreen() {
           {error ? (
             <View style={s.emptyBox}><GlassBlur />
               <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
-              <Text style={s.emptyTitle}>Couldn't Load</Text>
+              <Text style={s.emptyTitle}>Couldn't load your clubs</Text>
               <Text style={s.emptyText}>{error}</Text>
+              <PressableDim onPress={() => void handleRefresh()} hitSlop={10} style={{ paddingVertical: 8, paddingHorizontal: 14 }}>
+                <Text style={{ fontSize: 15, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Try again</Text>
+              </PressableDim>
             </View>
           ) : organizations.length === 0 ? (
             <View style={s.emptyBox}><GlassBlur />
               <Feather name="flag" size={36} color={colors.mutedForeground} />
-              <Text style={s.emptyTitle}>No Organizations Yet</Text>
+              <Text style={s.emptyTitle}>No clubs yet</Text>
               <Text style={s.emptyText}>
                 Once you register for an event, that club will appear here so you can manage their notifications.
               </Text>
@@ -288,10 +302,11 @@ export default function OrganizationsScreen() {
                         <ActivityIndicator size="small" color={colors.accentText} style={{ marginRight: 4 }} />
                       ) : (
                         <Switch
+                          accessibilityLabel={`Notifications from ${org.clubName}`}
                           value={org.notificationsEnabled}
                           onValueChange={(v) => handleToggle(org.clubId, v)}
-                          trackColor={{ false: colors.border, true: ACCENT + "90" }}
-                          thumbColor={org.notificationsEnabled ? ACCENT : colors.mutedForeground}
+                          trackColor={{ false: colors.border, true: colors.primary + "90" }}
+                          thumbColor={org.notificationsEnabled ? colors.primary : colors.mutedForeground}
                           ios_backgroundColor={colors.border}
                         />
                       )}

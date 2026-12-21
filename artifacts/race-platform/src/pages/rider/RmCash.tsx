@@ -1,9 +1,11 @@
-import { Zap, Clock, ExternalLink } from "lucide-react";
+import { Zap, Clock, Inbox, ExternalLink } from "lucide-react";
+import { formatMoney } from "@/lib/money";
 import { useQuery } from "@tanstack/react-query";
 import { RiderLayout } from "@/components/layout/RiderLayout";
-import { Card, CardContent } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
 
+// The rider app's RM Cash screen (rider-app/app/rm-cash.tsx): the balance in a
+// card with the RM Cash green border, transaction history, and a red
+// "Use your cash" button.
 export default function RmCash() {
   const { data } = useQuery<{ balance: number; currency: string }>({
     queryKey: ["rm-cash-balance"],
@@ -17,46 +19,42 @@ export default function RmCash() {
   const balance = data?.balance ?? 0;
 
   return (
-    <RiderLayout showBack backTo="/rider/portal" backLabel="My Profiles">
+    <RiderLayout
+      showBack
+      backTo="/rider/portal"
+      backLabel="My Profiles"
+      title="RM Cash"
+      subtitle="Your Rocky Mountain ATV/MC balance."
+    >
       <div className="max-w-md mx-auto flex flex-col gap-6">
-        <div className="text-center pt-4">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-full bg-green-100 dark:bg-green-900/30 mb-4">
-            <Zap size={28} className="text-green-600 fill-green-600" />
-          </div>
-          <h1 className="font-heading font-bold text-2xl uppercase tracking-wider">RM Cash</h1>
-          <p className="text-muted-foreground text-sm mt-1">Your Rocky Mountain ATV/MC balance</p>
+        <div className="rounded-2xl border border-[#22c55e] bg-[#242424] px-4 py-8 text-center">
+          <span aria-hidden className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[rgba(34,197,94,0.15)]">
+            <Zap size={26} className="text-[#22c55e]" />
+          </span>
+          <p className="text-[12px] font-bold uppercase tracking-[1.5px] text-[#A8A8A8] mb-1">Available Balance</p>
+          <p className="text-5xl font-heading font-extrabold text-[#22c55e]">{formatMoney(balance)}</p>
         </div>
-
-        <Card className="border-green-200 dark:border-green-800">
-          <CardContent className="pt-6 pb-6 text-center">
-            <p className="text-sm font-medium uppercase tracking-widest text-muted-foreground mb-1">Available Balance</p>
-            <p className="text-5xl font-extrabold text-green-600 tracking-tight">${balance.toFixed(2)}</p>
-          </CardContent>
-        </Card>
 
         <div>
-          <div className="flex items-center gap-2 mb-3">
-            <Clock size={14} className="text-muted-foreground" />
-            <h2 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">Transaction History</h2>
+          <div className="flex items-center gap-1.5 mb-2.5">
+            <Clock size={14} className="text-[#A8A8A8]" />
+            <h2 className="m-0 font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">Transaction History</h2>
           </div>
-          <Card>
-            <CardContent className="py-10 text-center">
-              <Clock size={32} className="text-muted-foreground mx-auto mb-3 opacity-40" />
-              <p className="text-sm font-medium text-muted-foreground">Your RM Cash history will appear here once you've earned credits</p>
-            </CardContent>
-          </Card>
+          <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] px-6 py-10 text-center">
+            <Inbox size={32} className="text-[#A8A8A8] mx-auto mb-3 opacity-40" />
+            <p className="text-[15px] text-[#A8A8A8]">Your RM Cash history will appear here once you've earned credits</p>
+          </div>
         </div>
 
-        <Button
-          asChild
-          className="w-full mt-2 bg-green-600 hover:bg-green-700 text-white font-bold uppercase tracking-wider"
-          size="lg"
+        <a
+          href="https://www.rockymountainatvmc.com"
+          target="_blank"
+          rel="noopener noreferrer"
+          className="w-full mt-2 min-h-[56px] rounded-full bg-[#B30000] text-white font-heading font-extrabold uppercase tracking-[1px] text-[17px] flex items-center justify-center gap-2 hover:bg-[#990000] transition-colors"
         >
-          <a href="https://www.rockymountainatvmc.com" target="_blank" rel="noopener noreferrer" className="flex items-center gap-2">
-            Use your cash
-            <ExternalLink size={16} />
-          </a>
-        </Button>
+          Use your cash
+          <ExternalLink size={17} />
+        </a>
       </div>
     </RiderLayout>
   );

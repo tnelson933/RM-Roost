@@ -1,4 +1,14 @@
+import { inScheduleOrder } from "@/lib/scheduleOrder";
+import { eventTimingTags, timingTagsLabel } from "@/components/organizer/timingTags";
+import { startRaceEndingPractice } from "@/lib/timingConflict";
+import { activateOnKey } from "@/lib/activateOnKey";
+import { plural } from "@/lib/plural";
+import { confirmAction } from "@/components/ConfirmHost";
+import { ListSkeleton } from "@/components/PageSkeleton";
 import { useState, useEffect, useRef, useMemo } from "react";
+import { isQualifyingRace } from "@workspace/race-day-engine/lineups";
+import { DEFAULT_LINEUP_SOURCE, LineupOptions, lineupSourceBody, type LineupSourceValue } from "@/components/organizer/LineupOptions";
+import { SectorTimes, type SectorEntry } from "@/components/SectorTimes";
 import { formatEventDatesFull } from "@/lib/eventDates";
 import { useRoute, Link } from "wouter";
 import { getPublicOrigin } from "@/lib/publicOrigin";
@@ -6,7 +16,7 @@ import {
   useListMotos, useGenerateLineups, useGenerateMotoLineup, useUpdateMoto, useDeleteMoto,
   useGetEvent, useListCheckins, useCreateMoto, useListPointsTables,
   useUpdateResultLaps, useListResults, useGeneratePracticeSessions, useGetEnduroPenaltySummary,
-  getListMotosQueryKey, getListCheckinsQueryKey, Moto, updateMoto, useLinkStagger,
+  getListMotosQueryKey, getListCheckinsQueryKey, getListResultsQueryKey, Moto, updateMoto, useLinkStagger,
 } from "@workspace/api-client-react";
 import { useQueryClient, useQuery } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -19,7 +29,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { Settings, Play, CheckCircle, Flag, RefreshCw, Radio, ExternalLink, Copy, Check, Trash2, Video, PlusCircle, Plus, Users, Zap, GripVertical, Maximize2, Timer, Search, Clock, LayoutList, LayoutGrid, Trophy, Printer, ChevronLeft, ChevronRight, Wand2, Link2, Pencil, X, Pause } from "lucide-react";
+import { AlertTriangle, Settings, Play, CheckCircle, Flag, RefreshCw, Radio, ExternalLink, Copy, Check, Trash2, Video, PlusCircle, Plus, Users, Zap, GripVertical, Maximize2, Timer, Search, Clock, LayoutList, LayoutGrid, Trophy, Printer, ChevronLeft, ChevronRight, Wand2, Link2, Pencil, X, Pause, BadgeCheck, RotateCcw, MoreHorizontal } from "lucide-react";
 import {
   DndContext, DragOverlay, useDraggable, useDroppable,
   PointerSensor, useSensor, useSensors,
@@ -28,8 +38,20 @@ import {
 } from "@dnd-kit/core";
 import { useToast } from "@/hooks/use-toast";
 import { LiveBroadcast } from "./LiveBroadcast";
-import { FeibotConnectionStatus } from "@/components/organizer/FeibotConnectionStatus";
+import { MotoResultsReview } from "@/components/organizer/MotoResults";
+import { ActiveTransponderConnectionStatus } from "@/components/organizer/ActiveTransponderConnectionStatus";
+import { EnduroReaders } from "@/components/organizer/EnduroReaders";
 import { format } from "date-fns";
+import {
+  consumeSnapshotFallback,
+  consumeManualOptimisticPings,
+  discardManualOptimisticPing,
+  markManualOptimisticPing,
+  registerAcceptedCrossing,
+  shouldPlayAcceptedCrossing,
+} from "@/lib/liveTimingAudio";
+import { responseErrorMessage, errorText } from "@/lib/friendlyErrors";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
 type RawCrossing = {
   id: number;
@@ -64,7 +86,19 @@ type LeaderboardSnapshot = {
   raceClass: string;
   status: string;
   leaderboard: LeaderboardEntry[];
+  /** Present when the event's course map has split readers. */
+  sectorNames?: string[] | null;
   updatedAt: string;
+};
+
+type CrossingAcceptedEvent = {
+  type: "crossing_accepted";
+  crossingId: number;
+  readerId: string | null;
+  crossingTime: string;
+  readerReceivedAt: string | null;
+  ingestStartedAt: string;
+  acknowledgedAt: string;
 };
 
 const POLL_INTERVAL_MS = 3000;
@@ -86,10 +120,6 @@ function getAudioCtx(): AudioContext | null {
     return null;
   }
 }
-
-// Guard: timestamp of the last manual-lap optimistic ping.
-// Prevents the SSE handler from double-pinging when a manual lap was just clicked.
-let _lastManualPingAt = 0;
 
 async function playRfidPing(count: number) {
   const ctx = getAudioCtx();
@@ -131,32 +161,80 @@ function LiveLeaderboard({ motoId, isElapsedTimeSport, isEnduro, lapCount, penal
   const prevLapTotalRef = useRef<number>(-1);
   // Fire onMotoCompleted exactly once when the SSE snapshot status becomes "completed".
   const completedFiredRef = useRef<boolean>(false);
+  const fastAckIdsRef = useRef<Set<number>>(new Set());
+  const pendingFastAckTimesRef = useRef<number[]>([]);
+  const lastFastAckAtRef = useRef<number | null>(null);
 
   useEffect(() => {
     setLoading(true);
     setSnapshot(null);
     prevLapTotalRef.current = -1;
     completedFiredRef.current = false;
+    fastAckIdsRef.current.clear();
+    pendingFastAckTimesRef.current = [];
+    lastFastAckAtRef.current = null;
 
     const es = new EventSource(`/api/timing/live/${motoId}`);
     esRef.current = es;
 
     es.onmessage = (evt) => {
       try {
-        const data: LeaderboardSnapshot = JSON.parse(evt.data);
-        if (!("error" in data)) {
+        const data: LeaderboardSnapshot | CrossingAcceptedEvent = JSON.parse(evt.data);
+        if ("type" in data && data.type === "crossing_accepted") {
+          if (!registerAcceptedCrossing(fastAckIdsRef.current, data.crossingId)) return;
+          const browserReceivedAt = Date.now();
+          pendingFastAckTimesRef.current.push(browserReceivedAt);
+          lastFastAckAtRef.current = browserReceivedAt;
+          const audioReceivedAt = performance.now();
+          if (data.readerId === "MANUAL") {
+            consumeManualOptimisticPings(motoId, 1, browserReceivedAt);
+          }
+          if (shouldPlayAcceptedCrossing(data.readerId)) {
+            void playRfidPing(1);
+          }
+          if (import.meta.env.DEV) {
+            console.debug("[timing-latency] crossing accepted", {
+              crossingId: data.crossingId,
+              deviceToReaderMs: data.readerReceivedAt ? new Date(data.readerReceivedAt).getTime() - new Date(data.crossingTime).getTime() : null,
+              readerToServerMs: data.readerReceivedAt ? new Date(data.ingestStartedAt).getTime() - new Date(data.readerReceivedAt).getTime() : null,
+              ingestToAckMs: new Date(data.acknowledgedAt).getTime() - new Date(data.ingestStartedAt).getTime(),
+              ackToBrowserMs: Date.now() - new Date(data.acknowledgedAt).getTime(),
+              browserAudioScheduledMonotonicMs: audioReceivedAt,
+            });
+          }
+          return;
+        }
+        if ("leaderboard" in data) {
           // Sound fires here — driven by SSE, not the polling loop.
           // This fires the instant the server broadcasts the crossing update.
           const totalLaps = data.leaderboard.reduce((s, e) => s + e.laps, 0);
           const prev = prevLapTotalRef.current;
           if (prev >= 0 && totalLaps > prev) {
-            // Suppress if a manual lap button was just clicked (≤1.5 s ago)
-            // to avoid double-pinging alongside the optimistic click sound.
-            if (Date.now() - _lastManualPingAt > 1500) {
-              void playRfidPing(totalLaps - prev);
+            const fallback = consumeSnapshotFallback(
+              totalLaps - prev,
+              pendingFastAckTimesRef.current,
+              Date.now(),
+            );
+            pendingFastAckTimesRef.current = fallback.pendingFastAckTimes;
+            const manualOptimisticCount = consumeManualOptimisticPings(
+              motoId,
+              fallback.fallbackCount,
+              Date.now(),
+            );
+            const physicalFallbackCount = fallback.fallbackCount - manualOptimisticCount;
+            if (physicalFallbackCount > 0) {
+              void playRfidPing(physicalFallbackCount);
             }
           }
           prevLapTotalRef.current = totalLaps;
+          if (import.meta.env.DEV && lastFastAckAtRef.current !== null) {
+            console.debug("[timing-latency] leaderboard snapshot", {
+              ackToSnapshotBrowserMs: Date.now() - lastFastAckAtRef.current,
+              snapshotGeneratedAt: data.updatedAt,
+              snapshotToBrowserMs: Date.now() - new Date(data.updatedAt).getTime(),
+            });
+            lastFastAckAtRef.current = null;
+          }
           setSnapshot(data);
           setLastUpdated(new Date());
           setLoading(false);
@@ -315,6 +393,79 @@ function LiveLeaderboard({ motoId, isElapsedTimeSport, isEnduro, lapCount, penal
           </Table>
         </div>
       )}
+      {snapshot?.sectorNames?.length ? (
+        <div className="mt-3 space-y-3">
+          <SectorTimes title="Last lap segments" view="last" sectorNames={snapshot.sectorNames} entries={snapshot.leaderboard as unknown as SectorEntry[]} />
+          <SectorTimes title="Best segments" view="best" sectorNames={snapshot.sectorNames} entries={snapshot.leaderboard as unknown as SectorEntry[]} />
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type EnduroOpenRun = { riderId: number; riderName: string; bibNumber: string | null; runNumber: number; startedAt: string };
+
+/** Enduro riders on course (start read, no finish yet) with a Void start button for missed finish reads. */
+function EnduroOpenRuns({ motoId }: { motoId: number }) {
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [confirmRider, setConfirmRider] = useState<number | null>(null);
+  const [busy, setBusy] = useState<number | null>(null);
+  const queryKey = ["enduro-open-runs", motoId];
+  const { data: openRuns } = useQuery<EnduroOpenRun[]>({
+    queryKey,
+    queryFn: async () => {
+      const res = await fetch(`/api/motos/${motoId}/open-runs`, { credentials: "include" });
+      if (!res.ok) throw new Error("Couldn't load open runs");
+      return res.json();
+    },
+    refetchInterval: 10_000,
+  });
+  if (!openRuns || openRuns.length === 0) return null;
+
+  const voidStart = async (run: EnduroOpenRun) => {
+    setBusy(run.riderId);
+    try {
+      const res = await fetch(`/api/motos/${motoId}/riders/${run.riderId}/close-run`, { method: "POST", credentials: "include" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({ title: "Could not void start", description: data.error ?? "Try again in a moment.", variant: "destructive" });
+      } else {
+        toast({ title: `Start voided — ${run.riderName}`, description: "Their next read starts a fresh run." });
+      }
+    } finally {
+      setBusy(null);
+      setConfirmRider(null);
+      queryClient.invalidateQueries({ queryKey });
+    }
+  };
+
+  return (
+    <div className="border-t px-3 py-2 space-y-1">
+      <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">On course ({openRuns.length})</div>
+      {openRuns.map((run) => (
+        <div key={run.riderId} className="flex items-center gap-2 text-xs">
+          <span className="font-mono w-10 text-muted-foreground">{run.bibNumber ? `#${run.bibNumber}` : ""}</span>
+          <span className="font-bold truncate">{run.riderName}</span>
+          <span className="text-muted-foreground">
+            Run {run.runNumber} · on course since {format(new Date(run.startedAt), "h:mm a")}
+          </span>
+          <div className="ml-auto flex gap-1">
+            {confirmRider === run.riderId ? (
+              <>
+                <Button size="sm" variant="destructive" className="h-6 px-2 text-[11px]" disabled={busy === run.riderId} onClick={() => voidStart(run)}>
+                  Yes, void
+                </Button>
+                <Button size="sm" variant="ghost" className="h-6 px-2 text-[11px]" onClick={() => setConfirmRider(null)}>Cancel</Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" className="h-6 px-2 text-[11px]" onClick={() => setConfirmRider(run.riderId)}>
+                Void start
+              </Button>
+            )}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }
@@ -363,14 +514,14 @@ function LiveCrossingsFeed({ motoId, minLapTimeMs, isEnduro }: { motoId: number;
       const res = await fetch(`/api/timing/crossings/${crossingId}`, { method: "DELETE" });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
-        toast({ title: "Failed to delete crossing", description: body.error ?? "Unknown error", variant: "destructive" });
+        toast({ title: "Couldn't delete crossing", description: body.error ?? "Try again in a moment.", variant: "destructive" });
         return;
       }
       toast({ title: "Crossing deleted", description: "Lap times recalculated." });
       await fetchCrossings();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Could not reach server";
-      toast({ title: "Failed to delete crossing", description: msg, variant: "destructive" });
+      toast({ title: "Couldn't delete crossing", description: msg, variant: "destructive" });
     } finally {
       setDeletingId(null);
     }
@@ -452,7 +603,7 @@ function LiveCrossingsFeed({ motoId, minLapTimeMs, isEnduro }: { motoId: number;
                     <TableCell className={`py-1 text-center text-xs font-mono ${isFlagged ? "text-red-600 dark:text-red-400" : ""}`}>
                       {c.lapTime ?? <span className="text-muted-foreground">—</span>}
                       {isFlagged && (
-                        <span className="ml-1 text-[10px] font-bold uppercase text-red-500" title="Below minimum lap time">⚠</span>
+                        <span className="ml-1 text-[10px] font-bold uppercase text-red-500" title="Below minimum lap time"><AlertTriangle size={11} className="inline -mt-0.5" aria-label="Below minimum lap time" /></span>
                       )}
                     </TableCell>
                     <TableCell className="py-1 pr-3 text-right text-xs text-muted-foreground tabular-nums">
@@ -794,7 +945,10 @@ function LapTimesDialog({ target, onClose }: { target: LapEditTarget; onClose: (
   useEffect(() => {
     setLoading(true);
     fetch(`/api/events/${target.eventId}/results`)
-      .then(r => r.json())
+      .then(r => {
+        if (!r.ok) throw new Error(responseErrorMessage(r.status));
+        return r.json();
+      })
       .then((results: any[]) => {
         const match = results.find((r: any) => r.motoId === target.motoId && r.riderId === target.riderId);
         if (match) {
@@ -809,7 +963,7 @@ function LapTimesDialog({ target, onClose }: { target: LapEditTarget; onClose: (
           setLaps([]);
         }
       })
-      .catch(() => toast({ title: "Failed to load lap times", variant: "destructive" }))
+      .catch((err) => toast({ title: "Couldn't load lap times", description: errorText(err), variant: "destructive" }))
       .finally(() => setLoading(false));
   }, [target.eventId, target.motoId, target.riderId]);
 
@@ -828,12 +982,12 @@ function LapTimesDialog({ target, onClose }: { target: LapEditTarget; onClose: (
       { eventId: target.eventId, resultId, data: { lapTimes: lapMs } },
       {
         onSuccess: () => {
-          toast({ title: "Lap times saved", description: `${lapMs.length} laps for ${target.riderName}` });
-          queryClient.invalidateQueries({ queryKey: ["listResults", target.eventId] as any });
+          toast({ title: "Lap times saved", description: `${plural(lapMs.length, "lap")} for ${target.riderName}` });
+          queryClient.invalidateQueries({ queryKey: getListResultsQueryKey(target.eventId) });
           onClose();
         },
         onError: (err: any) => {
-          toast({ title: "Failed to save", description: err?.message ?? "Unknown error", variant: "destructive" });
+          toast({ title: "Couldn't save", description: err?.message ?? "Try again in a moment.", variant: "destructive" });
         },
       }
     );
@@ -850,7 +1004,7 @@ function LapTimesDialog({ target, onClose }: { target: LapEditTarget; onClose: (
         </DialogHeader>
 
         {loading ? (
-          <div className="py-10 text-center text-sm text-muted-foreground animate-pulse">Loading…</div>
+          <ListSkeleton rows={4} />
         ) : (
           <div className="space-y-3">
             {laps.length === 0 && (
@@ -895,7 +1049,7 @@ function LapTimesDialog({ target, onClose }: { target: LapEditTarget; onClose: (
 
             {lapMs.length > 0 && (
               <div className="rounded-lg bg-muted/50 px-3 py-2 text-xs font-mono text-muted-foreground flex justify-between">
-                <span>{lapMs.length} laps</span>
+                <span>{plural(lapMs.length, "lap")}</span>
                 <span>Total: {fmtLapMs(totalMs)}</span>
               </div>
             )}
@@ -1101,6 +1255,42 @@ function formatMinLapTime(ms: number): string {
 
 // ── Main component ──────────────────────────────────────────────────────────
 
+type MotoMenuItem = { label: string; icon: React.ReactNode; onSelect: () => void; destructive?: boolean; disabled?: boolean; hidden?: boolean };
+
+/**
+ * Hick's law: a moto shows only its everyday controls (Start, Finish, Pause,
+ * Review). Rarer ones (Restart, Reopen, Add heat, Regenerate lineup) live here.
+ * Non-modal, and items run after the menu closes, so a dialog an item opens
+ * isn't dismissed by the menu closing.
+ */
+function MotoMoreMenu({ items, className, label = "More moto actions" }: { items: MotoMenuItem[]; className?: string; label?: string }) {
+  const shown = items.filter(i => !i.hidden);
+  if (!shown.length) return null;
+  const normal = shown.filter(i => !i.destructive);
+  const destructive = shown.filter(i => i.destructive);
+  const row = (i: MotoMenuItem) => (
+    <DropdownMenuItem key={i.label} disabled={i.disabled} onSelect={() => setTimeout(i.onSelect, 0)}
+      className={`gap-2 ${i.destructive ? "text-destructive focus:text-destructive" : ""}`}>
+      {i.icon}{i.label}
+    </DropdownMenuItem>
+  );
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <button type="button" title={label} aria-label={label}
+          className={className ?? "text-sidebar-foreground/60 hover:text-sidebar-foreground transition-colors p-1 rounded hover:bg-white/10"}>
+          <MoreHorizontal size={16} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" onCloseAutoFocus={e => e.preventDefault()}>
+        {normal.map(row)}
+        {normal.length > 0 && destructive.length > 0 && <DropdownMenuSeparator />}
+        {destructive.map(row)}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 export default function Motos() {
   const [match, params] = useRoute("/events/:eventId/motos");
   const eventId = parseInt(params?.eventId || "0");
@@ -1115,10 +1305,12 @@ export default function Motos() {
   const [generateLapCount, setGenerateLapCount] = useState<string>("");
   const [generateTimeLimitMinutes, setGenerateTimeLimitMinutes] = useState<string>("");
   const [generatePlusLaps, setGeneratePlusLaps] = useState<string>("");
-  const [gatePickMethod, setGatePickMethod] = useState<"random" | "practice" | "prior_round_finish" | "first_registered">("random");
+  const [gatePickMethod, setGatePickMethod] = useState<"random" | "practice" | "prior_round_finish" | "first_registered" | "series_points">("random");
+  const [lineupSource, setLineupSource] = useState<LineupSourceValue>(DEFAULT_LINEUP_SOURCE);
   const [selectedRounds, setSelectedRounds] = useState<number[]>([]);
   const [perMotoDialog, setPerMotoDialog] = useState<{ open: boolean; motoId: number | null; motoName: string; motoClass: string }>({ open: false, motoId: null, motoName: "", motoClass: "" });
-  const [perMotoGateMethod, setPerMotoGateMethod] = useState<"random" | "practice" | "prior_round_finish" | "first_registered">("random");
+  const [perMotoGateMethod, setPerMotoGateMethod] = useState<"random" | "practice" | "prior_round_finish" | "first_registered" | "series_points">("random");
+  const [perMotoSource, setPerMotoSource] = useState<LineupSourceValue>(DEFAULT_LINEUP_SOURCE);
   const [copiedId, setCopiedId] = useState<number | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [finishConfirmMotoId, setFinishConfirmMotoId] = useState<number | null>(null);
@@ -1137,6 +1329,8 @@ export default function Motos() {
   const getMotoSort = (id: number): LineupSort => lineupSorts[id] ?? "gate";
   const setMotoSort = (id: number, s: LineupSort) => setLineupSorts(p => ({ ...p, [id]: s }));
   const [manualLapCooldown, setManualLapCooldown] = useState<Set<string>>(new Set());
+  // Finished moto whose results are open for review & finalize.
+  const [reviewMotoId, setReviewMotoId] = useState<number | null>(null);
   const [bibInputs, setBibInputs] = useState<Record<number, string>>({});
   const [viewMode, setViewMode] = useState<"grid" | "run-order">("grid");
   const [conflictDialog, setConflictDialog] = useState<{
@@ -1174,7 +1368,7 @@ export default function Motos() {
 
   // Manual create moto state
   const [newMotoName, setNewMotoName] = useState("");
-  const [newMotoType, setNewMotoType] = useState<"heat" | "lcq" | "main" | "practice" | "enduro_test">("heat");
+  const [newMotoType, setNewMotoType] = useState<"heat" | "moto" | "lcq" | "main" | "practice" | "enduro_test">("moto");
   const [newMotoClass, setNewMotoClass] = useState("");
   const [newMotoLapCount, setNewMotoLapCount] = useState("");
   const [newMotoScheduledTime, setNewMotoScheduledTime] = useState("");
@@ -1183,7 +1377,10 @@ export default function Motos() {
   const [selectedRiderIds, setSelectedRiderIds] = useState<Set<number>>(new Set());
 
   const { data: event } = useGetEvent(eventId, { query: { enabled: !!eventId } as any });
-  const { data: motos, isLoading } = useListMotos(eventId, { query: { enabled: !!eventId } as any });
+  // Refreshed on a timer so a schedule changed on another computer shows here
+  // during racing; not mid-drag, when cards moving would spoil the drop.
+  const dragging = activeDrag !== null || activeMotoCardDrag !== null;
+  const { data: motos, isLoading } = useListMotos(eventId, { query: { enabled: !!eventId, refetchInterval: dragging ? false : 10_000 } as any });
   const { data: checkins } = useListCheckins(eventId, { query: { enabled: !!eventId } as any });
   const { data: results } = useListResults(eventId, { query: { enabled: !!eventId } as any });
 
@@ -1229,7 +1426,11 @@ export default function Motos() {
   const { data: pointsTables } = useListPointsTables({ query: {} as any });
   const eventScoringTable = (pointsTables ?? []).find(t => t.id === (event as any)?.scoringTableId);
   const isSupercrossFormat = eventScoringTable?.mainEventOnly === true;
-  const raceStyle: "motocross" | "enduro" | "cross_country" = (event as any)?.raceStyle ?? "motocross";
+  // A new race is a heat on Supercross events and a moto otherwise.
+  useEffect(() => {
+    setNewMotoType(t => (t === "heat" || t === "moto") ? (isSupercrossFormat ? "heat" : "moto") : t);
+  }, [isSupercrossFormat]);
+  const raceStyle = (event as any)?.raceStyle as "motocross" | "enduro" | "cross_country" | undefined;
   const isElapsedTimeSport = raceStyle === "cross_country" || raceStyle === "enduro";
   const isEnduro = raceStyle === "enduro";
 
@@ -1253,11 +1454,13 @@ export default function Motos() {
     if (!results || !minLapMs) return set;
     for (const r of results) {
       const laps = Array.isArray((r as any).lapTimes) ? (r as any).lapTimes as number[] : [];
-      // Skip laps[0] — it's the start-gate crossing (not a full lap).
-      if (laps.slice(1).some(t => t > 0 && t < minLapMs)) set.add(`${(r as any).motoId}-${(r as any).riderId}`);
+      const eligibleLaps = raceStyle === "motocross" ? laps.slice(1) : laps;
+      if (eligibleLaps.some(t => t > 0 && t < minLapMs)) {
+        set.add(`${(r as any).motoId}-${(r as any).riderId}`);
+      }
     }
     return set;
-  }, [results, minLapMs]);
+  }, [results, minLapMs, raceStyle]);
 
   // Checked-in riders for the currently selected class in the create dialog
   const classCheckins = (checkins ?? []).filter(c => c.checkedIn && (isEnduro || c.raceClass === newMotoClass));
@@ -1284,7 +1487,7 @@ export default function Motos() {
 
   const handleQuickAddHeat = (sourceMoto: Moto) => {
     const nextMotoNumber = (motos?.length ? Math.max(...motos.map(m => m.motoNumber ?? 0)) : 0) + 1;
-    const typeLabel = sourceMoto.type === "heat" ? (isSupercrossFormat ? "Heat" : "Moto")
+    const typeLabel = sourceMoto.type === "heat" || sourceMoto.type === "moto" ? (isSupercrossFormat ? "Heat" : "Moto")
       : sourceMoto.type === "main" ? "Main Event"
       : sourceMoto.type === "lcq" ? "LCQ"
       : "Practice";
@@ -1297,14 +1500,14 @@ export default function Motos() {
           toast({ title: `+ ${newName} added — drag it into position` });
         },
         onError: (err) => {
-          toast({ title: "Failed to create", description: err.message, variant: "destructive" });
+          toast({ title: "Couldn't create", description: err.message, variant: "destructive" });
         },
       }
     );
   };
 
   const handleMotoDrop = async (movedMotoId: number, beforeMotoId: number | "end") => {
-    const allMotos = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+    const allMotos = inScheduleOrder(motos ?? []);
     const without = allMotos.filter(m => m.id !== movedMotoId);
     let insertIdx: number;
     if (beforeMotoId === "end") {
@@ -1330,6 +1533,7 @@ export default function Motos() {
     // Auto-rename within each class+type group by their new order
     const groups = new Map<string, typeof newOrder>();
     for (const m of newOrder) {
+      if (m.type === "enduro_test") continue; // tests keep the names they have on the Schedule
       const key = `${m.raceClass}|${m.type}`;
       if (!groups.has(key)) groups.set(key, []);
       groups.get(key)!.push(m);
@@ -1337,7 +1541,7 @@ export default function Motos() {
     for (const [, group] of groups) {
       const cls = group[0].raceClass ?? "";
       const type = group[0].type;
-      const typeLabel = type === "heat" ? (isSupercrossFormat ? "Heat" : "Moto")
+      const typeLabel = type === "heat" || type === "moto" ? (isSupercrossFormat ? "Heat" : "Moto")
         : type === "main" ? "Main Event"
         : type === "lcq" ? "LCQ"
         : "Practice";
@@ -1357,10 +1561,10 @@ export default function Motos() {
       queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) as any }).then(() => {
         setLocalOrderIds(null);
       });
-      toast({ title: "✅ Order updated" });
-    } catch {
+      toast({ title: "Order updated" });
+    } catch (err) {
       setLocalOrderIds(null);
-      toast({ title: "Failed to reorder", variant: "destructive" });
+      toast({ title: "Couldn't reorder", description: errorText(err), variant: "destructive" });
     }
   };
 
@@ -1388,11 +1592,11 @@ export default function Motos() {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
           setLineupDrafts(p => { const n = { ...p }; delete n[targetMotoId]; return n; });
-          toast({ title: `✅ ${(checkin as any).riderName ?? "Rider"} added to ${targetMoto.name}` });
+          toast({ title: `${(checkin as any).riderName ?? "Rider"} added to ${targetMoto.name}` });
         },
-        onError: () => {
+        onError: (err) => {
           setLineupDrafts(p => { const n = { ...p }; delete n[targetMotoId]; return n; });
-          toast({ title: "Failed to add rider", variant: "destructive" });
+          toast({ title: "Couldn't add rider", description: errorText(err), variant: "destructive" });
         },
       }
     );
@@ -1456,9 +1660,9 @@ export default function Motos() {
         body: JSON.stringify({ riderId, checkedIn: false }),
       }).then(() => {
         queryClient.invalidateQueries({ queryKey: getListCheckinsQueryKey(eventId) as any });
-        toast({ title: `🗑 ${c?.riderName ?? "Rider"} removed from check-in` });
-      }).catch(() => {
-        toast({ title: "Failed to remove rider", variant: "destructive" });
+        toast({ title: `${c?.riderName ?? "Rider"} removed from check-in` });
+      }).catch((err) => {
+        toast({ title: "Couldn't remove rider", description: errorText(err), variant: "destructive" });
       });
       return;
     }
@@ -1526,11 +1730,11 @@ export default function Motos() {
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
             setLineupDrafts(p => { const n = { ...p }; delete n[sourceMotoId]; return n; });
-            toast({ title: `✅ Gate pick order updated` });
+            toast({ title: `Gate pick order updated` });
           },
-          onError: () => {
+          onError: (err) => {
             setLineupDrafts(p => { const n = { ...p }; delete n[sourceMotoId]; return n; });
-            toast({ title: "Failed to reorder", variant: "destructive" });
+            toast({ title: "Couldn't reorder", description: errorText(err), variant: "destructive" });
           },
         }
       );
@@ -1554,7 +1758,7 @@ export default function Motos() {
           onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) as any });
             setLineupDrafts(p => { const n = { ...p }; delete n[sourceMotoId]; return n; });
-            toast({ title: `🗑 ${riderEntry.riderName} removed from lineup` });
+            toast({ title: `${riderEntry.riderName} removed from lineup` });
           },
         }
       );
@@ -1569,7 +1773,7 @@ export default function Motos() {
     // Only allow moves within the same race class, between incomplete heat motos
     if (!sourceMoto || !targetMoto) return;
     if (sourceMoto.raceClass !== targetMoto.raceClass) return;
-    if (sourceMoto.type !== "heat" || targetMoto.type !== "heat") return;
+    if (!isQualifyingRace(sourceMoto.type) || !isQualifyingRace(targetMoto.type)) return;
     if (sourceMoto.status === "completed" || targetMoto.status === "completed") return;
     const srcLineup = getLineup(sourceMoto);
     const draggedIdx = srcLineup.findIndex(e => e.riderId === riderId && e.position === dragPosition);
@@ -1594,7 +1798,7 @@ export default function Motos() {
             delete n[targetMotoId];
             return n;
           });
-          toast({ title: `✅ ${riderEntry.riderName} moved to ${targetMoto.name}` });
+          toast({ title: `${riderEntry.riderName} moved to ${targetMoto.name}` });
         },
       }
     );
@@ -1602,7 +1806,7 @@ export default function Motos() {
 
   const resetCreateDialog = () => {
     setNewMotoName("");
-    setNewMotoType("heat");
+    setNewMotoType(isSupercrossFormat ? "heat" : "moto");
     setNewMotoClass("");
     setNewMotoLapCount("");
     setNewMotoScheduledTime("");
@@ -1632,7 +1836,7 @@ export default function Motos() {
             toast({ title: `${sessions.length} practice session${sessions.length !== 1 ? "s" : ""} created` });
           },
           onError: (err) => {
-            toast({ title: "Failed to create sessions", description: err.message, variant: "destructive" });
+            toast({ title: "Couldn't create sessions", description: err.message, variant: "destructive" });
           },
         }
       );
@@ -1683,7 +1887,7 @@ export default function Motos() {
           toast({ title: isEnduro ? "Test created" : "Moto created" });
         },
         onError: (err) => {
-          toast({ title: "Failed to create moto", description: err.message, variant: "destructive" });
+          toast({ title: "Couldn't create moto", description: err.message, variant: "destructive" });
         },
       }
     );
@@ -1711,7 +1915,7 @@ export default function Motos() {
       ? parseInt(generatePlusLaps, 10)
       : undefined;
     generateMutation.mutate(
-      { eventId, data: { raceFormat: format, classes: allClasses, ridersPerHeat: perHeat, lapCount: lapCountVal, timeLimitMs: timeLimitMsVal, plusLaps: plusLapsVal, gatePickMethod, rounds: roundsToSend, useRegistrations: true } as any },
+      { eventId, data: { raceFormat: format, classes: allClasses, ridersPerHeat: perHeat, lapCount: lapCountVal, timeLimitMs: timeLimitMsVal, plusLaps: plusLapsVal, gatePickMethod, rounds: roundsToSend, ...lineupSourceBody(lineupSource, gatePickMethod, (event as any)?.raceStyle) } as any },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
@@ -1724,7 +1928,7 @@ export default function Motos() {
           }
         },
         onError: (err) => {
-          toast({ title: "Failed to generate", description: err.message, variant: "destructive" });
+          toast({ title: "Couldn't generate", description: err.message, variant: "destructive" });
         },
       }
     );
@@ -1733,7 +1937,7 @@ export default function Motos() {
   const handlePerMotoGenerate = () => {
     if (!perMotoDialog.motoId) return;
     perMotoGenerateMutation.mutate(
-      { eventId, motoId: perMotoDialog.motoId, data: { gatePickMethod: perMotoGateMethod } as any },
+      { eventId, motoId: perMotoDialog.motoId, data: { gatePickMethod: perMotoGateMethod, ...lineupSourceBody(perMotoSource, perMotoGateMethod) } as any },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
@@ -1741,7 +1945,7 @@ export default function Motos() {
           toast({ title: "Lineup regenerated", description: perMotoDialog.motoName });
         },
         onError: (err: any) => {
-          toast({ title: "Failed to regenerate", description: err.message, variant: "destructive" });
+          toast({ title: "Couldn't regenerate", description: err.message, variant: "destructive" });
         },
       }
     );
@@ -1755,7 +1959,7 @@ export default function Motos() {
         toast({ title: "Moto deleted" });
       },
       onError: (err) => {
-        toast({ title: "Failed to delete", description: err.message, variant: "destructive" });
+        toast({ title: "Couldn't delete", description: err.message, variant: "destructive" });
       },
     });
   };
@@ -1779,30 +1983,47 @@ export default function Motos() {
   // Sort all motos by motoNumber, exclude hidden stagger-order>1 motos, then
   // assign 1-based sequential positions so both pages always show the same number.
   const runOrderMap = useMemo(() => {
-    const sorted = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+    const sorted = inScheduleOrder(motos ?? []);
     const visible = sorted.filter(m => !((m as any).staggeredGroupId && (m as any).staggeredOrder > 1));
     return new Map(visible.map((m, i) => [m.id, i + 1]));
   }, [motos]);
 
-  const doStartMoto = async (motoId: number, _motoName?: string) => {
+  // A double tap (or a slow network) must not send start/finish/pause twice.
+  const motoActionInFlight = useRef(new Set<number>());
+  const guardMotoAction = async (motoId: number, action: () => Promise<void>) => {
+    if (motoActionInFlight.current.has(motoId)) return;
+    motoActionInFlight.current.add(motoId);
+    try { await action(); } finally { motoActionInFlight.current.delete(motoId); }
+  };
+
+  const doStartMoto = (motoId: number, _motoName?: string) => guardMotoAction(motoId, async () => {
     const motoObj = (motos ?? []).find(m => m.id === motoId);
     const groupMembers: number[] = (motoObj as any)?.staggeredGroupMembers ?? [];
     const partnerIds = groupMembers.filter(id => id !== motoId);
 
-    const timingLabel = (event as any)?.timingTechnology === "active_transponder" ? "Active Timing Reader" : "RFID";
+    const timingLabel = timingTagsLabel(eventTimingTags(event));
 
     try {
       // Fire all group start requests simultaneously so no moto briefly shows "Waiting".
-      await Promise.all([
+      // A running practice session is ended first, if the organizer agrees.
+      const started = await startRaceEndingPractice(() => Promise.all([
         updateMoto(motoId, { status: "in_progress" } as any),
         ...partnerIds.map(pid => updateMoto(pid, { status: "in_progress" } as any)),
-      ]);
+      ]));
+      if (started === false) return;
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-      toast({ title: partnerIds.length > 0 ? `🏁 Staggered start — ${groupMembers.length} motos now live` : `🏁 Moto started — ${timingLabel} timing active` });
+      toast({ title: partnerIds.length > 0 ? `${(motoObj as any)?.combinedStart ? "Combined" : "Staggered"} start — ${groupMembers.length} motos now live` : `Moto started — ${timingLabel} timing active` });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Could not start moto";
-      toast({ title: "Failed to start moto", description: msg, variant: "destructive" });
+      toast({ title: "Couldn't start moto", description: msg, variant: "destructive" });
     }
+  });
+
+  // The race clock runs on the server (it drops the flag at the time limit and
+  // closes the race once everyone is in); when a countdown here reaches zero,
+  // just pick up what the server did.
+  const refreshAfterRaceClock = () => {
+    setTimeout(() => queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }), 1500);
   };
 
   const handleStatusUpdate = (motoId: number, status: string) => {
@@ -1812,30 +2033,42 @@ export default function Motos() {
         setConflictDialog({ open: true, existingMoto: existing, pendingMotoId: motoId });
         return;
       }
+      void (async () => {
+        try {
+          const started = await startRaceEndingPractice(() => updateMoto(motoId, { status } as any));
+          if (started === false) return;
+          queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+          toast({ title: `Moto started — ${timingTagsLabel(eventTimingTags(event))} timing active` });
+        } catch (err) {
+          toast({ title: "Couldn't start moto", description: errorText(err), variant: "destructive" });
+        }
+      })();
+      return;
     }
     updateMutation.mutate(
       { motoId, data: { status } },
       {
         onSuccess: () => {
           queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-          if (status === "in_progress") toast({ title: `🏁 Moto started — ${(event as any)?.timingTechnology === "active_transponder" ? "Active Timing Reader" : "RFID"} timing active` });
+          if (status === "in_progress") toast({ title: `Moto started — ${timingTagsLabel(eventTimingTags(event))} timing active` });
           if (status === "completed") {
             toast({ title: "Moto finished" });
             if (autoStartEnabled) {
-              const sorted = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+              const sorted = inScheduleOrder(motos ?? []);
               const finishedIdx = sorted.findIndex(m => m.id === motoId);
               const next = sorted.slice(finishedIdx + 1).find(m => m.status === "scheduled");
               if (next) {
                 setTimeout(() => {
-                  updateMutation.mutate(
-                    { motoId: next.id, data: { status: "in_progress" } },
-                    {
-                      onSuccess: () => {
-                        queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-                        toast({ title: `⚡ Auto-started: ${next.name}` });
-                      },
+                  void (async () => {
+                    try {
+                      const started = await startRaceEndingPractice(() => updateMoto(next.id, { status: "in_progress" } as any));
+                      if (started === false) return;
+                      queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+                      toast({ title: `Auto-started: ${next.name}` });
+                    } catch (err) {
+                      toast({ title: `Couldn't start ${next.name}`, description: errorText(err), variant: "destructive" });
                     }
-                  );
+                  })();
                 }, 800);
               }
             }
@@ -1846,7 +2079,7 @@ export default function Motos() {
   };
 
   // Finish a moto — finish all motos in the stagger group simultaneously.
-  const doFinishMoto = async (motoId: number) => {
+  const doFinishMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     const motoObj = (motos ?? []).find(m => m.id === motoId);
     const groupMembers: number[] = (motoObj as any)?.staggeredGroupMembers ?? [];
     const partnerIds = groupMembers.filter(id => id !== motoId);
@@ -1856,9 +2089,9 @@ export default function Motos() {
         ...partnerIds.map(pid => updateMoto(pid, { status: "completed" } as any)),
       ]);
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-      toast({ title: partnerIds.length > 0 ? `🏁 Group finished — ${groupMembers.length} motos completed` : "Moto finished" });
+      toast({ title: partnerIds.length > 0 ? `Group finished — ${groupMembers.length} motos completed` : "Moto finished" });
       if (autoStartEnabled) {
-        const sorted = [...(motos ?? [])].sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0));
+        const sorted = inScheduleOrder(motos ?? []);
         const finishedIdx = sorted.findIndex(m => m.id === motoId);
         const next = sorted.slice(finishedIdx + 1).find(m => m.status === "scheduled");
         if (next) {
@@ -1867,9 +2100,9 @@ export default function Motos() {
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : "Could not finish moto";
-      toast({ title: "Failed to finish moto", description: msg, variant: "destructive" });
+      toast({ title: "Couldn't finish moto", description: msg, variant: "destructive" });
     }
-  };
+  });
 
   const handleFinishClick = (motoId: number) => {
     if (finishDontAskAgain) {
@@ -1887,9 +2120,11 @@ export default function Motos() {
       return;
     }
     if (moto.type === "practice") {
+      // A Countdown practice from Add Practice brings its duration as the time limit.
+      const countdownSeconds = (moto as any).practiceMode === "countdown" ? (moto as any).countdownSeconds as number | null : null;
       const existingMinutes = (moto as any).timeLimitMs
         ? String(Math.round((moto as any).timeLimitMs / 60000))
-        : "";
+        : countdownSeconds ? String(Math.round(countdownSeconds / 60)) : "";
       setPracticeStartDialog({ open: true, moto, timeLimitMinutes: existingMinutes });
       return;
     }
@@ -1903,15 +2138,16 @@ export default function Motos() {
       ? Math.round(parseFloat(timeLimitMinutes) * 60 * 1000)
       : null;
     setPracticeStartDialog({ open: false, moto: null, timeLimitMinutes: "" });
-    updateMutation.mutate(
-      { motoId: moto.id, data: { status: "in_progress", ...(timeLimitMs ? { timeLimitMs } : {}) } as any },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-          toast({ title: `🏁 Practice started${timeLimitMs ? ` — ${Math.round(timeLimitMs / 60000)} min timer` : ""}` });
-        },
+    void (async () => {
+      try {
+        const started = await startRaceEndingPractice(() => updateMoto(moto.id, { status: "in_progress", ...(timeLimitMs ? { timeLimitMs } : {}) } as any));
+        if (started === false) return;
+        queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+        toast({ title: `Practice started${timeLimitMs ? ` — ${Math.round(timeLimitMs / 60000)} min timer` : ""}` });
+      } catch (err) {
+        toast({ title: "Couldn't start practice", description: errorText(err), variant: "destructive" });
       }
-    );
+    })();
   };
 
   const handlePoolDropMismatchConfirm = () => {
@@ -1919,6 +2155,23 @@ export default function Motos() {
     setPoolDropMismatch(p => ({ ...p, open: false }));
     if (riderId === null || targetMotoId === null) return;
     addPoolRiderToMoto(riderId, targetMotoId);
+  };
+
+  // A finished moto or enduro test back to running (laps kept, results unofficial again).
+  const handleReopen = async (moto: Moto) => {
+    if (!(await confirmAction({ title: `Reopen "${moto.name}"?`, description: "It goes back to running with its laps kept, so missed laps or runs can be recorded. Its results go back to unofficial; finish it again when done.", confirmLabel: "Reopen" }))) return;
+    try {
+      const reopened = await startRaceEndingPractice(async () => {
+        const res = await fetch(`/api/motos/${moto.id}/reopen`, { method: "POST", credentials: "include" });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(body.error ?? "Couldn't reopen it. Try again."), { status: res.status, data: body });
+      });
+      if (reopened === false) return;
+      queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+      toast({ title: `${moto.name} reopened`, description: "Record the missing laps or runs, then finish it again." });
+    } catch (err) {
+      toast({ title: "Couldn't reopen", description: (err as Error).message, variant: "destructive" });
+    }
   };
 
   const handleRestartConfirm = async () => {
@@ -1937,35 +2190,40 @@ export default function Motos() {
         ...partnerIds.map(pid => fetch(`/api/motos/${pid}/restart`, { method: "POST" }).then(r => { if (!r.ok) throw new Error("Failed"); })),
       ]);
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-      toast({ title: partnerIds.length > 0 ? `🔄 Group restarted — ${groupMembers.length} motos` : `🔄 Moto restarted: ${motoName}` });
-    } catch {
-      toast({ title: "Failed to restart moto", variant: "destructive" });
+      toast({ title: partnerIds.length > 0 ? `Group restarted — ${groupMembers.length} motos` : `Moto restarted: ${motoName}` });
+    } catch (err) {
+      toast({ title: "Couldn't restart moto", description: errorText(err), variant: "destructive" });
     }
   };
 
-  const doPauseMoto = async (motoId: number) => {
+  const groupOf = (motoId: number): number[] => {
+    const members: number[] = ((motos ?? []).find(m => m.id === motoId) as any)?.staggeredGroupMembers ?? [];
+    return members.length ? Array.from(new Set([motoId, ...members])) : [motoId];
+  };
+
+  const doPauseMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     try {
-      const r = await fetch(`/api/motos/${motoId}/pause`, { method: "POST" });
-      if (!r.ok) throw new Error("Failed");
+      const results = await Promise.all(groupOf(motoId).map(id => fetch(`/api/motos/${id}/pause`, { method: "POST" })));
+      if (results.some(r => !r.ok)) throw new Error("Failed");
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       await queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: "⏸ Moto paused" });
-    } catch {
-      toast({ title: "Failed to pause moto", variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Couldn't pause moto", description: errorText(err), variant: "destructive" });
     }
-  };
+  });
 
-  const doResumeMoto = async (motoId: number) => {
+  const doResumeMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     try {
-      const r = await fetch(`/api/motos/${motoId}/resume`, { method: "POST" });
-      if (!r.ok) throw new Error("Failed");
+      const results = await Promise.all(groupOf(motoId).map(id => fetch(`/api/motos/${id}/resume`, { method: "POST" })));
+      if (results.some(r => !r.ok)) throw new Error("Failed");
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       await queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: "▶ Moto resumed" });
-    } catch {
-      toast({ title: "Failed to resume moto", variant: "destructive" });
+    } catch (err) {
+      toast({ title: "Couldn't resume moto", description: errorText(err), variant: "destructive" });
     }
-  };
+  });
 
   const handleConflictStartWave = () => {
     const { pendingMotoId } = conflictDialog;
@@ -1986,8 +2244,8 @@ export default function Motos() {
           toast({ title: `Moto ended: ${existingMoto.name}` });
           doStartMoto(pendingMotoId);
         },
-        onError: () => {
-          toast({ title: "Failed to end current moto", variant: "destructive" });
+        onError: (err) => {
+          toast({ title: "Couldn't end current moto", description: errorText(err), variant: "destructive" });
         },
       }
     );
@@ -2001,11 +2259,21 @@ export default function Motos() {
     toast({ title: "Live timing link copied" });
   };
 
+  const manualLapInFlight = useRef(new Set<string>());
   const handleManualLap = async (riderId: number, motoId: number) => {
     const key = `${motoId}-${riderId}`;
+    // Enduro uses a second entry to finish a pass, so only motocross is guarded.
+    const isEnduroTest = (motos ?? []).find(m => m.id === motoId)?.type === "enduro_test";
+    if (!isEnduroTest) {
+      if (manualLapInFlight.current.has(key)) {
+        toast({ title: "Lap already recorded", description: "Wait a few seconds before adding another lap for this rider." });
+        return;
+      }
+      manualLapInFlight.current.add(key);
+      setTimeout(() => manualLapInFlight.current.delete(key), 4000);
+    }
     // Play the ping immediately on click — no waiting for the network round-trip.
-    // Set the guard so the SSE handler doesn't double-ping within 1.5s.
-    _lastManualPingAt = Date.now();
+    markManualOptimisticPing(motoId);
     void playRfidPing(1);
     setManualLapCooldown(prev => new Set(prev).add(key));
     try {
@@ -2016,20 +2284,29 @@ export default function Motos() {
       });
       const data = await res.json();
       if (!res.ok) {
-        toast({ title: "Failed to record lap", description: data.error ?? "Unknown error", variant: "destructive" });
+        discardManualOptimisticPing(motoId);
+        toast({ title: "Couldn't record lap", description: data.error ?? "Try again in a moment.", variant: "destructive" });
       } else if (data.enduroAction === "started") {
-        toast({ title: `🟢 Pass ${data.lapNumber} started`, description: "Clock running — enter the same # again to finish." });
+        toast({ title: `Pass ${data.lapNumber} started`, description: "Clock running — enter the same # again to finish." });
       } else if (data.enduroAction === "finished") {
-        toast({ title: `🏁 Pass ${data.lapNumber} finished`, description: data.elapsed ? `Elapsed: ${data.elapsed}` : "Finish recorded" });
+        toast({ title: `Pass ${data.lapNumber} finished`, description: data.elapsed ? `Elapsed: ${data.elapsed}` : "Finish recorded" });
+      } else if (minLapMs && typeof data.lapTimeMs === "number" && data.lapTimeMs > 0 && data.lapTimeMs < minLapMs) {
+        // Recorded, but faster than the event's minimum lap time: likely a misread or a double entry.
+        toast({
+          title: `Lap ${data.lapNumber} is under the minimum lap time`,
+          description: `${data.lapTime ?? "This lap"} is faster than ${(minLapMs / 1000).toFixed(1)} s. It was recorded; check it in Review & finalize.`,
+          variant: "destructive",
+        });
       } else {
         toast({
-          title: `⏱ Lap ${data.lapNumber} recorded`,
+          title: `Lap ${data.lapNumber} recorded`,
           description: data.lapTime ? `Lap time: ${data.lapTime}` : "Timestamp captured",
         });
       }
     } catch (err: unknown) {
+      discardManualOptimisticPing(motoId);
       const msg = err instanceof Error ? err.message : "Could not reach server";
-      toast({ title: "Failed to record lap", description: msg, variant: "destructive" });
+      toast({ title: "Couldn't record lap", description: msg, variant: "destructive" });
     } finally {
       setTimeout(() => {
         setManualLapCooldown(prev => {
@@ -2050,26 +2327,26 @@ export default function Motos() {
       return;
     }
     setBibInputs(prev => ({ ...prev, [motoId]: "" }));
-    // Enduro tests have no Start button — riders start individually. Activate the
-    // test on the first rider entry so the crossing engine accepts the time.
+    // Enduro tests have no Start button — riders start individually. The server
+    // activates a scheduled test on its first crossing (inside the moto lock), and
+    // refuses a finished one, so a bib entry never re-opens a completed test.
     const motoObj = (motos ?? []).find(m => m.id === motoId);
-    if (motoObj && motoObj.type === "enduro_test" && motoObj.status !== "in_progress") {
-      try {
-        await updateMoto(motoId, { status: "in_progress" } as any);
-        await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-      } catch {
-        toast({ title: "Failed to start test", variant: "destructive" });
-        return;
-      }
+    if (motoObj && motoObj.type === "enduro_test" && motoObj.status === "completed") {
+      toast({ title: `${motoObj.name} is finished`, description: "Reopen the test to record more runs.", variant: "destructive" });
+      return;
     }
-    handleManualLap(entry.riderId, motoId);
+    await handleManualLap(entry.riderId, motoId);
+    if (motoObj && motoObj.type === "enduro_test") {
+      queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+      queryClient.invalidateQueries({ queryKey: ["enduro-open-runs", motoId] });
+    }
   };
 
   return (
     <div className="p-8 max-w-7xl mx-auto space-y-8">
       <div className="flex justify-between items-center">
         <div>
-          <FeibotConnectionStatus />
+          <ActiveTransponderConnectionStatus />
         </div>
 
         <div className="flex items-center gap-2">
@@ -2132,7 +2409,7 @@ export default function Motos() {
                     <Select value={newMotoType} onValueChange={(v: any) => { setNewMotoType(v); if (v === "practice") { setNewMotoClass(""); setSelectedRiderIds(new Set()); } }}>
                       <SelectTrigger className="h-9"><SelectValue /></SelectTrigger>
                       <SelectContent>
-                        <SelectItem value="heat">Heat</SelectItem>
+                        {isSupercrossFormat ? <SelectItem value="heat">Heat</SelectItem> : <SelectItem value="moto">Moto</SelectItem>}
                         <SelectItem value="lcq">LCQ</SelectItem>
                         <SelectItem value="main">Main</SelectItem>
                         <SelectItem value="practice">Practice</SelectItem>
@@ -2178,7 +2455,7 @@ export default function Motos() {
                       <div className="relative w-36">
                         <Timer size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                         <Input
-                          type="number"
+                          type="number" inputMode="numeric"
                           min={1}
                           placeholder="e.g. 15"
                           value={newMotoTimeLimitMinutes}
@@ -2195,7 +2472,7 @@ export default function Motos() {
                         <span className="text-muted-foreground font-normal text-xs">(optional — auto-assigns riders)</span>
                       </label>
                       <Input
-                        type="number"
+                        type="number" inputMode="numeric"
                         min={1}
                         placeholder="e.g. 20"
                         value={newMotoMaxRiders}
@@ -2220,7 +2497,7 @@ export default function Motos() {
                   <div className="space-y-1.5">
                     <label className="text-sm font-medium">Number of Laps <span className="text-muted-foreground font-normal text-xs">(optional — enables finish countdown)</span></label>
                     <Input
-                      type="number"
+                      type="number" inputMode="numeric"
                       min={1}
                       placeholder="e.g. 5"
                       value={newMotoLapCount}
@@ -2452,7 +2729,7 @@ export default function Motos() {
                   Max Riders per Moto <span className="text-muted-foreground font-normal">(optional)</span>
                 </label>
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
                   value={ridersPerHeat}
                   onChange={e => setRidersPerHeat(e.target.value)}
@@ -2471,7 +2748,7 @@ export default function Motos() {
                 </label>
                 <div className="relative">
                   <Input
-                    type="number"
+                    type="number" inputMode="numeric"
                     min={1}
                     value={generateTimeLimitMinutes}
                     onChange={e => setGenerateTimeLimitMinutes(e.target.value)}
@@ -2492,7 +2769,7 @@ export default function Motos() {
                     Plus Laps <span className="text-muted-foreground font-normal">(optional)</span>
                   </label>
                   <Input
-                    type="number"
+                    type="number" inputMode="numeric"
                     min={0}
                     max={5}
                     value={generatePlusLaps}
@@ -2512,7 +2789,7 @@ export default function Motos() {
                   Laps per Race <span className="text-muted-foreground font-normal">(optional)</span>
                 </label>
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
                   value={generateLapCount}
                   onChange={e => setGenerateLapCount(e.target.value)}
@@ -2525,8 +2802,7 @@ export default function Motos() {
               </div>
               {/* Gate Pick Method */}
               {(() => {
-                const hasCompletedRaceMotos = (motos ?? []).some(m => m.status === "completed" && m.type !== "practice");
-                const methods: { value: "random" | "practice" | "prior_round_finish" | "first_registered"; label: string; description: string; disabled?: boolean; disabledReason?: string }[] = [
+                const methods: { value: "random" | "practice" | "prior_round_finish" | "first_registered" | "series_points"; label: string; description: string; disabled?: boolean; disabledReason?: string }[] = [
                   {
                     value: "random",
                     label: "Random Draw",
@@ -2546,9 +2822,12 @@ export default function Motos() {
                   {
                     value: "prior_round_finish",
                     label: "Prior Moto Finish",
-                    description: "Riders are seeded by their finish position in the most recently completed moto. Ties broken by fastest lap.",
-                    disabled: !hasCompletedRaceMotos,
-                    disabledReason: "No completed race motos yet — run Moto 1 first.",
+                    description: "Finish order from this event's last finished round, or from an earlier event you pick. Ties go to the faster lap.",
+                  },
+                  {
+                    value: "series_points",
+                    label: "Series Points",
+                    description: "Series leaders pick first. Choose the series below.",
                   },
                 ];
                 return (
@@ -2603,15 +2882,10 @@ export default function Motos() {
                   </div>
                 );
               })()}
+              <LineupOptions value={lineupSource} onChange={setLineupSource} gatePick={gatePickMethod} event={event as any} />
               <Button
                 onClick={handleGenerate}
-                disabled={generateMutation.isPending || (() => {
-                  if (gatePickMethod === "prior_round_finish") return false;
-                  const allClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
-                  return allClasses.length > 0 && allClasses.every(cls =>
-                    (motos ?? []).some(m => m.raceClass === cls && m.status === "completed")
-                  );
-                })()}
+                disabled={generateMutation.isPending}
                 className="w-full font-heading uppercase"
               >
                 {generateMutation.isPending ? "Generating..." : "Generate Lineups"}
@@ -2622,6 +2896,9 @@ export default function Motos() {
         </div>
       </div>
 
+      {/* Enduro: every reader on at once for the whole event (no start/stop per test). */}
+      {isEnduro && <EnduroReaders eventId={eventId} eventStatus={(event as any)?.status} />}
+
       {/* Per-moto regenerate lineup dialog */}
       <Dialog open={perMotoDialog.open} onOpenChange={(open) => {
         if (!open) setPerMotoDialog(p => ({ ...p, open: false }));
@@ -2630,14 +2907,13 @@ export default function Motos() {
           <DialogHeader>
             <DialogTitle className="font-heading uppercase text-xl">Regenerate Lineup</DialogTitle>
             <DialogDescription>
-              Replace the current lineup for <span className="font-semibold text-foreground">{perMotoDialog.motoName}</span> with a fresh one from checked-in riders.
+              Replace the current lineup for <span className="font-semibold text-foreground">{perMotoDialog.motoName}</span> with a fresh one.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-5 py-2">
             {/* Gate pick method */}
             {(() => {
-              const hasCompletedRaceMotos = (motos ?? []).some(m => m.status === "completed" && m.type !== "practice");
-              const methods: { value: "random" | "practice" | "prior_round_finish" | "first_registered"; label: string; description: string; disabled?: boolean; disabledReason?: string }[] = [
+              const methods: { value: "random" | "practice" | "prior_round_finish" | "first_registered" | "series_points"; label: string; description: string; disabled?: boolean; disabledReason?: string }[] = [
                 {
                   value: "random",
                   label: "Random Draw",
@@ -2657,9 +2933,12 @@ export default function Motos() {
                 {
                   value: "prior_round_finish",
                   label: "Prior Moto Finish",
-                  description: "Riders are seeded by their finish position in the most recently completed moto.",
-                  disabled: !hasCompletedRaceMotos,
-                  disabledReason: "No completed race motos yet — run Moto 1 first.",
+                  description: "Finish order from this event's last finished round, or from an earlier event you pick. Ties go to the faster lap.",
+                },
+                {
+                  value: "series_points",
+                  label: "Series Points",
+                  description: "Series leaders pick first. Choose the series below.",
                 },
               ];
               return (
@@ -2707,6 +2986,7 @@ export default function Motos() {
                 </div>
               );
             })()}
+            <LineupOptions value={perMotoSource} onChange={setPerMotoSource} gatePick={perMotoGateMethod} event={event as any} showRaceType={false} />
             <Button
               onClick={handlePerMotoGenerate}
               disabled={perMotoGenerateMutation.isPending}
@@ -2886,13 +3166,7 @@ export default function Motos() {
         })()}
 
         {viewMode === "run-order" && !isLoading && (() => {
-          const runOrderMotos = [...(motos ?? [])].sort((a, b) => {
-            if (localOrderIds) return localOrderIds.indexOf(a.id) - localOrderIds.indexOf(b.id);
-            const rank = (s: string) => s === "in_progress" ? 0 : s === "scheduled" ? 1 : s === "completed" ? 2 : 3;
-            const rd = rank(a.status) - rank(b.status);
-            if (rd !== 0) return rd;
-            return (a.motoNumber ?? 0) - (b.motoNumber ?? 0);
-          });
+          const runOrderMotos = inScheduleOrder(motos ?? [], localOrderIds);
           if (!runOrderMotos.length) return null;
           const typeLabel = (type: string) =>
             type === "main" ? "Main Event" : type === "lcq" ? "LCQ" : type === "practice" ? "Practice" : isSupercrossFormat ? "Heat" : "Moto";
@@ -2981,7 +3255,7 @@ export default function Motos() {
                     return (
                       <TableRow
                         key={moto.id}
-                        onClick={() => {
+                        tabIndex={0} onKeyDown={activateOnKey} onClick={() => {
                           setViewMode("grid");
                           setClassFilter(moto.raceClass ?? "schedule");
                           setExpandedMotoId(moto.id);
@@ -3078,21 +3352,13 @@ export default function Motos() {
           </div>
         ) : viewMode === "grid" && motos?.length ? (
         <div className="space-y-0">
-          {motos.filter(m => {
+          {inScheduleOrder(motos, localOrderIds).filter(m => {
               // stagger order>1 motos are rendered inside the order=1 card
               if ((m as any).staggeredGroupId && (m as any).staggeredOrder > 1) return false;
               if (m.type === "practice") return classFilter === "schedule" && roundFilter === "all";
               if (classFilter !== "schedule" && m.raceClass !== classFilter) return false;
               if (roundFilter !== "all" && roundMap.get(m.id) !== roundFilter) return false;
               return true;
-            }).sort((a, b) => {
-              if (localOrderIds) {
-                return localOrderIds.indexOf(a.id) - localOrderIds.indexOf(b.id);
-              }
-              const rank = (s: string) => s === "in_progress" ? 0 : s === "scheduled" ? 1 : s === "completed" ? 2 : 3;
-              const rd = rank(a.status) - rank(b.status);
-              if (rd !== 0) return rd;
-              return (a.motoNumber || 0) - (b.motoNumber || 0);
             }).map((moto) => (
             <div key={moto.id} id={`moto-card-${moto.id}`}>
               <DroppableMotoSlot id={`moto-slot-${moto.id}`} active={!!activeMotoCardDrag && activeMotoCardDrag.motoId !== moto.id} />
@@ -3150,6 +3416,19 @@ export default function Motos() {
                         : moto.status === "completed" ? "Completed"
                         : "Scheduled"}
                     </span>
+                    {/* Results: unofficial until the organizer finalizes them */}
+                    {moto.status === "completed" && moto.type !== "practice" && (
+                      <button
+                        type="button"
+                        onClick={() => setReviewMotoId(moto.id)}
+                        className={`text-xs px-2 py-0.5 rounded border flex items-center gap-1 font-semibold ${(moto as any).resultsFinalizedAt
+                          ? "bg-green-500/15 text-green-300 border-green-500/30"
+                          : "bg-amber-500/15 text-amber-300 border-amber-500/30 hover:bg-amber-500/25"}`}
+                        title={(moto as any).resultsFinalizedAt ? "Official results — click to review" : "Unofficial results — click to review and finalize"}
+                      >
+                        <BadgeCheck size={10} /> {(moto as any).resultsFinalizedAt ? "Official" : "Unofficial"}
+                      </button>
+                    )}
                     {/* Rider count */}
                     <span className="text-xs text-sidebar-foreground/60 flex items-center gap-1">
                       <Flag size={11} /> {Array.isArray(moto.lineup) ? (moto.lineup as LineupEntry[]).filter(e => e.checkedIn !== false).length : 0} riders
@@ -3157,7 +3436,7 @@ export default function Motos() {
                     {/* Staggered start badge */}
                     {(moto as any).staggeredOrder === 1 && (moto as any).staggeredGroupId && (
                       <span className="text-xs px-1.5 py-0.5 rounded border bg-primary/15 text-primary border-primary/30 flex items-center gap-1 font-semibold">
-                        <Link2 size={9} /> Staggered
+                        <Link2 size={9} /> {(moto as any).combinedStart ? "Combined start" : "Staggered"}
                       </span>
                     )}
                     {/* Race format pill — "15 min + 1 lap", "15 min", or "5 laps" */}
@@ -3185,6 +3464,12 @@ export default function Motos() {
 
                 {/* Actions: primary status action + icon buttons */}
                 <div className="flex items-center gap-1 shrink-0">
+                  {moto.status === "completed" && moto.type !== "practice" && (
+                    <Button size="sm" variant={(moto as any).resultsFinalizedAt ? "ghost" : "default"} onClick={() => setReviewMotoId(moto.id)}
+                      className={`font-heading uppercase text-xs h-7 px-2.5 gap-1 ${(moto as any).resultsFinalizedAt ? "text-sidebar-foreground/70 hover:text-white" : "bg-green-700 hover:bg-green-800 text-white"}`}>
+                      <BadgeCheck size={12} /> {(moto as any).resultsFinalizedAt ? "Results" : "Review & finalize"}
+                    </Button>
+                  )}
                   {/* Start/Finish/Restart — compact pill in header */}
                   {moto.status === "scheduled" && moto.type !== "enduro_test" && (
                     <Button size="sm" onClick={() => handleStartMoto(moto)} className="font-heading uppercase text-xs h-7 px-2.5 gap-1">
@@ -3206,32 +3491,22 @@ export default function Motos() {
                       <Play size={12} /> Continue
                     </Button>
                   )}
-                  {moto.status === "in_progress" && (
-                    <Button size="sm" variant="outline" className="font-heading uppercase text-xs h-7 px-2 gap-1" onClick={() => setRestartDialog({ open: true, motoId: moto.id, motoName: moto.name })}>
-                      <RefreshCw size={12} /> Restart
-                    </Button>
-                  )}
-                  {/* Icon buttons */}
-                  <button
-                    onClick={() => handleQuickAddHeat(moto)}
-                    disabled={createMotoMutation.isPending}
-                    className="text-sidebar-foreground/50 hover:text-green-400 transition-colors p-1 rounded hover:bg-white/10 disabled:opacity-40"
-                    title={`Add another ${moto.type === "main" ? "main" : isSupercrossFormat ? "heat" : "heat"} for ${moto.raceClass}`}
-                  >
-                    <Plus size={14} />
-                  </button>
-                  {moto.type !== "practice" && moto.status !== "completed" && (
-                    <button
-                      onClick={() => {
+                  {/* Rarer actions behind More (Hick's law) */}
+                  <MotoMoreMenu items={[
+                    { label: `Add another ${moto.type === "main" ? "main" : "heat"} for ${moto.raceClass}`, icon: <Plus size={14} />,
+                      onSelect: () => handleQuickAddHeat(moto), disabled: createMotoMutation.isPending },
+                    { label: "Regenerate lineup", icon: <Wand2 size={14} />, hidden: moto.type === "practice" || moto.status === "completed",
+                      onSelect: () => {
                         setPerMotoDialog({ open: true, motoId: moto.id, motoName: moto.name, motoClass: moto.raceClass ?? "" });
                         setPerMotoGateMethod("random");
-                      }}
-                      className="text-sidebar-foreground/50 hover:text-violet-400 transition-colors p-1 rounded hover:bg-white/10"
-                      title="Regenerate lineup"
-                    >
-                      <Wand2 size={14} />
-                    </button>
-                  )}
+                      } },
+                    { label: "Reopen", icon: <RotateCcw size={14} />,
+                      hidden: !(moto.status === "completed" && ((moto as any).timeLimitMs == null || moto.type === "enduro_test")),
+                      onSelect: () => handleReopen(moto) },
+                    { label: moto.type === "practice" ? "Restart practice" : "Restart moto", icon: <RefreshCw size={14} />, destructive: true,
+                      hidden: moto.status !== "in_progress",
+                      onSelect: () => setRestartDialog({ open: true, motoId: moto.id, motoName: moto.name }) },
+                  ]} />
                   <button
                     onClick={() => setExpandedMotoId(moto.id)}
                     className="text-sidebar-foreground/50 hover:text-sidebar-foreground transition-colors p-1 rounded hover:bg-white/10"
@@ -3386,14 +3661,7 @@ export default function Motos() {
                       timeLimitMs={(moto as any).timeLimitMs ?? null}
                       pausedAt={(moto as any).pausedAt ?? null}
                       totalPausedMs={(moto as any).totalPausedMs ?? 0}
-                      onExpire={() => {
-                        const mPlusLaps = (moto as any).plusLaps;
-                        if (moto.type !== "practice" && mPlusLaps != null && mPlusLaps > 0) {
-                          updateMutation.mutate({ motoId: moto.id, data: { timeExpiredAt: new Date().toISOString() } as any });
-                        } else {
-                          handleStatusUpdate(moto.id, "completed");
-                        }
-                      }}
+                      onExpire={refreshAfterRaceClock}
                     />
                   </div>
                 )}
@@ -3434,10 +3702,13 @@ export default function Motos() {
                             <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest bg-muted/30 border-b text-muted-foreground">{moto.name}</div>
                           )}
                           {isActive ? (
+                            <>
                             <div className="grid grid-cols-2 divide-x">
                               <LiveLeaderboard motoId={moto.id} isElapsedTimeSport={isElapsedTimeSport} isEnduro={moto.type === "enduro_test"} lapCount={(moto as any).lapCount ?? null} penaltyMap={isEnduro ? penaltyMap : undefined} onMotoCompleted={() => { queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
                               <LiveCrossingsFeed motoId={moto.id} minLapTimeMs={minLapMs ?? null} isEnduro={moto.type === "enduro_test"} />
                             </div>
+                            {moto.type === "enduro_test" && <EnduroOpenRuns motoId={moto.id} />}
+                            </>
                           ) : (
                             <LiveLeaderboard motoId={moto.id} isElapsedTimeSport={isElapsedTimeSport} isEnduro={moto.type === "enduro_test"} lapCount={(moto as any).lapCount ?? null} penaltyMap={isEnduro ? penaltyMap : undefined} />
                           )}
@@ -3468,11 +3739,7 @@ export default function Motos() {
                       <Play size={14} className="mr-1" /> Continue Moto
                     </Button>
                   )}
-                  {moto.status === "in_progress" && (
-                    <Button size="sm" variant="ghost" className="text-muted-foreground font-heading uppercase text-xs" onClick={() => setRestartDialog({ open: true, motoId: moto.id, motoName: moto.name })}>
-                      <RefreshCw size={14} className="mr-1" /> Restart Moto
-                    </Button>
-                  )}
+                  {/* Restart lives in the card's ⋯ menu (Hick's law). */}
 
                   {(moto.status === "in_progress" || (moto.type === "enduro_test" && moto.status !== "completed")) && (
                     <form
@@ -3502,14 +3769,7 @@ export default function Motos() {
                       timeLimitMs={(moto as any).timeLimitMs ?? null}
                       pausedAt={(moto as any).pausedAt ?? null}
                       totalPausedMs={(moto as any).totalPausedMs ?? 0}
-                      onExpire={() => {
-                        const mPlusLaps = (moto as any).plusLaps;
-                        if (moto.type !== "practice" && mPlusLaps != null && mPlusLaps > 0) {
-                          updateMutation.mutate({ motoId: moto.id, data: { timeExpiredAt: new Date().toISOString() } as any });
-                        } else {
-                          handleStatusUpdate(moto.id, "completed");
-                        }
-                      }}
+                      onExpire={refreshAfterRaceClock}
                     />
                   ) : moto.status === "in_progress" && (moto as any).timeExpiredAt && (moto as any).plusLaps > 0 ? (
                     <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-md border text-xs font-bold bg-orange-500/10 border-orange-500/30 text-orange-500 shrink-0">
@@ -3527,7 +3787,7 @@ export default function Motos() {
                         <ExternalLink size={11} />
                       </Button>
                     </a>
-                    <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)}>
+                    <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)} aria-label={`Copy live timing link for ${moto.name ?? "this moto"}`} title="Copy live timing link">
                       {copiedId === moto.id ? <Check size={13} className="text-green-500" /> : <Copy size={13} />}
                     </Button>
                     {(moto as any).staggeredGroupId && (
@@ -3646,7 +3906,7 @@ export default function Motos() {
               {/* Scrollable body */}
               <div className="flex-1 overflow-y-auto min-h-0">
                 {/* Lineup table */}
-                {moto.type === "heat" ? (
+                {isQualifyingRace(moto.type) ? (
                   <>
                   <LineupSortBar sort={getMotoSort(moto.id)} onChange={s => setMotoSort(moto.id, s)} />
                   <DroppableMotoLineup motoId={moto.id} locked={moto.status === "completed" || getMotoSort(moto.id) !== "gate"} className="flex-1" disableDrop={activeDragMotoId === moto.id}>
@@ -3855,7 +4115,7 @@ export default function Motos() {
                       timeLimitMs={(moto as any).timeLimitMs ?? null}
                       pausedAt={(moto as any).pausedAt ?? null}
                       totalPausedMs={(moto as any).totalPausedMs ?? 0}
-                      onExpire={() => { handleStatusUpdate(moto.id, "completed"); setExpandedMotoId(null); }}
+                      onExpire={refreshAfterRaceClock}
                     />
                   </div>
                 )}
@@ -3880,10 +4140,13 @@ export default function Motos() {
                             <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-widest bg-muted/30 border-b text-muted-foreground">{moto.name}</div>
                           )}
                           {isActive ? (
+                            <>
                             <div className="grid grid-cols-2 divide-x">
                               <LiveLeaderboard motoId={moto.id} isElapsedTimeSport={isElapsedTimeSport} isEnduro={moto.type === "enduro_test"} lapCount={(moto as any).lapCount ?? null} penaltyMap={isEnduro ? penaltyMap : undefined} onMotoCompleted={() => { queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
                               <LiveCrossingsFeed motoId={moto.id} minLapTimeMs={minLapMs ?? null} isEnduro={moto.type === "enduro_test"} />
                             </div>
+                            {moto.type === "enduro_test" && <EnduroOpenRuns motoId={moto.id} />}
+                            </>
                           ) : (
                             <LiveLeaderboard motoId={moto.id} isElapsedTimeSport={isElapsedTimeSport} isEnduro={moto.type === "enduro_test"} lapCount={(moto as any).lapCount ?? null} penaltyMap={isEnduro ? penaltyMap : undefined} />
                           )}
@@ -3906,12 +4169,12 @@ export default function Motos() {
               {/* Action bar */}
               <div className="p-3 bg-muted/30 border-t flex gap-2 items-center flex-wrap shrink-0">
                 {moto.status === "scheduled" && moto.type !== "enduro_test" && (
-                  <Button size="sm" onClick={() => handleStartMoto(moto)} className="font-heading uppercase text-xs">
+                  <Button size="sm" onClick={() => handleStartMoto(moto)} className="font-heading uppercase min-h-11 flex-1 px-5 text-sm sm:min-h-8 sm:flex-none sm:px-3 sm:text-xs">
                     <Play size={14} className="mr-1" /> {(moto as any).staggeredOrder === 1 && (moto as any).staggeredGroupId ? "Start Group" : moto.type === "practice" ? "Start Practice" : "Start Moto"}
                   </Button>
                 )}
                 {moto.status === "in_progress" && (
-                  <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white font-heading uppercase text-xs shadow-sm" onClick={() => handleFinishClick(moto.id)}>
+                  <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white font-heading uppercase shadow-sm min-h-11 flex-1 px-5 text-sm sm:min-h-8 sm:flex-none sm:px-3 sm:text-xs" onClick={() => handleFinishClick(moto.id)}>
                     <CheckCircle size={14} className="mr-1" /> {(moto as any).staggeredOrder === 1 && (moto as any).staggeredGroupId ? "Finish Group" : moto.type === "practice" ? "Finish Practice" : "Finish Moto"}
                   </Button>
                 )}
@@ -3923,11 +4186,6 @@ export default function Motos() {
                 {moto.status === "in_progress" && (moto as any).pausedAt && (
                   <Button size="sm" className="bg-green-600 hover:bg-green-700 text-white font-heading uppercase text-xs shadow-sm" onClick={() => doResumeMoto(moto.id)}>
                     <Play size={14} className="mr-1" /> {moto.type === "practice" ? "Continue Practice" : "Continue Moto"}
-                  </Button>
-                )}
-                {moto.status === "in_progress" && (
-                  <Button size="sm" variant="outline" className="font-heading uppercase text-xs" onClick={() => setRestartDialog({ open: true, motoId: moto.id, motoName: moto.name })}>
-                    <RefreshCw size={14} className="mr-1" /> {moto.type === "practice" ? "Restart Practice" : "Restart Moto"}
                   </Button>
                 )}
 
@@ -3959,7 +4217,7 @@ export default function Motos() {
                     timeLimitMs={(moto as any).timeLimitMs ?? null}
                     pausedAt={(moto as any).pausedAt ?? null}
                     totalPausedMs={(moto as any).totalPausedMs ?? 0}
-                    onExpire={() => { handleStatusUpdate(moto.id, "completed"); setExpandedMotoId(null); }}
+                    onExpire={refreshAfterRaceClock}
                   />
                 ) : moto.type !== "practice" && moto.type !== "enduro_test" && moto.status === "in_progress" ? (
                   <FirstPlaceCountdown motoId={moto.id} lapCount={(moto as any).lapCount} variant="inline" />
@@ -3971,9 +4229,13 @@ export default function Motos() {
                       <Radio size={13} /> Live <ExternalLink size={11} />
                     </Button>
                   </a>
-                  <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)}>
+                  <Button size="sm" variant="ghost" className="text-muted-foreground px-2" onClick={() => copyLiveLink(moto.id)} aria-label={`Copy live timing link for ${moto.name ?? "this moto"}`} title="Copy live timing link">
                     {copiedId === moto.id ? <Check size={13} className="text-green-500" /> : <Copy size={13} />}
                   </Button>
+                  <MotoMoreMenu className="inline-flex h-8 w-8 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                    items={[{ label: moto.type === "practice" ? "Restart practice" : "Restart moto", icon: <RefreshCw size={14} />, destructive: true,
+                      hidden: moto.status !== "in_progress",
+                      onSelect: () => setRestartDialog({ open: true, motoId: moto.id, motoName: moto.name }) }]} />
                 </div>
               </div>
             </DialogContent>
@@ -4011,7 +4273,7 @@ export default function Motos() {
               <div className="relative">
                 <Timer size={13} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-muted-foreground pointer-events-none" />
                 <Input
-                  type="number"
+                  type="number" inputMode="numeric"
                   min={1}
                   placeholder="e.g. 15"
                   value={practiceStartDialog.timeLimitMinutes}
@@ -4049,6 +4311,22 @@ export default function Motos() {
 
       {/* Delete confirmation dialog */}
       {/* ── Restart Moto confirmation ───────────────────────────────────── */}
+      {/* Review & finalize a finished moto's results */}
+      <Dialog open={reviewMotoId != null} onOpenChange={open => { if (!open) setReviewMotoId(null); }}>
+        <DialogContent className="max-w-4xl max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="font-heading uppercase tracking-wider">Review results</DialogTitle>
+            <DialogDescription>
+              Fix positions, total time, laps, DNF or DNS, then finalize. Until then riders and spectators see these as unofficial results.
+            </DialogDescription>
+          </DialogHeader>
+          {(() => {
+            const reviewMoto = (motos ?? []).find(m => m.id === reviewMotoId);
+            return reviewMoto ? <MotoResultsReview key={reviewMoto.id} eventId={eventId} moto={reviewMoto} onFinalized={() => setReviewMotoId(null)} /> : null;
+          })()}
+        </DialogContent>
+      </Dialog>
+
       <Dialog open={restartDialog.open} onOpenChange={open => !open && setRestartDialog({ open: false, motoId: null, motoName: "" })}>
         <DialogContent className="max-w-md">
           <DialogHeader>
@@ -4239,7 +4517,7 @@ export default function Motos() {
                 toast({ title: "Stagger order updated" });
               },
               onError: (err: any) => {
-                toast({ title: "Failed to update order", description: err.message, variant: "destructive" });
+                toast({ title: "Couldn't update order", description: err.message, variant: "destructive" });
               },
             }
           );

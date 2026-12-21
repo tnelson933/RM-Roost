@@ -2,20 +2,38 @@ import express, { Router, type IRouter, type Request, type Response } from "expr
 import { Readable } from "stream";
 import fs from "fs/promises";
 import path from "path";
-import { randomUUID } from "crypto";
 import {
   RequestUploadUrlBody,
   RequestUploadUrlResponse,
 } from "@workspace/api-zod";
 import { ObjectStorageService, ObjectNotFoundError } from "../lib/objectStorage";
-import { ObjectPermission } from "../lib/objectAcl";
 
-const UPLOADS_DIR = path.join(process.cwd(), ".uploads");
-// Ensure directory exists at module load time
-fs.mkdir(UPLOADS_DIR, { recursive: true }).catch(() => {});
+import { UPLOADS_DIR, cloudStorageEnabled, saveUpload } from "../lib/uploadStore";
+/** Upload types accepted by POST /storage/uploads/file (and served inline). */
+const UPLOAD_CONTENT_TYPES: Record<string, string> = {
+  ".png": "image/png",
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".gif": "image/gif",
+  ".webp": "image/webp",
+  ".pdf": "application/pdf",
+};
 
 const router: IRouter = Router();
 const objectStorageService = new ObjectStorageService();
+
+// Uploads are served from the app's own origin: browsers must never sniff them into
+// HTML/script, and anything that isn't a plain image or PDF downloads instead of rendering.
+const INLINE_SAFE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp", "application/pdf"]);
+router.use("/storage", (_req, res, next) => {
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  next();
+});
+
+function forceDownloadUnlessSafe(res: Response, contentType: string | null | undefined) {
+  const type = (contentType ?? "").split(";")[0].trim().toLowerCase();
+  if (!INLINE_SAFE_TYPES.has(type)) res.setHeader("Content-Disposition", "attachment");
+}
 
 /**
  * POST /storage/uploads/file
@@ -29,50 +47,47 @@ router.post(
   express.raw({ type: ["image/*", "application/pdf", "application/octet-stream"], limit: "20mb" }),
   async (req: Request, res: Response) => {
     const originalName = (req.headers["x-file-name"] as string) || "upload.png";
-    const contentType = (req.headers["x-content-type"] as string) || "image/png";
-    const ext = path.extname(originalName) || ".png";
-    const filename = `${randomUUID()}${ext}`;
-    const filepath = path.join(UPLOADS_DIR, filename);
-
+    const ext = (path.extname(originalName) || ".png").toLowerCase();
+    // Only raster images and PDFs. SVG is refused: it can carry script and would be
+    // served from our own origin. The stored type comes from the extension, never
+    // from the client's x-content-type header.
+    const contentType = UPLOAD_CONTENT_TYPES[ext];
+    if (!contentType) {
+      res.status(415).json({ error: "Only PNG, JPEG, GIF, WebP images or PDF files can be uploaded." });
+      return;
+    }
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) {
-      res.status(400).json({ error: "No file data received" });
+      res.status(400).json({ error: "No file was received. Choose the file again and upload it." });
       return;
     }
 
-    try {
-      // Always write to local disk first so the file is immediately serveable.
-      await fs.writeFile(filepath, req.body);
-      req.log.info({ size: req.body.length, contentType, filename }, "File written to local disk");
-
-      // Best-effort cloud upload for persistence across redeployments.
-      // If object storage is not provisioned, log a warning and continue —
-      // the disk copy is sufficient for development and single-server deploys.
-      try {
-        const cloudPath = await objectStorageService.uploadObjectEntityFromBuffer(req.body, contentType, ext);
-        req.log.info({ cloudPath }, "File also uploaded to object storage");
-      } catch (cloudErr) {
-        req.log.warn({ err: cloudErr }, "Object storage unavailable — file saved to disk only");
+    // The desktop app saves a file under its own random name while offline and
+    // sends it here later under that same name, so links it already stored keep
+    // working. Only a random-UUID name with this file's extension is accepted,
+    // and a name that's taken is never overwritten.
+    const wanted = req.headers["x-upload-name"];
+    let requestedName: string | undefined;
+    if (typeof wanted === "string" && wanted) {
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.[a-z0-9]+$/.test(wanted) || path.extname(wanted) !== ext) {
+        res.status(400).json({ error: "That file name isn't valid. Choose the file again and upload it." });
+        return;
       }
+      const taken = await fs.access(path.join(UPLOADS_DIR, wanted)).then(() => true, () => false);
+      if (taken) { res.json({ objectPath: `/uploads/${wanted}` }); return; }
+      requestedName = wanted;
+    }
 
-      // Return the /uploads/ path served by GET /storage/uploads/:filename.
-      const objectPath = `/uploads/${filename}`;
+    try {
+      // Disk first (immediately serveable), then best-effort object storage.
+      const objectPath = await saveUpload(req.body, contentType, ext, req.log, objectStorageService, requestedName);
       res.json({ objectPath });
     } catch (error) {
       req.log.error({ err: error }, "Error saving uploaded file");
-      res.status(503).json({ error: "Storage unavailable — please try again" });
+      res.status(503).json({ error: "File storage isn't responding. Try again in a moment." });
     }
   }
 );
 
-const UPLOAD_CONTENT_TYPES: Record<string, string> = {
-  ".png": "image/png",
-  ".jpg": "image/jpeg",
-  ".jpeg": "image/jpeg",
-  ".gif": "image/gif",
-  ".webp": "image/webp",
-  ".svg": "image/svg+xml",
-  ".pdf": "application/pdf",
-};
 
 /**
  * GET /storage/uploads/:filename
@@ -84,12 +99,14 @@ const UPLOAD_CONTENT_TYPES: Record<string, string> = {
 router.get("/storage/uploads/:filename", async (req: Request, res: Response) => {
   const filename = Array.isArray(req.params.filename) ? req.params.filename[0] : req.params.filename;
   if (filename.includes("..") || filename.includes("/")) {
-    res.status(400).json({ error: "Invalid filename" });
+    res.status(400).json({ error: "That file name isn't allowed. Rename the file and upload it again." });
     return;
   }
 
   const ext = path.extname(filename).toLowerCase();
+  // Older uploads may still be .svg or other types: those are sent as downloads.
   const contentType = UPLOAD_CONTENT_TYPES[ext] ?? "application/octet-stream";
+  forceDownloadUnlessSafe(res, contentType);
 
   // 1. Try local disk (fast, works in development and for cached production files)
   try {
@@ -102,6 +119,11 @@ router.get("/storage/uploads/:filename", async (req: Request, res: Response) => 
     // Not on disk — fall through to cloud storage
   }
 
+  if (!cloudStorageEnabled) {
+    res.status(404).json({ error: "This file couldn't be found. It may have been deleted. Refresh the page and try again." });
+    return;
+  }
+
   // 2. Fall back to Replit cloud object storage (survives redeployments)
   try {
     const objectFile = await objectStorageService.getObjectEntityFile(`/objects/uploads/${filename}`);
@@ -109,6 +131,7 @@ router.get("/storage/uploads/:filename", async (req: Request, res: Response) => 
 
     res.status(cloudResponse.status);
     cloudResponse.headers.forEach((value, key) => res.setHeader(key, value));
+    res.setHeader("Content-Type", contentType);
 
     if (cloudResponse.body) {
       const nodeStream = Readable.fromWeb(cloudResponse.body as ReadableStream<Uint8Array>);
@@ -118,11 +141,11 @@ router.get("/storage/uploads/:filename", async (req: Request, res: Response) => 
     }
   } catch (error) {
     if (error instanceof ObjectNotFoundError) {
-      res.status(404).json({ error: "File not found" });
+      res.status(404).json({ error: "This file couldn't be found. It may have been deleted. Refresh the page and try again." });
       return;
     }
     req.log.error({ err: error }, "Error serving upload from cloud storage");
-    res.status(500).json({ error: "Failed to serve file" });
+    res.status(500).json({ error: "Couldn't load this file. Refresh the page and try again." });
   }
 });
 
@@ -136,7 +159,7 @@ router.get("/storage/uploads/:filename", async (req: Request, res: Response) => 
 router.post("/storage/uploads/request-url", async (req: Request, res: Response) => {
   const parsed = RequestUploadUrlBody.safeParse(req.body);
   if (!parsed.success) {
-    res.status(400).json({ error: "Missing or invalid required fields" });
+    res.status(400).json({ error: "Some required information is missing. Fill in every required field and try again." });
     return;
   }
 
@@ -155,7 +178,7 @@ router.post("/storage/uploads/request-url", async (req: Request, res: Response) 
     );
   } catch (error) {
     req.log.error({ err: error }, "Error generating upload URL");
-    res.status(500).json({ error: "Failed to generate upload URL" });
+    res.status(500).json({ error: "Couldn't start the upload. Try again in a moment." });
   }
 });
 
@@ -172,7 +195,7 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
     const filePath = Array.isArray(raw) ? raw.join("/") : raw;
     const file = await objectStorageService.searchPublicObject(filePath);
     if (!file) {
-      res.status(404).json({ error: "File not found" });
+      res.status(404).json({ error: "This file couldn't be found. It may have been deleted. Refresh the page and try again." });
       return;
     }
 
@@ -180,6 +203,7 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
 
     res.status(response.status);
     response.headers.forEach((value, key) => res.setHeader(key, value));
+    forceDownloadUnlessSafe(res, response.headers.get("content-type"));
 
     if (response.body) {
       const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
@@ -189,7 +213,7 @@ router.get("/storage/public-objects/*filePath", async (req: Request, res: Respon
     }
   } catch (error) {
     req.log.error({ err: error }, "Error serving public object");
-    res.status(500).json({ error: "Failed to serve public object" });
+    res.status(500).json({ error: "Couldn't load this file. Refresh the page and try again." });
   }
 });
 
@@ -207,25 +231,15 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
     const objectPath = `/objects/${wildcardPath}`;
     const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
 
-    // --- Protected route example (uncomment when using replit-auth) ---
-    // if (!req.isAuthenticated()) {
-    //   res.status(401).json({ error: "Unauthorized" });
-    //   return;
-    // }
-    // const canAccess = await objectStorageService.canAccessObjectEntity({
-    //   userId: req.user.id,
-    //   objectFile,
-    //   requestedPermission: ObjectPermission.READ,
-    // });
-    // if (!canAccess) {
-    //   res.status(403).json({ error: "Forbidden" });
-    //   return;
-    // }
+    // Public by design: these are pictures shown on public pages (event and
+    // club images, rider avatars and covers). Object names are random, and
+    // nothing private (waivers, exports, IDs) is stored under /objects.
 
     const response = await objectStorageService.downloadObject(objectFile);
 
     res.status(response.status);
     response.headers.forEach((value, key) => res.setHeader(key, value));
+    forceDownloadUnlessSafe(res, response.headers.get("content-type"));
 
     if (response.body) {
       const nodeStream = Readable.fromWeb(response.body as ReadableStream<Uint8Array>);
@@ -236,11 +250,11 @@ router.get("/storage/objects/*path", async (req: Request, res: Response) => {
   } catch (error) {
     if (error instanceof ObjectNotFoundError) {
       req.log.warn({ err: error }, "Object not found");
-      res.status(404).json({ error: "Object not found" });
+      res.status(404).json({ error: "This file couldn't be found. It may have been deleted. Refresh the page and try again." });
       return;
     }
     req.log.error({ err: error }, "Error serving object");
-    res.status(500).json({ error: "Failed to serve object" });
+    res.status(500).json({ error: "Couldn't load this file. Refresh the page and try again." });
   }
 });
 

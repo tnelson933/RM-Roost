@@ -16,6 +16,7 @@ interface ThemeContextValue {
   resolvedScheme: "light" | "dark";
 }
 
+// Dark is the default: the race theme the brand art is designed for.
 const ThemeContext = createContext<ThemeContextValue>({
   preference: "dark",
   setPreference: () => {},

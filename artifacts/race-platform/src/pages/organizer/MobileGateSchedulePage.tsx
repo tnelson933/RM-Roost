@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect } from "react";
+import { plural } from "@/lib/plural";
 import { useListEvents, useListMotos, useListResults } from "@workspace/api-client-react";
 import type { Moto, Event, RaceResult } from "@workspace/api-client-react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -90,7 +91,8 @@ function FeaturedMotoCard({ moto, results, runOrderNum }: { moto: Moto; results:
 
   const lineup = useMemo<LineupEntry[]>(() => {
     if (!Array.isArray(moto.lineup)) return [];
-    return [...(moto.lineup as LineupEntry[])].sort((a, b) => a.position - b.position);
+    // Only riders who checked in, as on Race Day Management (pending riders carry checkedIn:false).
+    return (moto.lineup as LineupEntry[]).filter(e => (e as any).checkedIn !== false).sort((a, b) => a.position - b.position);
   }, [moto.lineup]);
 
   const sortedResults = useMemo(() => {
@@ -167,7 +169,8 @@ function UpcomingMotoCard({ moto, runOrderNum }: { moto: Moto; runOrderNum: numb
 
   const lineup = useMemo<LineupEntry[]>(() => {
     if (!Array.isArray(moto.lineup)) return [];
-    return [...(moto.lineup as LineupEntry[])].sort((a, b) => a.position - b.position);
+    // Only riders who checked in, as on Race Day Management (pending riders carry checkedIn:false).
+    return (moto.lineup as LineupEntry[]).filter(e => (e as any).checkedIn !== false).sort((a, b) => a.position - b.position);
   }, [moto.lineup]);
 
   const className = moto.raceClasses?.length
@@ -192,7 +195,7 @@ function UpcomingMotoCard({ moto, runOrderNum }: { moto: Moto; runOrderNum: numb
         </div>
         <div className="shrink-0 flex items-center gap-2">
           {lineup.length > 0 && (
-            <span className="text-xs text-muted-foreground">{lineup.length} riders</span>
+            <span className="text-xs text-muted-foreground">{plural(lineup.length, "rider")}</span>
           )}
           <span className="text-muted-foreground text-lg leading-none">{expanded ? "▲" : "▼"}</span>
         </div>

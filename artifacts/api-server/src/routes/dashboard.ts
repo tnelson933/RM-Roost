@@ -1,8 +1,14 @@
+import { advanceEventStatuses, registrationOpenNow } from "../lib/eventStatus";
+import { eventToday } from "@workspace/api-zod";
+import { computeEventOverall } from "../lib/eventOverall";
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { clubsTable, eventsTable, ridersTable, registrationsTable, checkinsTable, motosTable, raceResultsTable, eventPublicationTable, lapCrossingsTable } from "@workspace/db";
-import { eq, and, ne, count, countDistinct, sql, inArray, desc, asc, gt, lte } from "drizzle-orm";
+import { clubsTable, eventsTable, ridersTable, registrationsTable, checkinsTable, motosTable, raceResultsTable, eventPublicationTable, lapCrossingsTable, liabilityWaiverSignaturesTable } from "@workspace/db";
+import { eq, and, or, ne, count, countDistinct, sql, inArray, desc, asc, gt, lte } from "drizzle-orm";
+import { eventHasActivity, listableFinishedEvent, notTestEvent } from "../lib/publicEvents";
 import { buildLeaderboard } from "./timing";
+import { parseLapMs } from "../lib/careerStats";
+import { addonCollected, eventAddonSales } from "../lib/addonPayments";
 
 const router = Router();
 
@@ -12,12 +18,15 @@ router.get("/dashboard/club/:clubId", async (req, res) => {
   // Staff club scoping: reject if requesting another club's dashboard
   const staffCId = res.locals.staffClubId;
   if (typeof staffCId === "number" && staffCId !== clubId) {
-    return res.status(403).json({ error: "Forbidden" });
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   }
 
   const [eventsCount] = await db.select({ count: count() }).from(eventsTable).where(eq(eventsTable.clubId, clubId));
   const [upcomingCount] = await db.select({ count: count() }).from(eventsTable).where(
-    and(eq(eventsTable.clubId, clubId), sql`${eventsTable.status} IN ('draft','registration_open','registration_closed','race_day')`)
+    and(
+      eq(eventsTable.clubId, clubId),
+      sql`SUBSTRING(COALESCE(${eventsTable.endDate}, ${eventsTable.date}), 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD')`,
+    )
   );
 
   const clubEvents = await db.select({ id: eventsTable.id }).from(eventsTable).where(eq(eventsTable.clubId, clubId));
@@ -65,16 +74,109 @@ router.get("/dashboard/club/:clubId", async (req, res) => {
     raceClasses: eventsTable.raceClasses,
     registrationOpen: eventsTable.registrationOpen,
     registrationClose: eventsTable.registrationClose,
+    trackLat: eventsTable.trackLat,
+    trackLng: eventsTable.trackLng,
     status: eventsTable.status,
     paymentEnabled: eventsTable.paymentEnabled,
+    requireWaiver: eventsTable.requireWaiver,
+    requireLiabilityWaiver: eventsTable.requireLiabilityWaiver,
+    requireTransponder: eventsTable.requireTransponder,
+    groupRace: eventsTable.groupRace,
+    ridersPerGroup: eventsTable.ridersPerGroup,
     entryFee: eventsTable.entryFee,
     maxRiders: eventsTable.maxRiders,
     endDate: eventsTable.endDate,
     createdAt: eventsTable.createdAt,
   }).from(eventsTable)
-    .where(and(eq(eventsTable.clubId, clubId), sql`${eventsTable.status} != 'completed'`))
+    .where(and(
+      eq(eventsTable.clubId, clubId),
+      sql`SUBSTRING(COALESCE(${eventsTable.endDate}, ${eventsTable.date}), 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD')`,
+    ))
     .orderBy(eventsTable.date)
     .limit(5);
+
+  const nextEvent = upcomingEvents[0] ?? null;
+  let nextEventSnapshot = null;
+  const actionItems: Array<{
+    type: "unpaid" | "waiver" | "transponder";
+    label: string;
+    count: number;
+    href: string;
+    severity: "warning" | "urgent";
+  }> = [];
+
+  if (nextEvent) {
+    const [registrationSummary] = await db.select({
+      registrationCount: sql<number>`COUNT(*) FILTER (WHERE ${registrationsTable.status} <> 'void')`,
+      newRegistrationsLast7Days: sql<number>`COUNT(*) FILTER (WHERE ${registrationsTable.status} <> 'void' AND ${registrationsTable.createdAt} >= NOW() - INTERVAL '7 days')`,
+      paidCount: sql<number>`COUNT(*) FILTER (WHERE ${registrationsTable.status} <> 'void' AND ${registrationsTable.paymentStatus} = 'paid')`,
+      unpaidCount: sql<number>`COUNT(*) FILTER (WHERE ${registrationsTable.status} <> 'void' AND ${registrationsTable.paymentStatus} = 'unpaid')`,
+      missingStandardWaivers: sql<number>`COUNT(*) FILTER (WHERE ${registrationsTable.status} <> 'void' AND ${registrationsTable.waiverAcknowledgedAt} IS NULL)`,
+      // Riders renting or buying one get it at check-in, so they aren't missing one.
+      missingTransponders: sql<number>`COUNT(*) FILTER (WHERE ${registrationsTable.status} <> 'void' AND NULLIF(TRIM(${registrationsTable.myLapsTransponderNumber}), '') IS NULL AND NOT ${registrationsTable.transponderRental} AND NOT ${registrationsTable.rmTrackrPurchased})`,
+    }).from(registrationsTable).where(eq(registrationsTable.eventId, nextEvent.id));
+
+    const [liabilitySummary] = await db.select({
+      count: count(),
+    }).from(registrationsTable).where(and(
+      eq(registrationsTable.eventId, nextEvent.id),
+      ne(registrationsTable.status, "void"),
+      sql`NOT EXISTS (
+        SELECT 1 FROM ${liabilityWaiverSignaturesTable}
+        WHERE ${liabilityWaiverSignaturesTable.registrationId} = ${registrationsTable.id}
+      )`,
+    ));
+
+    const registrationCount = Number(registrationSummary?.registrationCount ?? 0);
+    const unpaidCount = nextEvent.paymentEnabled ? Number(registrationSummary?.unpaidCount ?? 0) : 0;
+    const missingWaiversCount = nextEvent.requireLiabilityWaiver
+      ? Number(liabilitySummary?.count ?? 0)
+      : nextEvent.requireWaiver
+        ? Number(registrationSummary?.missingStandardWaivers ?? 0)
+        : 0;
+    const missingTranspondersCount = nextEvent.requireTransponder
+      ? Number(registrationSummary?.missingTransponders ?? 0)
+      : 0;
+    const registrationsHref = `/events/${nextEvent.id}/registrations`;
+
+    if (unpaidCount > 0) actionItems.push({
+      type: "unpaid",
+      label: "Unpaid registrations",
+      count: unpaidCount,
+      href: registrationsHref,
+      severity: "urgent",
+    });
+    if (missingWaiversCount > 0) actionItems.push({
+      type: "waiver",
+      label: "Missing waivers",
+      count: missingWaiversCount,
+      href: registrationsHref,
+      severity: "urgent",
+    });
+    if (missingTranspondersCount > 0) actionItems.push({
+      type: "transponder",
+      label: "Missing transponder numbers",
+      count: missingTranspondersCount,
+      href: registrationsHref,
+      severity: "warning",
+    });
+
+    nextEventSnapshot = {
+      id: nextEvent.id,
+      name: nextEvent.name,
+      date: nextEvent.date,
+      location: nextEvent.location,
+      trackName: nextEvent.trackName,
+      registrationClose: nextEvent.registrationClose,
+      maxRiders: nextEvent.maxRiders,
+      registrationCount,
+      newRegistrationsLast7Days: Number(registrationSummary?.newRegistrationsLast7Days ?? 0),
+      paidCount: Number(registrationSummary?.paidCount ?? 0),
+      unpaidCount,
+      missingWaiversCount,
+      missingTranspondersCount,
+    };
+  }
 
   // Real recent activity: last 10 registrations + check-ins across club events
   let recentActivity: { type: string; description: string; timestamp: string }[] = [];
@@ -136,6 +238,8 @@ router.get("/dashboard/club/:clubId", async (req, res) => {
     uniqueRegistrations,
     checkedInToday,
     recentActivity,
+    nextEventSnapshot,
+    actionItems,
     upcomingEventList: upcomingEvents.map(e => ({
       ...e,
       entryFee: e.entryFee ? Number(e.entryFee) : null,
@@ -148,7 +252,11 @@ router.get("/dashboard/club/:clubId", async (req, res) => {
 router.get("/events/:eventId/raceday-summary", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const events = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!events[0]) return res.status(404).json({ error: "Not found" });
+  if (!events[0]) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const staffCId = res.locals.staffClubId;
+  if (typeof staffCId === "number" && events[0].clubId !== staffCId) {
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
 
   const [regCount] = await db.select({ count: count() }).from(registrationsTable).where(and(eq(registrationsTable.eventId, eventId), ne(registrationsTable.status, "void")));
   // Count registrations (not checkin rows) whose rider is checked in — so multi-class
@@ -238,62 +346,36 @@ router.get("/events/:eventId/raceday-summary", async (req, res) => {
   });
 });
 
+// Event report: transponder rentals and RM TrackR / RFID tag sales, with
+// what was collected by cash and card (paid at check-in or with the entry).
+router.get("/events/:eventId/addon-sales", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  const [event] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!event) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const staffCId = res.locals.staffClubId;
+  if (typeof staffCId === "number" && event.clubId !== staffCId) {
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
+  const [sales, atCheckin] = await Promise.all([eventAddonSales(eventId), addonCollected(eventId)]);
+  return res.json({ ...sales, collectedAtCheckin: atCheckin });
+});
+
+/** Events whose racing is over: completed, or the older "results published" status. */
+const FINISHED_STATUSES = ["completed", "results_published"];
+
 router.get("/public/states", async (req, res) => {
   const stateData = await db.select({
-    state: eventsTable.state,
+    state: sql<string>`trim(${eventsTable.state})`,
     count: count(),
   }).from(eventsTable)
-    .where(eq(eventsTable.status, 'completed'))
-    .groupBy(eventsTable.state)
-    .orderBy(eventsTable.state);
+    .where(and(inArray(eventsTable.status, FINISHED_STATUSES), listableFinishedEvent))
+    .groupBy(sql`trim(${eventsTable.state})`)
+    .orderBy(sql`trim(${eventsTable.state})`);
 
   return res.json(stateData.map(s => ({ state: s.state, eventCount: s.count })));
 });
 
-// ── Status auto-advancement helpers (mirrors events.ts) ──────────────────────
-function _computeAutoStatus(event: { id: number; date: string; endDate?: string | null; status: string; registrationOpen: string | null; registrationClose: string | null }): string | null {
-  const now = new Date();
-  const { status, registrationOpen, registrationClose } = event;
-  const todayStr = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
-
-  // Auto-complete race_day events whose last day has already passed
-  if (status === "race_day") {
-    const lastDayStr = event.endDate ? String(event.endDate).substring(0, 10) : (event.date ? String(event.date).substring(0, 10) : null);
-    if (lastDayStr && lastDayStr < todayStr) return "completed";
-    return null;
-  }
-
-  if (status === "draft") {
-    if (registrationOpen && now >= new Date(registrationOpen)) return "registration_open";
-  }
-  if (status === "registration_open") {
-    if (registrationClose && now >= new Date(registrationClose)) return "registration_closed";
-  }
-  if (status === "registration_closed") {
-    const eventDateStr = event.date ? String(event.date).substring(0, 10) : null;
-    const lastDayStr = event.endDate ? String(event.endDate).substring(0, 10) : eventDateStr;
-    // Past → completed; today → race_day
-    if (lastDayStr && lastDayStr < todayStr) return "completed";
-    if (eventDateStr && eventDateStr <= todayStr) return "race_day";
-  }
-  return null;
-}
-
-async function _advanceStatuses(events: Array<{ id: number; date: string; endDate?: string | null; status: string; registrationOpen: string | null; registrationClose: string | null }>): Promise<Map<number, string>> {
-  const updates = new Map<number, string>();
-  for (const e of events) {
-    const next = _computeAutoStatus(e);
-    if (next) updates.set(e.id, next);
-  }
-  if (updates.size > 0) {
-    await Promise.all(
-      [...updates.entries()].map(([id, status]) =>
-        db.update(eventsTable).set({ status }).where(eq(eventsTable.id, id))
-      )
-    );
-  }
-  return updates;
-}
+const _advanceStatuses = advanceEventStatuses;
 
 router.get("/public/upcoming", async (req, res) => {
   // Fetch including registration window fields needed for status auto-advancement.
@@ -308,19 +390,25 @@ router.get("/public/upcoming", async (req, res) => {
     status: eventsTable.status,
     registrationOpen: eventsTable.registrationOpen,
     registrationClose: eventsTable.registrationClose,
+    trackLat: eventsTable.trackLat,
+    trackLng: eventsTable.trackLng,
+    raceStyle: eventsTable.raceStyle,
     clubName: clubsTable.name,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))
     .where(and(
+      // Test events stay off public lists (lib/publicEvents.ts).
+      notTestEvent,
       // Include draft events too so we can advance their status below; filter
       // them back out after advancement.
-      sql`${eventsTable.status} != 'completed'`,
+      sql`${eventsTable.status} not in ('completed', 'results_published')`,
       // Exclude events whose race day has already passed — even if the
       // organizer hasn't finalized/published the event yet.  Use endDate
       // when set (multi-day events) so they show until the last day.
       // SUBSTRING(...,1,10) guards against dates stored as full ISO timestamps
       // (e.g. "2026-06-23T18:00:00.000Z") vs plain "YYYY-MM-DD" strings.
-      sql`SUBSTRING(COALESCE(${eventsTable.endDate}, ${eventsTable.date}), 1, 10) >= to_char(CURRENT_DATE, 'YYYY-MM-DD')`,
+      // A day of slack for the server's own clock; each event's local date decides below.
+      sql`SUBSTRING(COALESCE(${eventsTable.endDate}, ${eventsTable.date}), 1, 10) >= to_char(CURRENT_DATE - 1, 'YYYY-MM-DD')`,
     ))
     .orderBy(eventsTable.date);
 
@@ -331,8 +419,10 @@ router.get("/public/upcoming", async (req, res) => {
   return res.json(
     events
       // Apply any status advances computed above, then filter out drafts.
-      .map(e => ({ ...e, status: advanced.get(e.id) ?? e.status }))
-      .filter(e => e.status !== "draft")
+      .map(e => ({ ...e, status: advanced.get(e.id) ?? e.status, localToday: eventToday(e) }))
+      .filter(e => e.status !== "draft" && e.status !== "completed")
+      // Still racing or ahead by the event's own local date (its track's time zone).
+      .filter(e => (e.endDate ?? e.date).substring(0, 10) >= e.localToday)
       .map(e => ({
         eventId: e.id,
         name: e.name,
@@ -343,49 +433,68 @@ router.get("/public/upcoming", async (req, res) => {
         trackName: e.trackName,
         status: e.status,
         clubName: e.clubName || "",
+        raceStyle: e.raceStyle,
+        phase: e.date.substring(0, 10) <= e.localToday ? "today" as const : "upcoming" as const,
+        // Riders can register now: race day included, until 11:59 PM on the last day.
+        registrationOpenNow: registrationOpenNow(e),
       }))
   );
 });
 
 router.get("/public/recent-results", async (req, res) => {
   const { state, limit = "10" } = req.query;
-  const baseCondition = eq(eventsTable.status, 'completed');
+  // No test events, and no finished event where nothing happened (lib/publicEvents.ts).
+  const baseCondition = and(inArray(eventsTable.status, FINISHED_STATUSES), listableFinishedEvent)!;
   const events = await db.select({
     id: eventsTable.id,
     name: eventsTable.name,
     state: eventsTable.state,
     date: eventsTable.date,
+    endDate: eventsTable.endDate,
     location: eventsTable.location,
     trackName: eventsTable.trackName,
     clubName: clubsTable.name,
+    // Official once every finished race is finalized (kept in step by syncEventPublication).
+    official: eventPublicationTable.published,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))
-    .where(state ? and(baseCondition, eq(eventsTable.state, String(state))) : baseCondition)
-    .orderBy(desc(eventsTable.date))
-    .limit(Number(limit));
+    .leftJoin(eventPublicationTable, eq(eventPublicationTable.eventId, eventsTable.id))
+    .where(state ? and(baseCondition, sql`trim(${eventsTable.state}) = ${String(state).trim()}`) : baseCondition)
+    .orderBy(desc(eventsTable.date), desc(eventsTable.id))
+    .limit(Math.min(Number(limit) || 10, 200));
+
+  // Each event's winner of its last finished race (practice isn't a race), in one query.
+  const winners = events.length ? await db.execute(sql`
+    select distinct on (rr.event_id) rr.event_id as "eventId", rr.race_class as "raceClass",
+           r.first_name as "firstName", r.last_name as "lastName"
+    from race_results rr
+    join motos m on m.id = rr.moto_id
+    left join riders r on r.id = rr.rider_id
+    where rr.event_id in (${sql.join(events.map(e => sql`${e.id}`), sql`, `)})
+      and rr.position = 1 and coalesce(rr.dnf, false) = false and coalesce(rr.dns, false) = false
+      and m.status = 'completed' and coalesce(m.type, 'heat') <> 'practice'
+    order by rr.event_id, m.completed_at desc nulls last, m.moto_number desc
+  `) : { rows: [] };
+  const winnerByEvent = new Map((winners.rows as Array<{ eventId: number; raceClass: string | null; firstName: string | null; lastName: string | null }>).map(w => [Number(w.eventId), w]));
 
   const results = [];
   for (const e of events) {
-    const topResult = await db.select({
-      riderid: raceResultsTable.riderId,
-      raceClass: raceResultsTable.raceClass,
-      firstName: ridersTable.firstName,
-      lastName: ridersTable.lastName,
-    }).from(raceResultsTable)
-      .leftJoin(ridersTable, eq(raceResultsTable.riderId, ridersTable.id))
-      .where(and(eq(raceResultsTable.eventId, e.id), eq(raceResultsTable.position, 1)))
-      .limit(1);
+    const w = winnerByEvent.get(e.id);
+    const topResult = w ? [w] : [];
 
     results.push({
       eventId: e.id,
       eventName: e.name,
       state: e.state,
       date: e.date,
+      endDate: e.endDate ?? null,
       location: e.location || "",
       trackName: e.trackName || "",
       clubName: e.clubName || "",
       topRider: topResult[0] ? `${topResult[0].firstName} ${topResult[0].lastName}` : "TBD",
       raceClass: topResult[0]?.raceClass || "All Classes",
+      // No label when the event has no results yet.
+      ...(topResult[0] ? { official: e.official === true } : {}),
     });
   }
 
@@ -395,7 +504,11 @@ router.get("/public/recent-results", async (req, res) => {
 router.get("/reports/event/:eventId", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const events = await db.select().from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!events[0]) return res.status(404).json({ error: "Not found" });
+  if (!events[0]) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const staffCId = res.locals.staffClubId;
+  if (typeof staffCId === "number" && events[0].clubId !== staffCId) {
+    return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  }
 
   const [regCount] = await db.select({ count: count() }).from(registrationsTable).where(eq(registrationsTable.eventId, eventId));
   const [checkinCount] = await db.select({ count: count() }).from(checkinsTable).where(and(eq(checkinsTable.eventId, eventId), eq(checkinsTable.checkedIn, true)));
@@ -430,6 +543,9 @@ router.get("/public/events/browse", async (req, res) => {
     status: eventsTable.status,
     registrationOpen: eventsTable.registrationOpen,
     registrationClose: eventsTable.registrationClose,
+    state: eventsTable.state,
+    trackLat: eventsTable.trackLat,
+    trackLng: eventsTable.trackLng,
   }).from(eventsTable)
     .where(sql`
       (${eventsTable.status} NOT IN ('race_day', 'completed')
@@ -461,7 +577,11 @@ router.get("/public/events/browse", async (req, res) => {
     clubName: clubsTable.name,
   }).from(eventsTable)
     .leftJoin(clubsTable, eq(eventsTable.clubId, clubsTable.id))
-    .where(inArray(eventsTable.status, ["race_day", "completed"]))
+    // Live today, or finished with something to show; never test events (lib/publicEvents.ts).
+    .where(and(
+      notTestEvent,
+      or(eq(eventsTable.status, "race_day"), and(eq(eventsTable.status, "completed"), eventHasActivity)),
+    ))
     .orderBy(desc(eventsTable.date));
 
   const out = events
@@ -491,7 +611,7 @@ router.get("/public/events/browse", async (req, res) => {
 // GET /public/events/:eventId/schedule — event schedule with motos for public viewing
 router.get("/public/events/:eventId/schedule", async (req, res) => {
   const eventId = Number(req.params.eventId);
-  if (isNaN(eventId)) return res.status(400).json({ error: "Invalid event ID" });
+  if (isNaN(eventId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [event] = await db.select({
     id: eventsTable.id,
@@ -509,7 +629,7 @@ router.get("/public/events/:eventId/schedule", async (req, res) => {
       ne(eventsTable.status, "draft"),
     ));
 
-  if (!event) return res.status(404).json({ error: "Event not found" });
+  if (!event) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
 
   const motos = await db.select().from(motosTable)
     .where(eq(motosTable.eventId, eventId))
@@ -524,7 +644,7 @@ router.get("/public/events/:eventId/schedule", async (req, res) => {
     location: event.location ?? "",
     trackName: event.trackName ?? "",
     status: event.status,
-    raceStyle: event.raceStyle ?? "motocross",
+    raceStyle: event.raceStyle ?? null,
     motos: motos
       .filter(m => m.type !== "practice")
       .map(m => ({
@@ -547,93 +667,16 @@ router.get("/public/events/:eventId/schedule", async (req, res) => {
 // GET /public/events/:eventId/overall-standings — per-class aggregate standings for an event
 router.get("/public/events/:eventId/overall-standings", async (req, res) => {
   const eventId = Number(req.params.eventId);
-  if (isNaN(eventId)) return res.status(400).json({ error: "Invalid event ID" });
-
-  const rows = await db.select({
-    riderId: raceResultsTable.riderId,
-    raceClass: raceResultsTable.raceClass,
-    position: raceResultsTable.position,
-    points: raceResultsTable.points,
-    dnf: raceResultsTable.dnf,
-    dns: raceResultsTable.dns,
-    bibNumber: raceResultsTable.bibNumber,
-    firstName: ridersTable.firstName,
-    lastName: ridersTable.lastName,
-  }).from(raceResultsTable)
-    .leftJoin(ridersTable, eq(raceResultsTable.riderId, ridersTable.id))
-    .where(eq(raceResultsTable.eventId, eventId));
-
-  if (rows.length === 0) return res.json({ classes: [] });
-
-  // Aggregate per rider+class: sum points, best position, moto count
-  const key = (riderId: number, raceClass: string) => `${riderId}::${raceClass}`;
-  const agg = new Map<string, {
-    riderId: number; raceClass: string; riderName: string;
-    bibNumber: string | null; totalPoints: number;
-    bestPosition: number; motosRaced: number; dnf: boolean;
-  }>();
-
-  for (const row of rows) {
-    const raceClass = row.raceClass ?? "Unknown";
-    const k = key(row.riderId, raceClass);
-    const existing = agg.get(k);
-    const name = [row.firstName, row.lastName].filter(Boolean).join(" ") || `Rider #${row.riderId}`;
-    if (!existing) {
-      agg.set(k, {
-        riderId: row.riderId,
-        raceClass,
-        riderName: name,
-        bibNumber: row.bibNumber ?? null,
-        totalPoints: row.points ?? 0,
-        bestPosition: row.dnf || row.dns ? 999 : (row.position ?? 999),
-        motosRaced: 1,
-        dnf: !!(row.dnf && !row.dns),
-      });
-    } else {
-      existing.totalPoints += row.points ?? 0;
-      const pos = row.dnf || row.dns ? 999 : (row.position ?? 999);
-      if (pos < existing.bestPosition) existing.bestPosition = pos;
-      existing.motosRaced += 1;
-      if (!row.dnf && !row.dns) existing.dnf = false;
-    }
-  }
-
-  type AggEntry = { riderId: number; raceClass: string; riderName: string; bibNumber: string | null; totalPoints: number; bestPosition: number; motosRaced: number; dnf: boolean };
-  // Group by class, rank within each class
-  const classMap = new Map<string, AggEntry[]>();
-  for (const entry of agg.values()) {
-    if (!classMap.has(entry.raceClass)) classMap.set(entry.raceClass, []);
-    classMap.get(entry.raceClass)!.push(entry);
-  }
-
-  const hasPoints = [...agg.values()].some(e => e.totalPoints > 0);
-
-  const classes = [...classMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([raceClass, riders]) => {
-    const sorted = [...riders].sort((a, b) => {
-      if (hasPoints) return b.totalPoints - a.totalPoints || a.bestPosition - b.bestPosition;
-      return a.bestPosition - b.bestPosition;
-    });
-    return {
-      raceClass,
-      riders: sorted.map((r, i) => ({
-        position: i + 1,
-        riderName: r.riderName,
-        bibNumber: r.bibNumber,
-        totalPoints: r.totalPoints,
-        motosRaced: r.motosRaced,
-        bestPosition: r.bestPosition >= 999 ? null : r.bestPosition,
-      })),
-    };
-  });
-
-  return res.json({ classes, hasPoints });
+  if (isNaN(eventId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
+  // Finished races only; Olympic tables rank lowest first (lib/eventOverall.ts).
+  return res.json(await computeEventOverall(eventId));
 });
 
 // GET /public/motos/:motoId/laps/:riderId — public rider lap times (no auth)
 router.get("/public/motos/:motoId/laps/:riderId", async (req, res) => {
   const motoId = Number(req.params.motoId);
   const riderId = Number(req.params.riderId);
-  if (isNaN(motoId) || isNaN(riderId)) return res.status(400).json({ error: "Invalid ID" });
+  if (isNaN(motoId) || isNaN(riderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const [moto] = await db.select({ lapCount: motosTable.lapCount })
     .from(motosTable).where(eq(motosTable.id, motoId));
@@ -653,16 +696,28 @@ router.get("/public/motos/:motoId/laps/:riderId", async (req, res) => {
   .where(and(...conditions))
   .orderBy(asc(lapCrossingsTable.lapNumber));
 
+  // Results entered by hand or imported have no reader crossings: fall back to
+  // the lap times stored with the result, so the sheet matches the Race Report.
+  if (laps.length === 0) {
+    const [result] = await db.select({ lapTimes: raceResultsTable.lapTimes })
+      .from(raceResultsTable)
+      .where(and(eq(raceResultsTable.motoId, motoId), eq(raceResultsTable.riderId, riderId)));
+    const stored = ((result?.lapTimes as unknown[]) ?? []).map((lt, i) => ({ lapNumber: i + 1, lapTimeMs: parseLapMs(lt) }))
+      .filter((l): l is { lapNumber: number; lapTimeMs: number } => l.lapTimeMs != null && l.lapTimeMs > 0)
+      .filter(l => moto?.lapCount == null || l.lapNumber <= moto.lapCount);
+    return res.json(stored);
+  }
+
   return res.json(laps);
 });
 
 // GET /public/motos/:motoId/detail — public moto detail (leaderboard + lineup, no auth)
 router.get("/public/motos/:motoId/detail", async (req, res) => {
   const motoId = Number(req.params.motoId);
-  if (isNaN(motoId)) return res.status(400).json({ error: "Invalid moto ID" });
+  if (isNaN(motoId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
   const snapshot = await buildLeaderboard(motoId);
-  if (!snapshot) return res.status(404).json({ error: "Moto not found" });
+  if (!snapshot) return res.status(404).json({ error: "This moto couldn't be found. Motos may have been regenerated. Refresh the Motos page." });
 
   const [moto] = await db.select({ lineup: motosTable.lineup }).from(motosTable).where(eq(motosTable.id, motoId));
   const rawLineup = (Array.isArray(moto?.lineup) ? moto.lineup : []) as Array<{

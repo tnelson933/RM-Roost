@@ -1,6 +1,4 @@
 import { pgTable, serial, text, timestamp, integer, boolean, json } from "drizzle-orm/pg-core";
-import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod/v4";
 import { clubsTable } from "./clubs";
 
 export const ridersTable = pgTable("riders", {
@@ -30,9 +28,15 @@ export const ridersTable = pgTable("riders", {
   skillLevel: text("skill_level"),
   raceTypes: json("race_types").$type<string[] | null>(),
   aiMaintenanceSuggestions: boolean("ai_maintenance_suggestions").notNull().default(false),
+  // Racer profile (deploy/migrations/0030-rider-profile.sql)
+  bio: text("bio"),
+  plateColor: text("plate_color"),
+  /** "public" | "private"; null = default (private under 18, public otherwise). */
+  profileVisibility: text("profile_visibility"),
+  // Racer profile photos (deploy/migrations/0031-rider-photos.sql): /api/storage/uploads/... paths.
+  avatarUrl: text("avatar_url"),
+  coverUrl: text("cover_url"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
-export const insertRiderSchema = createInsertSchema(ridersTable).omit({ id: true, createdAt: true });
-export type InsertRider = z.infer<typeof insertRiderSchema>;
 export type Rider = typeof ridersTable.$inferSelect;

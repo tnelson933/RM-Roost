@@ -30,6 +30,8 @@ node_modules
 /.sass-cache
 /connect.lock
 /coverage
+/artifacts/*/playwright-report/
+/artifacts/*/test-results/
 /libpeerconnection.log
 npm-debug.log
 yarn-error.log
@@ -45,3 +47,17 @@ Thumbs.db
 # Replit
 .cache/
 .local/
+
+# Downloadable handoff packages and generated export inventories
+/generated-artifacts/
+
+# Local development (off Replit)
+.env
+.env.*
+!.env.example
+.uploads/
+.local-pg/
+.claude/settings.local.json
+
+# Local desktop installer output
+artifacts/desktop/release/

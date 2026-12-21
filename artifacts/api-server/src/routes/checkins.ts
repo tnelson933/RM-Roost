@@ -1,19 +1,21 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
-import { checkinsTable, ridersTable, rfidAssignmentsTable, registrationsTable, eventsTable, motosTable, liabilityWaiverSignaturesTable } from "@workspace/db";
-import { eq, and, ne, asc } from "drizzle-orm";
+import { checkinsTable, ridersTable, rfidAssignmentsTable, registrationsTable, eventsTable, motosTable, liabilityWaiverSignaturesTable, teamMembersTable } from "@workspace/db";
+import { eq, and, ne, asc, isNull } from "drizzle-orm";
+import { fulfillRmTrackr } from "../lib/rmTrackr";
+import { splitRegistrationTag } from "../lib/eventTimingTags";
+import { paidAddonsByRegistration } from "../lib/addonPayments";
+import { addRiderTransponderIfFree, listTranspondersForRiders } from "../lib/riderTransponders";
+import { riderTiedToClub, RIDER_NOT_IN_CLUB_ERROR } from "../lib/clubRiderAccess";
+import { getStaffClubId } from "../middleware/staffClub";
+import { heldTagsForCheckin, missingCheckinTag, missingCheckinTagMessage } from "../lib/checkinTagRequirement";
 
 const router = Router();
-
-function getStaffClubId(res: any): number | null {
-  const v = res.locals?.staffClubId;
-  return typeof v === "number" ? v : null;
-}
 
 async function checkEventOwnership(eventId: number, staffCId: number | null, res: any): Promise<boolean> {
   if (staffCId === null) return true;
   const [evt] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
-  if (!evt || evt.clubId !== staffCId) { res.status(403).json({ error: "Forbidden" }); return false; }
+  if (!evt || evt.clubId !== staffCId) { res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." }); return false; }
   return true;
 }
 
@@ -31,8 +33,13 @@ router.get("/events/:eventId/checkins", async (req, res) => {
     bibNumber: registrationsTable.bibNumber,
     myLapsTransponderNumber: registrationsTable.myLapsTransponderNumber,
     transponderRental: registrationsTable.transponderRental,
+    transponderReturned: registrationsTable.transponderReturned,
     rfidStickerPurchased: registrationsTable.rfidStickerPurchased,
+    rmTrackrPurchased: registrationsTable.rmTrackrPurchased,
+    rmTrackrFulfilledAt: registrationsTable.rmTrackrFulfilledAt,
+    rmTrackrTransponder: registrationsTable.rmTrackrTransponder,
     paymentStatus: registrationsTable.paymentStatus,
+    teamName: registrationsTable.teamName,
     firstName: ridersTable.firstName,
     lastName: ridersTable.lastName,
     email: ridersTable.email,
@@ -52,20 +59,78 @@ router.get("/events/:eventId/checkins", async (req, res) => {
     .orderBy(asc(checkinsTable.id));
 
   const checkinByRider = new Map<number, typeof checkinRows[0]>();
+  // Rider said their RM TrackR / RFID numbers are wrong at Quick Check-In (any class entry).
+  const flaggedByRider = new Map<number, Date>();
   for (const c of checkinRows) {
     if (!checkinByRider.has(c.riderId)) checkinByRider.set(c.riderId, c);
+    if (c.numbersFlaggedAt) flaggedByRider.set(c.riderId, c.numbersFlaggedAt);
   }
 
   // Fetch all waiver signatures for this event to compute waiverSigned per rider.
   const sigRows = await db
-    .select({ signerEmail: liabilityWaiverSignaturesTable.signerEmail })
+    .select({
+      signerEmail: liabilityWaiverSignaturesTable.signerEmail,
+      registrationId: liabilityWaiverSignaturesTable.registrationId,
+      signerType: liabilityWaiverSignaturesTable.signerType,
+      minorRiderName: liabilityWaiverSignaturesTable.minorRiderName,
+    })
     .from(liabilityWaiverSignaturesTable)
     .where(eq(liabilityWaiverSignaturesTable.eventId, eventId));
-  const signedEmails = new Set(sigRows.map(s => s.signerEmail.toLowerCase()));
+  const riderOfReg = new Map(regs.map(r => [r.registrationId, r.riderId]));
+  const signedRiders = new Set(sigRows.filter(s => s.registrationId != null).map(s => riderOfReg.get(s.registrationId!)).filter((id): id is number => id != null));
+  const unlinked = sigRows.filter(s => s.registrationId == null);
+  const signedEmails = new Set(unlinked.filter(s => s.signerType !== "guardian").map(s => s.signerEmail.toLowerCase()));
+  const normName = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
+  const signedMinors = new Set(unlinked.filter(s => s.signerType === "guardian" && s.minorRiderName).map(s => normName(s.minorRiderName!)));
 
+  // RFID stickers assigned for this event. An event can use RM TrackR loops and
+  // RFID readers together, so a rider may have a transponder and a sticker.
+  const stickerRows = await db.select({ riderId: rfidAssignmentsTable.riderId, rfidNumber: rfidAssignmentsTable.rfidNumber })
+    .from(rfidAssignmentsTable)
+    // Stickers only: a rental transponder link has an expiry.
+    .where(and(eq(rfidAssignmentsTable.eventId, eventId), isNull(rfidAssignmentsTable.expiresAt)))
+    .orderBy(asc(rfidAssignmentsTable.id));
+  const stickerByRider = new Map<number, string>();
+  for (const a of stickerRows) stickerByRider.set(a.riderId, a.rfidNumber);
+
+  // Add-ons paid at check-in (rental, RM TrackR, RFID tag), per rider: the
+  // tile shows them paid instead of due.
+  const paidByReg = await paidAddonsByRegistration(regs.map(r => r.registrationId));
+  const paidByRider = new Map<number, Set<string>>();
+  for (const r of regs) {
+    const items = paidByReg.get(r.registrationId);
+    if (!items) continue;
+    if (!paidByRider.has(r.riderId)) paidByRider.set(r.riderId, new Set());
+    for (const i of items) paidByRider.get(r.riderId)!.add(i);
+  }
+
+  // Group race teams: how many riders each has and how many have a number entered.
+  const teamRows = regs.some(r => r.teamName)
+    ? await db.select({ registrationId: teamMembersTable.registrationId, rfidNumber: teamMembersTable.rfidNumber, trackrNumber: teamMembersTable.trackrNumber })
+        .from(teamMembersTable).where(eq(teamMembersTable.eventId, eventId))
+    : [];
+  const teamByRider = new Map<number, { riders: number; withNumbers: number }>();
+  for (const t of teamRows) {
+    const riderId = riderOfReg.get(t.registrationId);
+    if (riderId == null) continue;
+    const entry = teamByRider.get(riderId) ?? { riders: 0, withNumbers: 0 };
+    entry.riders++;
+    if (t.rfidNumber || t.trackrNumber) entry.withNumbers++;
+    teamByRider.set(riderId, entry);
+  }
+
+  // Every RM TrackR / sticker each rider owns (any of them times them), offered at check-in.
+  const ownedByRider = await listTranspondersForRiders([...new Set(regs.map(r => r.riderId))]);
   return res.json(regs.map(r => {
     const c = checkinByRider.get(r.riderId);
     const riderEmail = r.email?.toLowerCase() ?? null;
+    const timingNumber = c?.rfidNumber ?? r.myLapsTransponderNumber ?? null;
+    // An old sticker number copied into the transponder field counts as the sticker.
+    const regTag = splitRegistrationTag(r.myLapsTransponderNumber);
+    const transponderNumber = regTag.transponder;
+    // Older registrations also stored the transponder as a sticker row: skip that.
+    const sticker = stickerByRider.get(r.riderId) ?? null;
+    const rfidTag = (sticker && sticker.trim().toLowerCase() !== transponderNumber?.toLowerCase() ? sticker : null) ?? regTag.sticker;
     return {
       id: c?.id ?? null,
       eventId,
@@ -79,13 +144,28 @@ router.get("/events/:eventId/checkins", async (req, res) => {
       phone: r.phone ?? null,
       myLapsTransponderNumber: r.myLapsTransponderNumber ?? null,
       transponderRental: r.transponderRental ?? false,
+      transponderReturned: r.transponderReturned ?? false,
       rfidStickerPurchased: r.rfidStickerPurchased ?? false,
+      rmTrackrPurchased: r.rmTrackrPurchased ?? false,
+      rmTrackrFulfilledAt: r.rmTrackrFulfilledAt?.toISOString() ?? null,
+      rmTrackrTransponder: r.rmTrackrTransponder ?? null,
       paymentStatus: r.paymentStatus ?? null,
+      teamName: r.teamName ?? null,
+      teamRiders: teamByRider.get(r.riderId)?.riders ?? 0,
+      teamRidersWithNumbers: teamByRider.get(r.riderId)?.withNumbers ?? 0,
+      addonsPaid: [...(paidByRider.get(r.riderId) ?? [])],
       checkedIn: c?.checkedIn ?? false,
       checkedInAt: c?.checkedInAt?.toISOString() ?? null,
-      rfidNumber: c?.rfidNumber ?? null,
-      rfidLinked: c?.rfidLinked ?? false,
-      waiverSigned: riderEmail ? signedEmails.has(riderEmail) : false,
+      rfidNumber: timingNumber,
+      rfidLinked: Boolean(c?.rfidLinked || timingNumber),
+      // Each kind of tag on its own (rfidNumber above is whichever was set last).
+      transponderNumber,
+      rfidTag,
+      numbersFlaggedAt: flaggedByRider.get(r.riderId)?.toISOString() ?? null,
+      ownedTransponders: (ownedByRider.get(r.riderId) ?? []).map(t => ({ number: t.number, kind: t.kind, label: t.label })),
+      waiverSigned: signedRiders.has(r.riderId)
+        || (!!riderEmail && signedEmails.has(riderEmail))
+        || signedMinors.has(normName(`${r.firstName ?? ""} ${r.lastName ?? ""}`)),
     };
   }));
 });
@@ -93,8 +173,18 @@ router.get("/events/:eventId/checkins", async (req, res) => {
 router.post("/events/:eventId/checkins", async (req, res) => {
   const eventId = Number(req.params.eventId);
   if (!await checkEventOwnership(eventId, getStaffClubId(res), res)) return;
-  const { riderId, rfidNumber, bibNumber } = req.body;
-  if (!riderId) return res.status(400).json({ error: "riderId required" });
+  const { riderId, rfidNumber, bibNumber, checkedIn } = req.body;
+  if (!riderId) return res.status(400).json({ error: "Pick a rider first." });
+  // Only the club's own riders (added by it or entered in its events): a check-in
+  // can also put a tag on the rider's profile.
+  const staffCId = getStaffClubId(res);
+  if (staffCId !== null && !(await riderTiedToClub(riderId, staffCId))) {
+    return res.status(403).json({ error: RIDER_NOT_IN_CLUB_ERROR });
+  }
+  // `checkedIn: false` un-checks the rider (e.g. dragging a pool rider to the trash
+  // in Motos). Any other value, including omitted, checks the rider in. Matches the
+  // local server.
+  const uncheck = checkedIn === false;
 
   // Look up the registration for class info
   const regs = await db.select().from(registrationsTable)
@@ -106,6 +196,69 @@ router.post("/events/:eventId/checkins", async (req, res) => {
     .where(and(eq(checkinsTable.eventId, eventId), eq(checkinsTable.riderId, riderId)))
     .orderBy(asc(checkinsTable.id))
     .limit(1);
+
+  if (uncheck) {
+    if (!existing[0]) {
+      // Nothing to un-check: never insert a row just to mark it not checked in.
+      return res.json({
+        id: null, eventId, riderId: Number(riderId), riderName: "", raceClass,
+        bibNumber: regBib, checkedIn: false, checkedInAt: null, rfidNumber: null, rfidLinked: false,
+      });
+    }
+    const [unchecked] = await db.update(checkinsTable)
+      .set({ checkedIn: false, checkedInAt: null })
+      .where(eq(checkinsTable.id, existing[0].id))
+      .returning();
+    const [uncheckedRider] = await db.select().from(ridersTable).where(eq(ridersTable.id, unchecked.riderId));
+    return res.json({
+      id: unchecked.id,
+      eventId: unchecked.eventId,
+      riderId: unchecked.riderId,
+      riderName: uncheckedRider ? `${uncheckedRider.firstName} ${uncheckedRider.lastName}` : "",
+      raceClass: unchecked.raceClass,
+      bibNumber: unchecked.bibNumber,
+      checkedIn: unchecked.checkedIn,
+      checkedInAt: null,
+      rfidNumber: unchecked.rfidNumber,
+      rfidLinked: unchecked.rfidLinked,
+    });
+  }
+
+  // "Require transponder (or RFID tag #) for check-in": refuse until the rider
+  // has a number of the kind the event's timing technology uses. Already
+  // checked-in riders (a bib or tag edit) aren't held back.
+  if (!existing[0]?.checkedIn) {
+    const [evt] = await db.select({
+      requireTransponder: eventsTable.requireTransponder, timingTechnology: eventsTable.timingTechnology, groupRace: eventsTable.groupRace,
+    }).from(eventsTable).where(eq(eventsTable.id, eventId));
+    if (evt?.requireTransponder) {
+      const held = await heldTagsForCheckin(eventId, Number(riderId), { groupRace: evt.groupRace, extraNumber: rfidNumber ? String(rfidNumber) : null });
+      const missing = missingCheckinTag(evt, held);
+      if (missing) {
+        const [r] = await db.select({ firstName: ridersTable.firstName, lastName: ridersTable.lastName }).from(ridersTable).where(eq(ridersTable.id, Number(riderId)));
+        const name = evt.groupRace ? (regs[0]?.teamName ?? "") : `${r?.firstName ?? ""} ${r?.lastName ?? ""}`;
+        return res.status(409).json({ error: missingCheckinTagMessage(missing, name, !!evt.groupRace), code: "timing_number_required", missing });
+      }
+    }
+  }
+
+  // "No duplicate bibs": refuse a bib another rider at this event already has,
+  // instead of saving it twice (QA WEB-CHK-05). Same rule as registration.
+  if (bibNumber !== undefined && bibNumber !== null && String(bibNumber).trim() !== "") {
+    const [evt] = await db.select({ noDuplicateBibs: eventsTable.noDuplicateBibs }).from(eventsTable).where(eq(eventsTable.id, eventId));
+    if (evt?.noDuplicateBibs) {
+      const bib = String(bibNumber).trim();
+      const [regTaken] = await db.select({ id: registrationsTable.id }).from(registrationsTable)
+        .where(and(eq(registrationsTable.eventId, eventId), eq(registrationsTable.bibNumber, bib), ne(registrationsTable.status, "void"), ne(registrationsTable.riderId, Number(riderId))))
+        .limit(1);
+      const [checkinTaken] = regTaken ? [regTaken] : await db.select({ id: checkinsTable.id }).from(checkinsTable)
+        .where(and(eq(checkinsTable.eventId, eventId), eq(checkinsTable.bibNumber, bib), ne(checkinsTable.riderId, Number(riderId))))
+        .limit(1);
+      if (regTaken || checkinTaken) {
+        return res.status(409).json({ error: `Bib #${bib} is already taken at this event. Choose another number.`, code: "bib_taken" });
+      }
+    }
+  }
 
   let checkin;
   if (existing[0]) {
@@ -137,7 +290,11 @@ router.post("/events/:eventId/checkins", async (req, res) => {
   }
 
   if (rfidNumber) {
-    await db.update(ridersTable).set({ rfidNumber }).where(eq(ridersTable.id, checkin.riderId));
+    // A transponder number sent here (the check-in row's last-set tag) stays a
+    // transponder: only a sticker goes on the profile's RFID field.
+    const isTransponder = regs.some(r => r.myLapsTransponderNumber?.trim().toLowerCase() === String(rfidNumber).trim().toLowerCase());
+    if (isTransponder) await fulfillRmTrackr(eventId, checkin.riderId, rfidNumber);
+    else await addRiderTransponderIfFree(checkin.riderId, String(rfidNumber), "rfid");
   }
 
   // Auto-slot rider into pre-generated lineup slots (created via useRegistrations).
@@ -210,7 +367,7 @@ router.delete("/events/:eventId/checkins/:checkinId", async (req, res) => {
   const [deleted] = await db.delete(checkinsTable)
     .where(and(eq(checkinsTable.id, checkinId), eq(checkinsTable.eventId, eventId)))
     .returning({ id: checkinsTable.id });
-  if (!deleted) return res.status(404).json({ error: "Checkin not found" });
+  if (!deleted) return res.status(404).json({ error: "This check-in couldn't be found. It may have been deleted. Refresh the page and try again." });
   return res.json({ deleted: 1 });
 });
 

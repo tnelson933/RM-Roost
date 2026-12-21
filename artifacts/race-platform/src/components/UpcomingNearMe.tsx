@@ -1,3 +1,4 @@
+import { registrationIsOpen } from "@/lib/eventInfo";
 import { useMemo, useState } from "react";
 import { Link } from "wouter";
 import { useListUpcomingEvents } from "@workspace/api-client-react";
@@ -85,7 +86,7 @@ export function UpcomingNearMe() {
   const [selectedState, setSelectedState] = useState("all");
 
   const events = useMemo(
-    () => allEvents?.filter((e) => e.status === "registration_open") ?? [],
+    () => allEvents?.filter((e) => registrationIsOpen(e)) ?? [],
     [allEvents]
   );
 
@@ -248,7 +249,7 @@ export function UpcomingNearMe() {
       {isPending ? (
         <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[...Array(3)].map((_, i) => (
-            <div key={i} className="h-44 bg-muted rounded-md animate-pulse" />
+            <div key={i} className="h-44 bg-muted rounded-md skeleton-shimmer" />
           ))}
         </div>
       ) : filtered.length === 0 ? (

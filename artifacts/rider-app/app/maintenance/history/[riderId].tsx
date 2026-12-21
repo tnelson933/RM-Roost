@@ -1,3 +1,7 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { PressableScale } from "@/components/PressableScale";
+import { PressableDim } from "@/components/PressableDim";
+import { BrandButton, BrandSheet, SheetActions } from "@/components/BrandSheet";
 import { Feather } from "@expo/vector-icons";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -16,15 +20,16 @@ import {
   TextInput,
   View,
 } from "react-native";
-import { Swipeable } from "react-native-gesture-handler";
+import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/ReanimatedSwipeable";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
-
-const ACCENT = "#B30000";
+import { goBack } from "@/lib/navigation";
+import { riderBikeLabel } from "@/lib/bike";
+import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 
 interface HistoryEntry {
   id: number;
@@ -79,6 +84,9 @@ function EditModal({
     try {
       await onSave(entry.id, servicedAt, notes);
       onClose();
+    } catch (e: any) {
+      // The sheet stays open with what was typed.
+      Alert.alert("Entry not saved", e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e?.message ?? "Try again."));
     } finally {
       setSaving(false);
     }
@@ -111,20 +119,12 @@ function EditModal({
       alignItems: "center",
     },
     cancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    saveBtn: { flex: 1, paddingVertical: 13, borderRadius: 999, backgroundColor: ACCENT, alignItems: "center" },
+    saveBtn: { flex: 1, paddingVertical: 13, borderRadius: 999, backgroundColor: colors.primary, alignItems: "center" },
     saveText: { fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" },
   });
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <KeyboardAvoidingView
-        style={s.overlay}
-        behavior={Platform.OS === "ios" ? "padding" : "height"}
-      >
-        <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={onClose} />
-        <View style={s.sheet}>
-          <View style={s.handle} />
-          <Text style={s.title}>Edit Entry — {entry?.itemName}</Text>
+    <BrandSheet visible={visible} onClose={onClose} title="Edit entry" subtitle={entry?.itemName} dismissable={!saving}>
 
           <Text style={s.label}>SERVICE DATE (YYYY-MM-DD)</Text>
           <TextInput accessibilityLabel="Service date, year month day"
@@ -148,21 +148,11 @@ function EditModal({
             maxLength={300}
           />
 
-          <View style={s.row}>
-            <Pressable accessibilityRole="button" style={s.cancelBtn} onPress={onClose}>
-              <Text style={s.cancelText}>Cancel</Text>
-            </Pressable>
-            <Pressable accessibilityRole="button" style={s.saveBtn} onPress={handleSave} disabled={saving}>
-              {saving ? (
-                <ActivityIndicator size="small" color="#fff" />
-              ) : (
-                <Text style={s.saveText}>Save</Text>
-              )}
-            </Pressable>
-          </View>
-        </View>
-      </KeyboardAvoidingView>
-    </Modal>
+          <SheetActions>
+            <BrandButton variant="secondary" label="Cancel" onPress={onClose} disabled={saving} />
+            <BrandButton label="Save" onPress={handleSave} loading={saving} />
+          </SheetActions>
+    </BrandSheet>
   );
 }
 
@@ -177,14 +167,14 @@ function HistoryRow({
   onEdit: (entry: HistoryEntry) => void;
   onDelete: (entry: HistoryEntry) => void;
 }) {
-  const swipeableRef = useRef<Swipeable>(null);
+  const swipeableRef = useRef<SwipeableMethods>(null);
 
   function renderRightActions() {
     return (
       <View style={{ flexDirection: "row", marginBottom: 0 }}>
-        <Pressable accessibilityRole="button"
+        <PressableDim accessibilityRole="button"
           style={{
-            backgroundColor: "#3B82F6",
+            backgroundColor: "#525252", // neutral: not an off-palette blue
             justifyContent: "center",
             alignItems: "center",
             width: 72,
@@ -198,8 +188,8 @@ function HistoryRow({
         >
           <Feather name="edit-2" size={18} color="#fff" />
           <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Edit</Text>
-        </Pressable>
-        <Pressable accessibilityRole="button"
+        </PressableDim>
+        <PressableDim accessibilityRole="button"
           style={{
             backgroundColor: colors.destructive,
             justifyContent: "center",
@@ -215,7 +205,7 @@ function HistoryRow({
         >
           <Feather name="trash-2" size={18} color="#fff" />
           <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Delete</Text>
-        </Pressable>
+        </PressableDim>
       </View>
     );
   }
@@ -264,18 +254,19 @@ function HistoryRow({
 export default function MaintenanceHistoryScreen() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const colors = useColors();
   const { riderId: riderIdParam } = useLocalSearchParams<{ riderId: string }>();
   const riderId = parseInt(riderIdParam ?? "", 10);
   const { riderFetch, profiles } = useRiderAuth();
 
   const profile = profiles.find(p => p.id === riderId);
-  const bikeStr = [profile?.bikeYear, profile?.bikeManufacturer, profile?.bikeModel]
-    .filter(Boolean).join(" ");
+  const bikeStr = riderBikeLabel(profile);
   const nameStr = bikeStr || `${profile?.firstName ?? ""} ${profile?.lastName ?? ""}`.trim();
 
   const [entries, setEntries] = useState<HistoryEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [editEntry, setEditEntry] = useState<HistoryEntry | null>(null);
   const [editVisible, setEditVisible] = useState(false);
@@ -283,8 +274,17 @@ export default function MaintenanceHistoryScreen() {
   const load = useCallback(async () => {
     try {
       const res = await riderFetch(`/api/rider/maintenance/${riderId}/history`);
-      if (res.ok) setEntries(await res.json());
-    } catch { }
+      if (!res.ok) {
+        const d = await res.json().catch(() => ({}));
+        setLoadError((d as any).error ?? `Couldn't load your service history (error ${res.status}).`);
+        return;
+      }
+      setEntries(await res.json());
+      setLoadError(null);
+    } catch {
+      // Not the same as "no history yet".
+      setLoadError(NETWORK_ERROR_MESSAGE);
+    }
   }, [riderFetch, riderId]);
 
   useEffect(() => {
@@ -310,7 +310,7 @@ export default function MaintenanceHistoryScreen() {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => ({}));
-      throw new Error(body.error ?? "Failed to save");
+      throw new Error(body.error ?? "Couldn't save");
     }
     const updated: HistoryEntry = await res.json();
     setEntries(prev => prev.map(e => e.id === id ? updated : e));
@@ -327,14 +327,19 @@ export default function MaintenanceHistoryScreen() {
           text: "Delete",
           style: "destructive",
           onPress: async () => {
-            const res = await riderFetch(`/api/rider/maintenance/${riderId}/history/${entry.id}`, {
-              method: "DELETE",
-            });
-            if (res.ok) {
-              setEntries(prev => prev.filter(e => e.id !== entry.id));
-              await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-            } else {
-              Alert.alert("Error", "Could not delete the entry. Please try again.");
+            try {
+              const res = await riderFetch(`/api/rider/maintenance/${riderId}/history/${entry.id}`, {
+                method: "DELETE",
+              });
+              if (res.ok) {
+                setEntries(prev => prev.filter(e => e.id !== entry.id));
+                await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+              } else {
+                const d = await res.json().catch(() => ({}));
+                Alert.alert("Entry not deleted", (d as any).error ?? "Could not delete the entry. Please try again.");
+              }
+            } catch {
+              Alert.alert("Entry not deleted", NETWORK_ERROR_MESSAGE);
             }
           },
         },
@@ -362,7 +367,7 @@ export default function MaintenanceHistoryScreen() {
       textAlign: "center", marginBottom: 2, opacity: 0.7,
     },
     scroll: { flex: 1 },
-    content: { padding: 16, gap: 10, paddingBottom: insets.bottom + 32 },
+    content: { padding: 16, gap: 10, paddingBottom: bottomSpace },
     emptyBox: {
       backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 40,
       alignItems: "center", gap: 12, borderWidth: 2, ...colors.glassEdge,
@@ -383,9 +388,9 @@ export default function MaintenanceHistoryScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
+        <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
           <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
+        </PressableScale>
         <View style={s.headerCenter}>
           <Text style={s.headerTitle}>Service History</Text>
           {nameStr ? <Text style={s.headerSub}>{nameStr}</Text> : null}
@@ -397,13 +402,22 @@ export default function MaintenanceHistoryScreen() {
           <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
-        <ScrollView
+        <ScrollView keyboardShouldPersistTaps="handled"
           style={s.scroll}
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
         >
-          {entries.length === 0 ? (
+          {loadError && entries.length === 0 ? (
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="wifi-off" size={36} color={colors.mutedForeground} />
+              <Text style={s.emptyTitle}>Couldn't load your service history</Text>
+              <Text style={s.emptyText}>{loadError}</Text>
+              <PressableDim onPress={handleRefresh} accessibilityRole="button" hitSlop={8} style={{ marginTop: 12 }}>
+                <Text style={{ fontSize: 14, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Try again</Text>
+              </PressableDim>
+            </View>
+          ) : entries.length === 0 ? (
             <View style={s.emptyBox}><GlassBlur />
               <Feather name="clock" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>No Service History</Text>

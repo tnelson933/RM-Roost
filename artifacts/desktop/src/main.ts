@@ -1,15 +1,20 @@
+// Must stay the first import: pins the data folder before anything reads it.
+import "./user-data-path";
 import {
   app,
   BrowserWindow,
   ipcMain,
   Menu,
+  powerMonitor,
   shell,
   dialog,
 } from "electron";
-import { autoUpdater } from "electron-updater";
+import { installNow, startAutoUpdates } from "./auto-update";
 import path from "path";
 import fs from "fs";
 import http from "http";
+import crypto from "crypto";
+import dns from "dns";
 import { ChildProcess, spawn } from "child_process";
 import { SyncEngine } from "./sync-engine";
 import {
@@ -20,6 +25,8 @@ import {
   loadSessionCookie,
   saveSessionCookie,
   clearSessionCookie,
+  migrateLegacyCloudUrl,
+  resolveCloudUrl,
 } from "./auth-manager";
 import {
   listPorts,
@@ -27,30 +34,71 @@ import {
   connectPort,
   disconnectPort,
 } from "./serial";
-import {
-  connectActiveTransponder,
-  configureActiveTransponder,
-  disconnectActiveTransponder,
-  getActiveTransponderStatus,
-  normalizeActiveTransponderAddress,
-  reportActiveTransponderError,
-  startActiveTransponderTest,
-  stopActiveTransponderTest,
-  setActiveTransponderReading,
-  syncActiveTransponderClock,
-  type ActiveTransponderConfiguration,
-} from "./active-transponder";
+import type { ActiveTransponderConfiguration } from "./active-transponder";
+import { getNetworkInfo, scanLocalNetwork, probeDevice } from "./network-discovery";
+import type { RfidHardware } from "./rfid-network";
+import { ReaderManager, type ReaderInput, type ReaderStatus, type SavedReader } from "./reader-manager";
+import { postCrossingToLocalServer } from "./crossing-post";
+import { TagWriter } from "./tag-writer";
+import { cloudLoginErrorMessage, cloudLoginExceptionMessage } from "./cloud-login-errors";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 const LOCAL_PORT = 9090;
 const STARTUP_TIMEOUT_MS = 15_000;
-const WINDOW_TITLE = "RM Tracker";
+const WINDOW_TITLE = "RM Roost";
+const LOCAL_TIMING_HTTP_AGENT = new http.Agent({ keepAlive: true, maxSockets: 4 });
+// Origins the main window may navigate within (the bundled local server).
+const LOCAL_APP_ORIGINS = new Set([
+  `http://127.0.0.1:${LOCAL_PORT}`,
+  `http://localhost:${LOCAL_PORT}`,
+]);
+
+function parseUrl(raw: string): URL | null {
+  try {
+    return new URL(raw);
+  } catch {
+    return null;
+  }
+}
+
+function isLocalAppUrl(raw: string): boolean {
+  const url = parseUrl(raw);
+  return url != null && LOCAL_APP_ORIGINS.has(url.origin);
+}
+
+function isExternalWebUrl(raw: string): boolean {
+  const url = parseUrl(raw);
+  return url != null && (url.protocol === "https:" || url.protocol === "http:");
+}
+
+/**
+ * Validates a cloud URL before credentials are sent to it. Production clouds
+ * must use https; plain http is allowed only for local development hosts.
+ * Returns the normalized URL (no trailing slash) or throws.
+ */
+function validateCloudUrl(raw: string): string {
+  const url = parseUrl(String(raw ?? "").trim());
+  if (!url) throw new Error("Cloud URL is not a valid URL.");
+  const host = url.hostname.toLowerCase();
+  const isLocalDevHost =
+    host === "localhost" ||
+    host === "127.0.0.1" ||
+    host === "[::1]" ||
+    host.endsWith(".localhost");
+  if (url.protocol !== "https:" && !(url.protocol === "http:" && isLocalDevHost)) {
+    throw new Error("Cloud URL must use https:// (http:// is allowed only for localhost development).");
+  }
+  return url.toString().replace(/\/$/, "");
+}
 
 // ── State ─────────────────────────────────────────────────────────────────────
 
 let mainWindow: BrowserWindow | null = null;
 let localServerProcess: ChildProcess | null = null;
+// Per-launch secret that lets only this process hand the signed-in cloud
+// account to the local server (for its cloud pass-through).
+const LOCAL_CONTROL_TOKEN = crypto.randomBytes(32).toString("base64url");
 let syncEngine: SyncEngine | null = null;
 let readerStatePollTimer: ReturnType<typeof setInterval> | null = null;
 let lastReaderState: boolean | null = null;
@@ -82,30 +130,104 @@ function getDbPath(): string {
   return path.join(app.getPath("userData"), "race_data.db");
 }
 
-function getActiveTransponderSettingsPath(): string {
-  return path.join(app.getPath("userData"), "active-transponder.json");
+// ── Timing readers ────────────────────────────────────────────────────────────
+
+let readerManager: ReaderManager | null = null;
+
+// The USB tag writer (bench programmer for RM TrackR transponders).
+let tagWriterInstance: TagWriter | null = null;
+function tagWriter(): TagWriter {
+  tagWriterInstance ??= new TagWriter((status) => {
+    const contents = mainWindow?.webContents;
+    if (contents && !contents.isDestroyed()) contents.send("tag-writer:status", status);
+  });
+  return tagWriterInstance;
 }
 
-interface ActiveTransponderSettings {
-  address?: string;
-  configuration?: ActiveTransponderConfiguration;
+/**
+ * Every timing reader this computer connects to (several RM TrackRs and RFID
+ * readers at once). Readers that were connected when the app last closed
+ * reconnect at launch and keep retrying in the background.
+ */
+function readers(): ReaderManager {
+  readerManager ??= new ReaderManager({
+    settingsDir: app.getPath("userData"),
+    localServerPort: LOCAL_PORT,
+    httpAgent: LOCAL_TIMING_HTTP_AGENT,
+    onStatus: sendReaderStatus,
+    onCrossingResponse: flushSyncSoon,
+    rediscover: findMovedReader,
+    log: (message) => console.log(`[readers] ${message}`),
+  });
+  return readerManager;
 }
 
-function loadActiveTransponderSettings(): ActiveTransponderSettings {
-  try {
-    const saved = JSON.parse(fs.readFileSync(getActiveTransponderSettingsPath(), "utf8")) as ActiveTransponderSettings;
-    return saved && typeof saved === "object" ? saved : {};
-  } catch {
-    return {};
+function sendReaderStatus(status: ReaderStatus): void {
+  const contents = mainWindow?.webContents;
+  if (!contents || contents.isDestroyed()) return;
+  contents.send("readers:status", status);
+  // Single-reader pages (and older bundled ones) follow the first reader of each kind.
+  if (status.active && readerManager?.firstOfKind("rm_trackr")?.id === status.id) {
+    contents.send("active-transponder:status", status.active);
+  } else if (status.rfid && readerManager?.firstOfKind("rfid")?.id === status.id) {
+    contents.send("rfid-network:status", status.rfid);
   }
 }
 
-function loadActiveTransponderAddress(): string {
-  return typeof loadActiveTransponderSettings().address === "string" ? loadActiveTransponderSettings().address! : "";
+/** After the list changed (added, removed, renamed, connected, disconnected). */
+function sendReaderList(): void {
+  const contents = mainWindow?.webContents;
+  if (!contents || contents.isDestroyed()) return;
+  contents.send("readers:changed", readers().list());
+  contents.send("active-transponder:status", readers().activeStatus(readers().firstOfKind("rm_trackr")?.id));
+  contents.send("rfid-network:status", readers().rfidStatus(readers().firstOfKind("rfid")?.id));
 }
 
-function saveActiveTransponderSettings(settings: ActiveTransponderSettings): void {
-  fs.writeFileSync(getActiveTransponderSettingsPath(), JSON.stringify(settings), { mode: 0o600 });
+/** The local server stored a crossing: push it now (a push, not a full pull). */
+function flushSyncSoon(): void {
+  syncEngine?.notifyLocalWrite();
+}
+
+/** No keyboard/mouse input for this long counts as nobody using the computer. */
+const SYNC_USER_IDLE_SECONDS = 120;
+
+/** Someone is using RM Roost: the window is showing and the computer had input recently. */
+function isUserActive(): boolean {
+  const win = mainWindow;
+  if (!win || win.isDestroyed() || !win.isVisible() || win.isMinimized()) return false;
+  return powerMonitor.getSystemIdleTime() < SYNC_USER_IDLE_SECONDS;
+}
+
+/** Resolve a host name (e.g. impinj-xx-xx-xx.local) to its IP; null if it can't be found quickly. */
+function resolveReaderHost(address: string): Promise<string | null> {
+  const bare = address.trim().replace(/^\[([^\]]+)\](?::\d+)?$/, "$1").replace(/:\d+$/, "");
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(bare)) return Promise.resolve(bare);
+  return Promise.race([
+    dns.promises.lookup(bare, { family: 4 }).then(r => r.address).catch(() => null),
+    new Promise<null>(resolve => setTimeout(() => resolve(null), 3000)),
+  ]);
+}
+
+/**
+ * A reader that keeps failing may have been given a new address (router
+ * restarted). Scan this computer's network; when exactly one reader of the
+ * same kind answers at an address no other saved reader uses, that is it.
+ */
+async function findMovedReader(reader: SavedReader, others: SavedReader[]): Promise<string | null> {
+  const claimed = new Set<string>();
+  for (const other of others) {
+    const ip = await resolveReaderHost(other.address);
+    if (ip) claimed.add(ip);
+  }
+  const { devices } = await scanLocalNetwork(readers().connectedAddresses());
+  const wantedKind = reader.kind === "rm_trackr" ? "active_transponder" : "rfid";
+  const candidates = devices.filter(d => d.kind === wantedKind && !claimed.has(d.address));
+  return candidates.length === 1 ? candidates[0].address : null;
+}
+
+function idArg(id: unknown): string {
+  if (typeof id !== "string" || !id) throw new Error("Choose a reader first.");
+  return id;
 }
 
 // ── Local server management ───────────────────────────────────────────────────
@@ -129,6 +251,7 @@ function startLocalServer(): Promise<void> {
     SQLITE_FILE: dbPath,
     SESSION_SECRET: deriveSessionSecret(),
     NODE_ENV: "production",
+    DESKTOP_CONTROL_TOKEN: LOCAL_CONTROL_TOKEN,
   };
 
   if (fs.existsSync(staticDir)) {
@@ -138,11 +261,8 @@ function startLocalServer(): Promise<void> {
   // Pass CLOUD_URL (but NOT auth credentials) to the local server so it can
   // redirect /register/:id requests to the cloud registration page.
   // CLOUD_URL alone does not activate startAutoSync() — that requires CLUB_ID
-  // plus auth credentials too.
-  const savedCreds = loadCredentials();
-  if (savedCreds?.cloudUrl) {
-    env.CLOUD_URL = savedCreds.cloudUrl;
-  }
+  // plus auth credentials too. Falls back to the built-in production URL.
+  env.CLOUD_URL = resolveCloudUrl(loadCredentials()?.cloudUrl);
 
   // Do NOT pass CLOUD_EMAIL / CLOUD_PASSWORD / CLUB_ID / SYNC_TOKEN to the
   // local-server subprocess — those would activate local-server's startAutoSync()
@@ -151,7 +271,13 @@ function startLocalServer(): Promise<void> {
   // ELECTRON_RUN_AS_NODE=1 is required in packaged builds: process.execPath
   // points to the Electron binary, not a bare Node executable. This flag makes
   // Electron skip its GUI bootstrap and behave exactly like `node <script>`.
+  // The local server stores uploaded images in "<cwd>/.uploads". Run it from
+  // the data folder: a packaged app's own working directory can be read-only
+  // ("/" when a macOS app is opened from Finder) or replaced on upgrade.
+  const dataDir = app.getPath("userData");
+  migrateLocalUploads(dataDir);
   localServerProcess = spawn(process.execPath, [indexMjs], {
+    cwd: dataDir,
     env: { ...env, ELECTRON_RUN_AS_NODE: "1" },
     stdio: ["ignore", "pipe", "pipe"],
   });
@@ -238,6 +364,32 @@ function startLocalServer(): Promise<void> {
   });
 }
 
+/**
+ * Earlier builds ran the local server from the app's working directory, so
+ * uploaded images landed in "<cwd>/.uploads". Copy them into the data folder
+ * once so logos and event images that were never synced keep displaying.
+ */
+function migrateLocalUploads(dataDir: string): void {
+  const target = path.join(dataDir, ".uploads");
+  if (fs.existsSync(target)) return;
+  const candidates = new Set([
+    path.join(process.cwd(), ".uploads"),
+    path.join(path.dirname(process.execPath), ".uploads"),
+  ]);
+  for (const source of candidates) {
+    if (path.resolve(source) === path.resolve(target) || !fs.existsSync(source)) continue;
+    try {
+      fs.cpSync(source, target, { recursive: true, force: false, errorOnExist: false });
+      console.log(`[main] Copied local uploads from ${source} to ${target}`);
+    } catch (err) {
+      console.warn(
+        `[main] Could not copy local uploads from ${source}:`,
+        err instanceof Error ? err.message : String(err),
+      );
+    }
+  }
+}
+
 function stopLocalServer(): Promise<void> {
   return new Promise((resolve) => {
     if (!localServerProcess) {
@@ -272,7 +424,7 @@ function startReaderStatePolling(): void {
             const state = JSON.parse(body) as { reading?: unknown };
             if (typeof state.reading === "boolean" && state.reading !== lastReaderState) {
               lastReaderState = state.reading;
-              setActiveTransponderReading(state.reading);
+              readers().setReading(state.reading);
             }
           } catch {
             // Ignore a malformed poll response and try again on the next tick.
@@ -306,30 +458,66 @@ function deriveSessionSecret(): string {
   if (fs.existsSync(secretFile)) {
     return fs.readFileSync(secretFile, "utf8").trim();
   }
-  const chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789";
-  let secret = "";
-  for (let i = 0; i < 48; i++) {
-    secret += chars[Math.floor(Math.random() * chars.length)];
-  }
+  const secret = crypto.randomBytes(36).toString("base64url");
   fs.writeFileSync(secretFile, secret, { mode: 0o600 });
   return secret;
+}
+
+// ── Cloud account for the local server's pass-through ─────────────────────────
+
+/**
+ * Hands the saved cloud account (or a sign-out) to the local server, which uses
+ * it to forward /api requests it can't answer offline to the cloud. Sent over
+ * loopback with the per-launch control token; never via environment variables,
+ * which would also start the local server's own auto-sync loop.
+ */
+function sendCloudCredentialsToLocalServer(): void {
+  const creds = loadCredentials();
+  const payload = creds?.email && creds.password
+    ? { email: creds.email, password: creds.password, cloudUrl: resolveCloudUrl(creds.cloudUrl) }
+    : { clear: true };
+  const body = JSON.stringify(payload);
+  const req = http.request(
+    {
+      host: "127.0.0.1",
+      port: LOCAL_PORT,
+      path: "/api/desktop/cloud-credentials",
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Content-Length": Buffer.byteLength(body),
+        "X-RM-Desktop-Control": LOCAL_CONTROL_TOKEN,
+      },
+    },
+    (res) => {
+      if (res.statusCode !== 200) {
+        console.error(`[auth] Local server rejected cloud credentials: HTTP ${res.statusCode}`);
+      }
+      res.resume();
+    },
+  );
+  req.on("error", (err) => {
+    console.error(`[auth] Could not pass cloud credentials to the local server: ${err.message}`);
+  });
+  req.end(body);
 }
 
 // ── Sync engine management ────────────────────────────────────────────────────
 
 function startSyncEngine(): void {
   const creds = loadCredentials();
-  if (!creds?.cloudUrl || !creds.email || !creds.password) return;
+  if (!creds?.email || !creds.password) return;
 
   syncEngine = new SyncEngine({
     dbPath: getDbPath(),
-    cloudUrl: creds.cloudUrl,
+    cloudUrl: resolveCloudUrl(creds.cloudUrl),
     clubId: creds.clubId,
     email: creds.email,
     password: creds.password,
     loadCachedCookie:  loadSessionCookie,
     saveCachedCookie:  saveSessionCookie,
     clearCachedCookie: clearSessionCookie,
+    isUserActive,
   });
 
   syncEngine.onChange((state) => {
@@ -358,7 +546,9 @@ function createWindow(): void {
       preload: path.join(__dirname, "preload.js"),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      // The preload only uses contextBridge/ipcRenderer (plus process.platform,
+      // which sandboxed preloads still expose), so it runs fine sandboxed.
+      sandbox: true,
       // Allow Web Audio API (AudioContext) to play without requiring a prior
       // user gesture — needed so RFID crossing pings fire reliably even when
       // the organizer hasn't clicked recently.
@@ -369,8 +559,31 @@ function createWindow(): void {
   mainWindow.loadURL(`http://127.0.0.1:${LOCAL_PORT}/login`);
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    // Only hand real web links to the OS browser; never file:, custom
+    // protocol handlers, or other schemes.
+    if (isExternalWebUrl(url) && !isLocalAppUrl(url)) {
+      void shell.openExternal(url);
+    } else if (!isExternalWebUrl(url)) {
+      console.warn(`[security] Blocked window.open to non-web URL: ${url}`);
+    }
     return { action: "deny" };
+  });
+
+  // Keep the main window on the local app origin. Off-origin web links open in
+  // the system browser instead of replacing the app (and its preload bridge).
+  mainWindow.webContents.on("will-navigate", (event, url) => {
+    if (isLocalAppUrl(url)) return;
+    event.preventDefault();
+    if (isExternalWebUrl(url)) {
+      void shell.openExternal(url);
+    } else {
+      console.warn(`[security] Blocked navigation to non-web URL: ${url}`);
+    }
+  });
+  mainWindow.webContents.on("will-redirect", (event, url) => {
+    if (isLocalAppUrl(url)) return;
+    event.preventDefault();
+    console.warn(`[security] Blocked redirect away from the local app: ${url}`);
   });
 
   mainWindow.on("closed", () => {
@@ -489,7 +702,11 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("serial:connect", async (_event, portPath: string, baudRate?: number) => {
     await connectPort(portPath, baudRate, (rfidNumber) => {
-      postCrossingToLocalServer({ tag: rfidNumber });
+      postCrossingToLocalServer(
+        { port: LOCAL_PORT, agent: LOCAL_TIMING_HTTP_AGENT },
+        { tag: rfidNumber, readerId: `serial:${portPath}`, readerName: "Serial reader" },
+        { onResponse: flushSyncSoon },
+      );
       mainWindow?.webContents.send("serial:status", getSerialStatus());
     });
     mainWindow?.webContents.send("serial:status", getSerialStatus());
@@ -502,60 +719,136 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("serial:getStatus", () => getSerialStatus());
 
+  // ── USB tag writer: read and renumber RM TrackR transponders ─────────────────
+  ipcMain.handle("tag-writer:listPorts", () => TagWriter.listPorts());
+  ipcMain.handle("tag-writer:connect", (_event, portPath: string) => tagWriter().connect(String(portPath ?? "")));
+  ipcMain.handle("tag-writer:disconnect", () => tagWriter().disconnect());
+  ipcMain.handle("tag-writer:getStatus", () => tagWriter().status());
+  ipcMain.handle("tag-writer:write", (_event, from: string, to: string) => tagWriter().write(String(from ?? ""), String(to ?? "")));
+
+  // ── Timing readers: several at once, each with its own id and name ──────────
+  ipcMain.handle("readers:list", () => readers().list());
+  ipcMain.handle("readers:add", (_event, input: ReaderInput) => {
+    const added = readers().add({
+      name: typeof input?.name === "string" ? input.name : undefined,
+      kind: input?.kind,
+      address: String(input?.address ?? ""),
+      hardware: input?.hardware,
+    });
+    sendReaderList();
+    return added;
+  });
+  ipcMain.handle("readers:update", (_event, id: string, changes: { name?: string; address?: string; hardware?: RfidHardware }) => {
+    const updated = readers().update(idArg(id), {
+      name: typeof changes?.name === "string" ? changes.name : undefined,
+      address: typeof changes?.address === "string" ? changes.address : undefined,
+      hardware: changes?.hardware,
+    });
+    sendReaderList();
+    return updated;
+  });
+  ipcMain.handle("readers:remove", (_event, id: string) => {
+    readers().remove(idArg(id));
+    sendReaderList();
+  });
+  ipcMain.handle("readers:connect", async (_event, id: string) => {
+    try {
+      await readers().connect(idArg(id));
+    } finally {
+      sendReaderList();
+    }
+  });
+  ipcMain.handle("readers:disconnect", (_event, id: string) => {
+    readers().disconnect(idArg(id));
+    sendReaderList();
+  });
+  ipcMain.handle("readers:startTest", (_event, id: string) => readers().startTest(idArg(id)));
+  ipcMain.handle("readers:stopTest", (_event, id: string) => readers().stopTest(idArg(id)));
+  ipcMain.handle("readers:configure", (_event, id: string, configuration: ActiveTransponderConfiguration) => {
+    readers().configure(idArg(id), configuration);
+    sendReaderList();
+  });
+  ipcMain.handle("readers:syncClock", (_event, id: string) => readers().syncClock(idArg(id)));
+
+  // ── Single-reader channels: the first reader of each kind ───────────────────
+  // Kept so single-reader pages and older bundled pages keep working.
+  const firstRmTrackrId = (): string => {
+    const reader = readers().firstOfKind("rm_trackr");
+    if (!reader) throw new Error("Connect to the RM TrackR first.");
+    return reader.id;
+  };
+
   ipcMain.handle("active-transponder:connect", async (_event, ip?: string) => {
-    const savedSettings = loadActiveTransponderSettings();
-    const requestedAddress = ip?.trim() || loadActiveTransponderAddress();
-    // Validate before attempting the network connection, and retain the
-    // normalized endpoint only after a successful direct connection.
-    const normalized = normalizeActiveTransponderAddress(requestedAddress);
-    if (savedSettings.configuration) configureActiveTransponder(savedSettings.configuration);
-    await connectActiveTransponder(
-      requestedAddress,
-      (epc, crossingTime) => {
-        postCrossingToLocalServer(
-          { tag: epc, fieldName: "transponder", crossingTime },
-          (error) => error && reportActiveTransponderError(error),
-        );
-      },
-      (status) => {
-        mainWindow?.webContents.send("active-transponder:status", status);
-      },
-    );
-    saveActiveTransponderSettings({ ...savedSettings, address: normalized.address });
-    mainWindow?.webContents.send("active-transponder:status", getActiveTransponderStatus());
+    const address = typeof ip === "string" ? ip.trim() : "";
+    let id = readers().firstOfKind("rm_trackr")?.id;
+    if (!id) {
+      id = readers().add({ kind: "rm_trackr", address }).id;
+    } else if (address) {
+      readers().update(id, { address });
+    }
+    try {
+      await readers().connect(id);
+    } finally {
+      sendReaderList();
+    }
   });
 
   ipcMain.handle("active-transponder:disconnect", () => {
-    disconnectActiveTransponder();
-    mainWindow?.webContents.send("active-transponder:status", getActiveTransponderStatus());
+    const reader = readers().firstOfKind("rm_trackr");
+    // Turned off on purpose: don't reconnect by itself at the next launch.
+    if (reader) readers().disconnect(reader.id);
+    sendReaderList();
   });
 
-  ipcMain.handle("active-transponder:getStatus", () => getActiveTransponderStatus());
-  ipcMain.handle("active-transponder:startTest", () => {
-    startActiveTransponderTest();
-    mainWindow?.webContents.send("active-transponder:status", getActiveTransponderStatus());
-  });
-  ipcMain.handle("active-transponder:stopTest", () => {
-    stopActiveTransponderTest();
-    mainWindow?.webContents.send("active-transponder:status", getActiveTransponderStatus());
-  });
+  ipcMain.handle("active-transponder:getStatus", () => readers().activeStatus(readers().firstOfKind("rm_trackr")?.id));
+  ipcMain.handle("active-transponder:startTest", () => readers().startTest(firstRmTrackrId()));
+  ipcMain.handle("active-transponder:stopTest", () => readers().stopTest(firstRmTrackrId()));
   ipcMain.handle("active-transponder:configure", (_event, configuration: ActiveTransponderConfiguration) => {
-    configureActiveTransponder(configuration);
-    const savedSettings = loadActiveTransponderSettings();
-    saveActiveTransponderSettings({ ...savedSettings, configuration });
-    mainWindow?.webContents.send("active-transponder:status", getActiveTransponderStatus());
+    readers().configure(firstRmTrackrId(), configuration);
   });
-  ipcMain.handle("active-transponder:syncClock", () => {
-    syncActiveTransponderClock();
-    mainWindow?.webContents.send("active-transponder:status", getActiveTransponderStatus());
+  ipcMain.handle("active-transponder:syncClock", () => readers().syncClock(firstRmTrackrId()));
+
+  // Local-network (no internet) hardware setup
+  ipcMain.handle("network:getInfo", () => getNetworkInfo());
+  ipcMain.handle("network:scan", () => {
+    // Never probe readers this app already holds a session with.
+    return scanLocalNetwork(readers().connectedAddresses());
+  });
+  ipcMain.handle("network:probe", (_event, host: string) => probeDevice(String(host ?? "")));
+
+  ipcMain.handle("rfid-network:getSettings", () => {
+    const reader = readers().firstOfKind("rfid");
+    return reader ? { address: reader.address, hardware: reader.hardware ?? "impinj" } : {};
+  });
+  ipcMain.handle("rfid-network:getStatus", () => readers().rfidStatus(readers().firstOfKind("rfid")?.id));
+  ipcMain.handle("rfid-network:connect", async (_event, address: string, hardware: RfidHardware) => {
+    if (!["impinj", "zebra", "generic"].includes(hardware)) throw new Error("Unknown RFID reader type.");
+    let id = readers().firstOfKind("rfid")?.id;
+    if (!id) {
+      id = readers().add({ kind: "rfid", address: String(address ?? ""), hardware }).id;
+    } else {
+      readers().update(id, { address: String(address ?? ""), hardware });
+    }
+    try {
+      await readers().connect(id);
+    } finally {
+      sendReaderList();
+    }
+  });
+  ipcMain.handle("rfid-network:disconnect", () => {
+    const reader = readers().firstOfKind("rfid");
+    if (reader) readers().disconnect(reader.id);
+    sendReaderList();
   });
 
   ipcMain.handle("auth:getCredentials", () => getPublicCredentials());
 
   ipcMain.handle(
     "auth:setCredentials",
-    (_event, email: string, password: string, cloudUrl: string, clubId: string) => {
+    (_event, email: string, password: string, rawCloudUrl: string, clubId: string) => {
+      const cloudUrl = validateCloudUrl(resolveCloudUrl(rawCloudUrl));
       saveCredentials({ email, password, cloudUrl, clubId });
+      sendCloudCredentialsToLocalServer();
       stopSyncEngine();
       startSyncEngine();
     },
@@ -563,6 +856,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle("auth:clearCredentials", () => {
     clearCredentials();
+    sendCloudCredentialsToLocalServer();
     stopSyncEngine();
   });
 
@@ -570,12 +864,17 @@ function registerIpcHandlers(): void {
     "auth:cloudLogin",
     async (_event, email: string, password: string, fallbackCloudUrl: string) => {
       const saved = loadCredentials();
-      const cloudUrl = (saved?.cloudUrl || fallbackCloudUrl || "").replace(/\/$/, "");
-      if (!cloudUrl) {
+      // A saved URL wins; otherwise the renderer's built-in URL; otherwise the
+      // production default. Retired Replit URLs resolve to the default.
+      const rawCloudUrl = resolveCloudUrl(saved?.cloudUrl || fallbackCloudUrl);
+      let cloudUrl: string;
+      try {
+        cloudUrl = validateCloudUrl(rawCloudUrl);
+      } catch (err) {
+        console.warn("[cloudLogin] bad cloud URL:", err instanceof Error ? err.message : err);
         return {
           ok: false,
-          error:
-            "Cloud URL not configured. Open Cloud Sync Settings from the app menu and enter your cloud URL.",
+          error: "This app's RM Roost server address isn't valid. Reinstall the latest RM Roost Desktop from rmroost.com, then sign in again.",
         };
       }
 
@@ -588,16 +887,21 @@ function registerIpcHandlers(): void {
 
         if (!loginRes.ok) {
           const body = await loginRes.text().catch(() => "");
-          return { ok: false, error: `Cloud login failed (${loginRes.status}): ${body}` };
+          // Shown on the login screen as is: plain words only, never the raw reply.
+          return { ok: false, error: cloudLoginErrorMessage(loginRes.status, body) };
         }
 
         const data = (await loginRes.json()) as { user?: { clubId?: number } };
         const clubId = data?.user?.clubId;
         if (!clubId) {
-          return { ok: false, error: "Cloud login succeeded but no club ID was returned." };
+          return {
+            ok: false,
+            error: "This account isn't linked to a club, so the desktop app has nothing to load. Sign in with your club's organizer account.",
+          };
         }
 
         saveCredentials({ email, password, cloudUrl, clubId: String(clubId) });
+        sendCloudCredentialsToLocalServer();
         stopSyncEngine();
         startSyncEngine();
 
@@ -613,10 +917,8 @@ function registerIpcHandlers(): void {
 
         return { ok: true };
       } catch (err) {
-        return {
-          ok: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
+        console.warn("[cloudLogin] failed:", err instanceof Error ? err.message : err);
+        return { ok: false, error: cloudLoginExceptionMessage(err) };
       }
     },
   );
@@ -682,7 +984,7 @@ function registerIpcHandlers(): void {
   // Synchronous IPC — preload calls this with sendSync to expose cloudUrl
   // to the renderer before any React code runs (needed by getPublicOrigin()).
   ipcMain.on("auth:getCloudUrlSync", (event) => {
-    event.returnValue = loadCredentials()?.cloudUrl ?? "";
+    event.returnValue = resolveCloudUrl(loadCredentials()?.cloudUrl);
   });
 
   // ── AI Assistant conversation handlers (AIAssistant component) ───────────────
@@ -769,99 +1071,48 @@ function registerIpcHandlers(): void {
   });
 }
 
-// ── Forward tag reads to local server ─────────────────────────────────────────
-
-function postCrossingToLocalServer(opts: {
-  tag: string;
-  fieldName?: "rfidNumber" | "transponder";
-  crossingTime?: Date;
-}, onFailure?: (message: string) => void): void {
-  const { tag, fieldName = "rfidNumber", crossingTime } = opts;
-  const body = JSON.stringify({ [fieldName]: tag, crossingTime: (crossingTime ?? new Date()).toISOString() });
-  const req = http.request(
-    {
-      host: "127.0.0.1",
-      port: LOCAL_PORT,
-      path: "/api/timing/active/crossing",
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "Content-Length": Buffer.byteLength(body),
-      },
-    },
-    (res) => {
-      if (res.statusCode && res.statusCode >= 400) {
-        console.error(`[rfid] crossing rejected: HTTP ${res.statusCode}`);
-        let rejection = "";
-        res.setEncoding("utf8");
-        res.on("data", (chunk: string) => { rejection += chunk; });
-        res.on("end", () => {
-          const noActiveMoto = res.statusCode === 404 || res.statusCode === 409;
-          onFailure?.(
-            noActiveMoto
-              ? "F2000 read a real crossing, but no active moto or practice is running. Start a moto/practice and try again."
-              : `F2000 read a real crossing, but the local timing server rejected it (HTTP ${res.statusCode}${rejection ? `: ${rejection}` : ""}).`,
-          );
-        });
-      } else {
-        res.resume();
-      }
-
-      if (syncEngine) {
-        setTimeout(() => void syncEngine?.flush(), 800);
-      }
-    },
-  );
-
-  req.on("error", (err) => {
-    console.error(`[rfid] failed to post crossing: ${err.message}`);
-    onFailure?.(`F2000 read a real crossing, but it could not reach the local timing server: ${err.message}`);
-  });
-
-  req.write(body);
-  req.end();
-}
-
 // ── Auto-updater ──────────────────────────────────────────────────────────────
 
 function setupAutoUpdater(): void {
-  if (!app.isPackaged) return;
+  // Visible window if there is one, so the prompt sits on top of RM Roost.
+  const parent = () => (mainWindow && !mainWindow.isDestroyed() ? mainWindow : undefined);
+  const show = (options: Electron.MessageBoxOptions) => {
+    const win = parent();
+    return win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
+  };
 
-  autoUpdater.autoDownload = true;
-  autoUpdater.autoInstallOnAppQuit = true;
-
-  autoUpdater.on("update-available", (info) => {
-    dialog.showMessageBox({
-      type: "info",
-      title: "Update available",
-      message: `RM Tracker v${info.version} is available and will be installed automatically when you quit.`,
-      buttons: ["OK"],
-    });
-  });
-
-  autoUpdater.on("update-downloaded", () => {
-    dialog
-      .showMessageBox({
+  startAutoUpdates({
+    feedApp: "desktop",
+    cloudUrl: () => resolveCloudUrl(loadCredentials()?.cloudUrl),
+    // Downloaded quietly in the background; ask once. "Later" installs it the
+    // next time RM Roost is closed, so a race in progress is never interrupted.
+    onDownloaded: version => {
+      void show({
         type: "info",
-        title: "Restart to update",
-        message:
-          "A new version has been downloaded. Restart the app now to apply the update.",
+        title: "Update ready",
+        message: `RM Roost ${version} is ready to install.`,
+        detail: "Restart now to finish, or it installs the next time you close RM Roost. Your events and results stay on this computer.",
         buttons: ["Restart now", "Later"],
-        defaultId: 0,
-      })
-      .then(({ response }) => {
-        if (response === 0) {
-          autoUpdater.quitAndInstall();
-        }
+        defaultId: 1,
+        cancelId: 1,
+      }).then(({ response }) => {
+        if (response === 0) installNow();
       });
-  });
-
-  autoUpdater.on("error", (err) => {
-    console.error("[updater] auto-update error:", err.message);
-  });
-
-  autoUpdater.checkForUpdatesAndNotify().catch((err: Error) => {
-    console.error("[updater] checkForUpdatesAndNotify failed:", err.message);
+    },
+    // macOS builds aren't code-signed, so they can't install updates themselves.
+    onMacUpdate: (version, downloadUrl) => {
+      void show({
+        type: "info",
+        title: "Update available",
+        message: `RM Roost ${version} is available.`,
+        detail: "Download it, then drag RM Roost into Applications to replace this version. Your events and results stay on this computer.",
+        buttons: downloadUrl ? ["Download", "Later"] : ["OK"],
+        defaultId: 0,
+        cancelId: downloadUrl ? 1 : 0,
+      }).then(({ response }) => {
+        if (downloadUrl && response === 0) void shell.openExternal(downloadUrl);
+      });
+    },
   });
 }
 
@@ -869,10 +1120,13 @@ function setupAutoUpdater(): void {
 
 app.whenReady().then(async () => {
   registerIpcHandlers();
+  // Before anything reads the saved cloud URL (local server env, sync engine).
+  migrateLegacyCloudUrl();
 
   try {
     await startLocalServer();
     console.log(`[main] Local server ready on :${LOCAL_PORT}`);
+    sendCloudCredentialsToLocalServer();
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     dialog.showErrorBox("Failed to start local server", msg);
@@ -882,7 +1136,10 @@ app.whenReady().then(async () => {
 
   createWindow();
   startSyncEngine();
+  // Waking from sleep: sync at once instead of waiting out an idle interval or backoff.
+  powerMonitor.on("resume", () => void syncEngine?.flush());
   startReaderStatePolling();
+  readers().connectSavedReaders();
   setupAutoUpdater();
 
   app.on("activate", () => {
@@ -906,7 +1163,7 @@ function cleanupAndQuit(): void {
   stopReaderStatePolling();
   stopSyncEngine();
   disconnectPort();
-  disconnectActiveTransponder();
+  readerManager?.dispose();
   void stopLocalServer().finally(() => {
     app.quit();
   });

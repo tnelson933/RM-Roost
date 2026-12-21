@@ -43,6 +43,9 @@ import {
   Copy, Check, AlertTriangle,
 } from "lucide-react";
 import { useToast } from "@/hooks/use-toast";
+import { errorText } from "@/lib/friendlyErrors";
+import { RegistrationFeeCard } from "@/components/admin/RegistrationFeeCard";
+import { IconSwap } from "@/components/IconSwap";
 
 const US_STATES = [
   "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA","HI","ID","IL","IN","IA",
@@ -181,7 +184,7 @@ export default function ClubsAdmin() {
               toast({ title: "Club updated", description: `${data.name} has been updated.` });
             }
           },
-          onError: () => toast({ title: "Error", description: "Failed to update club.", variant: "destructive" }),
+          onError: () => toast({ title: "Couldn't update club", description: "Check your connection and try again.", variant: "destructive" }),
         }
       );
     } else {
@@ -204,7 +207,7 @@ export default function ClubsAdmin() {
               toast({ title: "Club created", description: `${data.name} has been added.` });
             }
           },
-          onError: () => toast({ title: "Error", description: "Failed to create club.", variant: "destructive" }),
+          onError: () => toast({ title: "Couldn't create club", description: "Check your connection and try again.", variant: "destructive" }),
         }
       );
     }
@@ -224,7 +227,7 @@ export default function ClubsAdmin() {
               : `${club.name} is active again.`,
           });
         },
-        onError: () => toast({ title: "Error", description: "Failed to update club status.", variant: "destructive" }),
+        onError: () => toast({ title: "Couldn't update club status", description: "Check your connection and try again.", variant: "destructive" }),
         onSettled: () => setTogglingId(null),
       }
     );
@@ -243,7 +246,7 @@ export default function ClubsAdmin() {
             toast({ title: "Invite resent", description: `Setup email sent to ${userName}.` });
           }
         },
-        onError: () => toast({ title: "Failed to resend", variant: "destructive" }),
+        onError: (err) => toast({ title: "Couldn't resend", description: errorText(err), variant: "destructive" }),
       }
     );
   };
@@ -262,7 +265,7 @@ export default function ClubsAdmin() {
           const msg = err?.response?.data?.message ?? err?.message;
           toast({
             title: "Cannot delete club",
-            description: msg ?? "Failed to delete club.",
+            description: msg ?? "Couldn't delete club.",
             variant: "destructive",
           });
         },
@@ -298,6 +301,8 @@ export default function ClubsAdmin() {
           New Club
         </Button>
       </div>
+
+      <RegistrationFeeCard />
 
       {/* Search */}
       <div className="mb-6">
@@ -626,7 +631,7 @@ export default function ClubsAdmin() {
                         <FormItem className="col-span-2">
                           <FormLabel className="font-heading uppercase text-xs tracking-wider text-muted-foreground font-bold">Organizer Email *</FormLabel>
                           <FormControl>
-                            <Input type="email" placeholder="jane@club.com" {...field} />
+                            <Input type="email" autoComplete="off" placeholder="jane@club.com" {...field} />
                           </FormControl>
                           <FormMessage />
                         </FormItem>
@@ -677,7 +682,7 @@ export default function ClubsAdmin() {
                 className="shrink-0 gap-1.5 font-heading uppercase tracking-wider"
                 onClick={() => setupLinkUrl && copyLink(setupLinkUrl)}
               >
-                {copied ? <><Check size={14} /> Copied</> : <><Copy size={14} /> Copy</>}
+                <IconSwap swapKey={copied}>{copied ? <Check size={14} /> : <Copy size={14} />}</IconSwap> {copied ? "Copied" : "Copy"}
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">

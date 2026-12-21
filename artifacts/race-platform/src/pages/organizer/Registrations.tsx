@@ -1,4 +1,7 @@
 import { useState, useRef, useEffect } from "react";
+import { useAuth } from "@/contexts/AuthContext";
+import { formatMoney } from "@/lib/money";
+import { TableRowsSkeleton } from "@/components/PageSkeleton";
 import { StateSelect } from "@/components/ui/StateSelect";
 import { useRoute } from "wouter";
 import { useForm } from "react-hook-form";
@@ -23,15 +26,12 @@ import {
 import { Checkbox } from "@/components/ui/checkbox";
 import { QRCodeSVG } from "qrcode.react";
 import { useToast } from "@/hooks/use-toast";
-import * as XLSX from "xlsx";
 import { format } from "date-fns";
-
-// Active transponder numbers are purely numeric, 1–9 digits.
-// Anything else (letters, dashes, spaces, >9 digits) is a format error.
-function isInvalidTransponder(val: string | null | undefined): boolean {
-  if (!val || !val.trim()) return false;
-  return !/^\d{1,9}$/.test(val.trim());
-}
+import { isInvalidAssignedActiveTransponderIdentifier } from "@/lib/activeTransponder";
+import { eventTimingTags, offeredTags, splitRegistrationTag } from "@/components/organizer/timingTags";
+import { CashTender } from "@/components/organizer/CashTender";
+import { responseErrorMessage } from "@/lib/friendlyErrors";
+import { CardPaymentPanel, type CardStarted, type CardStartOptions } from "@/components/payments/CardPaymentPanel";
 
 // RFID tags are alphanumeric + dashes, 1–32 characters.
 // Spaces, special chars, or extreme lengths are invalid.
@@ -79,8 +79,12 @@ const onSiteRegSchema = z.object({
   zip: z.string().optional(),
   raceClass: z.string().min(1, "Race class is required"),
   bibNumber: z.string().optional(),
+  amaNumber: z.string().optional(),
   clubIdNumber: z.string().optional(),
   bikeBrand: z.string().optional(),
+  bikeModel: z.string().optional(),
+  bikeYear: z.string().optional(),
+  sponsors: z.string().optional(),
   rentTransponder: z.boolean().default(false),
   purchaseRfidSticker: z.boolean().default(false),
   myLapsTransponderNumber: z.string().optional(),
@@ -89,6 +93,28 @@ const onSiteRegSchema = z.object({
   amountPaid: z.string().optional(),
 });
 type OnSiteRegForm = z.infer<typeof onSiteRegSchema>;
+
+interface RiderOption {
+  id: number;
+  firstName: string;
+  lastName: string;
+  phone: string;
+  dateOfBirth: string;
+  emergencyContact: string;
+  emergencyPhone: string;
+  streetAddress: string;
+  city: string;
+  homeState: string;
+  zip: string;
+  amaNumber: string;
+  clubIdNumber: string;
+  bikeBrand: string;
+  bikeModel: string;
+  bikeYear: string;
+  bibNumber: string;
+  sponsors: string;
+  myLapsTransponderNumber: string;
+}
 
 // ── Dialog step state ────────────────────────────────────────────────────────
 type Step =
@@ -108,18 +134,21 @@ interface RegSuccess {
   raceClass: string;
 }
 
-interface PendingCard {
+interface PendingCard extends CardStarted {
   regId: number;
-  checkoutUrl: string;
-  sessionId: string;
   entryFee: number;
   rentalFee: number;
   purchaseOptionsTotal: number;
+  /** RM Roost's service fee, paid by the rider on top (0 when off). */
+  serviceFee: number;
 }
 
 interface PaymentDone {
-  method: "cash" | "card";
+  method: "cash" | "card" | "waived";
   amount: number;
+  /** Cash only: what the rider handed over and the change given back. */
+  tendered?: number;
+  change?: number;
 }
 
 export default function Registrations() {
@@ -127,6 +156,8 @@ export default function Registrations() {
   const eventId = parseInt(params?.eventId || "0");
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  // Collecting an entry fee takes money: staff need Payments (organizers always can).
+  const canTakePayments = useAuth().hasPermission("payments");
 
   const isDesktop = typeof (window as any).electronAPI !== "undefined";
 
@@ -155,8 +186,14 @@ export default function Registrations() {
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [lookupState, setLookupState] = useState<"idle" | "loading" | "found" | "not_found">("idle");
+  const [lookupState, setLookupState] = useState<"idle" | "loading" | "found" | "not_found" | "pick">("idle");
   const [lookedUpName, setLookedUpName] = useState("");
+  const [riderOptions, setRiderOptions] = useState<RiderOption[] | null>(null);
+  const [selectedRiderId, setSelectedRiderId] = useState<number | null>(null);
+  // Group race walk-up: the team name and every member besides the captain (the rider on the form).
+  const [teamName, setTeamName] = useState("");
+  const [teamMembers, setTeamMembers] = useState<Array<{ firstName: string; lastName: string; email: string }>>([]);
+  const lookupRequestRef = useRef(0);
   const [bibCheckState, setBibCheckState] = useState<"idle" | "checking" | "taken" | "available">("idle");
 
   // ── Data ─────────────────────────────────────────────────────────────────────
@@ -175,7 +212,8 @@ export default function Registrations() {
       firstName: "", lastName: "", email: "", phone: "",
       dateOfBirth: "", emergencyContact: "", emergencyPhone: "",
       streetAddress: "", city: "", homeState: "", zip: "",
-      raceClass: "", bibNumber: "", clubIdNumber: "", bikeBrand: "",
+      raceClass: "", bibNumber: "", amaNumber: "", clubIdNumber: "", bikeBrand: "",
+      bikeModel: "", bikeYear: "", sponsors: "",
       rentTransponder: false, purchaseRfidSticker: false, myLapsTransponderNumber: "", selectedPurchaseOptions: [],
       paymentMethod: "cash" as const, amountPaid: "",
     },
@@ -208,74 +246,53 @@ export default function Registrations() {
     if (!editingReg) return;
     setEditSaving(true);
     try {
-      const nameChanged =
-        data.firstName.trim().toLowerCase() !== editingReg.firstName.trim().toLowerCase() ||
-        data.lastName.trim().toLowerCase() !== editingReg.lastName.trim().toLowerCase();
+      // A registration edit always updates its existing rider profile.  In
+      // particular, changing a name must never silently create and switch to a
+      // second rider record.
+      const riderRes = await fetch(`/api/riders/${editingReg.riderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          firstName: data.firstName,
+          lastName: data.lastName,
+          email: data.email,
+          phone: data.phone || null,
+          dateOfBirth: data.dateOfBirth || null,
+          emergencyContact: data.emergencyContact || null,
+          emergencyPhone: data.emergencyPhone || null,
+        }),
+      });
+      if (!riderRes.ok) { const j = await riderRes.json(); throw new Error(j.error || "Couldn't update rider"); }
 
-      let targetRiderId = editingReg.riderId;
-
-      if (nameChanged) {
-        // Create a new rider profile for the new name so other registrations
-        // sharing this rider (e.g. a parent who also registered a child) are not affected.
-        const newRiderRes = await fetch(`/api/riders`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            firstName: data.firstName,
-            lastName: data.lastName,
-            email: data.email,
-            phone: data.phone || null,
-            dateOfBirth: data.dateOfBirth || null,
-            emergencyContact: data.emergencyContact || null,
-            emergencyPhone: data.emergencyPhone || null,
-          }),
-        });
-        if (!newRiderRes.ok) { const j = await newRiderRes.json(); throw new Error(j.error || "Failed to create rider"); }
-        const newRider = await newRiderRes.json();
-        targetRiderId = newRider.id;
-      } else {
-        // Name unchanged — just update contact info on the existing rider profile
-        const riderRes = await fetch(`/api/riders/${editingReg.riderId}`, {
-          method: "PATCH",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            email: data.email,
-            phone: data.phone || null,
-            dateOfBirth: data.dateOfBirth || null,
-            emergencyContact: data.emergencyContact || null,
-            emergencyPhone: data.emergencyPhone || null,
-          }),
-        });
-        if (!riderRes.ok) { const j = await riderRes.json(); throw new Error(j.error || "Failed to update rider"); }
-      }
-
-      // Update the registration: new riderId (if name changed) + race class + clear display overrides
+      // Registration-specific fields only; retain its original riderId.
       const regRes = await fetch(`/api/registrations/${editingReg.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          riderId: nameChanged ? targetRiderId : undefined,
           raceClass: data.raceClass,
           displayFirstName: null,
           displayLastName: null,
         }),
       });
-      if (!regRes.ok) { const j = await regRes.json(); throw new Error(j.error || "Failed to update registration"); }
+      if (!regRes.ok) { const j = await regRes.json(); throw new Error(j.error || "Couldn't update registration"); }
 
       await queryClient.invalidateQueries({ queryKey: getListRegistrationsQueryKey(eventId) });
       setEditingReg(null);
       toast({ title: "Registration updated" });
     } catch (e: any) {
-      toast({ title: "Failed to update", description: e.message, variant: "destructive" });
+      toast({ title: "Couldn't update", description: e.message, variant: "destructive" });
     } finally {
       setEditSaving(false);
     }
   };
 
-  const isActiveTransponder = (event as any)?.timingTechnology === "active_transponder";
+  // Which kinds of tag the event's readers use (RM TrackR, RFID or both).
+  const tags = eventTimingTags(event);
   const transponderRentalEnabled = !!(event as any)?.transponderRentalEnabled;
   const transponderRentalFee: number | null = (event as any)?.transponderRentalFee ?? null;
-  const rfidStickerFee: number | null = !isActiveTransponder ? ((event as any)?.rfidStickerFee ?? null) : null;
+  const rfidStickerFee: number | null = (event as any)?.rfidStickerFee ?? null;
+  // The transponder field shows when RM TrackR loops time the event, or transponders are required or rented.
+  const isActiveTransponder = tags.transponder || !!(event as any)?.requireTransponder || transponderRentalEnabled;
   const eventPurchaseOptions = ((event as any)?.purchaseOptions ?? []) as Array<{ id: string; name: string; amount: number }>;
 
   useEffect(() => {
@@ -287,6 +304,8 @@ export default function Registrations() {
     if (!isAddOpen) {
       form.reset();
       setStep("form");
+      setTeamName("");
+      setTeamMembers([]);
       setRegSuccess(null);
       setPendingCard(null);
       setPaymentDone(null);
@@ -296,12 +315,28 @@ export default function Registrations() {
       setPaymentError(null);
       setLookupState("idle");
       setLookedUpName("");
+      setRiderOptions(null);
+      setSelectedRiderId(null);
+      lookupRequestRef.current++;
       setBibCheckState("idle");
     }
   }, [isAddOpen]);
 
+  // A walk-up saved as Pending Payment: open the payment steps for that entry.
+  const openCollectPayment = (reg: { id: number; riderName: string; raceClass: string }) => {
+    setRegSuccess({ id: reg.id, riderName: reg.riderName, raceClass: reg.raceClass });
+    setCashAmount(eventEntryFee ? eventEntryFee.toFixed(2) : "");
+    setStep("pay-method");
+    setIsAddOpen(true);
+  };
+
   const noDuplicateBibs = !!(event as any)?.noDuplicateBibs;
   const requireClubId = !!(event as any)?.requireClubId;
+  const groupRace = !!(event as any)?.groupRace;
+  const teamSize = Math.max(2, Number((event as any)?.ridersPerGroup) || 2);
+  // Another class for a team already entered: the team comes from that entry.
+  const captainHasTeam = groupRace && selectedRiderId != null
+    && (registrations ?? []).some(r => r.riderId === selectedRiderId && r.status !== "void" && !!(r as any).teamName);
   const watchedBib = form.watch("bibNumber");
   useEffect(() => {
     if (!noDuplicateBibs) { setBibCheckState("idle"); return; }
@@ -310,45 +345,71 @@ export default function Registrations() {
     setBibCheckState("checking");
     const timer = setTimeout(() => {
       fetch(`/api/public/events/${eventId}/check-bib?bib=${encodeURIComponent(bib)}`)
-        .then(r => r.json())
-        .then(data => setBibCheckState(data.taken ? "taken" : "available"))
+        .then(r => {
+          // A failed check (rate limit, server error) must not read as "available".
+          if (!r.ok) throw new Error(`Couldn\'t check that bib number. ${responseErrorMessage(r.status)}`);
+          return r.json();
+        })
+        .then(data => setBibCheckState(data?.taken ? "taken" : "available"))
         .catch(() => setBibCheckState("idle"));
     }, 400);
     return () => clearTimeout(timer);
   }, [watchedBib, eventId, noDuplicateBibs]);
 
   // ── Email lookup — finds existing rider profile and pre-fills the form ────────
+  const populateFromRider = (rider: RiderOption) => {
+    const profileValues: Partial<OnSiteRegForm> = {
+      firstName: rider.firstName ?? "",
+      lastName: rider.lastName ?? "",
+      phone: rider.phone ?? "",
+      dateOfBirth: rider.dateOfBirth ?? "",
+      emergencyContact: rider.emergencyContact ?? "",
+      emergencyPhone: rider.emergencyPhone ?? "",
+      streetAddress: rider.streetAddress ?? "",
+      city: rider.city ?? "",
+      homeState: rider.homeState ?? "",
+      zip: rider.zip ?? "",
+      amaNumber: rider.amaNumber ?? "",
+      clubIdNumber: rider.clubIdNumber ?? "",
+      bikeBrand: rider.bikeBrand ?? "",
+      bikeModel: rider.bikeModel ?? "",
+      bikeYear: rider.bikeYear ?? "",
+      bibNumber: rider.bibNumber ?? "",
+      sponsors: rider.sponsors ?? "",
+      myLapsTransponderNumber: rider.myLapsTransponderNumber ?? "",
+    };
+    for (const [name, value] of Object.entries(profileValues) as Array<[keyof OnSiteRegForm, OnSiteRegForm[keyof OnSiteRegForm]]>) {
+      if (!form.getFieldState(name).isDirty) {
+        form.setValue(name, value, { shouldDirty: false });
+      }
+    }
+    setSelectedRiderId(rider.id);
+    setLookedUpName(`${rider.firstName} ${rider.lastName}`);
+    setRiderOptions(null);
+    setLookupState("found");
+  };
+
   const lookupByEmail = async (email: string) => {
     const trimmed = email.trim();
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) return;
+    const request = ++lookupRequestRef.current;
     setLookupState("loading");
     setLookedUpName("");
+    setRiderOptions(null);
     try {
       const res = await fetch(`/api/public/riders/lookup?email=${encodeURIComponent(trimmed)}`);
       const data = await res.json();
-      if (data.found) {
-        // Only overwrite fields the user hasn't already typed into themselves.
-        // shouldDirty:false means auto-populate doesn't mark the field dirty,
-        // so if dirtyFields[field] is true the user has typed something — leave it alone.
-        const dirty = form.formState.dirtyFields;
-        if (!dirty.firstName) form.setValue("firstName", data.firstName || "", { shouldDirty: false });
-        if (!dirty.lastName) form.setValue("lastName", data.lastName || "", { shouldDirty: false });
-        if (!dirty.phone) form.setValue("phone", data.phone || "", { shouldDirty: false });
-        if (!dirty.dateOfBirth) form.setValue("dateOfBirth", data.dateOfBirth || "", { shouldDirty: false });
-        if (!dirty.emergencyContact) form.setValue("emergencyContact", data.emergencyContact || "", { shouldDirty: false });
-        if (!dirty.emergencyPhone) form.setValue("emergencyPhone", data.emergencyPhone || "", { shouldDirty: false });
-        if (!dirty.streetAddress && data.streetAddress) form.setValue("streetAddress", data.streetAddress, { shouldDirty: false });
-        if (!dirty.city && data.city) form.setValue("city", data.city, { shouldDirty: false });
-        if (!dirty.homeState && data.homeState) form.setValue("homeState", data.homeState, { shouldDirty: false });
-        if (!dirty.zip && data.zip) form.setValue("zip", data.zip, { shouldDirty: false });
-        if (!dirty.bibNumber && data.bibNumber) form.setValue("bibNumber", data.bibNumber, { shouldDirty: false });
-        if (!dirty.bikeBrand && data.bikeBrand) form.setValue("bikeBrand", data.bikeBrand, { shouldDirty: false });
-        setLookedUpName(`${data.firstName} ${data.lastName}`);
-        setLookupState("found");
-      } else {
+      if (request !== lookupRequestRef.current || form.getValues("email").trim().toLowerCase() !== trimmed.toLowerCase()) return;
+      if (!data.found || data.count === 0) {
         setLookupState("not_found");
+      } else if (data.count === 1) {
+        populateFromRider(data.riders[0]);
+      } else {
+        setRiderOptions(data.riders);
+        setLookupState("pick");
       }
     } catch {
+      if (request !== lookupRequestRef.current) return;
       setLookupState("not_found");
     }
   };
@@ -421,29 +482,39 @@ export default function Registrations() {
     );
   });
 
-  // Float registrations with invalid transponder/RFID numbers to the top.
-  const sortedRegs = [...filteredRegs].sort((a, b) => {
-    const aInvalid = isActiveTransponder
-      ? isInvalidTransponder((a as any).myLapsTransponderNumber)
-      : isInvalidRfid((a as any).rfidNumber);
-    const bInvalid = isActiveTransponder
-      ? isInvalidTransponder((b as any).myLapsTransponderNumber)
-      : isInvalidRfid((b as any).rfidNumber);
-    if (aInvalid && !bInvalid) return -1;
-    if (!aInvalid && bInvalid) return 1;
-    return 0;
-  });
+  // What needs the organizer's attention on an entry (the same things its row flags).
+  const issuesOf = (r: any): string[] => {
+    if (r.status === "void") return [];
+    const issues: string[] = [];
+    const regTag = splitRegistrationTag(r.myLapsTransponderNumber);
+    const rawRfid = r.rfidNumber as string | null;
+    const rfid = (rawRfid && rawRfid.trim().toLowerCase() !== regTag.transponder?.trim().toLowerCase() ? rawRfid : null) ?? regTag.sticker;
+    if (isInvalidAssignedActiveTransponderIdentifier(regTag.transponder)) issues.push("Transponder invalid");
+    if (isInvalidRfid(rfid)) issues.push("RFID invalid");
+    const bib = r.bibNumber || suggestions.get(r.id) || "";
+    if (bib && (bibRiders.get(bib)?.size ?? 0) > 1) issues.push("Duplicate number");
+    if (r.status === "pending") issues.push("Payment pending");
+    if ((event as any)?.requireWaiver && !r.waiverAcknowledgedAt) issues.push("Acknowledgement missing");
+    return issues;
+  };
+  const issuesById = new Map(filteredRegs.map(r => [r.id, issuesOf(r)]));
+  const issueCount = [...issuesById.values()].filter(i => i.length > 0).length;
+  // Entries with issues first, so they're seen right away (otherwise the list's order).
+  const sortedRegs = [...filteredRegs].sort((a, b) =>
+    Number((issuesById.get(b.id)?.length ?? 0) > 0) - Number((issuesById.get(a.id)?.length ?? 0) > 0));
 
   // ── Handlers ─────────────────────────────────────────────────────────────────
   const handleCreate = async (data: OnSiteRegForm) => {
-    if (isActiveTransponder) {
-      const hasNumber = !!data.myLapsTransponderNumber?.trim();
-      const hasRental = !!data.rentTransponder;
-      if (!hasNumber && !hasRental) {
-        form.setError("myLapsTransponderNumber", {
-          message: "Enter the rider's active transponder number, or select a rental.",
-        });
-        return;
+    if (lookupState === "pick" || (riderOptions !== null && selectedRiderId === null)) {
+      setSubmitError("Select the correct rider profile for this email before registering.");
+      return;
+    }
+    if (groupRace && !captainHasTeam) {
+      if (!teamName.trim()) { setSubmitError("Enter the team name."); return; }
+      for (let i = 0; i < teamSize - 1; i++) {
+        const m = teamMembers[i];
+        if (!m?.firstName.trim() || !m?.lastName.trim()) { setSubmitError(`Enter rider ${i + 2}'s first and last name.`); return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.email.trim())) { setSubmitError(`Enter a valid email address for rider ${i + 2}.`); return; }
       }
     }
     setSubmitting(true);
@@ -453,23 +524,34 @@ export default function Registrations() {
         firstName: data.firstName,
         lastName: data.lastName,
         email: data.email,
-        phone: data.phone || undefined,
-        dateOfBirth: data.dateOfBirth || undefined,
-        emergencyContact: data.emergencyContact || undefined,
-        emergencyPhone: data.emergencyPhone || undefined,
-        streetAddress: data.streetAddress || undefined,
-        city: data.city || undefined,
-        homeState: data.homeState || undefined,
-        zip: data.zip || undefined,
+        // Profile fields are deliberate values, including blanks, so an
+        // organizer can clear stale data on an existing selected rider.
+        phone: data.phone,
+        dateOfBirth: data.dateOfBirth,
+        emergencyContact: data.emergencyContact,
+        emergencyPhone: data.emergencyPhone,
+        streetAddress: data.streetAddress,
+        city: data.city,
+        homeState: data.homeState,
+        zip: data.zip,
+        riderId: selectedRiderId ?? undefined,
         raceClass: data.raceClass,
-        bibNumber: data.bibNumber || undefined,
+        bibNumber: data.bibNumber,
+        amaNumber: data.amaNumber,
         clubIdNumber: data.clubIdNumber || undefined,
-        bikeBrand: data.bikeBrand || undefined,
+        bikeBrand: data.bikeBrand,
+        bikeModel: data.bikeModel,
+        bikeYear: data.bikeYear,
+        sponsors: data.sponsors,
         rentTransponder: data.rentTransponder || undefined,
         wantsRfidSticker: data.purchaseRfidSticker || undefined,
         myLapsTransponderNumber: data.myLapsTransponderNumber || undefined,
         selectedPurchaseOptions: eventPurchaseOptions.filter(o => data.selectedPurchaseOptions.includes(o.id)),
       };
+      if (groupRace) {
+        body.teamName = teamName.trim();
+        body.teamMembers = Array.from({ length: teamSize - 1 }, (_, i) => teamMembers[i] ?? { firstName: "", lastName: "", email: "" });
+      }
 
       // On desktop: include payment info inline and confirm the registration immediately
       if (isDesktop) {
@@ -532,7 +614,7 @@ export default function Registrations() {
           .filter(o => data.selectedPurchaseOptions.includes(o.id))
           .reduce((sum, o) => sum + Number(o.amount), 0);
         setCashAmount((eventEntryFee + rentalTotal + stickerTotal + purchasesTotal).toFixed(2));
-        setStep("pay-prompt");
+        setStep(canTakePayments ? "pay-prompt" : "pending-done");
       } else {
         setStep("reg-done");
       }
@@ -543,26 +625,37 @@ export default function Registrations() {
     }
   };
 
+  /** Start (or switch) the card payment: in-page form, card reader, or Stripe page for the rider's phone. */
+  const startCardPayment = async (opts: CardStartOptions) => {
+    if (!regSuccess) return;
+    const res = await fetch(`/api/events/${eventId}/registrations/${regSuccess.id}/charge`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(opts.readerId ? { readerId: opts.readerId } : { embedded: !!opts.embedded }),
+    });
+    const json = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(responseErrorMessage(res.status, json));
+    setPendingCard(prev => ({
+      regId: regSuccess.id,
+      sessionId: json.sessionId,
+      checkoutUrl: json.checkoutUrl ?? null,
+      clientSecret: json.clientSecret ?? null,
+      stripeAccount: json.stripeAccount ?? null,
+      paymentIntentId: json.paymentIntentId ?? null,
+      entryFee: json.entryFee ?? prev?.entryFee ?? 0,
+      rentalFee: json.rentalFee ?? prev?.rentalFee ?? 0,
+      purchaseOptionsTotal: json.purchaseOptionsTotal ?? prev?.purchaseOptionsTotal ?? 0,
+      serviceFee: json.serviceFee ?? prev?.serviceFee ?? 0,
+    }));
+  };
+
   const handleStartCardPayment = async () => {
     if (!regSuccess) return;
     setSubmitting(true);
     setPaymentError(null);
     try {
-      const res = await fetch(`/api/events/${eventId}/registrations/${regSuccess.id}/charge`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-      });
-      const json = await res.json();
-      if (!res.ok) throw new Error(json.error || "Failed to start card payment");
-
-      setPendingCard({
-        regId: regSuccess.id,
-        checkoutUrl: json.checkoutUrl,
-        sessionId: json.sessionId,
-        entryFee: json.entryFee,
-        rentalFee: json.rentalFee ?? 0,
-        purchaseOptionsTotal: json.purchaseOptionsTotal ?? 0,
-      });
+      setPendingCard(null);
+      await startCardPayment({ embedded: true });
       setStep("pay-card");
     } catch (e: any) {
       setPaymentError(e.message || "Could not start card payment.");
@@ -598,7 +691,8 @@ export default function Registrations() {
     }
   };
 
-  const handleCashPayment = async () => {
+  // Cash: recorded at the amount due, with what the rider handed over and the change given.
+  const handleCashPayment = async (cashTendered: number) => {
     if (!regSuccess) return;
     const amount = parseFloat(cashAmount);
     if (isNaN(amount) || amount < 0) {
@@ -611,14 +705,38 @@ export default function Registrations() {
       const res = await fetch(`/api/registrations/${regSuccess.id}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ paymentStatus: "paid", amountPaid: amount, paymentMethod: "cash" }),
+        body: JSON.stringify({ paymentStatus: "paid", amountPaid: amount, paymentMethod: "cash", cashTendered }),
       });
-      if (!res.ok) throw new Error("Failed to record payment");
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Couldn't record payment");
       await queryClient.invalidateQueries({ queryKey: getListRegistrationsQueryKey(eventId) });
-      setPaymentDone({ method: "cash", amount });
+      setPaymentDone({ method: "cash", amount, tendered: cashTendered, change: Math.round((cashTendered - amount) * 100) / 100 });
       setStep("pay-done");
     } catch (e: any) {
       setPaymentError(e.message || "Could not record cash payment.");
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  // Waived (comped walk-up): confirmed and paid at $0, recorded as "waived" so it isn't counted as cash.
+  const handleWaiveFee = async () => {
+    if (!regSuccess) return;
+    setSubmitting(true);
+    setPaymentError(null);
+    try {
+      const res = await fetch(`/api/registrations/${regSuccess.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paymentStatus: "paid", amountPaid: 0, paymentMethod: "waived" }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(json.error || "Couldn't waive the fee");
+      await queryClient.invalidateQueries({ queryKey: getListRegistrationsQueryKey(eventId) });
+      setPaymentDone({ method: "waived", amount: 0 });
+      setStep("pay-done");
+    } catch (e: any) {
+      setPaymentError(e.message || "Couldn't waive the fee.");
     } finally {
       setSubmitting(false);
     }
@@ -645,7 +763,7 @@ export default function Registrations() {
         toast({ title: "# saved" });
       },
       onError: (err) => {
-        toast({ title: "Failed to save bib", description: err.message, variant: "destructive" });
+        toast({ title: "Couldn't save bib", description: err.message, variant: "destructive" });
       }
     });
   };
@@ -659,18 +777,19 @@ export default function Registrations() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ raceClass: editClassValue }),
       });
-      if (!res.ok) { const j = await res.json(); throw new Error(j.error || "Failed to update class"); }
+      if (!res.ok) { const j = await res.json(); throw new Error(j.error || "Couldn't update class"); }
       await queryClient.invalidateQueries({ queryKey: getListRegistrationsQueryKey(eventId) });
       setEditingClassId(null);
       toast({ title: "Class updated", description: "Check-in and results updated automatically." });
     } catch (e: any) {
-      toast({ title: "Failed to update class", description: e.message, variant: "destructive" });
+      toast({ title: "Couldn't update class", description: e.message, variant: "destructive" });
     } finally {
       setClassSaving(false);
     }
   };
 
-  const handleExport = () => {
+  const handleExport = async () => {
+    const XLSX = await import("xlsx");
     const rows = (registrations ?? []).map((r) => ({
       "Registration ID": r.id,
       "Rider Name": r.riderName,
@@ -704,9 +823,17 @@ export default function Registrations() {
                   <FormLabel>Email <span className="text-destructive">*</span></FormLabel>
                   <FormControl>
                     <Input
-                      type="email"
+                      type="email" autoComplete="off"
                       placeholder="rider@example.com"
                       {...field}
+                      onChange={e => {
+                        lookupRequestRef.current++;
+                        setSelectedRiderId(null);
+                        setRiderOptions(null);
+                        setLookedUpName("");
+                        setLookupState("idle");
+                        field.onChange(e);
+                      }}
                       onBlur={e => { field.onBlur(); lookupByEmail(e.target.value); }}
                     />
                   </FormControl>
@@ -726,10 +853,76 @@ export default function Registrations() {
                   <span>Found <strong>{lookedUpName}</strong> — details pre-filled. Review and update anything that's changed.</span>
                 </div>
               )}
+              {lookupState === "pick" && riderOptions && (
+                <div className="rounded-md border border-primary/30 bg-primary/5 p-4 space-y-3">
+                  <p className="text-sm font-semibold">Multiple rider profiles use this email. Select the rider to register:</p>
+                  <div className="space-y-2">
+                    {riderOptions.map(rider => (
+                      <button
+                        key={rider.id}
+                        type="button"
+                        onClick={() => populateFromRider(rider)}
+                        className="w-full text-left rounded-lg border border-border bg-background px-4 py-3 hover:border-primary hover:bg-primary/5 transition-colors focus:outline-none focus:ring-2 focus:ring-ring"
+                      >
+                        <div className="font-semibold text-sm">{rider.firstName} {rider.lastName}</div>
+                        <div className="text-xs text-muted-foreground mt-0.5">
+                          {[
+                            rider.dateOfBirth ? `DOB ${rider.dateOfBirth}` : "",
+                            rider.phone,
+                            [rider.city, rider.homeState].filter(Boolean).join(", "),
+                            rider.bibNumber ? `#${rider.bibNumber}` : "",
+                          ].filter(Boolean).join(" · ") || `Profile ID ${rider.id}`}
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
               {lookupState === "not_found" && (
                 <p className="text-xs text-muted-foreground">No existing profile found — fill in the rider's details below and we'll create one.</p>
               )}
             </div>
+
+            {/* ── Team (group races) ── */}
+            {groupRace && (
+              <div className="space-y-3">
+                <h3 className="font-heading font-bold uppercase tracking-wide text-xs text-muted-foreground border-b pb-1.5">Team</h3>
+                {captainHasTeam ? (
+                  <p className="text-sm text-muted-foreground">This rider is already the captain of a team at this event. This entry joins that team.</p>
+                ) : (
+                  <>
+                    <p className="text-xs text-muted-foreground">Group race: the rider above is the team captain (rider 1). Enter the team name and the other {teamSize - 1} rider{teamSize - 1 === 1 ? "" : "s"}. Their transponder numbers go in at check-in.</p>
+                    <Input aria-label="Team name" placeholder="Team name *" maxLength={80} value={teamName} onChange={e => setTeamName(e.target.value)} />
+                    {Array.from({ length: teamSize - 1 }, (_, i) => {
+                      const m = teamMembers[i] ?? { firstName: "", lastName: "", email: "" };
+                      const set = (patch: Partial<typeof m>) => setTeamMembers(prev => {
+                        const next = [...prev];
+                        while (next.length <= i) next.push({ firstName: "", lastName: "", email: "" });
+                        next[i] = { ...next[i], ...patch };
+                        return next;
+                      });
+                      return (
+                        <div key={i} className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                          <Input aria-label={`Rider ${i + 2} first name`} placeholder={`Rider ${i + 2} first name *`} value={m.firstName} onChange={e => set({ firstName: e.target.value })} />
+                          <Input aria-label={`Rider ${i + 2} last name`} placeholder="Last name *" value={m.lastName} onChange={e => set({ lastName: e.target.value })} />
+                          <Input aria-label={`Rider ${i + 2} email`} type="email" autoComplete="off" placeholder="Email *" value={m.email} onChange={e => set({ email: e.target.value })}
+                            onBlur={async e => {
+                              // A rider on file: fill in their name (their numbers come up at check-in).
+                              const email = e.target.value.trim();
+                              if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || (m.firstName.trim() && m.lastName.trim())) return;
+                              try {
+                                const data = await fetch(`/api/public/riders/lookup?email=${encodeURIComponent(email)}`).then(r => (r.ok ? r.json() : null));
+                                const only = data?.riders?.length === 1 ? data.riders[0] : null;
+                                if (only) set({ firstName: m.firstName.trim() || only.firstName, lastName: m.lastName.trim() || only.lastName });
+                              } catch { /* typing still works */ }
+                            }} />
+                        </div>
+                      );
+                    })}
+                  </>
+                )}
+              </div>
+            )}
 
             {/* ── Race class ── */}
             <div className="space-y-2">
@@ -753,7 +946,7 @@ export default function Registrations() {
             {/* ── Active transponder (conditional) ── */}
             {isActiveTransponder && (
               <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/[0.03] p-4">
-                <h3 className="font-heading font-bold uppercase tracking-wide text-xs text-muted-foreground border-b pb-1.5">Active Timing Transponder</h3>
+                <h3 className="font-heading font-bold uppercase tracking-wide text-xs text-muted-foreground border-b pb-1.5">RM TrackR Transponder</h3>
                 <FormField control={form.control} name="myLapsTransponderNumber" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Transponder Number</FormLabel>
@@ -797,7 +990,7 @@ export default function Registrations() {
                           </FormControl>
                           <div className="space-y-0.5 leading-none">
                             <label htmlFor="rent-transponder-onsite" className="text-sm font-semibold cursor-pointer">
-                              Rent an active transponder — <span className="text-primary">${Number(transponderRentalFee).toFixed(2)}</span>
+                              Rent an active transponder — <span className="text-primary">{formatMoney(Number(transponderRentalFee))}</span>
                             </label>
                             <p className="text-xs text-muted-foreground">Rider doesn't have their own transponder.</p>
                           </div>
@@ -810,7 +1003,7 @@ export default function Registrations() {
             )}
 
             {/* ── RFID Sticker ── */}
-            {!isActiveTransponder && rfidStickerFee != null && (
+            {rfidStickerFee != null && (
               <div className="space-y-2">
                 <h3 className="font-heading font-bold uppercase tracking-wide text-xs text-muted-foreground border-b pb-1.5">RFID Sticker</h3>
                 <FormField control={form.control} name="purchaseRfidSticker" render={({ field }) => (
@@ -826,7 +1019,7 @@ export default function Registrations() {
                       </FormControl>
                       <div className="space-y-0.5 leading-none">
                         <label htmlFor="purchase-rfid-sticker-onsite" className="text-sm font-semibold cursor-pointer">
-                          Purchase RFID sticker — <span className="text-primary">${Number(rfidStickerFee).toFixed(2)}</span>
+                          Purchase RFID sticker — <span className="text-primary">{formatMoney(Number(rfidStickerFee))}</span>
                         </label>
                         <p className="text-xs text-muted-foreground">Required for RFID timing. Rider doesn't have one yet.</p>
                       </div>
@@ -864,7 +1057,7 @@ export default function Registrations() {
                             </FormControl>
                             <label htmlFor={`onsite-opt-${opt.id}`} className="text-sm font-semibold cursor-pointer flex-1 flex items-center justify-between">
                               <span>{opt.name}</span>
-                              <span className="text-primary">${Number(opt.amount).toFixed(2)}</span>
+                              <span className="text-primary">{formatMoney(Number(opt.amount))}</span>
                             </label>
                           </div>
                         </FormItem>
@@ -938,6 +1131,13 @@ export default function Registrations() {
                   </FormItem>
                 )} />
               )}
+              <FormField control={form.control} name="amaNumber" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>AMA # {(event as any)?.requireAma && <span className="text-destructive">*</span>}</FormLabel>
+                  <FormControl><Input placeholder="AMA membership number" {...field} /></FormControl>
+                  <FormMessage />
+                </FormItem>
+              )} />
               <FormField control={form.control} name="bikeBrand" render={({ field }) => (
                 <FormItem>
                   <FormLabel>Bike Manufacturer</FormLabel>
@@ -960,6 +1160,29 @@ export default function Registrations() {
                       );
                     })}
                   </div>
+                  <FormMessage />
+                </FormItem>
+              )} />
+              <div className="grid grid-cols-2 gap-3">
+                <FormField control={form.control} name="bikeModel" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Bike Model</FormLabel>
+                    <FormControl><Input placeholder="450 SX-F" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+                <FormField control={form.control} name="bikeYear" render={({ field }) => (
+                  <FormItem>
+                    <FormLabel>Bike Year</FormLabel>
+                    <FormControl><Input placeholder="2024" inputMode="numeric" {...field} /></FormControl>
+                    <FormMessage />
+                  </FormItem>
+                )} />
+              </div>
+              <FormField control={form.control} name="sponsors" render={({ field }) => (
+                <FormItem>
+                  <FormLabel>Sponsors</FormLabel>
+                  <FormControl><Input placeholder="Sponsors (comma separated)" {...field} /></FormControl>
                   <FormMessage />
                 </FormItem>
               )} />
@@ -1046,7 +1269,7 @@ export default function Registrations() {
                         <div className="relative">
                           <DollarSign size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                           <Input
-                            type="number"
+                            type="number" inputMode="decimal"
                             step="0.01"
                             min="0"
                             placeholder={eventEntryFee ? eventEntryFee.toFixed(2) : "0.00"}
@@ -1060,7 +1283,7 @@ export default function Registrations() {
                   )} />
                 </div>
                 {eventEntryFee && eventEntryFee > 0 && (
-                  <p className="text-xs text-muted-foreground">Entry fee: ${eventEntryFee.toFixed(2)}</p>
+                  <p className="text-xs text-muted-foreground">Entry fee: {formatMoney(eventEntryFee)}</p>
                 )}
               </div>
             )}
@@ -1071,7 +1294,7 @@ export default function Registrations() {
               </div>
             )}
 
-            <Button type="submit" disabled={submitting || bibCheckState === "taken" || bibCheckState === "checking"} className="w-full font-heading uppercase tracking-wider h-11">
+            <Button type="submit" disabled={submitting || lookupState === "pick" || (riderOptions !== null && selectedRiderId === null) || bibCheckState === "taken" || bibCheckState === "checking"} className="w-full font-heading uppercase tracking-wider h-11">
               {submitting ? <><Loader2 size={16} className="mr-2 animate-spin" /> Registering...</> : "Complete Registration →"}
             </Button>
           </form>
@@ -1092,7 +1315,16 @@ export default function Registrations() {
           </div>
           {regSuccess && <ConfirmationCard reg={regSuccess} />}
           <div className="flex gap-3">
-            <Button variant="outline" className="flex-1 font-heading uppercase" onClick={() => { form.reset(); setStep("form"); setRegSuccess(null); }}>
+            <Button variant="outline" className="flex-1 font-heading uppercase" onClick={() => {
+              form.reset();
+              lookupRequestRef.current++;
+              setSelectedRiderId(null);
+              setRiderOptions(null);
+              setLookedUpName("");
+              setLookupState("idle");
+              setStep("form");
+              setRegSuccess(null);
+            }}>
               Register Another
             </Button>
             <Button className="flex-1 font-heading uppercase" onClick={() => setIsAddOpen(false)}>Done</Button>
@@ -1111,7 +1343,7 @@ export default function Registrations() {
           <div>
             <h3 className="text-xl font-heading font-bold uppercase">Registration Pending</h3>
             <p className="text-muted-foreground mt-1">
-              Spot is <strong>not confirmed</strong> until payment is collected. You can collect payment from the registrations list.
+              Spot is <strong>not confirmed</strong> until payment is collected. Collect it later with the card button on the rider's row in the registrations list.
             </p>
           </div>
           {regSuccess && (
@@ -1123,7 +1355,16 @@ export default function Registrations() {
             />
           )}
           <div className="flex gap-3">
-            <Button variant="outline" className="flex-1 font-heading uppercase" onClick={() => { form.reset(); setStep("form"); setRegSuccess(null); }}>
+            <Button variant="outline" className="flex-1 font-heading uppercase" onClick={() => {
+              form.reset();
+              lookupRequestRef.current++;
+              setSelectedRiderId(null);
+              setRiderOptions(null);
+              setLookedUpName("");
+              setLookupState("idle");
+              setStep("form");
+              setRegSuccess(null);
+            }}>
               Register Another
             </Button>
             <Button className="flex-1 font-heading uppercase" onClick={() => setIsAddOpen(false)}>Done</Button>
@@ -1186,24 +1427,24 @@ export default function Registrations() {
                 <div className="mt-2 inline-block text-left bg-muted rounded-lg px-4 py-2.5 space-y-1">
                   <div className="flex justify-between gap-8 text-sm">
                     <span className="text-muted-foreground">Entry fee</span>
-                    <span className="font-medium">${eventEntryFee.toFixed(2)}</span>
+                    <span className="font-medium">{formatMoney(eventEntryFee)}</span>
                   </div>
                   {rentalFee > 0 && (
                     <div className="flex justify-between gap-8 text-sm">
                       <span className="text-muted-foreground">Transponder rental</span>
-                      <span className="font-medium">${rentalFee.toFixed(2)}</span>
+                      <span className="font-medium">{formatMoney(rentalFee)}</span>
                     </div>
                   )}
                   {selectedOpts.map(o => (
                     <div key={o.id} className="flex justify-between gap-8 text-sm">
                       <span className="text-muted-foreground">{o.name}</span>
-                      <span className="font-medium">${Number(o.amount).toFixed(2)}</span>
+                      <span className="font-medium">{formatMoney(Number(o.amount))}</span>
                     </div>
                   ))}
                   {hasExtras && (
                     <div className="flex justify-between gap-8 text-sm border-t pt-1 mt-0.5">
                       <span className="font-bold">Total</span>
-                      <span className="font-bold text-primary">${total.toFixed(2)}</span>
+                      <span className="font-bold text-primary">{formatMoney(total)}</span>
                     </div>
                   )}
                 </div>
@@ -1238,6 +1479,14 @@ export default function Registrations() {
             )}
           </div>
 
+          {!isDesktop && (
+            <div className="text-center">
+              <Button variant="ghost" size="sm" onClick={handleWaiveFee} disabled={submitting} className="text-muted-foreground">
+                Waive the fee (no payment)
+              </Button>
+            </div>
+          )}
+
           {paymentError && (
             <div className="bg-destructive/10 border border-destructive/30 text-destructive rounded-md px-3 py-2.5 text-sm flex items-center gap-2">
               <AlertCircle size={15} className="shrink-0" />{paymentError}
@@ -1260,24 +1509,10 @@ export default function Registrations() {
               <Banknote size={26} className="text-green-700" />
             </div>
             <h3 className="text-xl font-heading font-bold uppercase">Cash Payment</h3>
-            <p className="text-muted-foreground mt-1">Enter the amount collected from the rider.</p>
+            <p className="text-muted-foreground mt-1">Enter what the rider hands you; the change to give back shows below.</p>
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-medium">Amount Received ($)</label>
-            <div className="relative">
-              <DollarSign size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                type="number"
-                step="0.01"
-                min="0"
-                value={cashAmount}
-                onChange={e => setCashAmount(e.target.value)}
-                className="pl-8 text-lg font-mono h-12"
-                placeholder="0.00"
-                autoFocus
-              />
-            </div>
             {eventEntryFee && (() => {
               const rentalFee = (form.getValues("rentTransponder") && transponderRentalFee) ? transponderRentalFee : 0;
               const purchasesTotal = eventPurchaseOptions
@@ -1286,29 +1521,22 @@ export default function Registrations() {
               const total = eventEntryFee + rentalFee + purchasesTotal;
               return (
                 <p className="text-xs text-muted-foreground">
-                  Entry fee ${eventEntryFee.toFixed(2)}
-                  {rentalFee > 0 ? ` + $${rentalFee.toFixed(2)} transponder rental` : ""}
-                  {purchasesTotal > 0 ? ` + $${purchasesTotal.toFixed(2)} add-ons` : ""}
-                  {(rentalFee > 0 || purchasesTotal > 0) ? ` = $${total.toFixed(2)} total` : ""}
+                  Entry fee {formatMoney(eventEntryFee)}
+                  {rentalFee > 0 ? ` + ${formatMoney(rentalFee)} transponder rental` : ""}
+                  {purchasesTotal > 0 ? ` + ${formatMoney(purchasesTotal)} add-ons` : ""}
+                  {(rentalFee > 0 || purchasesTotal > 0) ? ` = ${formatMoney(total)} total` : ""}
                 </p>
               );
             })()}
           </div>
 
-          {paymentError && (
-            <div className="bg-destructive/10 border border-destructive/30 text-destructive rounded-md px-3 py-2.5 text-sm flex items-center gap-2">
-              <AlertCircle size={15} className="shrink-0" />{paymentError}
-            </div>
-          )}
-
-          <div className="flex gap-3">
-            <Button variant="outline" className="flex-1 font-heading uppercase" onClick={() => { setPaymentError(null); setStep("pay-method"); }}>
-              ← Back
-            </Button>
-            <Button className="flex-1 font-heading uppercase" onClick={handleCashPayment} disabled={submitting || !cashAmount}>
-              {submitting ? <><Loader2 size={16} className="mr-2 animate-spin" />Recording…</> : "Record Payment"}
-            </Button>
-          </div>
+          <CashTender
+            due={parseFloat(cashAmount) || 0}
+            busy={submitting}
+            error={paymentError}
+            onConfirm={handleCashPayment}
+            onBack={() => { setPaymentError(null); setStep("pay-method"); }}
+          />
         </div>
       );
     }
@@ -1319,9 +1547,9 @@ export default function Registrations() {
         <div className="py-4 space-y-5">
           {/* Header */}
           <div className="text-center space-y-1">
-            <h3 className="text-xl font-heading font-bold uppercase">Scan to Pay</h3>
+            <h3 className="text-xl font-heading font-bold uppercase">Card Payment</h3>
             <p className="text-muted-foreground text-sm">
-              Have the rider scan this QR code with their phone to complete checkout.
+              Type the card here, charge it on a card reader, or let the rider pay on their phone.
             </p>
           </div>
 
@@ -1329,42 +1557,39 @@ export default function Registrations() {
           <div className="bg-muted rounded-lg px-4 py-3 space-y-1.5">
             <div className="flex items-center justify-between">
               <span className="text-sm text-muted-foreground">Entry Fee</span>
-              <span className="text-sm font-medium">${pendingCard.entryFee.toFixed(2)}</span>
+              <span className="text-sm font-medium">{formatMoney(pendingCard.entryFee)}</span>
             </div>
             {pendingCard.rentalFee > 0 && (
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Transponder Rental</span>
-                <span className="text-sm font-medium">${pendingCard.rentalFee.toFixed(2)}</span>
+                <span className="text-sm font-medium">{formatMoney(pendingCard.rentalFee)}</span>
               </div>
             )}
             {pendingCard.purchaseOptionsTotal > 0 && (
               <div className="flex items-center justify-between">
                 <span className="text-sm text-muted-foreground">Add-ons</span>
-                <span className="text-sm font-medium">${pendingCard.purchaseOptionsTotal.toFixed(2)}</span>
+                <span className="text-sm font-medium">{formatMoney(pendingCard.purchaseOptionsTotal)}</span>
+              </div>
+            )}
+            {pendingCard.serviceFee > 0 && (
+              <div className="flex items-center justify-between">
+                <span className="text-sm text-muted-foreground">Service fee (RM Roost)</span>
+                <span className="text-sm font-medium">{formatMoney(pendingCard.serviceFee)}</span>
               </div>
             )}
             <div className="flex items-center justify-between border-t pt-1.5 mt-1">
               <span className="text-sm font-bold text-muted-foreground uppercase tracking-widest">Total Due</span>
-              <span className="font-heading font-bold text-lg">${(pendingCard.entryFee + pendingCard.rentalFee + pendingCard.purchaseOptionsTotal).toFixed(2)}</span>
+              <span className="font-heading font-bold text-lg">{formatMoney((pendingCard.entryFee + pendingCard.rentalFee + pendingCard.purchaseOptionsTotal + pendingCard.serviceFee))}</span>
             </div>
           </div>
 
-          {/* QR code */}
-          <div className="flex justify-center">
-            <div className="rounded-2xl border-4 border-primary/20 bg-white p-4 shadow-md inline-flex">
-              <QRCodeSVG
-                value={pendingCard.checkoutUrl}
-                size={220}
-                level="M"
-                marginSize={1}
-              />
-            </div>
-          </div>
-
-          {/* Polling indicator */}
-          <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-            <Loader2 size={14} className="animate-spin" /> Waiting for payment confirmation…
-          </div>
+          <CardPaymentPanel
+            eventId={eventId}
+            amount={pendingCard.entryFee + pendingCard.rentalFee + pendingCard.purchaseOptionsTotal + pendingCard.serviceFee}
+            current={pendingCard}
+            start={startCardPayment}
+            onCancel={() => { setPaymentError(null); setStep("pay-method"); }}
+          />
 
           {paymentError && (
             <div className="bg-destructive/10 border border-destructive/30 text-destructive rounded-md px-3 py-2.5 text-sm flex items-center gap-2">
@@ -1376,11 +1601,6 @@ export default function Registrations() {
             {/* Manual verify */}
             <Button className="w-full font-heading uppercase" onClick={handleManualVerifyCard} disabled={submitting}>
               {submitting ? <><Loader2 size={16} className="mr-2 animate-spin" />Checking…</> : "Verify Payment Now"}
-            </Button>
-
-            {/* Manual entry fallback */}
-            <Button variant="outline" className="w-full font-heading uppercase" onClick={() => window.open(pendingCard.checkoutUrl, "_blank")}>
-              <Smartphone size={16} className="mr-2" /> Enter Information Manually
             </Button>
 
             <Button variant="ghost" size="sm" className="w-full text-muted-foreground" onClick={() => { setPaymentError(null); setStep("pay-method"); }}>
@@ -1400,7 +1620,7 @@ export default function Registrations() {
           </div>
           <div>
             <h3 className="text-xl font-heading font-bold uppercase">Payment Recorded!</h3>
-            <p className="text-muted-foreground mt-1">Rider is fully registered and paid.</p>
+            <p className="text-muted-foreground mt-1">{paymentDone.method === "waived" ? "Rider is fully registered. The fee was waived." : "Rider is fully registered and paid."}</p>
           </div>
           <div className="bg-muted rounded-lg p-4 space-y-3 text-left">
             <div className="flex justify-between">
@@ -1417,12 +1637,24 @@ export default function Registrations() {
             </div>
             <div className="flex justify-between border-t pt-3">
               <span className="text-xs text-muted-foreground font-bold uppercase tracking-widest">Paid</span>
-              <span className="font-heading font-bold text-green-600">${paymentDone.amount.toFixed(2)}</span>
+              <span className="font-heading font-bold text-green-600">{formatMoney(paymentDone.amount)}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-xs text-muted-foreground font-bold uppercase tracking-widest">Method</span>
               <span className="capitalize font-medium">{paymentDone.method}</span>
             </div>
+            {paymentDone.tendered != null && (
+              <>
+                <div className="flex justify-between">
+                  <span className="text-xs text-muted-foreground font-bold uppercase tracking-widest">Tendered</span>
+                  <span className="font-medium">{formatMoney(paymentDone.tendered)}</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-xs text-muted-foreground font-bold uppercase tracking-widest">Change given</span>
+                  <span className="font-medium">{formatMoney((paymentDone.change ?? 0))}</span>
+                </div>
+              </>
+            )}
           </div>
           <div className="flex gap-3">
             <Button variant="outline" className="flex-1 font-heading uppercase" onClick={() => {
@@ -1535,7 +1767,7 @@ export default function Registrations() {
                 <FormField control={editForm.control} name="email" render={({ field }) => (
                   <FormItem>
                     <FormLabel>Email <span className="text-destructive">*</span></FormLabel>
-                    <FormControl><Input type="email" {...field} /></FormControl>
+                    <FormControl><Input type="email" autoComplete="off" {...field} /></FormControl>
                     <FormMessage />
                   </FormItem>
                 )} />
@@ -1640,6 +1872,15 @@ export default function Registrations() {
         </DialogContent>
       </Dialog>
 
+      {issueCount > 0 && (
+        <div className="mb-3 flex items-center gap-2 rounded-md border border-destructive/30 bg-destructive/5 px-4 py-2.5 text-sm text-destructive">
+          <AlertCircle size={15} className="shrink-0" />
+          <span>
+            <strong>{issueCount} {issueCount === 1 ? "entry needs" : "entries need"} attention</strong>, shown first: duplicate numbers, invalid transponder or RFID numbers, payments still pending, or a missing acknowledgement.
+          </span>
+        </div>
+      )}
+
       <Card>
         <div className="rounded-md border">
           <Table>
@@ -1649,7 +1890,7 @@ export default function Registrations() {
                 <TableHead className="font-heading font-bold uppercase tracking-wider">Rider</TableHead>
                 <TableHead className="font-heading font-bold uppercase tracking-wider">Class</TableHead>
                 <TableHead className="font-heading font-bold uppercase tracking-wider">#</TableHead>
-                <TableHead className="font-heading font-bold uppercase tracking-wider">{isActiveTransponder ? "Transponder" : "RFID"}</TableHead>
+                <TableHead className="font-heading font-bold uppercase tracking-wider">{offeredTags(tags).transponder && offeredTags(tags).rfid ? "Tags" : offeredTags(tags).transponder ? "Transponder" : "RFID"}</TableHead>
                 <TableHead className="font-heading font-bold uppercase tracking-wider">Status</TableHead>
                 <TableHead className="font-heading font-bold uppercase tracking-wider">Waiver</TableHead>
                 <TableHead className="text-right font-heading font-bold uppercase tracking-wider">Actions</TableHead>
@@ -1657,7 +1898,7 @@ export default function Registrations() {
             </TableHeader>
             <TableBody>
               {registrationsOfflineLoading ? (
-                <TableRow><TableCell colSpan={8} className="text-center py-8">Loading...</TableCell></TableRow>
+                <TableRowsSkeleton rows={8} cols={8} />
               ) : sortedRegs.length > 0 ? (
                 sortedRegs.map(reg => {
                   const suggested = suggestions.get(reg.id);
@@ -1665,14 +1906,25 @@ export default function Registrations() {
                   const isDuplicate = effectiveBib ? (bibRiders.get(effectiveBib)?.size ?? 0) > 1 : false;
                   const isSuggested = !reg.bibNumber && !!suggested;
                   const isEditing = editingBibId === reg.id;
-                  const transponderVal = (reg as any).myLapsTransponderNumber as string | null;
+                  // An old RFID sticker number in the transponder field is a sticker.
+                  const regTag = splitRegistrationTag((reg as any).myLapsTransponderNumber);
+                  const transponderVal = regTag.transponder;
                   const transponderIsRental = !!(reg as any).transponderRental;
-                  const hasInvalidTransponder = isActiveTransponder && isInvalidTransponder(transponderVal);
-                  const rfidVal = !isActiveTransponder ? (reg as any).rfidNumber as string | null : null;
-                  const hasInvalidRfid = !isActiveTransponder && isInvalidRfid(rfidVal);
+                  const hasInvalidTransponder = isInvalidAssignedActiveTransponderIdentifier(transponderVal);
+                  // Older registrations also stored the transponder as a sticker: don't show it twice.
+                  const rawRfid = (reg as any).rfidNumber as string | null;
+                  const rfidVal = (rawRfid && rawRfid.trim().toLowerCase() !== transponderVal?.trim().toLowerCase() ? rawRfid : null) ?? regTag.sticker;
+                  const hasInvalidRfid = isInvalidRfid(rfidVal);
+                  // Show each kind of tag the event uses, or any the rider has anyway.
+                  const showTransponder = offeredTags(tags).transponder || !!transponderVal || transponderIsRental;
+                  const showRfid = offeredTags(tags).rfid || !!rfidVal;
 
                   return (
-                    <TableRow key={reg.id} className={hasInvalidTransponder || hasInvalidRfid ? "bg-red-50 dark:bg-red-950/20 border-l-4 border-l-destructive" : ""}>
+                    <TableRow
+                      key={reg.id}
+                      className={(issuesById.get(reg.id)?.length ?? 0) > 0 ? "bg-red-50 dark:bg-red-950/20 border-l-4 border-l-destructive" : ""}
+                      title={(issuesById.get(reg.id)?.length ?? 0) > 0 ? `Needs attention: ${issuesById.get(reg.id)!.join(", ")}` : undefined}
+                    >
                       <TableCell className="text-muted-foreground font-mono">{reg.id}</TableCell>
                       <TableCell>
                         <button
@@ -1694,6 +1946,7 @@ export default function Registrations() {
                           {reg.riderName}
                           <Pencil size={12} className="opacity-0 group-hover:opacity-50 transition-opacity shrink-0" />
                         </button>
+                        {reg.teamName && <p className="text-xs text-muted-foreground">Team {reg.teamName} (captain)</p>}
                       </TableCell>
                       <TableCell>
                         {editingClassId === reg.id ? (
@@ -1714,7 +1967,7 @@ export default function Registrations() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7 text-secondary hover:text-secondary"
+                              className="h-7 w-7 text-secondary hover:text-secondary tap-target"
                               onClick={() => handleSaveClass(reg.id)}
                               disabled={classSaving || editClassValue === reg.raceClass}
                               title="Save class change"
@@ -1724,7 +1977,7 @@ export default function Registrations() {
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="h-7 w-7 text-muted-foreground"
+                              className="h-7 w-7 text-muted-foreground tap-target"
                               onClick={() => setEditingClassId(null)}
                               title="Cancel"
                             >
@@ -1758,10 +2011,10 @@ export default function Registrations() {
                               }}
                               className="h-7 w-20 font-mono text-sm px-2"
                             />
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-secondary hover:text-secondary" onClick={() => commitBib(reg.id)} disabled={updateMutation.isPending}>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-secondary hover:text-secondary tap-target" onClick={() => commitBib(reg.id)} disabled={updateMutation.isPending}>
                               <Check size={14} />
                             </Button>
-                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={() => setEditingBibId(null)}>
+                            <Button variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground tap-target" onClick={() => setEditingBibId(null)}>
                               <X size={14} />
                             </Button>
                           </div>
@@ -1787,7 +2040,8 @@ export default function Registrations() {
                         )}
                       </TableCell>
                       <TableCell>
-                        {isActiveTransponder ? (
+                        <div className="flex flex-col gap-0.5">
+                        {showTransponder && (
                           hasInvalidTransponder ? (
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono text-sm text-destructive">{transponderVal}</span>
@@ -1797,13 +2051,14 @@ export default function Registrations() {
                               </span>
                             </div>
                           ) : transponderVal ? (
-                            <span className="font-mono text-sm">{transponderVal}</span>
+                            <span className="font-mono text-sm">{showRfid && <span className="text-[10px] font-sans font-bold uppercase text-muted-foreground mr-1">TrackR</span>}{transponderVal}</span>
                           ) : transponderIsRental ? (
                             <span className="text-xs text-muted-foreground italic">Rental</span>
                           ) : (
-                            <span className="text-muted-foreground/40 text-sm">—</span>
+                            <span className="text-muted-foreground/40 text-sm">{showRfid ? "TrackR —" : "—"}</span>
                           )
-                        ) : (
+                        )}
+                        {showRfid && (
                           hasInvalidRfid ? (
                             <div className="flex items-center gap-1.5">
                               <span className="font-mono text-sm text-destructive">{rfidVal}</span>
@@ -1813,11 +2068,12 @@ export default function Registrations() {
                               </span>
                             </div>
                           ) : rfidVal ? (
-                            <span className="font-mono text-sm">{rfidVal}</span>
+                            <span className="font-mono text-sm">{showTransponder && <span className="text-[10px] font-sans font-bold uppercase text-muted-foreground mr-1">RFID</span>}{rfidVal}</span>
                           ) : (
-                            <span className="text-muted-foreground/40 text-sm">—</span>
+                            <span className="text-muted-foreground/40 text-sm">{showTransponder ? "RFID —" : "—"}</span>
                           )
                         )}
+                        </div>
                       </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-1.5 flex-wrap">
@@ -1868,8 +2124,13 @@ export default function Registrations() {
                         })()}
                       </TableCell>
                       <TableCell className="text-right">
+                        {reg.status === 'pending' && eventEntryFee && canTakePayments && (
+                          <Button variant="ghost" size="icon" title="Collect payment" aria-label="Collect payment" onClick={() => openCollectPayment(reg)} className="text-primary hover:text-primary hover:bg-primary/10">
+                            <CreditCard size={18} />
+                          </Button>
+                        )}
                         {reg.status !== 'confirmed' && (
-                          <Button variant="ghost" size="icon" onClick={() => handleUpdateStatus(reg.id, 'confirmed')} className="text-secondary hover:text-secondary hover:bg-secondary/10">
+                          <Button variant="ghost" size="icon" title="Confirm this registration" aria-label="Confirm this registration" onClick={() => handleUpdateStatus(reg.id, 'confirmed')} className="text-secondary hover:text-secondary hover:bg-secondary/10">
                             <Check size={18} />
                           </Button>
                         )}
@@ -1889,7 +2150,22 @@ export default function Registrations() {
                   );
                 })
               ) : (
-                <TableRow><TableCell colSpan={8} className="text-center py-8 text-muted-foreground">No registrations found.</TableCell></TableRow>
+                <TableRow>
+                  <TableCell colSpan={8} className="text-center py-12">
+                    {search.trim() ? (
+                      <>
+                        <p className="font-medium">No entries match "{search.trim()}"</p>
+                        <p className="text-sm text-muted-foreground mt-1">Search by rider name or number.</p>
+                        <Button variant="outline" size="sm" className="mt-4" onClick={() => setSearch("")}>Clear search</Button>
+                      </>
+                    ) : (
+                      <>
+                        <p className="font-medium">No registrations yet</p>
+                        <p className="text-sm text-muted-foreground mt-1">Riders who sign up online appear here. Add a walk-up rider with Add Registration.</p>
+                      </>
+                    )}
+                  </TableCell>
+                </TableRow>
               )}
             </TableBody>
           </Table>
@@ -1923,24 +2199,24 @@ function ConfirmationCard({ reg, entryFee, rentalFee, purchaseOptionsTotal }: { 
         <div className="border-t pt-2 mt-1 space-y-1.5">
           <div className="flex justify-between">
             <span className="text-muted-foreground font-bold uppercase tracking-widest text-xs">Entry Fee</span>
-            <span className="font-heading font-bold">${entryFee.toFixed(2)}</span>
+            <span className="font-heading font-bold">{formatMoney(entryFee)}</span>
           </div>
           {hasRental && (
             <div className="flex justify-between">
               <span className="text-muted-foreground font-bold uppercase tracking-widest text-xs">Transponder Rental</span>
-              <span className="font-heading font-bold">${(rentalFee as number).toFixed(2)}</span>
+              <span className="font-heading font-bold">{formatMoney((rentalFee as number))}</span>
             </div>
           )}
           {hasPurchases && (
             <div className="flex justify-between">
               <span className="text-muted-foreground font-bold uppercase tracking-widest text-xs">Add-ons</span>
-              <span className="font-heading font-bold">${(purchaseOptionsTotal as number).toFixed(2)}</span>
+              <span className="font-heading font-bold">{formatMoney((purchaseOptionsTotal as number))}</span>
             </div>
           )}
           {hasExtras && (
             <div className="flex justify-between border-t pt-1.5">
               <span className="text-muted-foreground font-bold uppercase tracking-widest text-xs">Total Due</span>
-              <span className="font-heading font-bold text-primary">${total.toFixed(2)}</span>
+              <span className="font-heading font-bold text-primary">{formatMoney(total)}</span>
             </div>
           )}
         </div>

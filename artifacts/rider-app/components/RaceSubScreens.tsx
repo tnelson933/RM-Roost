@@ -1,3 +1,6 @@
+import { TeamLaps, type TeamBreakdown } from "@/components/TeamLaps";
+import { PressableDim } from "@/components/PressableDim";
+import { useBottomSpace } from "@/hooks/useBottomSpace";
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import {
@@ -8,18 +11,22 @@ import {
   View,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { useRouter } from "expo-router";
 
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
+import { displayDate } from "@/lib/format";
+import { ResultCard, ResultHero } from "@/components/RaceCards";
+import { PositionBadge } from "@/components/RaceStats";
+import { MotoChips, MotoReport, RaceReportHero } from "@/components/RaceReport";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
 export function fmtDateShared(iso: string | null | undefined): string {
   if (!iso) return "";
-  const normalized = iso.includes("T") ? iso : iso + "T12:00:00";
-  return new Date(normalized).toLocaleDateString("en-US", {
+  return displayDate(iso).toLocaleDateString("en-US", {
     month: "short", day: "numeric", year: "numeric",
   });
 }
@@ -65,8 +72,36 @@ export interface MotoResult {
   totalTime: string | null;
   lapTimes: string[];
   lapGaps?: Array<{ leader: number | null; ahead: number | null }>;
+  /** Running position at the end of each lap (1 = leading). */
+  positionByLap?: Array<number | null>;
+  /** Riders who started this moto. */
+  fieldSize?: number;
+  /** The moto winner's average lap in ms, for % off the winner's pace. */
+  winnerAvgLapMs?: number | null;
   bibNumber: string | null;
+  /** Group races: each team rider's own laps. */
+  team?: TeamBreakdown | null;
+  /** Split (sector) times per lap, when the course had split readers. */
+  sectors?: {
+    names: string[];
+    laps: Array<{ lapNumber: number; sectorsMs: Array<number | null> }>;
+    bestMs: Array<number | null>;
+    fieldBestMs: Array<number | null>;
+  } | null;
 }
+
+/** Split time: "28.41" or "1:02.37". */
+function fmtSplit(ms: number | null | undefined): string {
+  if (ms == null) return "—";
+  const cs = Math.round(ms / 10);
+  const minutes = Math.floor(cs / 6000);
+  const seconds = ((cs % 6000) / 100).toFixed(2);
+  return minutes > 0 ? `${minutes}:${seconds.padStart(5, "0")}` : seconds;
+}
+
+/** Purple: fastest in the race. Green: the rider's own best. */
+const SPLIT_FASTEST = "#c026d3";
+const SPLIT_PERSONAL_BEST = "#16a34a";
 
 export interface EventHistory {
   eventId: number;
@@ -75,7 +110,10 @@ export interface EventHistory {
   eventEndDate?: string | null;
   eventState: string;
   eventLocation: string | null;
+  /** Organizer's event image ("/api/storage/..." path). */
+  eventImageUrl?: string | null;
   raceClass: string;
+  raceStyle?: string | null;
   motos: MotoResult[];
   bestPosition: number | null;
   totalPoints: number;
@@ -88,6 +126,30 @@ export interface RiderSeriesEntry {
   raceClass: string;
   totalPoints: number;
   position: number;
+  /** The series' season year and events (from /rider/series). */
+  season?: number | string | null;
+  eventIds?: number[];
+  /** Which of the account's riders this is, and their stats in the series (official standings). */
+  riderId?: number;
+  riderName?: string;
+  ridersInClass?: number;
+  lowerIsBetter?: boolean;
+  official?: boolean;
+  wins?: number;
+  podiums?: number;
+  motosFinished?: number;
+  bestFinish?: number | null;
+  roundsRaced?: number;
+  roundsRun?: number;
+  gapToLeader?: number;
+}
+
+/**
+ * The series a rider ranks highest in: /rider/series lists best first (highest
+ * place, then the bigger class). Limited to the riders shown.
+ */
+export function bestSeriesEntry(entries: RiderSeriesEntry[], riderIds: number[]): RiderSeriesEntry | null {
+  return entries.find(e => e.riderId == null || riderIds.includes(e.riderId)) ?? null;
 }
 
 export interface PublicSeriesStandingRow {
@@ -103,7 +165,7 @@ export type ViewState =
   | { type: "events" }
   | { type: "event_detail"; event: EventHistory }
   | { type: "points" }
-  | { type: "series_standings"; seriesId: number; seriesName: string; riderClass: string; riderPosition: number; riderPoints: number; riderIds: number[] };
+  | { type: "series_standings"; seriesId: number; seriesName: string; riderClass: string; riderPosition: number; riderPoints: number; riderIds: number[]; entry?: RiderSeriesEntry };
 
 // ─── Sub-screen: Sub-header ───────────────────────────────────────────────────
 
@@ -130,9 +192,11 @@ export function SubHeader({
     }}>
       <BrandBar />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Back"
+        <Pressable
           onPress={onBack}
           hitSlop={12}
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           style={({ pressed }) => ({
             width: 36, height: 36, borderRadius: 18,
             backgroundColor: colors.muted,
@@ -169,8 +233,11 @@ export function EventDetailScreen({
   colors: ReturnType<typeof useColors>;
   insets: ReturnType<typeof useSafeAreaInsets>;
 }) {
+  const bottomSpace = useBottomSpace();
   const primary = colors.primary;
   const [gapMode, setGapMode] = useState<"best" | "leader" | "ahead">("best");
+  const [motoIdx, setMotoIdx] = useState(0);
+  const bestMoto = event.motos.find(m => !m.dnf && !m.dns && m.position === event.bestPosition);
   const hasAnyGaps = event.motos.some((m) => (m.lapGaps ?? []).some((g) => g.leader != null));
 
   const gapMsStr = (ms: number) => `+${(ms / 1000).toFixed(3)}s`;
@@ -179,60 +246,45 @@ export function EventDetailScreen({
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <DirtBackground />
       <SubHeader
-        title={event.eventName}
-        subtitle={[fmtDateShared(event.eventDate), event.eventLocation ?? event.eventState].filter(Boolean).join("  ·  ")}
+        title="Race Report"
         onBack={onBack}
         colors={colors}
         insets={insets}
-        rightEl={
-          event.bestPosition != null ? (
-            <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: primary }}>
-              <Text style={{ fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>
-                P{event.bestPosition}
-              </Text>
-            </View>
-          ) : undefined
-        }
       />
 
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
-        {/* Class + points summary */}
-        <View style={{
-          borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
-          backgroundColor: colors.cardOverlay, padding: 14,
-          flexDirection: "row", alignItems: "center", gap: 12,
-        }}><GlassBlur />
-          <View style={{
-            width: 48, height: 48, borderRadius: 24,
-            ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center",
-          }}>
-            <Feather name="flag" size={22} color={colors.onMark} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-              {event.raceClass}
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
-              {event.motos.length} moto{event.motos.length !== 1 ? "s" : ""}
-              {event.totalPoints > 0 ? `  ·  ${event.totalPoints} pts earned` : ""}
-            </Text>
-          </View>
-          {event.bestPosition != null && (
-            <View style={{ alignItems: "center" }}>
-              <Text style={{ fontSize: 28, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold" }}>
-                P{event.bestPosition}
-              </Text>
-              <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.5 }}>
-                Best
-              </Text>
-            </View>
-          )}
-        </View>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: bottomSpace }}>
+        {/* Result hero */}
+        <RaceReportHero
+          imageUrl={event.eventImageUrl}
+          eventName={event.eventName}
+          dateIso={event.eventDate}
+          place={event.eventLocation ?? event.eventState}
+          raceClass={event.raceClass}
+          riderName={event.riderName}
+          position={event.bestPosition}
+          fieldSize={bestMoto?.fieldSize}
+          motoCount={event.motos.length}
+          points={event.totalPoints}
+        />
 
+        <MotoChips motos={event.motos} selected={Math.min(motoIdx, event.motos.length - 1)} onSelect={setMotoIdx} />
+
+        {/* Motos: charts first, the lap table behind "All laps and splits" */}
+        {event.motos.filter((_, mi) => mi === Math.min(motoIdx, event.motos.length - 1)).map(moto => {
+          const hasTimes = moto.lapTimes.length > 0;
+          const lapMsArr = hasTimes ? moto.lapTimes.map(parseLapMs) : [];
+          const trueLaps = event.raceStyle === "motocross" ? lapMsArr.slice(1) : lapMsArr;
+          const bestMs   = trueLaps.length > 0 ? Math.min(...trueLaps) : Infinity;
+          const fastestIdx = bestMs < Infinity
+            ? lapMsArr.findIndex((ms, i) => (event.raceStyle !== "motocross" || i > 0) && ms === bestMs)
+            : -1;
+
+          return (
+            <MotoReport key={moto.motoId} moto={moto} raceStyle={event.raceStyle}>
         {/* Gap mode toggle */}
-        {hasAnyGaps && (
+        {hasAnyGaps && hasTimes && (
           <View style={{
-            flexDirection: "row", borderRadius: 10, overflow: "hidden",
+            flexDirection: "row", borderRadius: 999, overflow: "hidden", padding: 4, margin: 12,
             borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.muted,
           }}>
             {([
@@ -242,11 +294,12 @@ export function EventDetailScreen({
             ] as const).map((opt) => {
               const active = gapMode === opt.key;
               return (
-                <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
+                <PressableDim
                   key={opt.key}
+                  accessibilityState={{ selected: active }}
                   onPress={() => setGapMode(opt.key)}
                   style={{
-                    flex: 1, paddingVertical: 9, alignItems: "center",
+                    flex: 1, paddingVertical: 9, alignItems: "center", borderRadius: 999,
                     backgroundColor: active ? primary : "transparent",
                   }}
                 >
@@ -257,26 +310,13 @@ export function EventDetailScreen({
                   }}>
                     {opt.label}
                   </Text>
-                </Pressable>
+                </PressableDim>
               );
             })}
           </View>
         )}
 
-        {/* Motos */}
-        {event.motos.map(moto => {
-          const hasTimes = moto.lapTimes.length > 0;
-          const lapMsArr = hasTimes ? moto.lapTimes.map(parseLapMs) : [];
-          const trueLaps = lapMsArr.slice(1); // lap 1 is a partial lap (gate to line), exclude from best
-          const bestMs   = trueLaps.length > 0 ? Math.min(...trueLaps) : Infinity;
-          const fastestIdx = bestMs < Infinity ? lapMsArr.findIndex((ms, i) => i > 0 && ms === bestMs) : -1;
-
-          return (
-            <View key={moto.motoId} style={{
-              borderRadius: 14,
-              borderWidth: 2, ...colors.glassEdge,
-              backgroundColor: colors.cardOverlay, overflow: "hidden",
-            }}><GlassBlur />
+            <View style={{ overflow: "hidden" }}>
               {/* Moto header */}
               <View style={{
                 flexDirection: "row", alignItems: "center", gap: 10,
@@ -292,50 +332,39 @@ export function EventDetailScreen({
                   <Text style={{ fontSize: 8, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                     {moto.motoType === "practice" ? "PRAC" : "RACE"}
                   </Text>
-                  <Text style={{ fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
                     #{moto.motoNumber}
                   </Text>
                 </View>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
                     {moto.motoName}
                   </Text>
                   <View style={{ flexDirection: "row", gap: 10, marginTop: 2 }}>
                     {moto.totalTime ? (
-                      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                         {moto.totalTime}
                       </Text>
                     ) : null}
                     {moto.points != null && moto.points > 0 ? (
-                      <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>
                         {moto.points} pts
                       </Text>
                     ) : null}
                   </View>
                 </View>
-                {moto.dnf || moto.dns ? (
-                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.muted }}>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
-                      {moto.dnf ? "DNF" : "DNS"}
-                    </Text>
-                  </View>
-                ) : moto.position != null ? (
-                  <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: primary }}>
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>
-                      P{moto.position}
-                    </Text>
-                  </View>
-                ) : null}
+                <PositionBadge position={moto.position} dnf={moto.dnf} dns={moto.dns} />
               </View>
 
+              {moto.team ? <TeamLaps team={moto.team} /> : null}
               {/* Lap table */}
               {hasTimes ? (
                 <View>
                   {/* Column headers */}
                   <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.tint(colors.muted, "40"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-                    <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
-                    <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
-                    <Text style={{ width: 68, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap to Leader</Text>
+                    <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
+                    <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
+                    <Text style={{ fontVariant: ["tabular-nums"], width: 68, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>{gapMode === "best" ? "vs Best" : gapMode === "leader" ? "Gap to Leader" : "Gap Ahead"}</Text>
                   </View>
                   {moto.lapTimes.map((t, i) => {
                     const isFastest = i === fastestIdx;
@@ -343,12 +372,12 @@ export function EventDetailScreen({
                     // What to show in the Gap column for this lap, per mode
                     let gapEl: { kind: "best" } | { kind: "leader" } | { kind: "text"; text: string } | null = null;
                     if (gapMode === "best") {
+                      // This lap against the rider's own best lap (not the leader).
+                      const delta = isFastest || !Number.isFinite(lapMsArr[i]) || !Number.isFinite(bestMs) ? "" : lapDeltaStr(lapMsArr[i], bestMs);
                       if (isFastest) {
                         gapEl = { kind: "best" };
-                      } else if (gap?.leader != null) {
-                        gapEl = { kind: "text", text: gapMsStr(gap.leader) };
                       } else {
-                        gapEl = null;
+                        gapEl = delta ? { kind: "text", text: delta } : null;
                       }
                     } else if (gap == null || gap.leader == null) {
                       gapEl = { kind: "text", text: "—" };
@@ -363,43 +392,73 @@ export function EventDetailScreen({
                       <View
                         key={i}
                         style={{
-                          flexDirection: "row", alignItems: "center",
                           paddingHorizontal: 14, paddingVertical: 10,
                           borderBottomWidth: i < moto.lapTimes.length - 1 ? 2 : 0,
                           borderBottomColor: colors.outline,
                           backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                         }}
                       >
-                        <Text style={{ width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>
+                        <View style={{ flexDirection: "row", alignItems: "center" }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>
                           {i + 1}
                         </Text>
-                        <Text style={{ flex: 1, fontSize: 15, fontWeight: isFastest ? "800" : "400", color: isFastest ? colors.accentText : colors.foreground, fontFamily: isFastest ? "Roboto_700Bold" : "Roboto_400Regular" }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 15, fontWeight: isFastest ? "800" : "400", color: isFastest ? colors.accentText : colors.foreground, fontFamily: isFastest ? "Roboto_700Bold" : "Roboto_400Regular" }}>
                           {t}
                         </Text>
                         <View style={{ width: 68, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 3 }}>
                           {gapEl?.kind === "best" ? (
                             <>
                               <Feather name="zap" size={11} color={colors.accentText} />
-                              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text>
+                              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text>
                             </>
                           ) : gapEl?.kind === "leader" ? (
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>LEADER</Text>
+                            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>LEADER</Text>
                           ) : gapEl?.kind === "text" ? (
-                            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{gapEl.text}</Text>
+                            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{gapEl.text}</Text>
                           ) : null}
                         </View>
+                        </View>
+                        {(() => {
+                          // This lap's split times, under the lap (purple = fastest in the race, green = rider's best).
+                          const lap = moto.sectors?.laps.find((l) => l.lapNumber === i + 1);
+                          if (!moto.sectors || !lap) return null;
+                          return (
+                            <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, marginTop: 4, marginLeft: 36 }}>
+                              {lap.sectorsMs.map((ms, s) => {
+                                const fastest = ms != null && moto.sectors!.fieldBestMs[s] != null && ms <= moto.sectors!.fieldBestMs[s]!;
+                                const personal = ms != null && moto.sectors!.bestMs[s] != null && ms <= moto.sectors!.bestMs[s]!;
+                                return (
+                                  <Text key={s} style={{ fontSize: 11, fontFamily: fastest || personal ? "Roboto_700Bold" : "Roboto_400Regular", color: fastest ? SPLIT_FASTEST : personal ? SPLIT_PERSONAL_BEST : colors.mutedForeground }}>
+                                    S{s + 1} {fmtSplit(ms)}
+                                  </Text>
+                                );
+                              })}
+                            </View>
+                          );
+                        })()}
                       </View>
                     );
                   })}
+                  {moto.sectors && (
+                    <View style={{ paddingHorizontal: 14, paddingVertical: 8, borderTopWidth: 2, borderTopColor: colors.outline }}>
+                      {moto.sectors.names.map((name, s) => (
+                        <Text key={s} style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>S{s + 1}: {name}</Text>
+                      ))}
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], color: SPLIT_FASTEST, fontFamily: "Roboto_700Bold" }}>Purple</Text> fastest in the race · <Text style={{ fontVariant: ["tabular-nums"], color: SPLIT_PERSONAL_BEST, fontFamily: "Roboto_700Bold" }}>Green</Text> your best
+                      </Text>
+                    </View>
+                  )}
                 </View>
               ) : (
                 <View style={{ padding: 14 }}>
-                  <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontStyle: "italic" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontStyle: "italic" }}>
                     No lap times recorded
                   </Text>
                 </View>
               )}
             </View>
+            </MotoReport>
           );
         })}
       </ScrollView>
@@ -422,6 +481,7 @@ export function EventsListScreen({
   colors: ReturnType<typeof useColors>;
   insets: ReturnType<typeof useSafeAreaInsets>;
 }) {
+  const bottomSpace = useBottomSpace();
   const primary = colors.primary;
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
@@ -433,7 +493,7 @@ export function EventsListScreen({
         colors={colors}
         insets={insets}
       />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: bottomSpace }}>
         {events.length === 0 ? (
           <View style={{ paddingTop: 48, alignItems: "center", gap: 10 }}>
             <Feather name="award" size={40} color={colors.onGroundMuted} />
@@ -446,66 +506,38 @@ export function EventsListScreen({
           </View>
         ) : (
           events.map(ev => (
-            <Pressable accessibilityRole="button"
-              key={`${ev.eventId}-${ev.raceClass}`}
-              onPress={() => onSelectEvent(ev)}
-              style={({ pressed }) => ({
-                borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
-                backgroundColor: colors.cardOverlay, overflow: "hidden",
-                opacity: pressed ? 0.75 : 1,
-              })}
-            ><GlassBlur />
-              {/* Header row */}
-              <View style={{ padding: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-                <View style={{ flex: 1, gap: 2 }}>
-                  <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
-                    {ev.eventName}
-                  </Text>
-                  <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                    {[fmtDateShared(ev.eventDate), ev.eventLocation ?? ev.eventState].filter(Boolean).join("  ·  ")}
-                  </Text>
-                  <View style={{ alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(primary, "18") }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{ev.raceClass}</Text>
-                  </View>
-                </View>
-                <View style={{ alignItems: "flex-end", gap: 4 }}>
-                  {ev.bestPosition != null && (
-                    <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: primary }}>
-                      <Text style={{ fontSize: 13, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>P{ev.bestPosition}</Text>
+            <View key={`${ev.eventId}-${ev.raceClass}-${ev.riderName ?? ""}`} style={{ marginHorizontal: -16 }}>
+              <ResultCard
+                position={ev.bestPosition}
+                title={ev.eventName}
+                dateIso={ev.eventDate}
+                raceClass={ev.raceClass}
+                place={ev.eventLocation ?? ev.eventState}
+                points={ev.totalPoints}
+                onPress={() => onSelectEvent(ev)}
+                footer={
+                  <>
+                    {ev.motos.map(m => (
+                      <View key={m.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 8, borderTopWidth: 2, borderTopColor: colors.outline }}>
+                        <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
+                          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
+                        </View>
+                        <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
+                        {m.totalTime ? (
+                          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{m.totalTime}</Text>
+                        ) : null}
+                        <PositionBadge position={m.position} dnf={m.dnf} dns={m.dns} size="sm" />
+                      </View>
+                    ))}
+                    <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 2, borderTopColor: colors.outline }}>
+                      <Feather name="clock" size={11} color={colors.accentText} />
+                      <Text style={{ fontSize: 11, color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Lap times</Text>
+                      <Feather name="chevron-right" size={12} color={colors.mutedForeground} />
                     </View>
-                  )}
-                  {ev.totalPoints > 0 && (
-                    <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{ev.totalPoints} pts</Text>
-                  )}
-                </View>
-              </View>
-              {/* Moto summary rows */}
-              {ev.motos.map(m => (
-                <View key={m.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-                  <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
-                  </View>
-                  <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
-                  {m.totalTime ? (
-                    <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{m.totalTime}</Text>
-                  ) : null}
-                  {m.dnf || m.dns ? (
-                    <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.muted }}>
-                      <Text style={{ fontSize: 10, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{m.dnf ? "DNF" : "DNS"}</Text>
-                    </View>
-                  ) : m.position != null ? (
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: primary }}>
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>P{m.position}</Text>
-                    </View>
-                  ) : null}
-                </View>
-              ))}
-              {/* Tap hint */}
-              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "30") }}>
-                <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Tap for lap times</Text>
-                <Feather name="chevron-right" size={11} color={colors.mutedForeground} />
-              </View>
-            </Pressable>
+                  </>
+                }
+              />
+            </View>
           ))
         )}
       </ScrollView>
@@ -530,6 +562,7 @@ export function SeriesStandingsScreen({
   riderPosition,
   riderPoints,
   riderIds,
+  entry,
   onBack,
   colors,
   insets,
@@ -541,13 +574,16 @@ export function SeriesStandingsScreen({
   riderPosition: number;
   riderPoints: number;
   riderIds: number[];
+  /** The rider's stats in this series (from /rider/series), when known. */
+  entry?: RiderSeriesEntry;
   onBack: () => void;
   colors: ReturnType<typeof useColors>;
   insets: ReturnType<typeof useSafeAreaInsets>;
   riderFetch: (path: string, options?: RequestInit) => Promise<Response>;
 }) {
+  const bottomSpace = useBottomSpace();
   const primary = colors.primary;
-  const ACCENT = "#B30000";
+  const router = useRouter();
   const [rows, setRows] = useState<PublicSeriesStandingRow[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -555,10 +591,10 @@ export function SeriesStandingsScreen({
     let cancelled = false;
     setLoading(true);
     riderFetch(`/api/public/series/${seriesId}/standings`)
-      .then(r => r.json())
+      .then(r => (r.ok ? r.json() : []))
       .then((data: PublicSeriesStandingRow[]) => {
         if (cancelled) return;
-        const forClass = (data ?? []).filter(r => r.raceClass === riderClass);
+        const forClass = (Array.isArray(data) ? data : []).filter(r => r.raceClass === riderClass);
         forClass.sort((a, b) => a.position - b.position);
         setRows(forClass);
       })
@@ -581,8 +617,8 @@ export function SeriesStandingsScreen({
         colors={colors}
         insets={insets}
         rightEl={
-          <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: ACCENT }}>
-            <Text style={{ fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>
+          <View style={{ paddingHorizontal: 12, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.primary }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>
               {ordinal(riderPosition)}
             </Text>
           </View>
@@ -594,11 +630,40 @@ export function SeriesStandingsScreen({
           <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
-        <ScrollView contentContainerStyle={{ padding: 16, gap: 0, paddingBottom: insets.bottom + 32 }}>
+        <ScrollView contentContainerStyle={{ padding: 16, gap: 0, paddingBottom: bottomSpace }}>
+          {/* The rider's own stats in this series */}
+          {entry && (
+            <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden", padding: 14, marginBottom: 16, gap: 10 }}><GlassBlur />
+              <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+                <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+                  {entry.riderName ? `${entry.riderName} · ` : ""}Your stats
+                </Text>
+                {entry.official === false && (
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>Unofficial</Text>
+                )}
+              </View>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", rowGap: 12 }}>
+                {[
+                  { v: `${ordinal(entry.position)}${entry.ridersInClass ? ` of ${entry.ridersInClass}` : ""}`, l: "Place" },
+                  { v: String(entry.totalPoints), l: entry.lowerIsBetter ? "Score (low wins)" : "Points" },
+                  { v: entry.position === 1 ? "Leader" : String(entry.gapToLeader ?? "—"), l: "Gap to 1st" },
+                  { v: String(entry.wins ?? 0), l: "Moto wins" },
+                  { v: String(entry.podiums ?? 0), l: "Top 3s" },
+                  { v: `${entry.roundsRaced ?? 0}/${entry.roundsRun ?? 0}`, l: "Rounds raced" },
+                ].map(t => (
+                  <View key={t.l} style={{ width: "33.33%", alignItems: "center" }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 20, color: colors.foreground, fontFamily: "Barlow_600SemiBold" }} numberOfLines={1} adjustsFontSizeToFit>{t.v}</Text>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.5 }}>{t.l}</Text>
+                  </View>
+                ))}
+              </View>
+            </View>
+          )}
+
           {/* Section header */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 }}>
             <Feather name="award" size={13} color={colors.onGroundAccent} />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
               {riderClass} — Top 10
             </Text>
           </View>
@@ -607,45 +672,51 @@ export function SeriesStandingsScreen({
           <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden" }}><GlassBlur />
             {/* Column headers */}
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "50"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-              <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>#</Text>
-              <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Rider</Text>
-              <Text style={{ width: 52, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Pts</Text>
+              <Text style={{ fontVariant: ["tabular-nums"], width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>#</Text>
+              <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Rider</Text>
+              <Text style={{ fontVariant: ["tabular-nums"], width: 52, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Pts</Text>
             </View>
 
             {top10.length === 0 ? (
               <View style={{ padding: 20, alignItems: "center" }}>
-                <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontStyle: "italic" }}>No standings yet</Text>
+                <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontStyle: "italic" }}>No standings yet</Text>
               </View>
             ) : (
               top10.map((row, idx) => {
                 const isMe = riderIds.includes(row.riderId);
                 return (
-                  <View
+                  // Each rider opens their racer profile (where people can follow them).
+                  <Pressable
                     key={row.riderId}
-                    style={{
+                    onPress={() => router.push(`/racer/${row.riderId}` as any)}
+                    accessibilityRole="link"
+                    accessibilityLabel={`${row.riderName}, ${row.position}, ${row.totalScore} points. Open racer profile.`}
+                    style={({ pressed }) => ({
                       flexDirection: "row", alignItems: "center",
                       paddingHorizontal: 14, paddingVertical: 13,
                       borderBottomWidth: idx < top10.length - 1 ? 2 : 0,
                       borderBottomColor: colors.outline,
-                      backgroundColor: isMe ? colors.tint(ACCENT, "12") : "transparent",
-                    }}
+                      backgroundColor: isMe ? colors.tint(colors.primary, "12") : "transparent",
+                      opacity: pressed ? 0.7 : 1,
+                    })}
                   >
                     <View style={{
                       width: 26, height: 26, borderRadius: 13,
-                      backgroundColor: isMe ? ACCENT : (row.position <= 3 ? colors.tint(primary, "18") : colors.muted),
+                      backgroundColor: isMe ? colors.primary : (row.position <= 3 ? colors.tint(primary, "18") : colors.muted),
                       alignItems: "center", justifyContent: "center", marginRight: 8,
                     }}>
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: isMe ? "#fff" : (row.position <= 3 ? colors.accentText : colors.mutedForeground), fontFamily: "Roboto_700Bold" }}>
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontWeight: "700", color: isMe ? "#fff" : (row.position <= 3 ? colors.accentText : colors.mutedForeground), fontFamily: "Roboto_700Bold" }}>
                         {row.position}
                       </Text>
                     </View>
-                    <Text style={{ flex: 1, fontSize: 14, fontWeight: isMe ? "700" : "400", color: isMe ? colors.accentText : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 14, fontWeight: isMe ? "700" : "400", color: isMe ? colors.accentText : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>
                       {row.riderName}
                     </Text>
-                    <Text style={{ width: 52, fontSize: 14, fontWeight: isMe ? "700" : "500", color: isMe ? colors.accentText : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_500Medium", textAlign: "right" }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], width: 52, fontSize: 14, fontWeight: isMe ? "700" : "500", color: isMe ? colors.accentText : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_500Medium", textAlign: "right" }}>
                       {row.totalScore}
                     </Text>
-                  </View>
+                    <Feather name="chevron-right" size={14} color={colors.mutedForeground} style={{ marginLeft: 4 }} />
+                  </Pressable>
                 );
               })
             )}
@@ -656,23 +727,23 @@ export function SeriesStandingsScreen({
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10 }}>
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.outline }} />
-                <Text style={{ fontSize: 10, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>· · ·</Text>
+                <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>· · ·</Text>
                 <View style={{ flex: 1, height: 1, backgroundColor: colors.outline }} />
               </View>
-              <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.tint(ACCENT, "44"), ...colors.tintFill(ACCENT, "0c"), overflow: "hidden" }}>
+              <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.tint(colors.primary, "44"), ...colors.tintFill(colors.primary, "0c"), overflow: "hidden" }}>
                 <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 13 }}>
-                  <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: ACCENT, alignItems: "center", justifyContent: "center", marginRight: 8 }}>
-                    <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{myRowBelow.position}</Text>
+                  <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center", marginRight: 8 }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{myRowBelow.position}</Text>
                   </View>
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                     {myRowBelow.riderName}
                   </Text>
-                  <Text style={{ width: 52, fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], width: 52, fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
                     {myRowBelow.totalScore}
                   </Text>
                 </View>
                 <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-                  <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>
                     Your position · {ordinal(riderPosition)} place
                   </Text>
                 </View>
@@ -706,8 +777,8 @@ export function PointsScreen({
   colors: ReturnType<typeof useColors>;
   insets: ReturnType<typeof useSafeAreaInsets>;
 }) {
+  const bottomSpace = useBottomSpace();
   const primary = colors.primary;
-  const ACCENT = "#B30000";
   const eventsWithPoints = events.filter(e => e.totalPoints > 0 || e.motos.some(m => (m.points ?? 0) > 0));
 
   const [seriesList, setSeriesList] = useState<RiderSeriesEntry[]>([]);
@@ -717,8 +788,9 @@ export function PointsScreen({
     let cancelled = false;
     setSeriesLoading(true);
     riderFetch("/api/rider/series")
-      .then(r => r.json())
-      .then((data: RiderSeriesEntry[]) => { if (!cancelled) setSeriesList(data ?? []); })
+      .then(r => (r.ok ? r.json() : []))
+      // Best first from the server; only the riders being shown.
+      .then((data: RiderSeriesEntry[]) => { if (!cancelled) setSeriesList((Array.isArray(data) ? data : []).filter(e => e.riderId == null || riderIds.includes(e.riderId))); })
       .catch(() => { if (!cancelled) setSeriesList([]); })
       .finally(() => { if (!cancelled) setSeriesLoading(false); });
     return () => { cancelled = true; };
@@ -728,13 +800,13 @@ export function PointsScreen({
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <DirtBackground />
       <SubHeader
-        title="Points"
-        subtitle="Career points breakdown"
+        title="My Series"
+        subtitle="Every series you race, best first"
         onBack={onBack}
         colors={colors}
         insets={insets}
       />
-      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 32 }}>
+      <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: bottomSpace }}>
         {/* Career total card */}
         <View style={{
           borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
@@ -744,36 +816,50 @@ export function PointsScreen({
           <View style={{ width: 56, height: 56, borderRadius: 28, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
             <Feather name="star" size={24} color={colors.onMark} />
           </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
-              Career Total
-            </Text>
-            <Text style={{ fontSize: 40, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold", letterSpacing: -1, lineHeight: 46 }}>
-              {totalPoints}
-            </Text>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-              pts across {events.length} event{events.length !== 1 ? "s" : ""}
-            </Text>
-          </View>
+          {seriesList.length > 0 ? (
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
+                Your best series
+              </Text>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 34, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold", letterSpacing: -1, lineHeight: 40 }}>
+                {ordinal(seriesList[0].position)} · {seriesList[0].totalPoints} {seriesList[0].lowerIsBetter ? "score" : "pts"}
+              </Text>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                {seriesList[0].seriesName} · {seriesList[0].raceClass}
+              </Text>
+            </View>
+          ) : (
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
+                Points earned
+              </Text>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 40, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold", letterSpacing: -1, lineHeight: 46 }}>
+                {totalPoints}
+              </Text>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                across {events.length} event{events.length !== 1 ? "s" : ""} · not in a series yet
+              </Text>
+            </View>
+          )}
         </View>
 
         {/* Series section */}
         {seriesLoading ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}>
             <ActivityIndicator size="small" color={colors.onGround} />
-            <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>Loading series…</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>Loading series…</Text>
           </View>
         ) : seriesList.length > 0 ? (
           <>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
               <Feather name="trending-up" size={13} color={colors.onGroundAccent} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
                 Series Standings
               </Text>
             </View>
             {seriesList.map(s => (
               <Pressable accessibilityRole="button"
-                key={`${s.seriesId}:${s.raceClass}`}
+                key={`${s.seriesId}:${s.raceClass}:${s.riderId ?? ""}`}
                 onPress={() => pushView({
                   type: "series_standings",
                   seriesId: s.seriesId,
@@ -781,7 +867,8 @@ export function PointsScreen({
                   riderClass: s.raceClass,
                   riderPosition: s.position,
                   riderPoints: s.totalPoints,
-                  riderIds,
+                  riderIds: s.riderId != null ? [s.riderId] : riderIds,
+                  entry: s,
                 })}
                 style={({ pressed }) => ({
                   borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
@@ -793,25 +880,25 @@ export function PointsScreen({
                   {/* Position badge */}
                   <View style={{
                     width: 52, height: 52, borderRadius: 26,
-                    backgroundColor: ACCENT, alignItems: "center", justifyContent: "center",
+                    backgroundColor: colors.primary, alignItems: "center", justifyContent: "center",
                   }}>
-                    <Text style={{ fontSize: 22, fontWeight: "800", color: "#fff", fontFamily: "Barlow_600SemiBold", lineHeight: 24 }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 22, fontWeight: "800", color: "#fff", fontFamily: "Barlow_600SemiBold", lineHeight: 24 }}>
                       {s.position}
                     </Text>
-                    <Text style={{ fontSize: 10, fontWeight: "700", color: "rgba(255,255,255,0.8)", fontFamily: "Roboto_700Bold", lineHeight: 12, textTransform: "uppercase", letterSpacing: 0.3 }}>
-                      {s.position === 1 ? "1st" : s.position === 2 ? "2nd" : s.position === 3 ? "3rd" : `${s.position}th`}
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: "rgba(255,255,255,0.8)", fontFamily: "Roboto_700Bold", lineHeight: 12, textTransform: "uppercase", letterSpacing: 0.3 }}>
+                      {ordinal(s.position)}
                     </Text>
                   </View>
                   <View style={{ flex: 1, gap: 4 }}>
-                    <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
                       {s.seriesName}
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                      <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "18") }}>
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{s.raceClass}</Text>
+                      <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(colors.primary, "18") }}>
+                        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{s.raceClass}</Text>
                       </View>
-                      <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-                        {s.totalPoints} pts
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                        {s.ridersInClass ? `of ${s.ridersInClass} · ` : ""}{s.totalPoints} {s.lowerIsBetter ? "score" : "pts"}{riderIds.length > 1 && s.riderName ? ` · ${s.riderName}` : ""}
                       </Text>
                     </View>
                   </View>
@@ -825,7 +912,7 @@ export function PointsScreen({
         {eventsWithPoints.length > 0 && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
             <Feather name="flag" size={13} color={colors.onGroundAccent} />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
               Event Breakdown
             </Text>
           </View>
@@ -833,13 +920,13 @@ export function PointsScreen({
 
         {eventsWithPoints.length === 0 && !seriesLoading && seriesList.length === 0 ? (
           <View style={{ paddingTop: 24, alignItems: "center", gap: 8 }}>
-            <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
               No points recorded yet.
             </Text>
           </View>
         ) : (
           eventsWithPoints.map(ev => (
-            <View key={`${ev.eventId}-${ev.raceClass}`} style={{
+            <View key={`${ev.eventId}-${ev.raceClass}-${ev.riderName ?? ""}`} style={{
               borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
               backgroundColor: colors.cardOverlay, overflow: "hidden",
             }}><GlassBlur />
@@ -851,15 +938,15 @@ export function PointsScreen({
                 backgroundColor: colors.tint(colors.muted, "50"),
               }}>
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
                     {ev.eventName}
                   </Text>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
                     {[fmtDateShared(ev.eventDate), ev.raceClass].filter(Boolean).join("  ·  ")}
                   </Text>
                 </View>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, ...colors.tintFill(primary, "18") }}>
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>
                     {ev.totalPoints} pts
                   </Text>
                 </View>
@@ -876,15 +963,13 @@ export function PointsScreen({
                     borderBottomColor: colors.outline,
                   }}>
                     <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
                     </View>
-                    <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
+                    <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
                     {m.position != null && (
-                      <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 10 }}>
-                        P{m.position}
-                      </Text>
+                      <View style={{ marginRight: 10 }}><PositionBadge position={m.position} size="sm" /></View>
                     )}
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+                    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                       +{m.points} pts
                     </Text>
                   </View>

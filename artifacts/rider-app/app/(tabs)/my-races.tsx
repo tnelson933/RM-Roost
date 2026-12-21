@@ -1,21 +1,29 @@
+import { useBottomSpace } from "@/hooks/useBottomSpace";
+import { fmtStartTime } from "@/lib/clock";
+import { useAndroidBack } from "@/hooks/useAndroidBack";
+import { PressableScale } from "@/components/PressableScale";
+import { localDateString } from "@/lib/format";
+import { toStateCode } from "@/lib/usStates";
 import { Feather } from "@expo/vector-icons";
-import { useRouter } from "expo-router";
+import { useFocusEffect, useLocalSearchParams, useRouter } from "expo-router";
 import * as Location from "expo-location";
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   ActivityIndicator,
+  Linking,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
   Text,
   View,
-  Pressable,
-} from "react-native";
+  } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
+import { useVisibleInterval } from "@/hooks/useVisibleInterval";
 import { useRiderAuth } from "@/context/AuthContext";
 import { CheckerStrip } from "@/components/CheckerStrip";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
@@ -28,7 +36,20 @@ import {
   PointsScreen,
   SeriesStandingsScreen,
   ViewState,
+  bestSeriesEntry,
+  type RiderSeriesEntry,
 } from "@/components/RaceSubScreens";
+import { NoProfileLinked } from "@/components/NoProfileLinked";
+import { SeasonView } from "@/components/SeasonView";
+import { EmptyState } from "@/components/EmptyState";
+import { PositionBadge } from "@/components/RaceStats";
+import { CardListSkeleton } from "@/components/Skeleton";
+import { haptics } from "@/lib/haptics";
+import { EventCard, ResultCard } from "@/components/RaceCards";
+import { placeLabel } from "@/lib/format";
+import { RaceStyleFilter } from "@/components/RaceStyleFilter";
+import { useRaceStyleFilter } from "@/hooks/useRaceStyleFilter";
+import { canFilterByStyle, filterByStyle, stylesLabel } from "@/lib/raceStyles";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -38,16 +59,6 @@ function ordinal(n: number): string {
   return n + (s[(v - 20) % 10] || s[v] || s[0]);
 }
 
-function fmtStartTime(t: string | null | undefined): string {
-  if (!t) return "";
-  const [hStr, mStr] = t.split(":");
-  const h = parseInt(hStr, 10);
-  const m = parseInt(mStr ?? "0", 10);
-  if (isNaN(h)) return t;
-  const ampm = h < 12 ? "AM" : "PM";
-  const h12 = h === 0 ? 12 : h > 12 ? h - 12 : h;
-  return `${h12}:${String(m).padStart(2, "0")} ${ampm}`;
-}
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -88,7 +99,7 @@ interface ScheduleEvent {
   motos: ScheduleMoto[];
 }
 
-type FilterTab = "today" | "upcoming" | "near_me" | "history";
+type FilterTab = "today" | "upcoming" | "near_me" | "season" | "history";
 
 interface PublicEvent {
   eventId: number;
@@ -100,12 +111,20 @@ interface PublicEvent {
   trackName: string | null;
   status: string;
   clubName: string;
+  /** Riders can register now (race day included, until 11:59 PM on the last day). */
+  registrationOpenNow?: boolean;
+  /** Missing from servers before December 2026: the race style filter is hidden then. */
+  raceStyle?: string | null;
 }
+
+/** Older servers don't send registrationOpenNow: fall back to the status. */
+const takesEntries = (e: PublicEvent) => e.registrationOpenNow ?? e.status === "registration_open";
 
 const FILTER_TABS: { key: FilterTab; label: string; icon: string }[] = [
   { key: "today",    label: "Today",    icon: "zap"      },
   { key: "upcoming", label: "Upcoming", icon: "calendar" },
   { key: "near_me",  label: "Near Me",  icon: "map-pin"  },
+  { key: "season",   label: "Season",   icon: "trending-up" },
   { key: "history",  label: "History",  icon: "award"    },
 ];
 
@@ -113,16 +132,29 @@ const FILTER_TABS: { key: FilterTab; label: string; icon: string }[] = [
 
 function chipFor(status: string, colors: ReturnType<typeof useColors>): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
-    in_progress: { label: "LIVE",     color: colors.live },
+    in_progress: { label: "LIVE",     color: colors.live }, // drawn as a solid pill
     completed:   { label: "DONE",     color: colors.success },
     scheduled:   { label: "UPCOMING", color: colors.mutedForeground },
   };
-  return map[status] ?? { label: status.toUpperCase(), color: colors.mutedForeground };
+  return map[status] ?? { label: status.replace(/_/g, " ").toUpperCase(), color: colors.mutedForeground };
 }
 
 // ─── Schedule moto card ───────────────────────────────────────────────────────
 
-function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colors: ReturnType<typeof useColors>; isEnduro?: boolean }) {
+function ScheduleMotoCard({
+  moto,
+  colors,
+  isEnduro,
+  raceStyle,
+  number,
+}: {
+  moto: ScheduleMoto;
+  colors: ReturnType<typeof useColors>;
+  isEnduro?: boolean;
+  raceStyle?: string | null;
+  /** Its number among races (or among practices), not the overall running order (QA APP-X05). */
+  number?: number;
+}) {
   const mine   = moto.isAnyFamilyMemberInMoto;
   const live   = moto.status === "in_progress";
   const isPrac = moto.type === "practice";
@@ -131,8 +163,13 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
   const badgeBg = live ? colors.live + "20" : mine ? colors.primary + "18" : colors.muted;
   const badgeFg = live ? colors.live   : mine ? colors.accentText        : colors.mutedForeground;
 
-  const myBestLap = isPrac && moto.practiceLaps
-    ? Math.min(...moto.practiceLaps.filter(l => (l.lapTimeMs ?? 0) > 0).map(l => l.lapTimeMs!)) || null
+  const eligiblePracticeLaps = isPrac
+    ? (moto.practiceLaps ?? []).filter(l =>
+        (raceStyle !== "motocross" || l.lapNumber > 1) && (l.lapTimeMs ?? 0) > 0
+      )
+    : [];
+  const myBestLap = eligiblePracticeLaps.length > 0
+    ? Math.min(...eligiblePracticeLaps.map(l => l.lapTimeMs!))
     : null;
   const myRank = moto.practiceLeaderboard?.find(e => e.isMe)?.rank ?? null;
 
@@ -140,7 +177,7 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
     <View style={{
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
       backgroundColor: colors.cardOverlay,
-      borderWidth: live ? 2 : (mine ? 2 : 2),
+      borderWidth: 2,
       ...(live ? { borderColor: colors.live } : mine ? { borderColor: colors.primary } : colors.glassEdge),
       padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
@@ -150,7 +187,7 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
           {isPrac ? "PRAC" : isEnduro ? "TEST" : "RACE"}
         </Text>
         <Text style={{ fontSize: 16, fontWeight: "800", color: badgeFg, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
-          #{moto.motoNumber}
+          #{number ?? moto.motoNumber}
         </Text>
       </View>
       <View style={{ flex: 1 }}>
@@ -172,14 +209,14 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
         )}
         {mine && isEnduro && (
           <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: live ? colors.live : colors.accentText, marginTop: 2 }}>
-            ★ Your test
+            Your test
           </Text>
         )}
         {isPrac && mine && (myBestLap != null || myRank != null) && (
           <View style={{ flexDirection: "row", gap: 10, marginTop: 3 }}>
             {myBestLap != null && (
               <Text style={{ fontSize: 12, fontFamily: "Roboto_500Medium", color: colors.mutedForeground }}>
-                Best: <Text style={{ color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{fmtLap(myBestLap)}</Text>
+                Best: <Text style={{ fontVariant: ["tabular-nums"], color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{fmtLap(myBestLap)}</Text>
               </Text>
             )}
             {myRank != null && (
@@ -190,12 +227,12 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
           </View>
         )}
         {moto.scheduledTime && moto.status === "scheduled" && (
-          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{moto.scheduledTime}</Text>
+          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{fmtStartTime(moto.scheduledTime)}</Text>
         )}
       </View>
-      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(chip.color, "22") }}>
-        <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: chip.color }}>
-          {live ? "🔴 " : ""}{chip.label}
+      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: live ? colors.live : colors.tint(chip.color, "22") }}>
+        <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: live ? colors.liveForeground : chip.color }}>
+          {chip.label}
         </Text>
       </View>
     </View>
@@ -213,6 +250,11 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
   const nextMyMoto = scheduled.find(m => m.isAnyFamilyMemberInMoto) ?? null;
   const racesAway  = nextMyMoto ? scheduled.findIndex(m => m.motoId === nextMyMoto.motoId) : -1;
   const inProgress = raceMotos.find(m => m.status === "in_progress") ?? null;
+  // Races numbered among races, practices among practices (QA APP-X05).
+  const numberOf = new Map<number, number>();
+  raceMotos.forEach((m, i) => numberOf.set(m.motoId, i + 1));
+  event.motos.filter(m => m.type === "practice").forEach((m, i) => numberOf.set(m.motoId, i + 1));
+  const num = (m: ScheduleMoto) => numberOf.get(m.motoId) ?? m.motoNumber;
 
   // Enduro: per-class start times for registered classes that have a configured time
   const enduroStartTimes = isEnduro
@@ -233,7 +275,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
           <Text style={{ fontSize: 16, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{event.eventName}</Text>
           <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
-            {[event.eventLocation, event.eventState].filter(Boolean).join(", ")}
+            {placeLabel(event.eventLocation, event.eventState)}
             {event.eventDate ? `  ·  ${fmtDate(event.eventDate)}` : ""}
           </Text>
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
@@ -254,7 +296,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.live, "18"), borderTopWidth: 2, borderTopColor: colors.outline }}>
             <Feather name="radio" size={13} color={colors.live} />
             <Text style={{ fontSize: 12, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", flex: 1 }}>
-              NOW: Race #{inProgress.motoNumber} · {inProgress.name}
+              NOW: Race #{num(inProgress)} · {inProgress.name}
             </Text>
           </View>
         )}
@@ -263,7 +305,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
             <Feather name="alert-circle" size={13} color={colors.accentText} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
-                {racesAway === 0 ? `YOU'RE ON DECK — Race #${nextMyMoto.motoNumber}` : `UP NEXT — Race #${nextMyMoto.motoNumber}`}
+                {racesAway === 0 ? `YOU'RE ON DECK — Race #${num(nextMyMoto)}` : `UP NEXT — Race #${num(nextMyMoto)}`}
                 {nextMyMoto.familyGates.length > 0 ? `  ·  Gate #${nextMyMoto.familyGates.map(g => g.gate).join(", #")}` : ""}
               </Text>
               {racesAway > 0 && (
@@ -283,7 +325,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
               </Text>
             </View>
             {enduroStartTimes.map(cs => (
-              <View key={cs.raceClass} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 2 }}>
+              <View key={`${cs.riderName}-${cs.raceClass}`} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 2 }}>
                 <Text style={{ fontSize: 12, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{cs.raceClass}</Text>
                 <Text style={{ fontSize: 13, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{fmtStartTime(cs.startTime)}</Text>
               </View>
@@ -308,7 +350,16 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </Text>
         </View>
       ) : (
-        event.motos.map(moto => <ScheduleMotoCard key={moto.motoId} moto={moto} colors={colors} isEnduro={isEnduro} />)
+        event.motos.map(moto => (
+          <ScheduleMotoCard
+            key={moto.motoId}
+            moto={moto}
+            colors={colors}
+            isEnduro={isEnduro}
+            raceStyle={event.raceStyle}
+            number={num(moto)}
+          />
+        ))
       )}
     </>
   );
@@ -319,44 +370,15 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
 function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; colors: ReturnType<typeof useColors>; isRegistered?: boolean }) {
   const router = useRouter();
   return (
-    <Pressable accessibilityRole="button"
+    <EventCard
+      title={event.name}
+      dateIso={event.date}
+      place={placeLabel(event.location, event.state) || null}
+      club={event.clubName}
+      status={takesEntries(event) ? "open" : null}
+      registered={isRegistered}
       onPress={() => router.push(`/event/${event.eventId}` as any)}
-      style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        borderWidth: isRegistered ? 2 : 2,
-        ...(isRegistered ? { borderColor: colors.primary } : colors.glassEdge),
-        backgroundColor: colors.cardOverlay, padding: 14, opacity: pressed ? 0.78 : 1,
-      })}
-    ><GlassBlur />
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-        <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{event.name}</Text>
-        {isRegistered && (
-          <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(colors.primary, "20") }}>
-            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", letterSpacing: 0.3 }}>REGISTERED</Text>
-          </View>
-        )}
-      </View>
-      <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
-        {fmtDate(event.date)} · {[event.location, event.state].filter(Boolean).join(", ")}
-      </Text>
-      {event.clubName ? (
-        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
-      ) : null}
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success }} />
-        <Text style={{ fontSize: 12, color: colors.success, fontFamily: "Roboto_700Bold" }}>Registration Open</Text>
-      </View>
-    </Pressable>
-  );
-}
-
-function EmptyState({ icon, title, text, colors }: { icon: string; title: string; text: string; colors: ReturnType<typeof useColors> }) {
-  return (
-    <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 10, marginTop: 32 }}>
-      <Feather name={icon as any} size={40} color={colors.onGroundMuted} />
-      <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>{title}</Text>
-      <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>{text}</Text>
-    </View>
+    />
   );
 }
 
@@ -364,60 +386,59 @@ function EmptyState({ icon, title, text, colors }: { icon: string; title: string
 
 function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: ReturnType<typeof useColors>; onPress: () => void }) {
   return (
-    <Pressable accessibilityRole="button"
+    <ResultCard
+      position={event.bestPosition}
+      kicker={event.riderName}
+      title={event.eventName}
+      dateIso={event.eventDate}
+      raceClass={event.raceClass}
+      place={event.eventLocation ?? event.eventState}
+      points={event.totalPoints}
       onPress={onPress}
-      style={({ pressed }) => ({
-        marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        borderWidth: 2, ...colors.glassEdge,
-        backgroundColor: colors.cardOverlay, overflow: "hidden", opacity: pressed ? 0.75 : 1,
-      })}
-    ><GlassBlur />
-      <View style={{ padding: 14, borderBottomWidth: 2, borderBottomColor: colors.outline, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
-        <View style={{ flex: 1, gap: 2 }}>
-          {event.riderName ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 }}>
-              <Feather name="user" size={10} color={colors.accentText} />
-              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{event.riderName}</Text>
+      footer={
+        <>
+          {event.motos.map(moto => (
+            <View key={moto.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 2, borderTopColor: colors.outline }}>
+              <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{moto.motoName}</Text>
+              {moto.totalTime && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{moto.totalTime}</Text>}
+              {moto.points != null && moto.points > 0 && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{moto.points}pts</Text>}
+              <PositionBadge position={moto.position} dnf={moto.dnf} dns={moto.dns} size="sm" />
             </View>
-          ) : null}
-          <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{event.eventName}</Text>
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
-            {fmtDate(event.eventDate)} · {event.eventLocation ?? event.eventState} · {event.raceClass}
-          </Text>
-        </View>
-        <View style={{ alignItems: "flex-end", gap: 4 }}>
-          {event.bestPosition != null && (
-            <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.primary }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>P{event.bestPosition}</Text>
-            </View>
-          )}
-          {event.totalPoints > 0 && (
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{event.totalPoints} pts</Text>
-          )}
-        </View>
-      </View>
-      {event.motos.map(moto => (
-        <View key={moto.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-          <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{moto.motoName}</Text>
-          {moto.totalTime && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{moto.totalTime}</Text>}
-          {moto.points != null && moto.points > 0 && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{moto.points}pts</Text>}
-          {moto.dnf || moto.dns ? (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.muted }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{moto.dnf ? "DNF" : "DNS"}</Text>
-            </View>
-          ) : moto.position != null ? (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.primary }}>
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>P{moto.position}</Text>
-            </View>
-          ) : null}
-        </View>
-      ))}
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "40") }}>
-        <Feather name="clock" size={11} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Tap for lap times</Text>
-        <Feather name="chevron-right" size={11} color={colors.mutedForeground} />
-      </View>
-    </Pressable>
+          ))}
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 4, paddingHorizontal: 16, paddingVertical: 9, borderTopWidth: 2, borderTopColor: colors.outline }}>
+            <Feather name="clock" size={11} color={colors.accentText} />
+            <Text style={{ fontSize: 11, color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Lap times</Text>
+            <Feather name="chevron-right" size={12} color={colors.mutedForeground} />
+          </View>
+        </>
+      }
+    />
+  );
+}
+
+// ─── Stat box (header) ────────────────────────────────────────────────────────
+
+function StatBox({ value, label, onPress }: { value: string | number; label: string; onPress: () => void }) {
+  const colors = useColors();
+  return (
+    <PressableScale
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}: ${value}`}
+      scaleTo={0.95}
+      style={{
+        flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
+        alignItems: "center", borderWidth: 2, borderColor: colors.outline,
+      }}
+    >
+      <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }} numberOfLines={1} adjustsFontSizeToFit>
+        {value}
+      </Text>
+      <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }} numberOfLines={1}>
+        {label}
+      </Text>
+      <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
+    </PressableScale>
   );
 }
 
@@ -426,18 +447,34 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
 export default function MyRacesScreen() {
   const colors  = useColors();
   const insets  = useSafeAreaInsets();
+  const bottomSpace = useBottomSpace();
   const router  = useRouter();
   const { isAuthenticated, isLoading: authLoading, activeProfiles, riderFetch } = useRiderAuth();
 
   const [activeFilter, setActiveFilter]     = useState<FilterTab>("today");
+  // Other screens deep-link a tab, e.g. Home's "Find a race" opens Near Me
+  const { filter: filterParam } = useLocalSearchParams<{ filter?: string }>();
+  useEffect(() => {
+    if (filterParam === "today" || filterParam === "upcoming" || filterParam === "near_me" || filterParam === "season" || filterParam === "history") {
+      setActiveFilter(filterParam);
+      // Used once: clear it so the same link works again after the rider picks another tab.
+      router.setParams({ filter: undefined } as never);
+    }
+  }, [filterParam]);
   const [schedule, setSchedule]             = useState<{ familyRiderIds: number[]; events: ScheduleEvent[] } | null>(null);
   const [publicEvents, setPublicEvents]     = useState<PublicEvent[]>([]);
   const [history, setHistory]               = useState<EventHistory[]>([]);
-  const [loading, setLoading]               = useState(false);
+  // A rider to load for: the first frame is the skeleton, never "No racing today".
+  const [loading, setLoading]               = useState(() => activeProfiles.length > 0);
   const [refreshing, setRefreshing]         = useState(false);
   const [error, setError]                   = useState<string | null>(null);
   const [nearMeState, setNearMeState]       = useState<string | null>(null);
+  const [showAllOpen, setShowAllOpen]       = useState(false);
+  const [raceStyles, setRaceStyles]         = useRaceStyleFilter();
   const [locationLoading, setLocationLoading] = useState(false);
+  // Location permission was refused: say so, with a way to turn it back on (QA APP-RACES-02).
+  const [locDenied, setLocDenied] = useState<null | { canAskAgain: boolean }>(null);
+  const [locRetry, setLocRetry] = useState(0);
 
   // View stack for stat-box drill-down
   const [viewStack, setViewStack] = useState<ViewState[]>([]);
@@ -445,6 +482,7 @@ export default function MyRacesScreen() {
 
   const pushView = useCallback((v: ViewState) => setViewStack(prev => [...prev, v]), []);
   const popView  = useCallback(() => setViewStack(prev => prev.slice(0, -1)), []);
+  useAndroidBack(viewStack.length > 0, popView);
 
   const primaryProfile = activeProfiles[0] ?? null;
   const isMultiProfile = activeProfiles.length > 1;
@@ -461,17 +499,37 @@ export default function MyRacesScreen() {
   // Stable key for the set of active profiles — drives data reload
   const activeProfileKey = activeProfiles.map(p => p.id).join(",");
 
+  // The series the rider ranks highest in (points and place on the tiles).
+  // A rider can race several events and series, so one grand total means little.
+  const [bestSeries, setBestSeries] = useState<RiderSeriesEntry | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    if (!isAuthenticated || !activeProfileKey) { setBestSeries(null); return; }
+    const ids = activeProfileKey.split(",").map(Number);
+    riderFetch("/api/rider/series")
+      .then(r => (r.ok ? r.json() : []))
+      .then((d: RiderSeriesEntry[]) => { if (!cancelled) setBestSeries(bestSeriesEntry(Array.isArray(d) ? d : [], ids)); })
+      .catch(() => { if (!cancelled) setBestSeries(null); });
+    return () => { cancelled = true; };
+  }, [riderFetch, isAuthenticated, activeProfileKey, history.length]);
+
   // Lightweight schedule-only refresh — used for background polling during race day
+  // Only the newest request may fill the screen (switching riders, polling).
+  const loadSeq = useRef(0);
   const loadScheduleOnly = useCallback(async () => {
     if (!primaryProfile) return;
+    const seq = loadSeq.current;
     try {
       const res = await riderFetch(`/api/rider/profiles/${primaryProfile.id}/schedule`);
-      if (res.ok) setSchedule(await res.json());
+      if (!res.ok) return;
+      const sched = await res.json();
+      if (seq === loadSeq.current) setSchedule(sched);
     } catch { /* silently ignore polling errors */ }
   }, [activeProfileKey, riderFetch]);
 
   const loadAll = useCallback(async () => {
     if (!primaryProfile) return;
+    const seq = ++loadSeq.current;
     setError(null);
     setLoading(true);
     try {
@@ -483,9 +541,14 @@ export default function MyRacesScreen() {
         ...activeProfiles.map(p => riderFetch(`/api/rider/profiles/${p.id}/history`)),
       ];
       const [schedRes, pubRes, ...histResponses] = await Promise.all(requests);
+      if (seq !== loadSeq.current) return;
 
-      if (schedRes.ok) setSchedule(await schedRes.json());
-      if (pubRes.ok) setPublicEvents(await pubRes.json());
+      const sched = schedRes.ok ? await schedRes.json() : null;
+      const pub = pubRes.ok ? await pubRes.json() : null;
+      if (seq !== loadSeq.current) return;
+      if (sched) setSchedule(sched);
+      if (pub) setPublicEvents(pub);
+      else if (!sched) setError("Check your connection, then try again.");
 
       const allHistory: EventHistory[] = [];
       for (let i = 0; i < histResponses.length; i++) {
@@ -497,50 +560,76 @@ export default function MyRacesScreen() {
           allHistory.push(isMultiProfile ? { ...event, riderName } : event);
         }
       }
-      // Sort newest first
-      allHistory.sort((a, b) => new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime());
-      setHistory(allHistory);
+      if (seq !== loadSeq.current) return;
+      // A failed answer keeps what's already on screen instead of showing "no races".
+      if (histResponses.every(r => r.ok)) {
+        // Sort newest first
+        allHistory.sort((a, b) => new Date(b.eventDate).getTime() - new Date(a.eventDate).getTime());
+        setHistory(allHistory);
+      }
+      if (!schedRes.ok || !histResponses.every(r => r.ok)) {
+        setError("Couldn't load your racing data. Pull to refresh.");
+      }
     } catch {
-      setError("Couldn't load your racing data. Pull to refresh.");
+      if (seq === loadSeq.current) setError("Couldn't load your racing data. Pull to refresh.");
     } finally {
-      setLoading(false);
+      if (seq === loadSeq.current) setLoading(false);
     }
   }, [activeProfileKey, riderFetch]);
 
+  // Another rider (or another account) was picked: drop what the last one showed.
   useEffect(() => {
+    loadSeq.current++;
+    setSchedule(null);
+    setHistory([]);
+    setError(null);
+    setViewStack([]);
     if (isAuthenticated && primaryProfile) void loadAll();
   }, [isAuthenticated, activeProfileKey]);
 
+  // Coming back to this tab refreshes it, so an event that finished or closed
+  // meanwhile isn't still listed as open (QA APP-X03). The first focus is the load above.
+  const focusedOnce = useRef(false);
+  useFocusEffect(useCallback(() => {
+    if (!focusedOnce.current) { focusedOnce.current = true; return; }
+    if (isAuthenticated && primaryProfile) void loadAll();
+  }, [loadAll, isAuthenticated, primaryProfile]));
+
   // Poll schedule every 15 s while there are live race-day events
   const hasLiveRaceDay = (schedule?.events ?? []).some(e => e.status === "race_day");
-  useEffect(() => {
-    if (!hasLiveRaceDay || !primaryProfile) return;
-    const timer = setInterval(() => { void loadScheduleOnly(); }, 15_000);
-    return () => clearInterval(timer);
-  }, [hasLiveRaceDay, loadScheduleOnly]);
+  useVisibleInterval(loadScheduleOnly, 15_000, hasLiveRaceDay && !!primaryProfile);
 
   useEffect(() => {
     if (activeFilter !== "near_me" || nearMeState) return;
     (async () => {
       setLocationLoading(true);
       try {
-        const { status } = await Location.requestForegroundPermissionsAsync();
-        if (status !== "granted") { setLocationLoading(false); return; }
-        const loc = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        const [geo] = await Location.reverseGeocodeAsync({ latitude: loc.coords.latitude, longitude: loc.coords.longitude });
-        if (geo?.region) setNearMeState(geo.region);
-      } catch { /* silently fail */ }
+        const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+        if (status !== "granted") { setLocDenied({ canAskAgain }); setLocationLoading(false); return; }
+        setLocDenied(null);
+        // A GPS fix can take forever indoors; fall back to every open race instead of spinning.
+        const withTimeout = <T,>(p: Promise<T>, ms: number) =>
+          Promise.race([p, new Promise<null>(resolve => setTimeout(() => resolve(null), ms))]);
+        const loc = (await Location.getLastKnownPositionAsync({ maxAge: 30 * 60_000 }))
+          ?? (await withTimeout(Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced }), 10_000));
+        if (!loc) return;
+        const places = await withTimeout(
+          Location.reverseGeocodeAsync({ latitude: loc.coords.latitude, longitude: loc.coords.longitude }), 8_000);
+        const code = toStateCode(places?.[0]?.region);
+        if (code) setNearMeState(code);
+      } catch { /* fall back to all open races */ }
       finally { setLocationLoading(false); }
     })();
-  }, [activeFilter]);
+  }, [activeFilter, locRetry]);
 
   const onRefresh = useCallback(async () => {
+    haptics.selection();
     setRefreshing(true);
     await loadAll();
     setRefreshing(false);
   }, [loadAll]);
 
-  const todayStr = new Date().toISOString().substring(0, 10);
+  const todayStr = localDateString();
   const raceDay  = schedule?.events.filter(e => {
     if (e.status !== "race_day") return false;
     const dateStr = e.eventDate ? String(e.eventDate).substring(0, 10) : "";
@@ -548,21 +637,41 @@ export default function MyRacesScreen() {
     return endStr >= todayStr;
   }) ?? [];
   const registeredEventIds = new Set(schedule?.events.map(e => e.eventId) ?? []);
-  const allOpenEvents = publicEvents.filter(e => e.status === "registration_open");
-  const upcoming = allOpenEvents.filter(e => {
-    if (!registeredEventIds.has(e.eventId)) return false;
-    const dateStr = e.date ? String(e.date).substring(0, 10) : "";
-    const endStr  = e.endDate ? String(e.endDate).substring(0, 10) : dateStr;
-    return endStr >= todayStr;
-  });
-  const nearMeEvents = nearMeState ? allOpenEvents.filter(e => e.state === nearMeState) : allOpenEvents;
+  const allOpenEvents = publicEvents.filter(takesEntries);
+  // Races the rider is entered in that haven't happened yet, whether or not
+  // registration is still open (it usually closes days before the race).
+  const raceDayIds = new Set(raceDay.map(e => e.eventId));
+  const publicById = new Map(publicEvents.map(e => [e.eventId, e]));
+  const upcoming: PublicEvent[] = (schedule?.events ?? [])
+    .filter(e => {
+      if (raceDayIds.has(e.eventId) || e.status === "completed" || e.status === "draft") return false;
+      const dateStr = e.eventDate ? String(e.eventDate).substring(0, 10) : "";
+      const endStr  = e.eventEndDate ? String(e.eventEndDate).substring(0, 10) : dateStr;
+      return !!dateStr && endStr >= todayStr;
+    })
+    .map(e => publicById.get(e.eventId) ?? {
+      eventId: e.eventId,
+      name: e.eventName,
+      state: e.eventState ?? "",
+      date: e.eventDate ?? "",
+      endDate: e.eventEndDate ?? null,
+      location: e.eventLocation,
+      trackName: null,
+      status: e.status,
+      clubName: "",
+    })
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  const nearMeEvents = nearMeState && !showAllOpen ? allOpenEvents.filter(e => toStateCode(e.state) === nearMeState) : allOpenEvents;
+  // The list holds every open race (the server doesn't page it), so this filters all of them.
+  const stylesShown = canFilterByStyle(allOpenEvents) ? raceStyles : [];
+  const nearMeMatches = filterByStyle(nearMeEvents, stylesShown);
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
     header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 6, marginTop: 12, marginHorizontal: -10 },
     filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline },
-    footer:    { height: insets.bottom + 86 },
+    footer:    { height: bottomSpace },
   });
 
   if (authLoading) {
@@ -577,23 +686,15 @@ export default function MyRacesScreen() {
         <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
           Sign in to see your race schedule, practice laps, and results.
         </Text>
-        <Pressable accessibilityRole="button" style={{ marginTop: 12, backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
+        <PressableScale style={{ marginTop: 12, backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
           <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Sign In</Text>
-        </Pressable>
+        </PressableScale>
       </View>
     );
   }
 
   if (!primaryProfile) {
-    return (
-      <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 }]}>
-        <Feather name="user-x" size={40} color={colors.onGroundMuted} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No rider profile linked</Text>
-        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
-          Register for an event using this email address to link your rider profile.
-        </Text>
-      </View>
-    );
+    return <NoProfileLinked />;
   }
 
   // ── Stat box tap handlers ──────────────────────────────────────────────────
@@ -684,6 +785,7 @@ export default function MyRacesScreen() {
             riderPosition={currentView.riderPosition}
             riderPoints={currentView.riderPoints}
             riderIds={currentView.riderIds}
+            entry={currentView.entry}
             onBack={popView}
             colors={colors}
             insets={insets}
@@ -697,18 +799,25 @@ export default function MyRacesScreen() {
   // ── Main screen ─────────────────────────────────────────────────────────────
 
   function renderContent() {
-    if (loading && !refreshing) {
-      return <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.onGround} /></View>;
+    // First load only: a reload with races already on screen keeps them (no skeleton flash).
+    if (loading && !refreshing && schedule === null) {
+      return <CardListSkeleton kind="event" count={4} style={{ paddingTop: 16 }} />;
     }
     if (error) {
-      return <EmptyState icon="alert-circle" title="Couldn't load data" text={error} colors={colors} />;
+      return <EmptyState icon="alert-circle" title="Couldn't load your races" message={error} primary={{ label: "Try again", icon: "refresh-cw", onPress: onRefresh }} />;
     }
     switch (activeFilter) {
       case "today":
         return raceDay.length > 0 ? (
           <><View style={{ height: 12 }} />{raceDay.map(e => <RaceDaySection key={e.eventId} event={e} colors={colors} />)}</>
         ) : (
-          <EmptyState icon="zap" title="No events today" text="You have no races scheduled for today. Check Upcoming for what's next." colors={colors} />
+          <EmptyState
+            icon="zap"
+            title="No racing today"
+            message="Nothing on the gate today. See what's coming up, or find your next race."
+            primary={{ label: "Find a race", onPress: () => setActiveFilter("near_me") }}
+            secondary={{ label: "See upcoming", onPress: () => setActiveFilter("upcoming") }}
+          />
         );
 
       case "upcoming":
@@ -721,7 +830,12 @@ export default function MyRacesScreen() {
             {upcoming.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
           </>
         ) : (
-          <EmptyState icon="calendar" title="Nothing upcoming" text="You're not registered for any upcoming events. Check Near Me to find races to enter." colors={colors} />
+          <EmptyState
+            icon="calendar"
+            title="Calendar's wide open"
+            message="You're not entered in any upcoming races. Find one near you and get registered."
+            primary={{ label: "Find a race near me", icon: "map-pin", onPress: () => setActiveFilter("near_me") }}
+          />
         );
 
       case "near_me":
@@ -736,17 +850,80 @@ export default function MyRacesScreen() {
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginTop: 20, marginBottom: 8 }}>
               <Feather name="map-pin" size={13} color={colors.onGroundAccent} />
               <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
-                {nearMeState ? `Open in ${nearMeState}` : "Open Near You"}
+                {!showAllOpen && nearMeState ? `Open in ${nearMeState}` : "All open races"}
               </Text>
             </View>
-            {nearMeEvents.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
+            {locDenied && !nearMeState ? (
+              <Pressable
+                accessibilityRole="button"
+                onPress={async () => {
+                  if (locDenied.canAskAgain) {
+                    const { status, canAskAgain } = await Location.requestForegroundPermissionsAsync();
+                    if (status === "granted") { setLocDenied(null); setLocRetry(n => n + 1); }
+                    else setLocDenied({ canAskAgain });
+                  } else {
+                    void Linking.openSettings();
+                  }
+                }}
+                style={({ pressed }) => ({ marginHorizontal: 16, marginBottom: 10, padding: 12, borderRadius: 10, backgroundColor: colors.control, opacity: pressed ? 0.8 : 1 })}
+              >
+                <Text style={{ fontSize: 13, color: colors.onControlMuted, fontFamily: "Roboto_400Regular" }}>
+                  Location is off, so this is every open race.{" "}
+                  <Text style={{ color: colors.onControl, fontFamily: "Roboto_700Bold" }}>{locDenied.canAskAgain ? "Use my location" : "Turn on in Settings"}</Text>
+                </Text>
+              </Pressable>
+            ) : null}
+            {canFilterByStyle(allOpenEvents) && <RaceStyleFilter picked={raceStyles} onChange={setRaceStyles} />}
+            {nearMeMatches.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
+            {nearMeMatches.length === 0 && (
+              <EmptyState
+                variant="card"
+                icon="filter"
+                title={`No ${stylesLabel(stylesShown)} races open${!showAllOpen && nearMeState ? ` in ${nearMeState}` : ""}`}
+                message="Other races are open for registration. Clear the filter to see them."
+                primary={{ label: "Clear filter", icon: "x", onPress: () => setRaceStyles([]) }}
+                secondary={nearMeEvents.length < allOpenEvents.length && filterByStyle(allOpenEvents, stylesShown).length > 0
+                  ? { label: `Show ${stylesLabel(stylesShown)} races in every state`, onPress: () => setShowAllOpen(true) }
+                  : undefined}
+              />
+            )}
           </>
         ) : (
           <EmptyState
             icon="map-pin"
-            title={nearMeState ? `No open events in ${nearMeState}` : "No events near you"}
-            text="There are no events open for registration in your area right now."
-            colors={colors}
+            title={nearMeState ? `No open races in ${nearMeState}` : "No open races right now"}
+            message="Nothing's open for registration around you right now. Browse every race, or check back soon."
+            primary={allOpenEvents.length > 0
+              ? { label: "Show all open races", icon: "flag", onPress: () => setShowAllOpen(true) }
+              : { label: "Browse results", icon: "flag", onPress: () => router.push("/(tabs)/results" as any) }}
+            secondary={{ label: "Refresh", onPress: onRefresh }}
+          />
+        );
+
+      case "season":
+        return history.length > 0 ? (
+          <SeasonView
+            history={history}
+            profiles={activeProfiles}
+            riderFetch={riderFetch}
+            onOpenEvent={ev => pushView({ type: "event_detail", event: ev })}
+            onOpenSeries={(s, riderId) => pushView({
+              type: "series_standings",
+              seriesId: s.seriesId,
+              seriesName: s.seriesName,
+              riderClass: s.raceClass,
+              riderPosition: s.position,
+              riderPoints: s.totalPoints,
+              riderIds: [riderId],
+              entry: s,
+            })}
+          />
+        ) : (
+          <EmptyState
+            icon="trending-up"
+            title="Your season starts at the gate"
+            message="Race once and your finishes, points and pace trends show up here."
+            primary={{ label: "Find a race", onPress: () => setActiveFilter("near_me") }}
           />
         );
 
@@ -759,7 +936,7 @@ export default function MyRacesScreen() {
             </View>
             {history.map(e => (
               <HistoryCard
-                key={`${e.eventId}-${e.raceClass}`}
+                key={`${e.eventId}-${e.raceClass}-${e.riderName ?? ""}`}
                 event={e}
                 colors={colors}
                 onPress={() => pushView({ type: "event_detail", event: e })}
@@ -767,15 +944,20 @@ export default function MyRacesScreen() {
             ))}
           </>
         ) : (
-          <EmptyState icon="award" title="No race history" text="Your past race results will appear here once events are completed." colors={colors} />
+          <EmptyState
+            icon="award"
+            title="Your story starts here"
+            message="Results from every race you run land here: finishes, laps and points."
+            primary={{ label: "Find a race", onPress: () => setActiveFilter("near_me") }}
+          />
         );
     }
   }
 
   return (
     <View style={styles.container}>
-      <DirtBackground />
       {/* Header */}
+      <DirtBackground />
       <View style={styles.header}>
         <BrandBar />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
@@ -788,59 +970,18 @@ export default function MyRacesScreen() {
 
         {/* Tappable stat boxes */}
         <View style={styles.statsRow}>
-          {/* Events */}
-          <Pressable accessibilityRole="button"
-            onPress={handleTapEvents}
-            style={({ pressed }) => ({
-              flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
-              alignItems: "center", opacity: pressed ? 0.7 : 1,
-              borderWidth: 2, borderColor: colors.outline,
-            })}
-          >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
-              {combinedEventsRaced}
-            </Text>
-            <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
-              Events
-            </Text>
-            <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
-          </Pressable>
-
-          {/* Points */}
-          <Pressable accessibilityRole="button"
-            onPress={handleTapPoints}
-            style={({ pressed }) => ({
-              flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
-              alignItems: "center", opacity: pressed ? 0.7 : 1,
-              borderWidth: 2, borderColor: colors.outline,
-            })}
-          >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
-              {combinedTotalPoints}
-            </Text>
-            <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
-              Points
-            </Text>
-            <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
-          </Pressable>
-
-          {/* Best Finish */}
-          <Pressable accessibilityRole="button"
-            onPress={handleTapBestFinish}
-            style={({ pressed }) => ({
-              flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
-              alignItems: "center", opacity: pressed ? 0.7 : 1,
-              borderWidth: 2, borderColor: colors.outline,
-            })}
-          >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
-              {combinedBestPosition != null ? `P${combinedBestPosition}` : "—"}
-            </Text>
-            <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
-              Best Finish
-            </Text>
-            <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
-          </Pressable>
+          <StatBox value={combinedEventsRaced} label="Events" onPress={handleTapEvents} />
+          {bestSeries ? (
+            <>
+              <StatBox value={bestSeries.totalPoints} label={bestSeries.lowerIsBetter ? "Series Score" : "Series Pts"} onPress={handleTapPoints} />
+              <StatBox value={`P${bestSeries.position}`} label="In Series" onPress={handleTapPoints} />
+            </>
+          ) : (
+            <>
+              <StatBox value={combinedTotalPoints} label="Points" onPress={handleTapPoints} />
+              <StatBox value={combinedBestPosition != null ? `P${combinedBestPosition}` : "—"} label="Best Finish" onPress={handleTapBestFinish} />
+            </>
+          )}
         </View>
       </View>
 
@@ -849,16 +990,18 @@ export default function MyRacesScreen() {
         {FILTER_TABS.map(tab => {
           const active = activeFilter === tab.key;
           return (
-            <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
+            <PressableScale
               key={tab.key}
               style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.control, borderColor: active ? colors.primary : colors.outline }}
-              onPress={() => setActiveFilter(tab.key)}
+              onPress={() => { if (tab.key !== activeFilter) haptics.light(); setActiveFilter(tab.key); }}
+              accessibilityRole="tab"
+              accessibilityState={{ selected: active }}
             >
               <Feather name={tab.icon as any} size={11} color={active ? "#fff" : colors.onControlMuted} />
               <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: active ? "#fff" : colors.onControlMuted, lineHeight: 14, marginTop: 2, textAlign: "center" }}>
                 {tab.label}
               </Text>
-            </Pressable>
+            </PressableScale>
           );
         })}
       </View>

@@ -10,10 +10,12 @@ import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle, CardFooter } from "@/components/ui/card";
+import { Card, CardContent, CardDescription, CardHeader, CardFooter } from "@/components/ui/card";
 import { ShieldAlert, KeyRound, Eye, EyeOff, RefreshCw } from "lucide-react";
 import rmLogo from "@assets/rm-logo.png";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { isNetworkError, NETWORK_ERROR_MESSAGE, serverErrorMessage } from "@/lib/friendlyErrors";
+import { DESKTOP_CLOUD_URL } from "@/lib/desktopCloudUrl";
 
 const isDesktop = typeof (window as any).electronAPI !== "undefined";
 
@@ -38,8 +40,12 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
 
+  // After signing in, go back to the page the organizer was headed to (e.g. a
+  // link in an email), but only a page on this site.
   useEffect(() => {
-    if (isAuthenticated) setLocation("/dashboard");
+    if (!isAuthenticated) return;
+    const next = new URLSearchParams(window.location.search).get("next");
+    setLocation(next && next.startsWith("/") && !next.startsWith("//") && !next.startsWith("/login") ? next : "/dashboard");
   }, [isAuthenticated, setLocation]);
 
   const savedEmail = typeof localStorage !== "undefined" ? (localStorage.getItem("rmmx_saved_email") ?? "") : "";
@@ -74,13 +80,13 @@ export default function Login() {
               hasSyncUrl = !!state?.cloudUrl;
             } catch { /* ignore */ }
 
-            if (!hasSyncUrl && VITE_CLOUD_URL) {
+            if (!hasSyncUrl) {
               // Sync engine not running — credentials were never saved or were
               // cleared (e.g. fresh install, app update).  Auto-configure it now
               // using the credentials the user just proved are valid locally.
               setCloudSyncing(true);
               try {
-                await api?.auth?.cloudLogin(data.email, data.password, VITE_CLOUD_URL);
+                await api?.auth?.cloudLogin(data.email, data.password, DESKTOP_CLOUD_URL);
               } catch { /* non-fatal */ }
               setCloudSyncing(false);
             } else if (hasSyncUrl) {
@@ -118,19 +124,21 @@ export default function Login() {
 
           // Build a human-readable error string
           let apiError: string;
-          if (status !== undefined && status >= 500) {
-            apiError = "The server is temporarily unavailable. Please try again in a moment.";
+          if (status === undefined && isNetworkError(error)) {
+            apiError = NETWORK_ERROR_MESSAGE;
+          } else if (status !== undefined && status >= 500) {
+            apiError = serverErrorMessage(status);
           } else if (serverMsg) {
             apiError = serverMsg;
           } else {
-            apiError = error?.message || "Incorrect email or password. Please try again.";
+            apiError = error?.message || `Sign-in failed${status ? ` (error ${status})` : ""}. Please try again.`;
           }
 
           // On desktop: if the local user doesn't exist yet (first install) or has
           // no password hash (account not activated locally), automatically try to
           // log in to the cloud and pull all data down, then retry locally.
           if (isDesktop) {
-            const fallbackUrl = data.cloudUrl?.trim() || VITE_CLOUD_URL || (window as any).electronAPI?.getCloudUrl?.() || "";
+            const fallbackUrl = data.cloudUrl?.trim() || VITE_CLOUD_URL || (window as any).electronAPI?.getCloudUrl?.() || DESKTOP_CLOUD_URL;
             setCloudSyncing(true);
             setAuthError(null);
             try {
@@ -143,6 +151,8 @@ export default function Login() {
               if (result.ok) {
                 // Cloud sync succeeded — warn if data pull had issues but still try local login.
                 if (result.syncWarning) {
+                  // Technical detail stays in the console; the banner says it in plain words.
+                  console.warn("[login] cloud sync warning:", result.syncWarning);
                   setSyncWarning(result.syncWarning);
                 }
                 // Retry local login with freshly synced data.
@@ -156,18 +166,21 @@ export default function Login() {
                       await queryClient.refetchQueries({ queryKey: getGetMeQueryKey() });
                     },
                     onError: (retryErr: any) => {
+                      const retryMsg = retryErr?.data?.error;
                       setAuthError(
-                        retryErr?.message ||
-                          "Sync succeeded but local login still failed. Please try again.",
+                        typeof retryMsg === "string" && /\s/.test(retryMsg) && retryMsg !== "CLUB_INACTIVE"
+                          ? retryMsg
+                          : "Your account downloaded, but signing in on this computer didn't finish. Try signing in again.",
                       );
                     },
                   },
                 );
               } else {
-                setAuthError(result.error ?? "Cloud sync failed. Check your credentials.");
+                setAuthError(result.error ?? "Sign-in didn't work. Check your email and password and try again.");
               }
             } catch (e: any) {
-              setAuthError(e?.message || "Cloud sync failed. Check your connection.");
+              console.warn("[login] cloud sign-in failed:", e);
+              setAuthError("Sign-in didn't finish. Check your internet connection and try again.");
             } finally {
               setCloudSyncing(false);
             }
@@ -194,10 +207,10 @@ export default function Login() {
       <Card className="w-full max-w-md shadow-2xl border-sidebar-border/20">
         <div className="bg-sidebar p-8 text-center border-b border-sidebar-border relative overflow-hidden">
           <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI4IiBoZWlnaHQ9IjgiPgo8cmVjdCB3aWR0aD0iOCIgaGVpZ2h0PSI4IiBmaWxsPSIjMWExYTFhIj48L3JlY3Q+CjxwYXRoIGQ9Ik0wIDBMOCA4Wk04IDBMMCA4WiIgc3Ryb2tlPSIjMjI0IiBzdHJva2Utd2lkdGg9IjEiPjwvcGF0aD4KPC9zdmc+')] opacity-20"></div>
-          <img src={rmLogo} alt="RM Tracker" className="w-16 h-16 mx-auto mb-4 relative z-10 drop-shadow-lg" />
-          <CardTitle className="text-3xl font-heading font-bold uppercase tracking-tight text-sidebar-foreground relative z-10">
+          <img src={rmLogo} alt="RM Roost" className="w-16 h-16 mx-auto mb-4 relative z-10 drop-shadow-lg" />
+          <h1 className="text-3xl font-heading font-bold uppercase tracking-tight text-sidebar-foreground relative z-10">
             Organizer Portal
-          </CardTitle>
+          </h1>
           <CardDescription className="text-sidebar-foreground/70 mt-2 relative z-10 text-base">
             Secure login for club officials and track staff
           </CardDescription>
@@ -217,9 +230,11 @@ export default function Login() {
             <div className="mb-6 rounded-md border border-yellow-400 bg-yellow-400/10 px-4 py-3 flex items-start gap-3">
               <ShieldAlert size={16} className="text-yellow-400 shrink-0 mt-0.5" />
               <div className="text-sm text-yellow-300">
-                <p className="font-semibold mb-1">Cloud sync warning — some data may be missing</p>
-                <p className="text-xs opacity-90 font-mono break-all">{syncWarning}</p>
-                <p className="text-xs opacity-70 mt-1">Check the cloud URL in Sync Settings and retry login.</p>
+                <p className="font-semibold mb-1">Some of your club's data didn't download yet</p>
+                <p className="text-xs opacity-90">
+                  You're signed in. The app keeps trying in the background. If events or riders are missing, check the
+                  internet connection, then sign out and sign in again.
+                </p>
               </div>
             </div>
           )}
@@ -261,7 +276,7 @@ export default function Login() {
           )}
 
           <Form {...form}>
-            <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+            <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
               <FormField
                 control={form.control}
                 name="email"
@@ -270,6 +285,8 @@ export default function Login() {
                     <FormLabel className="font-heading uppercase tracking-wider text-muted-foreground font-bold">Email Address</FormLabel>
                     <FormControl>
                       <Input
+                        type="email"
+                        autoComplete="username"
                         placeholder="official@club.com"
                         {...field}
                         className="h-12 bg-muted/50 focus:bg-background border-muted-foreground/20 text-lg font-medium"
@@ -290,6 +307,7 @@ export default function Login() {
                       <div className="relative">
                         <Input
                           type={showPassword ? "text" : "password"}
+                          autoComplete="current-password"
                           placeholder="••••••••"
                           {...field}
                           className="h-12 bg-muted/50 focus:bg-background border-muted-foreground/20 text-lg tracking-widest font-mono pr-12"

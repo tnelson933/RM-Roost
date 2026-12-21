@@ -1,0 +1,30 @@
+{
+  "name": "@workspace/race-day-engine",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Race-day rules (points, timing, lineups, event status) shared by the cloud API and the desktop's offline server.",
+  "exports": {
+    "./points": "./src/points.ts",
+    "./overall-order": "./src/overallOrder.ts",
+    "./safe-formula": "./src/safeFormula.ts",
+    "./points-fixtures": "./src/points.fixtures.ts",
+    "./timing-fixtures": "./src/timing.fixtures.ts",
+    "./lineups-fixtures": "./src/lineups.fixtures.ts",
+    "./standings-fixtures": "./src/standings.fixtures.ts",
+    "./leaderboard-fixtures": "./src/leaderboard.fixtures.ts",
+    "./enduro-fixtures": "./src/enduro.fixtures.ts",
+    "./discount-fixtures": "./src/discount.fixtures.ts",
+    "./lineups": "./src/lineups.ts",
+    "./practice-clock": "./src/practiceClock.ts",
+    "./lap-scoring": "./src/lapScoring.ts",
+    "./crossing-time": "./src/crossingTime.ts",
+    "./sectors": "./src/sectors.ts",
+    "./leaderboard": "./src/leaderboard.ts",
+    "./crossings": "./src/crossings.ts",
+    "./trackr-registry": "./src/trackrRegistry.ts",
+    "./club-settings-input": "./src/clubSettingsInput.ts",
+    "./signature-drawing": "./src/signatureDrawing.ts",
+    "./privacy-mask": "./src/privacyMask.ts"
+  }
+}

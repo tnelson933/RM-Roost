@@ -1,31 +1,34 @@
+import { tagEquals } from "../lib/tagMatch";
 import { Router } from "express";
+import { trackrFieldProblem } from "../lib/trackrRegistry";
 import { db } from "@workspace/db";
-import { rfidAssignmentsTable, ridersTable, checkinsTable, eventsTable, practiceCrossingsTable, lapCrossingsTable, raceResultsTable, motosTable, registrationsTable } from "@workspace/db";
+import { rfidAssignmentsTable, ridersTable, checkinsTable, eventsTable, practiceCrossingsTable, practiceSessionsTable, lapCrossingsTable, raceResultsTable, motosTable, registrationsTable } from "@workspace/db";
 import { eq, and, inArray, isNull, isNotNull, asc, or, gt, sql } from "drizzle-orm";
 import { formatLapTime } from "./timing";
+import { normalizeActiveTransponderIdentifier } from "../lib/riderTimingIdentity";
+import { fulfillRmTrackr } from "../lib/rmTrackr";
+import { addRiderTransponder, addRiderTransponderIfFree } from "../lib/riderTransponders";
+import { riderTiedToClub, RIDER_NOT_IN_CLUB_ERROR } from "../lib/clubRiderAccess";
+import { getStaffClubId } from "../middleware/staffClub";
 
 const router = Router();
 
-function getStaffClubId(res: any): number | null {
-  const v = res.locals?.staffClubId;
-  return typeof v === "number" ? v : null;
-}
 
 router.get("/rfid", async (req, res) => {
   const { eventId, assignmentType } = req.query;
   const isActiveTransponder = assignmentType === "active_transponder";
   if (assignmentType != null && assignmentType !== "rfid" && !isActiveTransponder) {
-    return res.status(400).json({ error: "Invalid assignmentType" });
+    return res.status(400).json({ error: "Choose RFID sticker or active transponder." });
   }
   const numEventId = eventId ? parseInt(String(eventId), 10) : null;
   if (eventId && (numEventId === null || isNaN(numEventId))) {
-    return res.status(400).json({ error: "Invalid eventId" });
+    return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   }
   const staffCId = getStaffClubId(res);
   // Staff: verify the requested event belongs to their club
   if (staffCId !== null && numEventId) {
     const [evt] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, numEventId));
-    if (!evt || evt.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+    if (!evt || evt.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
   }
 
   // Active transponders are not passive RFID assignments. Event registrations
@@ -33,7 +36,7 @@ router.get("/rfid", async (req, res) => {
   // persistent active-transponder profile field.
   if (isActiveTransponder) {
     if (!numEventId) {
-      return res.status(400).json({ error: "eventId required for active transponder assignments" });
+      return res.status(400).json({ error: "Choose an event for this transponder." });
     }
     const activeRows = await db.select({
       id: registrationsTable.id,
@@ -108,53 +111,94 @@ router.get("/rfid", async (req, res) => {
 
 router.post("/rfid", async (req, res) => {
   const { riderId, rfidNumber, eventId, assignmentType } = req.body;
-  if (!riderId || !rfidNumber) return res.status(400).json({ error: "riderId and rfidNumber required" });
+  if (!riderId || !rfidNumber) return res.status(400).json({ error: "Pick a rider and enter a tag number." });
   const isActiveTransponder = assignmentType === "active_transponder";
   if (assignmentType != null && assignmentType !== "rfid" && !isActiveTransponder) {
-    return res.status(400).json({ error: "Invalid assignmentType" });
+    return res.status(400).json({ error: "Choose RFID sticker or active transponder." });
   }
 
   const numRiderId = parseInt(String(riderId), 10);
-  if (isNaN(numRiderId)) return res.status(400).json({ error: "Invalid riderId" });
+  if (isNaN(numRiderId)) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   const numEventId = eventId != null ? parseInt(String(eventId), 10) : null;
   if (eventId != null && (numEventId === null || isNaN(numEventId))) {
-    return res.status(400).json({ error: "Invalid eventId" });
+    return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   }
 
-  // Staff: verify the event belongs to their club
+  // Staff/organizers: the event must belong to their club.
   const staffCId = getStaffClubId(res);
-  if (staffCId !== null && numEventId) {
+  let eventClubId: number | null = null;
+  if (numEventId) {
     const [evt] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, numEventId));
-    if (!evt || evt.clubId !== staffCId) return res.status(403).json({ error: "Forbidden" });
+    if (!evt) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Refresh the page and try again." });
+    if (staffCId !== null && evt.clubId !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+    eventClubId = evt.clubId;
   }
+  // The tag also lands on the rider's profile, so (with or without an event) the
+  // rider must be one of the club's riders: added by it or entered in its events.
+  if (staffCId !== null && !(await riderTiedToClub(numRiderId, staffCId))) {
+    return res.status(403).json({ error: RIDER_NOT_IN_CLUB_ERROR });
+  }
+  // Backfilling unidentified reads only touches this club's motos and practices:
+  // the event's club, else the caller's. A super admin without an event uses the
+  // rider's own club, or skips the backfill.
+  let backfillClubId: number | null = eventClubId ?? staffCId;
 
   if (isActiveTransponder) {
+    const activeTransponderNumber = normalizeActiveTransponderIdentifier(rfidNumber);
+    if (!activeTransponderNumber) {
+      return res.status(400).json({
+        error: "Enter the ID printed on the transponder (up to 9 numbers or letters A–F).",
+      });
+    }
+    { const registryProblem = await trackrFieldProblem(activeTransponderNumber); if (registryProblem) return res.status(422).json({ error: registryProblem }); }
+
     if (numEventId) {
       const existing = await db.select({
         riderId: registrationsTable.riderId,
       }).from(registrationsTable)
         .where(and(
           eq(registrationsTable.eventId, numEventId),
-          eq(registrationsTable.myLapsTransponderNumber, rfidNumber),
+          sql`lower(trim(${registrationsTable.myLapsTransponderNumber})) = ${activeTransponderNumber}`,
         ))
         .limit(1);
       if (existing.length > 0 && existing[0].riderId !== numRiderId) {
-        return res.status(409).json({ error: `Transponder ${rfidNumber} is already assigned to another rider for this event` });
+        return res.status(409).json({ error: `Transponder ${activeTransponderNumber} is already assigned to another rider for this event` });
       }
     }
 
-    const [rider] = await db.update(ridersTable)
-      .set({ mylapsTransponderId: rfidNumber })
-      .where(eq(ridersTable.id, numRiderId))
-      .returning();
+    // The rider's own RM TrackRs (they may own several): this one is added to
+    // them. One on another rider's profile stays theirs; for an event the
+    // registration below still times this rider, without an event it's refused.
+    const taken = await addRiderTransponder(numRiderId, { number: activeTransponderNumber, kind: "trackr", label: null }, "organizer");
+    if (!taken.ok && !numEventId) return res.status(409).json({ error: taken.error });
+    const [rider] = await db.select().from(ridersTable).where(eq(ridersTable.id, numRiderId));
 
     if (numEventId) {
       await db.update(registrationsTable)
-        .set({ myLapsTransponderNumber: rfidNumber })
+        .set({ myLapsTransponderNumber: activeTransponderNumber })
         .where(and(
           eq(registrationsTable.eventId, numEventId),
           eq(registrationsTable.riderId, numRiderId),
         ));
+
+      // The check-in row keeps one "last tag" number for older screens. A rider
+      // with an RFID sticker for this event keeps the sticker there: the
+      // transponder already lives on the registration.
+      const [sticker] = await db.select({ id: rfidAssignmentsTable.id }).from(rfidAssignmentsTable)
+        .where(and(
+          eq(rfidAssignmentsTable.eventId, numEventId),
+          eq(rfidAssignmentsTable.riderId, numRiderId),
+          isNull(rfidAssignmentsTable.expiresAt),
+        ))
+        .limit(1);
+      await db.update(checkinsTable)
+        .set(sticker ? { rfidLinked: true } : { rfidNumber: activeTransponderNumber, rfidLinked: true })
+        .where(and(
+          eq(checkinsTable.eventId, numEventId),
+          eq(checkinsTable.riderId, numRiderId),
+        ));
+
+      await fulfillRmTrackr(numEventId, numRiderId, activeTransponderNumber);
     }
 
     return res.status(201).json({
@@ -163,7 +207,7 @@ router.post("/rfid", async (req, res) => {
       id: numRiderId,
       riderId: numRiderId,
       riderName: rider ? `${rider.firstName} ${rider.lastName}` : "",
-      rfidNumber,
+      rfidNumber: activeTransponderNumber,
       eventId: numEventId,
       assignedAt: new Date().toISOString(),
     });
@@ -175,19 +219,20 @@ router.post("/rfid", async (req, res) => {
     const existing = await db
       .select({ id: rfidAssignmentsTable.id, riderId: rfidAssignmentsTable.riderId })
       .from(rfidAssignmentsTable)
-      .where(and(eq(rfidAssignmentsTable.rfidNumber, rfidNumber), eq(rfidAssignmentsTable.eventId, numEventId)));
+      .where(and(tagEquals(rfidAssignmentsTable.rfidNumber, rfidNumber), eq(rfidAssignmentsTable.eventId, numEventId)));
     if (existing.length > 0 && existing[0].riderId !== numRiderId) {
       return res.status(409).json({ error: `Tag ${rfidNumber} is already assigned to another rider for this event` });
     }
   }
 
-  // Upsert: if this rider already has an assignment for this event, replace it
+  // Upsert: if this rider already has a sticker for this event, replace it. A
+  // rental transponder link (the row with an expiry) is left alone.
   let assignment;
   if (numEventId) {
     const existing = await db
       .select({ id: rfidAssignmentsTable.id })
       .from(rfidAssignmentsTable)
-      .where(and(eq(rfidAssignmentsTable.riderId, numRiderId), eq(rfidAssignmentsTable.eventId, numEventId)))
+      .where(and(eq(rfidAssignmentsTable.riderId, numRiderId), eq(rfidAssignmentsTable.eventId, numEventId), isNull(rfidAssignmentsTable.expiresAt)))
       .limit(1);
     if (existing.length > 0) {
       [assignment] = await db.update(rfidAssignmentsTable)
@@ -201,12 +246,13 @@ router.post("/rfid", async (req, res) => {
     [assignment] = await db.insert(rfidAssignmentsTable).values({ riderId: numRiderId, rfidNumber, eventId: null }).returning();
   }
 
-  // Legacy callers omit assignmentType and retain the passive RFID behavior.
-  await db.update(ridersTable).set({ rfidNumber }).where(eq(ridersTable.id, numRiderId));
+  // Legacy callers omit assignmentType and retain the passive RFID behavior:
+  // the sticker joins the rider's transponders unless another rider owns it.
+  await addRiderTransponderIfFree(numRiderId, String(rfidNumber), "rfid");
 
-  // Keep event-scoped registration/check-in data synchronized. Active timing
-  // is surfaced on check-in rows from the associated registration, while
-  // passive RFID continues to use the checkins RFID columns exactly as before.
+  // Keep the event's check-in row in step. A sticker never touches the
+  // registration's transponder number or an RM TrackR purchase: an event can use
+  // both kinds of reader, so a rider may have a sticker and a transponder.
   if (numEventId) {
     await db.update(checkinsTable)
       .set({ rfidNumber, rfidLinked: true })
@@ -214,43 +260,48 @@ router.post("/rfid", async (req, res) => {
         eq(checkinsTable.eventId, numEventId),
         eq(checkinsTable.riderId, numRiderId),
       ));
-
-    // Sync transponder number to ALL of this rider's registration rows for the event
-    // so multi-class riders don't end up with stale/missing numbers on some classes.
-    await db.update(registrationsTable)
-      .set({ myLapsTransponderNumber: rfidNumber })
-      .where(and(
-        eq(registrationsTable.eventId, numEventId),
-        eq(registrationsTable.riderId, numRiderId),
-      ));
   }
 
   const riders = await db.select().from(ridersTable).where(eq(ridersTable.id, numRiderId));
   const rider = riders[0];
 
-  // Backfill any practice crossings that recorded this RFID but had no rider identity at the time
-  if (rider) {
+  if (backfillClubId === null && rider?.clubId != null) backfillClubId = rider.clubId;
+
+  // Backfill this club's practice crossings that recorded this RFID but had no
+  // rider identity at the time. Other clubs' sessions are never touched: the same
+  // tag number may belong to someone else there.
+  if (rider && backfillClubId !== null) {
     const riderName = `${rider.firstName} ${rider.lastName}`.trim();
+    const clubSessions = db.select({ id: practiceSessionsTable.id }).from(practiceSessionsTable)
+      .where(eq(practiceSessionsTable.clubId, backfillClubId));
     await db.update(practiceCrossingsTable)
       .set({ riderId: numRiderId, riderName, bibNumber: rider.bibNumber ?? null })
       .where(and(
-        eq(practiceCrossingsTable.rfidNumber, rfidNumber),
+        tagEquals(practiceCrossingsTable.rfidNumber, rfidNumber),
         isNull(practiceCrossingsTable.riderId),
+        inArray(practiceCrossingsTable.sessionId, clubSessions),
       ));
   }
 
-  // Backfill race lap_crossings and race_results for this RFID
-  if (rider) {
+  // Backfill race lap_crossings and race_results for this RFID: only the
+  // assignment's event, or (no event) this club's events. Matching on the tag
+  // alone used to stamp and re-rank other clubs' motos.
+  if (rider && backfillClubId !== null) {
+    const scope = numEventId
+      ? eq(lapCrossingsTable.eventId, numEventId)
+      : inArray(lapCrossingsTable.eventId,
+        db.select({ id: eventsTable.id }).from(eventsTable).where(eq(eventsTable.clubId, backfillClubId)));
+    const unidentifiedWhere = and(tagEquals(lapCrossingsTable.rfidNumber, rfidNumber), isNull(lapCrossingsTable.riderId), scope);
     // Find unidentified race crossings for this tag
     const unidentified = await db.select()
       .from(lapCrossingsTable)
-      .where(and(eq(lapCrossingsTable.rfidNumber, rfidNumber), isNull(lapCrossingsTable.riderId)));
+      .where(unidentifiedWhere);
 
     if (unidentified.length > 0) {
-      // Stamp riderId onto all unidentified crossings for this tag
+      // Stamp riderId onto the unidentified crossings for this tag in scope
       await db.update(lapCrossingsTable)
         .set({ riderId: numRiderId })
-        .where(and(eq(lapCrossingsTable.rfidNumber, rfidNumber), isNull(lapCrossingsTable.riderId)));
+        .where(unidentifiedWhere);
 
       // For each affected moto, upsert race_results and recalculate positions
       const affectedMotoIds = [...new Set(unidentified.map(c => c.motoId))];

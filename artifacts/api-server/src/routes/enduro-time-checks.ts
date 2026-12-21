@@ -7,13 +7,15 @@ import {
   ridersTable,
   enduroCheckpointArrivalsTable,
   registrationsTable,
-  eventPublicationTable,
+  motosTable,
   eventReaderAssignmentsTable,
   type TimeCheckTarget,
   type EnduroPenaltyConfig,
 } from "@workspace/db/schema";
 import { eq, asc, and, inArray } from "drizzle-orm";
-import { computeEnduroPenalty, recomputeEnduroPositionsForEvent } from "./enduro-scoring";
+import { computeEnduroPenalty, recomputeEnduroPositionsForEvent } from "../lib/scoring/enduro";
+import { callerOwnsClub } from "../middleware/accessControl";
+import { eventTimeZone } from "@workspace/api-zod";
 
 const router = Router();
 
@@ -24,19 +26,19 @@ const router = Router();
 async function authEvent(req: any, res: Response, eventId: number): Promise<boolean> {
   const userId = (req.session as any)?.userId;
   if (!userId) {
-    res.status(401).json({ error: "Unauthorized" });
+    res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
     return false;
   }
   const [ev] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
   if (!ev) {
-    res.status(404).json({ error: "Event not found" });
+    res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
     return false;
   }
   const [user] = await db.select({ clubId: usersTable.clubId }).from(usersTable).where(eq(usersTable.id, userId));
   const staffClubId = res.locals.staffClubId;
   const restrictClub = typeof staffClubId === "number" ? staffClubId : user?.clubId ?? null;
   if (restrictClub !== null && restrictClub !== ev.clubId) {
-    res.status(403).json({ error: "Forbidden" });
+    res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
     return false;
   }
   return true;
@@ -88,7 +90,7 @@ function sanitizePenaltyConfig(raw: unknown): EnduroPenaltyConfig | null {
 // GET /events/:eventId/time-checks — list time checks ordered by checkNumber
 router.get("/events/:eventId/time-checks", async (req, res) => {
   const eventId = Number(req.params.eventId);
-  if (!eventId) return res.status(400).json({ error: "Invalid eventId" });
+  if (!eventId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   if (!(await authEvent(req, res, eventId))) return;
 
   const rows = await db
@@ -103,12 +105,12 @@ router.get("/events/:eventId/time-checks", async (req, res) => {
 // PUT /events/:eventId/time-checks — replace ALL time checks for the event + save penalty config
 router.put("/events/:eventId/time-checks", async (req, res) => {
   const eventId = Number(req.params.eventId);
-  if (!eventId) return res.status(400).json({ error: "Invalid eventId" });
+  if (!eventId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   if (!(await authEvent(req, res, eventId))) return;
 
   const body = req.body as { timeChecks?: unknown; penaltyConfig?: unknown };
   if (!Array.isArray(body?.timeChecks)) {
-    return res.status(400).json({ error: "timeChecks array is required" });
+    return res.status(400).json({ error: "Add at least one time check." });
   }
 
   const incoming = body.timeChecks.map((tc: any, i: number) => ({
@@ -119,34 +121,57 @@ router.put("/events/:eventId/time-checks", async (req, res) => {
   }));
 
   const penaltyConfig = sanitizePenaltyConfig(body.penaltyConfig);
+  // Class start times are wall-clock times at the track: without a chosen
+  // timezone they'd be read in the server's zone (UTC when hosted).
+  if (penaltyConfig && !penaltyConfig.timezone) {
+    const [ev] = await db.select({ state: eventsTable.state, trackLat: eventsTable.trackLat, trackLng: eventsTable.trackLng })
+      .from(eventsTable).where(eq(eventsTable.id, eventId));
+    if (ev) penaltyConfig.timezone = eventTimeZone(ev);
+  }
 
-  // Full replace: wipe existing then re-insert so removed checks are dropped.
-  const saved = await db.transaction(async (tx) => {
-    // Fetch existing time check IDs so we can clear any FK references before
-    // deleting — event_reader_assignments.time_check_id has a FK to this table.
-    const existing = await tx
-      .select({ id: enduroTimeChecksTable.id })
-      .from(enduroTimeChecksTable)
-      .where(eq(enduroTimeChecksTable.eventId, eventId));
-    if (existing.length > 0) {
-      const ids = existing.map((r) => r.id);
-      // Null out the time_check_id on any reader assignments referencing these
-      // rows so the subsequent DELETE doesn't hit a FK constraint violation.
-      await tx
-        .update(eventReaderAssignmentsTable)
-        .set({ timeCheckId: null })
-        .where(inArray(eventReaderAssignmentsTable.timeCheckId, ids));
+  // Update checks in place (matched by check number) so their ids stay the
+  // same: recorded arrivals and placed time-check readers keep pointing at
+  // them. A check that has arrivals can't be removed.
+  const existing = await db.select({ id: enduroTimeChecksTable.id, checkNumber: enduroTimeChecksTable.checkNumber })
+    .from(enduroTimeChecksTable).where(eq(enduroTimeChecksTable.eventId, eventId));
+  const keep = new Set(incoming.map(tc => tc.checkNumber));
+  const removing = existing.filter(e => !keep.has(e.checkNumber));
+  if (removing.length > 0) {
+    const [withArrivals] = await db.select({ timeCheckId: enduroCheckpointArrivalsTable.timeCheckId })
+      .from(enduroCheckpointArrivalsTable)
+      .where(inArray(enduroCheckpointArrivalsTable.timeCheckId, removing.map(r => r.id)))
+      .limit(1);
+    if (withArrivals) {
+      const check = removing.find(r => r.id === withArrivals.timeCheckId);
+      return res.status(409).json({
+        error: `Time check ${check?.checkNumber ?? ""} already has rider arrivals, so it can't be removed. Keep it, or clear its arrivals first.`,
+      });
     }
-    await tx.delete(enduroTimeChecksTable).where(eq(enduroTimeChecksTable.eventId, eventId));
-    if (incoming.length > 0) {
-      await tx.insert(enduroTimeChecksTable).values(incoming);
+  }
+
+  const saved = await db.transaction(async (tx) => {
+    for (const tc of incoming) {
+      const match = existing.find(e => e.checkNumber === tc.checkNumber);
+      if (match) {
+        await tx.update(enduroTimeChecksTable)
+          .set({ name: tc.name, targets: tc.targets })
+          .where(eq(enduroTimeChecksTable.id, match.id));
+      } else {
+        await tx.insert(enduroTimeChecksTable).values(tc);
+      }
+    }
+    if (removing.length > 0) {
+      const ids = removing.map(r => r.id);
+      // Readers placed on a removed check are taken off it.
+      await tx.delete(eventReaderAssignmentsTable)
+        .where(and(eq(eventReaderAssignmentsTable.eventId, eventId), inArray(eventReaderAssignmentsTable.timeCheckId, ids)));
+      await tx.delete(enduroTimeChecksTable).where(inArray(enduroTimeChecksTable.id, ids));
     }
     // Save penalty config to the event (null clears it)
     await tx
       .update(eventsTable)
       .set({ enduroPenaltyConfig: penaltyConfig as any })
       .where(eq(eventsTable.id, eventId));
-    if (incoming.length === 0) return [];
     return tx
       .select()
       .from(enduroTimeChecksTable)
@@ -164,7 +189,7 @@ router.put("/events/:eventId/time-checks", async (req, res) => {
 router.get("/events/:eventId/time-checks/:checkId/arrivals", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const checkId = Number(req.params.checkId);
-  if (!eventId || !checkId) return res.status(400).json({ error: "Invalid params" });
+  if (!eventId || !checkId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   if (!(await authEvent(req, res, eventId))) return;
 
   const arrivals = await db
@@ -200,20 +225,20 @@ router.get("/events/:eventId/time-checks/:checkId/arrivals", async (req, res) =>
 router.post("/events/:eventId/time-checks/:checkId/arrivals", async (req, res) => {
   const eventId = Number(req.params.eventId);
   const checkId = Number(req.params.checkId);
-  if (!eventId || !checkId) return res.status(400).json({ error: "Invalid params" });
+  if (!eventId || !checkId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   if (!(await authEvent(req, res, eventId))) return;
 
   const { riderId, arrivalTime } = req.body as { riderId?: unknown; arrivalTime?: unknown };
-  if (!riderId || !arrivalTime) return res.status(400).json({ error: "riderId and arrivalTime are required" });
+  if (!riderId || !arrivalTime) return res.status(400).json({ error: "Pick a rider and enter an arrival time." });
 
   const parsedArrival = new Date(arrivalTime as string);
-  if (isNaN(parsedArrival.getTime())) return res.status(400).json({ error: "Invalid arrivalTime" });
+  if (isNaN(parsedArrival.getTime())) return res.status(400).json({ error: "Enter a valid arrival time." });
 
   const [check] = await db
     .select({ id: enduroTimeChecksTable.id })
     .from(enduroTimeChecksTable)
     .where(and(eq(enduroTimeChecksTable.id, checkId), eq(enduroTimeChecksTable.eventId, eventId)));
-  if (!check) return res.status(404).json({ error: "Time check not found" });
+  if (!check) return res.status(404).json({ error: "This time check couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   const [arrival] = await db
     .insert(enduroCheckpointArrivalsTable)
@@ -241,7 +266,7 @@ router.delete("/events/:eventId/time-checks/:checkId/arrivals/:riderId", async (
   const eventId = Number(req.params.eventId);
   const checkId = Number(req.params.checkId);
   const riderId = Number(req.params.riderId);
-  if (!eventId || !checkId || !riderId) return res.status(400).json({ error: "Invalid params" });
+  if (!eventId || !checkId || !riderId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
   if (!(await authEvent(req, res, eventId))) return;
 
   const deleted = await db
@@ -255,7 +280,7 @@ router.delete("/events/:eventId/time-checks/:checkId/arrivals/:riderId", async (
     )
     .returning();
 
-  if (deleted.length === 0) return res.status(404).json({ error: "Arrival not found" });
+  if (deleted.length === 0) return res.status(404).json({ error: "This arrival couldn't be found. It may have been deleted. Refresh the page and try again." });
 
   // Recompute enduro standings so DQ/penalty status is removed immediately.
   recomputeEnduroPositionsForEvent(eventId).catch(() => {});
@@ -267,21 +292,17 @@ router.delete("/events/:eventId/time-checks/:checkId/arrivals/:riderId", async (
 // Accessible to authenticated event organizers OR when event results are published.
 router.get("/events/:eventId/penalty-summary", async (req, res) => {
   const eventId = Number(req.params.eventId);
-  if (!eventId) return res.status(400).json({ error: "Invalid eventId" });
+  if (!eventId) return res.status(400).json({ error: "This link looks broken. Go back and open it again from the list." });
 
-  // Allow organizers; fall back to publication check for public access.
-  const userId = (req.session as any)?.userId;
-  if (userId) {
-    // Authenticated — verify the user belongs to the owning club.
-    const isOrg = await authEvent(req, res, eventId);
-    if (!isOrg) return; // authEvent already sent the error response
-  } else {
-    // Unauthenticated — require results that are actively published (published=true).
-    const [pub] = await db
-      .select({ published: eventPublicationTable.published })
-      .from(eventPublicationTable)
-      .where(eq(eventPublicationTable.eventId, eventId));
-    if (!pub?.published) return res.status(403).json({ error: "Results not published" });
+  // The owning club (or a super admin) always sees it; everyone else — anonymous,
+  // riders, other clubs' organizers/staff — only once results are published.
+  const [owner] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  if (!owner) return res.status(404).json({ error: "This event couldn't be found. It may have been deleted. Go back to Events and open it again." });
+  if (!callerOwnsClub(res, owner.clubId)) {
+    // Public once a test has finished (marked unofficial until finalized).
+    const [finished] = await db.select({ id: motosTable.id }).from(motosTable)
+      .where(and(eq(motosTable.eventId, eventId), eq(motosTable.status, "completed"))).limit(1);
+    if (!finished) return res.status(403).json({ error: "There are no results for this yet. Check back after the race." });
   }
 
   const [event] = await db

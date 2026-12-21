@@ -1,43 +1,55 @@
+import { rejectIfThrottled, clearFailedLogins } from "../lib/loginThrottle";
+import { clientAddress } from "../lib/clientAddress";
+import { endUserSessions, regenerateSession, secretForms, storedSecret } from "../lib/accountSecurity";
+import { mirrorInfo } from "./admin-mirror";
 import { Router } from "express";
 import crypto from "crypto";
 import bcrypt from "bcryptjs";
 import { db } from "@workspace/db";
 import { usersTable, passwordSetupTokensTable, clubsTable } from "@workspace/db";
-import { eq } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import { sendSetupEmail } from "../lib/email";
+import { resetEmailSendsByAddress, resetEmailSendsByEmail, waitText } from "../lib/emailVerification";
+import { getAppUrl } from "../lib/appUrl";
 
 const router = Router();
 
-function getAppUrl(): string {
-  if (process.env.APP_URL) return process.env.APP_URL;
-  const domains = process.env.REPLIT_DOMAINS;
-  if (domains) return `https://${domains.split(",")[0]}`;
-  return "http://localhost:80";
-}
+// Compared when the email has no account, so that answer takes as long as a wrong password.
+const DUMMY_PASSWORD_HASH = bcrypt.hashSync("not-a-real-password", 12);
+
+const ORGANIZER_LOGIN_FAILED =
+  "That email and password don't match an organizer account. Check the spelling and that Caps Lock is off, or use \"Forgot your password?\" below. Riders sign in with Rider Login.";
 
 router.post("/auth/login", async (req, res) => {
   const { email, password, rememberMe } = req.body;
   if (!email || !password) {
-    return res.status(400).json({ error: "Email and password required" });
+    return res.status(400).json({ error: "Enter both your email address and your password." });
   }
 
+  if (rejectIfThrottled(req, res, "organizer", email)) return;
   const normalizedEmail = String(email).toLowerCase().trim();
   const users = await db.select().from(usersTable).where(eq(usersTable.email, normalizedEmail));
   const user = users[0];
 
   if (!user) {
-    return res.status(401).json({ error: "Incorrect email or password. Please try again." });
+    // Same answer as a wrong password, and as slow (the password is still
+    // checked), so the login can't be used to find out who has an organizer or
+    // rider account (audit S-17).
+    await bcrypt.compare(String(password), DUMMY_PASSWORD_HASH);
+    return res.status(401).json({ error: ORGANIZER_LOGIN_FAILED });
   }
 
   if (!user.passwordHash) {
     return res.status(401).json({
-      error: "Account not activated yet. Check your email for a setup link, or use 'First time sign in' below.",
+      error: "This account hasn't been set up yet. Open the setup link in your invitation email, or use \"First time signing in? Set up your account\" below to get a new link.",
     });
   }
 
   const valid = await bcrypt.compare(password, user.passwordHash);
   if (!valid) {
-    return res.status(401).json({ error: "Incorrect email or password. Please try again." });
+    return res.status(401).json({
+      error: ORGANIZER_LOGIN_FAILED,
+    });
   }
 
   // Check if the club is active (non-super_admin users with a club)
@@ -51,6 +63,12 @@ router.post("/auth/login", async (req, res) => {
     }
   }
 
+  clearFailedLogins(req, "organizer", email);
+  // New session id on sign-in (no session fixation); a rider sign-in in the same
+  // browser carries over.
+  const riderAccountId = (req.session as any).riderAccountId;
+  await regenerateSession(req);
+  if (riderAccountId) (req.session as any).riderAccountId = riderAccountId;
   (req.session as any).userId = user.id;
 
   if (rememberMe) {
@@ -82,13 +100,13 @@ router.post("/auth/logout", (req, res) => {
 router.get("/auth/me", async (req, res) => {
   const userId = (req.session as any).userId;
   if (!userId) {
-    return res.status(401).json({ error: "Not authenticated" });
+    return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   }
 
   const users = await db.select().from(usersTable).where(eq(usersTable.id, userId));
   const user = users[0];
   if (!user) {
-    return res.status(401).json({ error: "Not authenticated" });
+    return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   }
 
   return res.json({
@@ -100,6 +118,8 @@ router.get("/auth/me", async (req, res) => {
     tourCompleted: user.tourCompleted,
     permissions: user.permissions ?? [],
     createdAt: user.createdAt.toISOString(),
+    // Set while a super admin is mirroring this organizer.
+    mirror: await mirrorInfo(req.session as any, user.clubId),
   });
 });
 
@@ -107,7 +127,7 @@ router.get("/auth/me", async (req, res) => {
 router.post("/auth/complete-tour", async (req, res) => {
   const userId = (req.session as any).userId;
   if (!userId) {
-    return res.status(401).json({ error: "Not authenticated" });
+    return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
   }
   await db.update(usersTable).set({ tourCompleted: true }).where(eq(usersTable.id, userId));
   return res.json({ ok: true });
@@ -116,9 +136,21 @@ router.post("/auth/complete-tour", async (req, res) => {
 // POST /auth/request-setup — send account setup or password reset email
 router.post("/auth/request-setup", async (req, res) => {
   const { email } = req.body;
-  if (!email) return res.status(400).json({ error: "Email required" });
+  if (!email) return res.status(400).json({ error: "Enter an email address." });
 
   const trimmed = String(email).toLowerCase().trim();
+
+  // Limited per email (1 a minute, 5 an hour) and per caller, counted whether or
+  // not the account exists, so it can't flood an inbox or reveal who has one.
+  const caller = clientAddress(req);
+  const waitMs = Math.max(resetEmailSendsByAddress.waitMs(caller), resetEmailSendsByEmail.waitMs(`organizer:${trimmed}`));
+  if (waitMs > 0) {
+    res.setHeader("Retry-After", String(Math.ceil(waitMs / 1000)));
+    return res.status(429).json({ error: `An email was just requested. ${waitText(waitMs)}, then try again, and check your spam folder.` });
+  }
+  resetEmailSendsByAddress.take(caller);
+  resetEmailSendsByEmail.take(`organizer:${trimmed}`);
+
   const [user] = await db.select().from(usersTable).where(eq(usersTable.email, trimmed));
 
   // Always return 200 to prevent email enumeration
@@ -126,7 +158,7 @@ router.post("/auth/request-setup", async (req, res) => {
 
   const token = crypto.randomBytes(32).toString("hex");
   const expiresAt = new Date(Date.now() + 72 * 60 * 60 * 1000); // 72 hours
-  await db.insert(passwordSetupTokensTable).values({ userId: user.id, token, expiresAt });
+  await db.insert(passwordSetupTokensTable).values({ userId: user.id, token: storedSecret(token), expiresAt });
 
   await sendSetupEmail({
     to: user.email,
@@ -143,16 +175,16 @@ router.post("/auth/request-setup", async (req, res) => {
 router.post("/auth/complete-setup", async (req, res) => {
   const { token, password } = req.body;
   if (!token || !password) {
-    return res.status(400).json({ error: "Token and password are required" });
+    return res.status(400).json({ error: "This reset link is incomplete. Open the link from your email again." });
   }
   if (String(password).length < 8) {
-    return res.status(400).json({ error: "Password must be at least 8 characters" });
+    return res.status(400).json({ error: "Use a password with at least 8 characters." });
   }
 
   const [record] = await db
     .select()
     .from(passwordSetupTokensTable)
-    .where(eq(passwordSetupTokensTable.token, token));
+    .where(inArray(passwordSetupTokensTable.token, secretForms(String(token))));
 
   if (!record || record.usedAt) {
     return res.status(400).json({ error: "This link is invalid or has already been used." });
@@ -164,16 +196,37 @@ router.post("/auth/complete-setup", async (req, res) => {
   const hash = await bcrypt.hash(String(password), 12);
   const now = new Date();
 
-  await db.transaction(async (tx) => {
+  // Claim the link first, in the same statement that checks it is unused, so a
+  // link sent twice at once (or replayed) sets the password only once.
+  const claimed = await db.transaction(async (tx) => {
+    const [spent] = await tx
+      .update(passwordSetupTokensTable)
+      .set({ usedAt: now })
+      .where(and(
+        eq(passwordSetupTokensTable.id, record.id),
+        isNull(passwordSetupTokensTable.usedAt),
+        gt(passwordSetupTokensTable.expiresAt, now),
+      ))
+      .returning({ id: passwordSetupTokensTable.id });
+    if (!spent) return false;
     await tx
       .update(usersTable)
       .set({ passwordHash: hash })
       .where(eq(usersTable.id, record.userId));
+    // This link, and every other setup link for the account, is spent.
     await tx
       .update(passwordSetupTokensTable)
       .set({ usedAt: now })
-      .where(eq(passwordSetupTokensTable.id, record.id));
+      .where(and(eq(passwordSetupTokensTable.userId, record.userId), isNull(passwordSetupTokensTable.usedAt)));
+    // A new password ends the offline sync code too; Offline Mode issues a new one.
+    await tx.update(usersTable).set({ offlineSyncToken: null }).where(eq(usersTable.id, record.userId));
+    return true;
   });
+  if (!claimed) {
+    return res.status(400).json({ error: "This link is invalid or has already been used." });
+  }
+  // Whoever knew the old password is signed out everywhere (audit S-11).
+  await endUserSessions(record.userId);
 
   return res.json({ ok: true });
 });
@@ -181,21 +234,25 @@ router.post("/auth/complete-setup", async (req, res) => {
 // PATCH /auth/me — update own profile (name)
 router.patch("/auth/me", async (req, res) => {
   const userId = (req.session as any).userId;
-  if (!userId) return res.status(401).json({ error: "Not authenticated" });
+  if (!userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   const { name } = req.body;
   if (name !== undefined && (typeof name !== "string" || !name.trim())) {
-    return res.status(400).json({ error: "name must be a non-empty string" });
+    return res.status(400).json({ error: "Enter a name." });
   }
 
   const updates: Record<string, string> = {};
   if (name !== undefined) updates.name = name.trim();
 
-  const [updated] = await db
-    .update(usersTable)
-    .set(updates)
-    .where(eq(usersTable.id, userId))
-    .returning();
+  // Nothing to change: return the current profile instead of running an empty UPDATE.
+  const [updated] = Object.keys(updates).length === 0
+    ? await db.select().from(usersTable).where(eq(usersTable.id, userId))
+    : await db
+      .update(usersTable)
+      .set(updates)
+      .where(eq(usersTable.id, userId))
+      .returning();
+  if (!updated) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
 
   return res.json({
     id: updated.id,
@@ -207,24 +264,6 @@ router.patch("/auth/me", async (req, res) => {
     permissions: updated.permissions ?? [],
     createdAt: updated.createdAt.toISOString(),
   });
-});
-
-// POST /auth/offline-token — generate or return an offline sync token for the
-// authenticated user. The token is stored on the user row and returned once so
-// the Offline Mode page can bake it into the downloaded start script.
-router.post("/auth/offline-token", async (req, res) => {
-  const userId = (req.session as any).userId as number | undefined;
-  if (!userId) return res.status(401).json({ error: "Not authenticated" });
-
-  const token = crypto.randomUUID();
-  const [updated] = await db
-    .update(usersTable)
-    .set({ offlineSyncToken: token })
-    .where(eq(usersTable.id, userId))
-    .returning({ token: usersTable.offlineSyncToken });
-
-  if (!updated) return res.status(500).json({ error: "Failed to generate token" });
-  return res.json({ token: updated.token });
 });
 
 export default router;

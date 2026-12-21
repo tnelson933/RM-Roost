@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { activateOnKey } from "@/lib/activateOnKey";
 import { useAuth } from "@/contexts/AuthContext";
-import { useListSeries, useCreateSeries, useUpdateSeries, useGetSeriesLeaderboard, useListPointsTables, getListSeriesQueryKey } from "@workspace/api-client-react";
+import { useListSeries, useCreateSeries, useUpdateSeries, useGetSeriesLeaderboard, useListPointsTables, getListSeriesQueryKey, getGetSeriesLeaderboardQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -40,7 +41,7 @@ export default function SeriesManagement() {
   const [editClassInput, setEditClassInput] = useState("");
 
   const { data: seriesList, isLoading } = useListSeries();
-  const { data: leaderboard, isLoading: leaderboardLoading } = useGetSeriesLeaderboard(selectedSeriesId || 0, {
+  const { data: leaderboard, isLoading: leaderboardLoading, isError: leaderboardError } = useGetSeriesLeaderboard(selectedSeriesId || 0, {
     query: { enabled: !!selectedSeriesId } as any
   });
   const { data: pointsTables } = useListPointsTables({ query: {} as any });
@@ -74,11 +75,13 @@ export default function SeriesManagement() {
     }, {
       onSuccess: () => {
         queryClient.invalidateQueries({ queryKey: getListSeriesQueryKey() });
+        // Scoring or classes may have changed the standings.
+        queryClient.invalidateQueries({ queryKey: getGetSeriesLeaderboardQueryKey(editingSeriesId) });
         setIsEditOpen(false);
         toast({ title: "Series updated" });
       },
       onError: (err) => {
-        toast({ title: "Failed to update", description: err.message, variant: "destructive" });
+        toast({ title: "Couldn't update", description: err.message, variant: "destructive" });
       },
     });
   };
@@ -122,7 +125,7 @@ export default function SeriesManagement() {
         toast({ title: "Series created successfully" });
       },
       onError: (err) => {
-        toast({ title: "Failed to create series", description: err.message, variant: "destructive" });
+        toast({ title: "Couldn't create series", description: err.message, variant: "destructive" });
       }
     });
   };
@@ -225,7 +228,7 @@ export default function SeriesManagement() {
                       onChange={e => setClassInput(e.target.value)}
                       onKeyDown={e => { if (e.key === "Enter") { e.preventDefault(); addClassItem(); } }}
                     />
-                    <Button type="button" variant="outline" onClick={addClassItem}>
+                    <Button aria-label="Add class" type="button" variant="outline" onClick={addClassItem}>
                       <Plus size={16} />
                     </Button>
                   </div>
@@ -368,7 +371,7 @@ export default function SeriesManagement() {
             </div>
           ) : seriesList?.length ? (
             seriesList.map(series => (
-              <Card
+              <Card role="button" aria-pressed={selectedSeriesId === series.id} tabIndex={0} onKeyDown={activateOnKey}
                 key={series.id}
                 className={`cursor-pointer transition-colors ${selectedSeriesId === series.id ? 'border-primary bg-primary/5' : 'hover:border-primary/50'}`}
                 onClick={() => { setSelectedSeriesId(series.id); setSelectedClass(""); }}
@@ -415,7 +418,12 @@ export default function SeriesManagement() {
                 </h2>
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">
                   <Calendar size={14} />
-                  {(selectedSeries.eventIds as number[])?.length ?? 0} event(s)
+                  {/* Events with counted results, including ones tied by class (QA WEB-SER-X01). */}
+                  {(() => {
+                    const counted = new Set((leaderboard ?? []).flatMap(r => (r.events ?? []).map(e => e.eventId))).size;
+                    const n = Math.max(counted, (selectedSeries.eventIds as number[])?.length ?? 0);
+                    return `${n} ${n === 1 ? "event" : "events"}`;
+                  })()}
                 </div>
               </div>
 
@@ -513,9 +521,18 @@ export default function SeriesManagement() {
                   </Card>
 
                   <p className="text-xs text-muted-foreground px-1">
-                    Standings ranked by highest total points. Riders who miss an event receive 0 points for each moto missed (shown in parentheses).
+                    {(leaderboard as any[] | undefined)?.some((r) => r.lowerIsBetter)
+                      ? "Olympic scoring: lowest total wins. A DNF scores the number of riders in the class (at least 20), a DNS or missed moto scores riders + 30, and ties go to the better finish in the last moto."
+                      : "Standings ranked by highest total points. Riders who miss an event receive 0 points for each moto missed (shown in parentheses)."}
                   </p>
                 </>
+              ) : leaderboardError ? (
+                <Card>
+                  <CardContent className="p-16 text-center">
+                    <h3 className="text-xl font-heading font-bold mb-2">Couldn't load standings</h3>
+                    <p className="text-muted-foreground">Check your connection and refresh the page.</p>
+                  </CardContent>
+                </Card>
               ) : (
                 <Card>
                   <CardContent className="p-16 text-center">

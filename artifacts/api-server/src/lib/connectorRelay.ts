@@ -9,6 +9,7 @@
  * Message flow:
  *   cloud → connector:  { type: "start_moto",  motoId, eventId, motoName, motoType }
  *                       { type: "stop_moto",   motoId, eventId }
+ *                       { type: "set_test_mode", readerId, enabled }
  *                       { type: "ping" }
  *   connector → cloud:  { type: "status", hardware, connected, detail? }
  *                       { type: "pong" }
@@ -18,9 +19,10 @@
  * so all routing/parity logic stays in one place.
  */
 import { WebSocketServer, WebSocket } from "ws";
+import { liveMotoForClub } from "./liveSession";
 import type { IncomingMessage, Server } from "http";
 import { db } from "@workspace/db";
-import { readersTable, motosTable, eventsTable, practiceSessionsTable } from "@workspace/db/schema";
+import { readersTable, practiceSessionsTable } from "@workspace/db/schema";
 import { eq, and } from "drizzle-orm";
 import { logger } from "./logger";
 
@@ -34,6 +36,8 @@ export interface ConnectorStatus {
   hardware: {
      kind: "impinj" | "zebra" | "generic" | "active_transponder" | null;
     connected: boolean;
+    /** RFID: connected. RM TrackR: identified, configured and its enabled loops running. */
+    ready: boolean;
     detail: string | null;
     lastReadAt: string | null;
     readCount: number;
@@ -116,6 +120,23 @@ export function sendReaderConnectorCommand(
   return sent;
 }
 
+/**
+ * Close every live connector socket opened with this reader's token. Used after
+ * the token is rotated or the reader deleted, so the old token stops working
+ * immediately instead of when the socket next reconnects.
+ */
+export function disconnectReaderConnectors(readerId: number): number {
+  let closed = 0;
+  for (const set of connectors.values()) {
+    for (const conn of set) {
+      if (conn.status.readerId !== readerId) continue;
+      conn.ws.close(4001, "Reader token revoked");
+      closed++;
+    }
+  }
+  return closed;
+}
+
 /** Live connector connections for a club (for the organizer UI). */
 export function getConnectorStatus(clubId: number): ConnectorStatus[] {
   const set = connectors.get(clubId);
@@ -124,7 +145,8 @@ export function getConnectorStatus(clubId: number): ConnectorStatus[] {
 }
 
 export function attachConnectorWebSocket(httpServer: Server): void {
-  const wss = new WebSocketServer({ noServer: true });
+  // Room for a large offline crossing flush; far below ws's 100 MiB default.
+  const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 });
 
   httpServer.on("upgrade", (req: IncomingMessage, socket, head) => {
     const url = req.url ?? "";
@@ -156,12 +178,13 @@ export function attachConnectorWebSocket(httpServer: Server): void {
             status: {
               readerId: reader.id,
               readerName: reader.name,
-               readerType: reader.type === "mylaps" ? "active_transponder" : reader.type as "rfid" | "active_transponder",
+               readerType: reader.type as "rfid" | "active_transponder",
               connectorVersion: null,
               connectedAt: new Date().toISOString(),
               hardware: {
                 kind: null,
                 connected: false,
+                ready: false,
                 detail: null,
                 lastReadAt: null,
                 readCount: 0,
@@ -202,25 +225,9 @@ export function attachConnectorWebSocket(httpServer: Server): void {
           (async () => {
             try {
               // Check for an active moto first
-              const activeMoto = await db
-                .select({
-                  id: motosTable.id,
-                  name: motosTable.name,
-                  type: motosTable.type,
-                  eventId: motosTable.eventId,
-                })
-                .from(motosTable)
-                .innerJoin(eventsTable, eq(motosTable.eventId, eventsTable.id))
-                .where(
-                  and(
-                    eq(eventsTable.clubId, reader.clubId),
-                    eq(motosTable.status, "in_progress"),
-                  ),
-                )
-                .limit(1);
-
-              if (activeMoto.length > 0) {
-                const m = activeMoto[0];
+              // (only a live one: a forgotten in-progress moto must not arm the reader)
+              const m = await liveMotoForClub(reader.clubId);
+              if (m) {
                 ws.send(JSON.stringify({
                   type: "start_moto",
                   motoId: m.id,
@@ -228,6 +235,15 @@ export function attachConnectorWebSocket(httpServer: Server): void {
                   motoName: m.name,
                   motoType: m.type,
                 }));
+                return;
+              }
+
+              // An enduro whose organizer pressed Activate readers: back on.
+              // (Loaded here: enduroReaders imports this module.)
+              const { armCommandForReader } = await import("./enduroReaders");
+              const armed = await armCommandForReader(reader.clubId, reader.id);
+              if (armed) {
+                ws.send(JSON.stringify(armed));
                 return;
               }
 
@@ -270,10 +286,12 @@ export function attachConnectorWebSocket(httpServer: Server): void {
                 ? msg.connectorVersion.slice(0, 40)
                 : conn.status.connectorVersion;
               conn.status.hardware = {
-                 kind: msg.hardware === "mylaps" || msg.hardware === "active_transponder"
+                 kind: msg.hardware === "active_transponder"
                    ? "active_transponder"
                    : ["impinj", "zebra", "generic"].includes(msg.hardware) ? msg.hardware : null,
                 connected: !!msg.connected,
+                // Older RM Connect releases don't send ready; a connected RFID reader is ready.
+                ready: typeof msg.ready === "boolean" ? msg.ready : !!msg.connected && msg.hardware !== "active_transponder",
                 detail: typeof msg.detail === "string" ? msg.detail.slice(0, 200) : null,
                 lastReadAt: typeof msg.lastReadAt === "string" ? msg.lastReadAt.slice(0, 40) : conn.status.hardware.lastReadAt,
                 readCount: Number.isFinite(msg.readCount) && Number(msg.readCount) >= 0 ? Math.floor(Number(msg.readCount)) : conn.status.hardware.readCount,

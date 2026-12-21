@@ -14,7 +14,9 @@ const RECONNECT_MAX_MS = 30_000;
 const STATUS_INTERVAL_MS = 15_000;
 
 export interface CloudCommand {
-  type: "start_moto" | "stop_moto" | "ping" | "set_llrp_config" | "set_active_timing_config";
+  type: "start_moto" | "stop_moto" | "ping" | "set_llrp_config" | "set_active_timing_config" | "set_test_mode";
+  /** set_test_mode: start (true) or stop (false) a loop test. */
+  enabled?: boolean;
   motoId?: number;
   eventId?: number;
   motoName?: string;
@@ -58,7 +60,7 @@ function isValidActiveTimingConfig(config: unknown): boolean {
   return (
     Number.isInteger(value.channel) &&
     Number(value.channel) >= 0 &&
-    Number(value.channel) <= 5 &&
+    Number(value.channel) <= 31 &&
     Number.isInteger(value.power) &&
     Number(value.power) >= 0 &&
     Number(value.power) <= 100 &&
@@ -71,10 +73,14 @@ export interface CloudStatusReport {
   connectorVersion: string;
   hardware: "impinj" | "zebra" | "generic" | "active_transponder" | null;
   connected: boolean;
+  /** RFID: connected. RM TrackR: identified, configured and both enabled loops running. */
+  ready?: boolean;
   detail: string | null;
   lastReadAt: string | null;
   readCount: number;
   antennaIds: number[];
+  hostTimezone?: string | null;
+  utcOffsetMinutes?: number;
 }
 
 export interface CloudLinkStatus {
@@ -133,13 +139,19 @@ export class CloudLink extends EventEmitter {
       clearInterval(this.statusTimer);
       this.statusTimer = null;
     }
-    if (this.ws) {
-      try {
-        this.ws.close();
-      } catch {
-        // ignore
-      }
-      this.ws = null;
+    this.discardSocket();
+  }
+
+  /** Detach and terminate the current socket. Its handlers ignore events once
+   *  it is no longer `this.ws`, so a late close cannot schedule a reconnect. */
+  private discardSocket(): void {
+    const old = this.ws;
+    this.ws = null;
+    if (!old) return;
+    try {
+      old.terminate();
+    } catch {
+      // ignore
     }
   }
 
@@ -168,20 +180,33 @@ export class CloudLink extends EventEmitter {
     antennaId?: number | null;
     clubId?: number | null;
     eventId?: number | null;
-  }): Promise<{ ok: boolean; message?: string }> {
+    receivedAtUtc?: Date;
+    deviceTimezone?: string | null;
+    source?: string;
+    machineId?: string | null;
+  }): Promise<{ ok: boolean; message?: string; status?: number }> {
     if (!this.cloudUrl || !this.readerToken) {
       return { ok: false, message: "Cloud link not configured" };
     }
     const payload = JSON.stringify({
       rfidNumber: input.rfidNumber,
       crossingTime: input.crossingTime.toISOString(),
+      ...(input.receivedAtUtc ? {
+        receivedAtUtc: input.receivedAtUtc.toISOString(),
+        receivedAt: input.receivedAtUtc.toISOString(),
+        readerReceivedAt: input.receivedAtUtc.toISOString(),
+      } : {}),
+      ...(input.deviceTimezone ? { deviceTimezone: input.deviceTimezone } : {}),
+      ...(input.source ? { source: input.source, timeSource: input.source } : {}),
       ...(input.antennaId != null ? { antennaId: input.antennaId } : {}),
       ...(input.eventId != null ? { eventId: input.eventId } : {}),
+      // RM TrackR registry: the cloud only times registered readers.
+      ...(input.machineId ? { machineId: input.machineId } : {}),
     });
     const headers = { "Content-Type": "application/json" };
 
     const tokenUrl = `${this.cloudUrl}/api/timing/readers/${this.readerToken}/crossing`;
-    const res = await fetch(tokenUrl, { method: "POST", headers, body: payload });
+    const res = await fetch(tokenUrl, { method: "POST", headers, body: payload, keepalive: true });
     const data = (await res.json().catch(() => ({}))) as { ok?: boolean; message?: string };
 
     // 422 "no checkpoint assignment" → not an enduro setup; use facility routing.
@@ -193,16 +218,25 @@ export class CloudLink extends EventEmitter {
       tokenMessage.includes("no active race_day event")
     );
     if (!shouldUseFacilityRouting) {
-      return { ok: !!data.ok, message: data.message };
+      return { ok: !!data.ok, message: data.message, status: res.status };
     }
 
-    if (!input.clubId) {
-      return { ok: false, message: data.message ?? "No checkpoint assignment and no clubId for facility routing" };
-    }
-    const facilityUrl = `${this.cloudUrl}/api/timing/active/crossing?clubId=${input.clubId}`;
-    const res2 = await fetch(facilityUrl, { method: "POST", headers, body: payload });
+    // The facility URL is addressed by club ID, so authenticate with this
+    // reader's token. Servers without ingest auth ignore the header; servers
+    // with it reject a facility post without a credential once the club enforces.
+    // When no clubId was saved with the sign-in, use the per-reader facility
+    // URL, which takes the club from the reader token instead of failing.
+    const facilityUrl = input.clubId
+      ? `${this.cloudUrl}/api/timing/active/crossing?clubId=${input.clubId}`
+      : `${this.cloudUrl}/api/timing/readers/${encodeURIComponent(this.readerToken)}/active/crossing`;
+    const res2 = await fetch(facilityUrl, {
+      method: "POST",
+      headers: { ...headers, Authorization: `Bearer ${this.readerToken}` },
+      body: payload,
+      keepalive: true,
+    });
     const data2 = (await res2.json().catch(() => ({}))) as { ok?: boolean; message?: string; error?: string };
-    return { ok: !!data2.ok, message: data2.message ?? data2.error };
+    return { ok: !!data2.ok, message: data2.message ?? data2.error, status: res2.status };
   }
 
   private open(): void {
@@ -212,10 +246,16 @@ export class CloudLink extends EventEmitter {
       this.cloudUrl.replace(/^http/, "ws") +
       `/api/connector/ws?token=${encodeURIComponent(this.readerToken)}`;
 
-    const ws = new WebSocket(wsUrl);
+    // Never leave a previous socket alive alongside the new one.
+    this.discardSocket();
+    const ws = new WebSocket(wsUrl, { perMessageDeflate: false });
     this.ws = ws;
 
     ws.on("open", () => {
+      if (this.ws !== ws) return;
+      const socket = (ws as any)._socket;
+      socket?.setNoDelay?.(true);
+      socket?.setKeepAlive?.(true, 1_000);
       this.reconnectAttempt = 0;
       this.lastError = null;
       this.emit("connected");
@@ -223,6 +263,7 @@ export class CloudLink extends EventEmitter {
     });
 
     ws.on("message", (data) => {
+      if (this.ws !== ws) return;
       let msg: unknown;
       try {
         msg = JSON.parse(data.toString());
@@ -245,18 +286,25 @@ export class CloudLink extends EventEmitter {
         this.emit("command", command);
       } else if (command.type === "set_active_timing_config" && isValidActiveTimingConfig(command.config)) {
         this.emit("command", command);
+      } else if (command.type === "set_test_mode" && typeof command.enabled === "boolean") {
+        this.emit("command", command);
       }
     });
 
     ws.on("error", (err) => {
+      // A replaced/stopped socket must not overwrite the live socket's state.
+      if (this.ws !== ws) return;
       this.lastError = err.message;
     });
 
     ws.on("close", (code) => {
-      if (this.ws === ws) this.ws = null;
+      // Ignore late closes from a socket that stop()/open() already replaced;
+      // otherwise it would schedule a reconnect and orphan the live socket.
+      if (this.ws !== ws) return;
+      this.ws = null;
       if (this.stopped) return;
       if (code === 1008 || this.lastError?.includes("401")) {
-        this.lastError = "Cloud rejected the reader token — re-select your reader in Settings.";
+        this.lastError = "RM Roost no longer knows this reader (it was removed or given a new token). Remove it here and add it again with Find readers.";
       }
       this.emit("disconnected", this.lastError ?? `Connection closed (${code})`);
       this.scheduleReconnect();
@@ -290,36 +338,70 @@ export interface CloudReader {
   } | null;
 }
 
-/** Login with organizer credentials; returns the session cookie + clubId. */
-export async function cloudLogin(
+// ── Laptop pairing and the club's reader list ────────────────────────────────
+
+async function apiError(res: Response, fallback: string): Promise<Error & { status: number }> {
+  const data = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+  return Object.assign(new Error(data.error ?? data.message ?? `${fallback} (${res.status})`), { status: res.status });
+}
+
+/** Trade a 6-digit pairing code from Reader Setup for this laptop's own key. */
+export async function pairLaptop(
   cloudUrl: string,
-  email: string,
-  password: string,
-): Promise<{ cookie: string; clubId: number | null }> {
+  code: string,
+  laptopName: string,
+): Promise<{ laptopKey: string; clubId: number; clubName: string | null }> {
   const base = cloudUrl.replace(/\/+$/, "");
-  const res = await fetch(`${base}/api/auth/login`, {
+  const res = await fetch(`${base}/api/connector/pair`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ email, password }),
+    body: JSON.stringify({ code: code.replace(/\D/g, ""), laptopName }),
   });
-  if (!res.ok) {
-    const data = (await res.json().catch(() => ({}))) as { error?: string };
-    throw new Error(data.error ?? `Login failed (${res.status})`);
-  }
-  const setCookie = res.headers.get("set-cookie") ?? "";
-  const cookie = setCookie.split(";")[0] ?? "";
-  if (!cookie) throw new Error("Login succeeded but no session cookie was returned");
-  const data = (await res.json().catch(() => ({}))) as { clubId?: number; user?: { clubId?: number } };
-  const clubId = data.clubId ?? data.user?.clubId ?? null;
-  return { cookie, clubId: clubId ?? null };
+  if (!res.ok) throw await apiError(res, "Pairing failed");
+  return (await res.json()) as { laptopKey: string; clubId: number; clubName: string | null };
 }
 
-/** Fetch the club's registered readers using a session cookie. */
-export async function fetchReaders(cloudUrl: string, cookie: string): Promise<CloudReader[]> {
+function laptopHeaders(laptopKey: string, json = false): Record<string, string> {
+  return { Authorization: `Bearer ${laptopKey}`, ...(json ? { "Content-Type": "application/json" } : {}) };
+}
+
+/** Register a reader for the club (RM Connect does this when it finds new hardware). */
+export async function createReader(
+  cloudUrl: string,
+  laptopKey: string,
+  input: { name: string; type: "rfid" | "active_transponder"; hardwareAddress: string },
+): Promise<CloudReader> {
   const base = cloudUrl.replace(/\/+$/, "");
-  const res = await fetch(`${base}/api/readers`, { headers: { Cookie: cookie } });
-  if (res.status === 401) throw new Error("Session expired — sign in again");
-  if (!res.ok) throw new Error(`Failed to load readers (${res.status})`);
+  const res = await fetch(`${base}/api/connector/laptop/readers`, {
+    method: "POST",
+    headers: laptopHeaders(laptopKey, true),
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await apiError(res, "Couldn't add the reader");
+  return (await res.json()) as CloudReader;
+}
+
+/** Rename a reader and/or save the address RM Connect found it at. */
+export async function updateReader(
+  cloudUrl: string,
+  laptopKey: string,
+  readerId: number,
+  input: { name?: string; hardwareAddress?: string },
+): Promise<CloudReader> {
+  const base = cloudUrl.replace(/\/+$/, "");
+  const res = await fetch(`${base}/api/connector/laptop/readers/${readerId}`, {
+    method: "PATCH",
+    headers: laptopHeaders(laptopKey, true),
+    body: JSON.stringify(input),
+  });
+  if (!res.ok) throw await apiError(res, "Couldn't update the reader");
+  return (await res.json()) as CloudReader;
+}
+
+/** The club's registered readers. */
+export async function fetchReaders(cloudUrl: string, laptopKey: string): Promise<CloudReader[]> {
+  const base = cloudUrl.replace(/\/+$/, "");
+  const res = await fetch(`${base}/api/connector/laptop/readers`, { headers: laptopHeaders(laptopKey) });
+  if (!res.ok) throw await apiError(res, "Couldn't load your readers");
   return (await res.json()) as CloudReader[];
 }
-
