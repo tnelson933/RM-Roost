@@ -37,7 +37,7 @@ test("a registry number saved in capitals is still registered when read or typed
 
   for (const tag of [UPPER_UNIT, UPPER_UNIT.toLowerCase(), "FfFf00c01"]) {
     clearRegistryCache();
-    assert.deepEqual(await gateTrackrRead(null, { tag, machineId: READER, where: "Start" }, { paired: true }), { ok: true, trackr: true }, tag);
+    assert.deepEqual(await gateTrackrRead(0, { tag, machineId: READER, where: "Start" }, { paired: true }), { ok: true, trackr: true }, tag);
     assert.equal(await trackrFieldProblem(tag), null, tag);
   }
 });
