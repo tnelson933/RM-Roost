@@ -17,6 +17,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { RoostLogo } from "@/components/RoostLogo";
 import { useColors } from "@/hooks/useColors";
 
 const BASE_URL = `https://${process.env.EXPO_PUBLIC_DOMAIN ?? ""}`;
@@ -117,6 +118,7 @@ export default function LoginScreen() {
       paddingHorizontal: 28,
     },
     logoRow: { alignItems: "center", marginBottom: 36 },
+    logoMark: { marginBottom: 16 },
     logoBox: {
       width: 72, height: 72, borderRadius: 16,
       backgroundColor: colors.primary,
@@ -261,8 +263,8 @@ export default function LoginScreen() {
       <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
         {/* Logo + name */}
         <View style={s.logoRow}>
-          <View style={s.logoBox}>
-            <Feather name="flag" size={30} color="#fff" />
+          <View style={s.logoMark}>
+            <RoostLogo height={110} color={colors.onGround} />
           </View>
           <Text style={s.appName}>RM Tracker</Text>
           <Text style={s.tagline}>Your race schedule, results & more</Text>

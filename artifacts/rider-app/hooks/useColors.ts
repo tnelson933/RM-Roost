@@ -19,7 +19,7 @@ export function useColors() {
      * A tinted fill: `color` at the two-digit hex `alpha`. In light mode it is
      * translucent, as before. In dark mode it is the same tint flattened onto
      * the black panel color, so the fill is opaque and its text stays readable
-     * when the box sits on the sand ground instead of inside a panel.
+     * when the box sits on the gray ground instead of inside a panel.
      */
     tint: (color: string, alpha: string) => (isDark ? flatten(color, alpha) : color + alpha),
   };

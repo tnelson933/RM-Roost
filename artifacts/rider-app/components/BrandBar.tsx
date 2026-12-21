@@ -107,9 +107,13 @@ export function BrandBar({ onPanel = false }: { onPanel?: boolean } = {}) {
 
       <View style={styles.right}>
         <ProfileAvatars />
-        <TouchableOpacity onPress={() => router.push("/rm-cash")} activeOpacity={0.7}>
-          <RmCashWidget />
-        </TouchableOpacity>
+        <View>
+          {/* Red racing stripe: leans 18 degrees to the right, runs under RM Cash and off the screen edge. */}
+          <View pointerEvents="none" style={[styles.stripe, { backgroundColor: colors.primary }]} />
+          <TouchableOpacity onPress={() => router.push("/rm-cash")} activeOpacity={0.7}>
+            <RmCashWidget />
+          </TouchableOpacity>
+        </View>
       </View>
     </View>
   );
@@ -130,5 +134,13 @@ const styles = StyleSheet.create({
   right: {
     flexDirection: "row",
     alignItems: "center",
+  },
+  stripe: {
+    position: "absolute",
+    top: -10,
+    bottom: -10,
+    left: -18,
+    right: -120,
+    transform: [{ skewX: "-18deg" }],
   },
 });

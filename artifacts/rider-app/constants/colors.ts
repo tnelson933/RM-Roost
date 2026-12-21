@@ -1,5 +1,5 @@
 // Light follows the RMATV Atomic Design System. Dark follows the RM Rides app:
-// black panels on a sand ground, white form fields, RM Red actions, white
+// black panels on a near-white ground (RM Rides uses sand; Roost uses #FAFAFA), white form fields, RM Red actions, white
 // accent text. Token names in comments are design-system colors.
 const light = {
   text: "#333333", // Ink
@@ -43,6 +43,10 @@ const light = {
 
 // Values marked "RM Rides" are that app's on-dark colors; the storefront design
 // system has no dark theme, so they are not system tokens.
+// Roost's dark-mode ground and outline gray. Not in the RMATV or RM Rides systems:
+// chosen for Roost in place of the RM Rides sand (#BFB8A8).
+const GROUND_GRAY = "#FAFAFA";
+
 const dark: typeof light = {
   text: "#FFFFFF",
   tint: "#B30000", // RM Red
@@ -60,7 +64,7 @@ const dark: typeof light = {
   accentForeground: "#FFFFFF",
   destructive: "#B30000", // RM Red
   destructiveForeground: "#FFFFFF",
-  border: "#BFB8A8", // RM Rides sand: box outlines and divider rules
+  border: GROUND_GRAY, // box outlines and divider rules
   input: "#FFFFFF",
   accentText: "#FFFFFF", // RM Rides: accent text on black is white
   live: "#FFC629", // RM Rides timing yellow
@@ -72,10 +76,10 @@ const dark: typeof light = {
   field: "#FFFFFF", // RM Rides: fields stay white on black
   fieldInk: "#000000",
   fieldHint: "#707070", // Muted
-  ground: "#BFB8A8", // RM Rides sand screen ground
-  onGround: "#000000", // RM Rides: text on the sand ground is black
-  onGroundMuted: "#000000", // RM Rides: secondary text on sand is black too
-  onGroundAccent: "#8F0000", // Red Hover: holds 4.5:1 on sand
+  ground: GROUND_GRAY, // screen ground
+  onGround: "#000000", // RM Rides: text on the ground is black
+  onGroundMuted: "#000000", // RM Rides: secondary text on the ground is black too
+  onGroundAccent: "#8F0000", // Red Hover: darker red for the gray ground
 };
 
 const colors = {
