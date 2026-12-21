@@ -72,7 +72,8 @@ export default function RootLayout() {
     }
   }, [fontsLoaded, fontError]);
 
-  if (!fontsLoaded && !fontError) return null;
+  // Until the fonts are in, show the splash's first frame, not an empty (white) screen.
+  if (!fontsLoaded && !fontError) return <AnimatedSplash hold />;
 
   return (
     <SafeAreaProvider>

@@ -22,7 +22,7 @@ import {
   SeriesStandingsScreen,
   ViewState,
 } from "@/components/RaceSubScreens";
-import { RockyHomeWidget } from "@/components/RockyHomeWidget";
+import { RockyButton } from "@/components/RockyButton";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -494,12 +494,10 @@ export default function HomeScreen() {
           </>
         )}
 
-        {/* ── Rocky inline chat ── */}
-        <RockyHomeWidget />
-
         {/* Footer */}
         <View style={{ height: insets.bottom + 86 }} />
       </KeyboardAwareScrollView>
+      <RockyButton />
     </View>
   );
 }

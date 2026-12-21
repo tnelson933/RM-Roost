@@ -16,7 +16,7 @@ const START_ZOOM = 2.17;
  * photo and a spotlight. It pulls back to its resting size as a red stripe sweeps
  * across, and the whole thing fades to reveal the app. With Reduce Motion on, it only fades.
  */
-export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
+export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; hold?: boolean }) {
   const { width, height } = useWindowDimensions();
   const [gone, setGone] = useState(false);
 
@@ -25,6 +25,8 @@ export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
   const overlay = useRef(new Animated.Value(1)).current;
 
   useEffect(() => {
+    // While the app is still loading, sit on the first frame (the same picture as the native splash image).
+    if (hold) return;
     let cancelled = false;
     const finish = () => {
       if (cancelled) return;
@@ -70,7 +72,7 @@ export function AnimatedSplash({ onDone }: { onDone?: () => void }) {
     return () => {
       cancelled = true;
     };
-  }, [logo, onDone, overlay, stripe]);
+  }, [hold, logo, onDone, overlay, stripe]);
 
   if (gone) return null;
 
