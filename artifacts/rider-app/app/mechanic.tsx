@@ -411,7 +411,8 @@ export default function MechanicScreen() {
       )}
 
       {/* Rocky's Memory panel */}
-      <MemoryPanel colors={colors} memory={memory} onClear={clearMemory} />
+      {/* Held back while the intro card is up, so the page is not crowded. */}
+      {!showIntro && <MemoryPanel colors={colors} memory={memory} onClear={clearMemory} />}
 
       {/* Messages */}
       <FlatList keyboardShouldPersistTaps="handled"
@@ -419,7 +420,7 @@ export default function MechanicScreen() {
         data={messages}
         keyExtractor={item => item.id}
         renderItem={({ item }) => <MessageBubble msg={item} colors={colors} />}
-        ListFooterComponent={isTyping ? <TypingIndicator colors={colors} /> : !lastUser ? (
+        ListFooterComponent={isTyping ? <TypingIndicator colors={colors} /> : !lastUser && !showIntro ? (
           <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
             <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", letterSpacing: 1, textTransform: "uppercase", marginBottom: 12, marginLeft: 2 }}>
               Try asking
@@ -560,6 +561,7 @@ const styles = StyleSheet.create({
   memoryContainer: {
     marginHorizontal: 16,
     marginTop: 12,
+    marginBottom: 12,
     borderRadius: 14,
   },
   memoryHeader: {
