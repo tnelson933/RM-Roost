@@ -143,7 +143,7 @@ export default function RmCashScreen() {
     <View style={s.container}>
       <DirtBackground />
       <View style={s.topBar}>
-        <Pressable style={s.backBtn} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" style={s.backBtn} onPress={() => router.back()}>
           <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
           <Text style={s.backText}>Back</Text>
         </Pressable>
@@ -194,7 +194,7 @@ export default function RmCashScreen() {
         )}
       </ScrollView>
 
-      <Pressable
+      <Pressable accessibilityRole="button"
         style={({ pressed }) => [s.useBtn, pressed && { opacity: 0.85 }]}
         onPress={() => Linking.openURL("https://www.rockymountainatvmc.com")}
       >

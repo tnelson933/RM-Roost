@@ -369,7 +369,7 @@ export default function EventDetailScreen() {
         <Feather name="alert-circle" size={36} color={colors.onGroundMuted} />
         <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Event not found</Text>
         <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{error}</Text>
-        <Pressable onPress={() => router.back()} style={{ marginTop: 8 }}>
+        <Pressable accessibilityRole="button" onPress={() => router.back()} style={{ marginTop: 8 }}>
           <Text style={{ color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Go back</Text>
         </Pressable>
       </View>
@@ -401,7 +401,7 @@ export default function EventDetailScreen() {
       >
         {/* Top bar */}
         <View style={s.topBar}>
-          <Pressable style={s.backBtn} onPress={() => router.back()}>
+          <Pressable accessibilityRole="button" style={s.backBtn} onPress={() => router.back()}>
             <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
             <Text style={s.backText}>Events</Text>
           </Pressable>
@@ -655,7 +655,7 @@ export default function EventDetailScreen() {
                         </Text>
                       )}
                     </View>
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       onPress={() => { setChangingReg(reg); setChangeClassError(null); setShowChangeClassModal(true); }}
                       style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6, backgroundColor: colors.muted })}
                     >
@@ -667,12 +667,12 @@ export default function EventDetailScreen() {
             )}
 
             {isAuthenticated ? (
-              <Pressable style={s.primaryBtn} onPress={() => setShowRegisterModal(true)}>
+              <Pressable accessibilityRole="button" style={s.primaryBtn} onPress={() => setShowRegisterModal(true)}>
                 <Text style={s.btnText}>{myRegistrations.length > 0 ? "Register for Another Class" : "Register Now"}</Text>
               </Pressable>
             ) : (
               <>
-                <Pressable style={s.mutedBtn} onPress={() => router.push("/rider" as any)}>
+                <Pressable accessibilityRole="button" style={s.mutedBtn} onPress={() => router.push("/rider" as any)}>
                   <Text style={[s.btnText, { color: colors.mutedForeground }]}>Sign in to Register</Text>
                 </Pressable>
                 <Text style={{ marginTop: 8, fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
@@ -686,8 +686,8 @@ export default function EventDetailScreen() {
 
       {/* Register modal */}
       <Modal visible={showRegisterModal} transparent animationType="slide" onRequestClose={() => setShowRegisterModal(false)}>
-        <Pressable style={s.modalOverlay} onPress={() => setShowRegisterModal(false)}>
-          <Pressable style={s.modalBox} onPress={() => {}}>
+        <Pressable accessibilityRole="button" style={s.modalOverlay} onPress={() => setShowRegisterModal(false)}>
+          <Pressable accessibilityRole="button" style={s.modalBox} onPress={() => {}}>
             <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 4 }}>
               Register for {event.name}
             </Text>
@@ -715,7 +715,7 @@ export default function EventDetailScreen() {
                 <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 20, marginBottom: 16 }}>
                   No rider profiles linked. Register for an event through the club website first to link your profile.
                 </Text>
-                <Pressable
+                <Pressable accessibilityRole="button"
                   style={[s.primaryBtn, { marginTop: 4 }]}
                   onPress={() => { setShowRegisterModal(false); openRegistration(event.id, account?.email); }}
                 >
@@ -734,7 +734,7 @@ export default function EventDetailScreen() {
                     : "Tap a profile to open the registration form with your details pre-filled."}
                 </Text>
                 {(profiles ?? []).map(p => (
-                  <Pressable
+                  <Pressable accessibilityRole="button"
                     key={p.id}
                     onPress={() => { setShowRegisterModal(false); openRegistration(event.id, p.email ?? account?.email); }}
                     style={({ pressed }) => ({
@@ -764,7 +764,7 @@ export default function EventDetailScreen() {
                 ))}
               </>
             )}
-            <Pressable style={[s.mutedBtn, { marginTop: 4 }]} onPress={() => setShowRegisterModal(false)}>
+            <Pressable accessibilityRole="button" style={[s.mutedBtn, { marginTop: 4 }]} onPress={() => setShowRegisterModal(false)}>
               <Text style={[s.btnText, { color: colors.mutedForeground }]}>Close</Text>
             </Pressable>
           </Pressable>
@@ -773,8 +773,8 @@ export default function EventDetailScreen() {
 
       {/* ── Change Class modal ── */}
       <Modal visible={showChangeClassModal} transparent animationType="slide" onRequestClose={() => setShowChangeClassModal(false)}>
-        <Pressable style={s.modalOverlay} onPress={() => { if (!changeClassLoading) setShowChangeClassModal(false); }}>
-          <Pressable style={s.modalBox} onPress={() => {}}>
+        <Pressable accessibilityRole="button" style={s.modalOverlay} onPress={() => { if (!changeClassLoading) setShowChangeClassModal(false); }}>
+          <Pressable accessibilityRole="button" style={s.modalBox} onPress={() => {}}>
             <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 4 }}>
               Change Class
             </Text>
@@ -803,7 +803,7 @@ export default function EventDetailScreen() {
               .map(cls => {
                 const alreadyInClass = myRegistrations.some(r => r.id !== changingReg?.id && r.raceClass === cls);
                 return (
-                  <Pressable
+                  <Pressable accessibilityRole="button"
                     key={cls}
                     disabled={changeClassLoading || alreadyInClass}
                     onPress={() => { if (changingReg && !alreadyInClass) void handleChangeClass(changingReg, cls); }}
@@ -839,7 +839,7 @@ export default function EventDetailScreen() {
                 No other classes available at this event.
               </Text>
             )}
-            <Pressable
+            <Pressable accessibilityRole="button"
               style={[s.mutedBtn, { marginTop: 4 }]}
               disabled={changeClassLoading}
               onPress={() => setShowChangeClassModal(false)}

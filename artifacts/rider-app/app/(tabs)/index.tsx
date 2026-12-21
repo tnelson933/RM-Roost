@@ -66,7 +66,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
   const isLive = event.status === "race_day";
   const classes = [...new Set((event.registrations ?? []).map(r => r.raceClass).filter(Boolean))].slice(0, 2);
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
@@ -127,7 +127,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
 
 function RecentResultCard({ result, colors, onPress }: { result: EventHistory; colors: ReturnType<typeof useColors>; onPress: () => void }) {
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
@@ -200,7 +200,7 @@ function NoProfileCard({ colors }: { colors: ReturnType<typeof useColors> }) {
       <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 }}>
         Register for an event with your email address to link a rider profile.
       </Text>
-      <Pressable
+      <Pressable accessibilityRole="button"
         onPress={() => router.push("/(tabs)/profile" as any)}
         style={{ marginTop: 4, paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.primary }}
       >

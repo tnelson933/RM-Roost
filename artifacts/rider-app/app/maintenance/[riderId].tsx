@@ -306,7 +306,7 @@ export default function MaintenanceScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
-        <Pressable style={s.backBtn} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <View style={s.headerCenter}>
@@ -318,13 +318,13 @@ export default function MaintenanceScreen() {
           )}
         </View>
         <View style={s.headerActions}>
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Service history"
             style={s.historyBtn}
             onPress={() => router.push(`/maintenance/history/${riderId}` as any)}
           >
             <Feather name="clock" size={18} color={colors.foreground} />
           </Pressable>
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={[s.genBtn, generating && { opacity: 0.6 }]}
             onPress={handleGenerate}
             disabled={generating || !bikeStr}
@@ -427,7 +427,7 @@ export default function MaintenanceScreen() {
                   {item.notes && <Text style={s.itemNotes}>{item.notes}</Text>}
 
                   <View style={s.itemActions}>
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       style={[s.logBtn, loggingKey === item.itemKey && { opacity: 0.6 }]}
                       onPress={() => openLogSheet(item)}
                       disabled={loggingKey !== null}
@@ -436,7 +436,7 @@ export default function MaintenanceScreen() {
                       <Text style={s.logBtnText}>Log Service Today</Text>
                     </Pressable>
 
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       style={s.shopBtn}
                       onPress={() => handleShop(item)}
                     >
@@ -444,7 +444,7 @@ export default function MaintenanceScreen() {
                       <Text style={s.shopBtnText}>Shop</Text>
                     </Pressable>
 
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel="Delete maintenance item"
                       style={s.deleteBtn}
                       onPress={() => handleDelete(item)}
                     >
@@ -475,7 +475,7 @@ export default function MaintenanceScreen() {
           style={s.modalOverlay}
           behavior={Platform.OS === "ios" ? "padding" : "height"}
         >
-          <Pressable style={{ flex: 1 }} onPress={() => setLogSheetItem(null)} />
+          <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={() => setLogSheetItem(null)} />
           <View style={s.sheet}>
             <View style={s.sheetHandle} />
             <View style={{ gap: 4 }}>
@@ -486,7 +486,7 @@ export default function MaintenanceScreen() {
             </View>
             <View style={{ gap: 6 }}>
               <Text style={s.notesLabel}>Notes (optional)</Text>
-              <TextInput
+              <TextInput accessibilityLabel="Notes, optional"
                 style={s.notesInput}
                 placeholder="Oil type, brand, observations…"
                 placeholderTextColor={colors.fieldHint}
@@ -498,10 +498,10 @@ export default function MaintenanceScreen() {
               />
             </View>
             <View style={s.sheetBtns}>
-              <Pressable style={s.sheetCancel} onPress={() => setLogSheetItem(null)}>
+              <Pressable accessibilityRole="button" style={s.sheetCancel} onPress={() => setLogSheetItem(null)}>
                 <Text style={s.sheetCancelText}>Cancel</Text>
               </Pressable>
-              <Pressable
+              <Pressable accessibilityRole="button"
                 style={[s.sheetSave, logSheetSaving && { opacity: 0.6 }]}
                 onPress={handleSaveLog}
                 disabled={logSheetSaving}

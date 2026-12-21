@@ -14,7 +14,7 @@ const light = {
   secondary: "#1A8409", // Checkout Green
   secondaryForeground: "#FFFFFF",
   muted: "#ECECEC", // Hairline: one step darker than the Panel Gray boxes it sits in
-  mutedForeground: "#707070", // Muted
+  mutedForeground: "#666666", // a shade under Muted #707070, so it passes 4.5:1 on the gray fills too
   accent: "#ECECEC", // Hairline
   accentForeground: "#333333", // Ink
   destructive: "#B30000", // RM Red
@@ -33,11 +33,11 @@ const light = {
   /** Form fields. */
   field: "#ECECEC", // Hairline: fields have no outline, so they need a fill that shows on white
   fieldInk: "#333333", // Ink
-  fieldHint: "#707070", // Muted
+  fieldHint: "#666666",
   /** Screen ground, and text and icons that sit straight on it, outside any panel. */
   ground: "#FFFFFF", // White
   onGround: "#333333", // Ink
-  onGroundMuted: "#707070", // Muted
+  onGroundMuted: "#454545", // darker than Muted: it sits on the photo, not on white
   onGroundAccent: "#242424", // Charcoal
   /** The logo row, inner-screen header bars and the strip behind the status bar. */
   chrome: "#FFFFFF", // White
@@ -50,13 +50,18 @@ const light = {
   cardOverlay: "#FFFFFF", // solid white, lifted off the pale photo by a drop shadow
   /** Small label chips inside a box, such as race classes. */
   /** Stat boxes and unselected filter buttons that sit directly on the photo. */
+  /** First and second place text. Light mode darkens them to pass 4.5:1 on white. */
+  podiumGold: "#8A5A00",
+  podiumSilver: "#5F6B7A",
   control: "#333333", // Ink
+  /** A `control`-style box that sits inside a card instead of on the photo. */
+  controlInset: "#333333",
   onControl: "#FFFFFF",
   /** Icons and text on a solid RM Red mark (icon boxes, badges, chips). */
   onMark: "#FFFFFF",
   onControlMuted: "#D1D1D1",
   chip: "#ECECEC",
-  onChip: "#707070",
+  onChip: "#666666",
   cardBorder: "#F2F2F2", // same as the card: boxes have no visible outline
 };
 
@@ -101,7 +106,10 @@ const dark: typeof light = {
   onChromeMuted: "#D1D1D1", // a shade under white, so secondary text stays readable on glass
   onChromeAccent: "#FFFFFF",
   cardOverlay: "rgba(255,255,255,0.10)", // frosted glass: a faint white film the dirt shows through
+  podiumGold: "#f59e0b",
+  podiumSilver: "#94a3b8",
   control: "#333333",
+  controlInset: "rgba(0,0,0,0.45)", // darker than the frosted card it sits in
   onControl: "#FFFFFF",
   /** Icons and text on a solid RM Red mark (icon boxes, badges, chips). */
   onMark: "#FFFFFF",

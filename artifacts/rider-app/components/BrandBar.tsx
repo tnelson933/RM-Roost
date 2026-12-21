@@ -8,16 +8,9 @@ import { useRiderAuth } from "@/context/AuthContext";
 
 // ─── Profile Avatars ──────────────────────────────────────────────────────────
 
-const PALETTE = [
-  "#B30000", "#2563eb", "#1A8409", "#d97706",
-  "#7c3aed", "#0891b2", "#be185d", "#b45309",
-];
-
-function nameColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  return PALETTE[Math.abs(h) % PALETTE.length];
-}
+/** Every rider gets the same gold badge: the gold the app already uses for first place. */
+const AVATAR_GOLD = "#f59e0b";
+const AVATAR_INK = "#242424";
 
 function initials(first: string, last: string): string {
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
@@ -38,7 +31,6 @@ function ProfileAvatars() {
   return (
     <View style={pa.row}>
       {shown.map((p, idx) => {
-        const bg = nameColor(`${p.firstName}${p.lastName}`);
         const ini = initials(p.firstName, p.lastName);
         return (
           <View
@@ -46,7 +38,7 @@ function ProfileAvatars() {
             style={[
               pa.circle,
               {
-                backgroundColor: bg,
+                backgroundColor: AVATAR_GOLD,
                 borderColor: colors.chrome,
                 marginLeft: idx === 0 ? 0 : -7,
                 zIndex: MAX - idx,
@@ -61,7 +53,7 @@ function ProfileAvatars() {
         <View
           style={[
             pa.circle,
-            { backgroundColor: colors.mutedForeground, borderColor: colors.chrome, marginLeft: -7, zIndex: 0 },
+            { backgroundColor: AVATAR_GOLD, borderColor: colors.chrome, marginLeft: -7, zIndex: 0 },
           ]}
         >
           <Text style={pa.text}>+{overflow}</Text>
@@ -89,7 +81,7 @@ const pa = StyleSheet.create({
     fontSize: 8,
     fontWeight: "800",
     fontFamily: "Roboto_700Bold",
-    color: "#fff",
+    color: AVATAR_INK,
     letterSpacing: 0.2,
   },
 });
@@ -121,7 +113,7 @@ export function BrandBar() {
         <View>
           {/* Red racing stripe: leans 18 degrees to the right, runs under RM Cash and off the screen edge. */}
           <View pointerEvents="none" style={[styles.stripe, { backgroundColor: colors.primary }]} />
-          <TouchableOpacity onPress={() => router.push("/rm-cash")} activeOpacity={0.7}>
+          <TouchableOpacity accessibilityRole="button" accessibilityLabel="RM Cash balance" onPress={() => router.push("/rm-cash")} activeOpacity={0.7}>
             <RmCashWidget />
           </TouchableOpacity>
         </View>

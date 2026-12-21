@@ -130,7 +130,7 @@ export function SubHeader({
     }}>
       <BrandBar />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Back"
           onPress={onBack}
           hitSlop={12}
           style={({ pressed }) => ({
@@ -242,7 +242,7 @@ export function EventDetailScreen({
             ] as const).map((opt) => {
               const active = gapMode === opt.key;
               return (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
                   key={opt.key}
                   onPress={() => setGapMode(opt.key)}
                   style={{
@@ -446,7 +446,7 @@ export function EventsListScreen({
           </View>
         ) : (
           events.map(ev => (
-            <Pressable
+            <Pressable accessibilityRole="button"
               key={`${ev.eventId}-${ev.raceClass}`}
               onPress={() => onSelectEvent(ev)}
               style={({ pressed }) => ({
@@ -772,7 +772,7 @@ export function PointsScreen({
               </Text>
             </View>
             {seriesList.map(s => (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 key={`${s.seriesId}:${s.raceClass}`}
                 onPress={() => pushView({
                   type: "series_standings",

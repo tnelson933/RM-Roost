@@ -222,7 +222,7 @@ export default function OrganizationsScreen() {
       <DirtBackground />
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Back"
           onPress={() => router.back()}
           style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
         >

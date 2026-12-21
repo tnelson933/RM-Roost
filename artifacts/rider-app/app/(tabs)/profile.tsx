@@ -97,7 +97,7 @@ function AuthForm() {
 
         <View style={s.inputWrapper}>
           <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
-          <TextInput
+          <TextInput accessibilityLabel="Email address"
             style={s.input} placeholder="Email address" placeholderTextColor={colors.fieldHint}
             value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoCorrect={false}
           />
@@ -105,16 +105,16 @@ function AuthForm() {
 
         <View style={s.inputWrapper}>
           <Feather name="lock" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
-          <TextInput
+          <TextInput accessibilityLabel="Password"
             style={s.input} placeholder="Password" placeholderTextColor={colors.fieldHint}
             value={password} onChangeText={setPassword} secureTextEntry={!showPassword}
           />
-          <Pressable onPress={() => setShowPassword(v => !v)}>
+          <Pressable accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"} onPress={() => setShowPassword(v => !v)}>
             <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.fieldHint} />
           </Pressable>
         </View>
 
-        <Pressable
+        <Pressable accessibilityRole="button"
           style={[s.btn, (loading || !email.trim() || !password) && s.btnDisabled]}
           onPress={handleSubmit}
           disabled={loading || !email.trim() || !password}
@@ -124,7 +124,7 @@ function AuthForm() {
 
         <View style={s.switchRow}>
           <Text style={s.switchText}>{mode === "login" ? "Don't have an account?" : "Already have an account?"}</Text>
-          <Pressable onPress={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
+          <Pressable accessibilityRole="button" onPress={() => { setMode(mode === "login" ? "register" : "login"); setError(null); }}>
             <Text style={s.switchLink}>{mode === "login" ? "Sign up" : "Sign in"}</Text>
           </Pressable>
         </View>
@@ -316,7 +316,7 @@ function ProfileList() {
     profileName: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     profileBib: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     statsRow: { flexDirection: "row", marginTop: 12, gap: 8 },
-    statBox: { flex: 1, backgroundColor: colors.control, borderRadius: 6, padding: 10, alignItems: "center" },
+    statBox: { flex: 1, backgroundColor: colors.controlInset, borderRadius: 6, padding: 10, alignItems: "center" },
     statLabel: { fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_400Regular", marginBottom: 2 },
     statValue: { fontSize: 18, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold" },
     statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold" },
@@ -390,7 +390,7 @@ function ProfileList() {
               <Text style={s.sectionHint}>Tap a card to activate or deactivate</Text>
             </View>
             {profiles.length > 1 && (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 onPress={handleSelectAll}
                 style={({ pressed }) => ({
                   paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
@@ -431,7 +431,7 @@ function ProfileList() {
           const isSelected = selectedProfileIds.includes(profile.id);
           const isOnlyOne = selectedProfileIds.length === 1 && isSelected;
           return (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: isSelected }}
               key={profile.id}
               onPress={() => toggleProfile(profile.id)}
               style={({ pressed }) => [
@@ -502,7 +502,7 @@ function ProfileList() {
                 )}
 
                 {/* Edit profile button — nested Pressable captures touch before outer toggle */}
-                <Pressable
+                <Pressable accessibilityRole="button"
                   onPress={() => router.push(`/rider/${profile.id}` as any)}
                   style={({ pressed }) => ({
                     marginTop: 10,
@@ -530,7 +530,7 @@ function ProfileList() {
 
       {/* ─── My Race Organizations ───────────────────── */}
       {profiles.length > 0 && (
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => router.push("/organizations" as any)}
           style={({ pressed }) => ({
             backgroundColor: colors.cardOverlay,
@@ -583,7 +583,7 @@ function ProfileList() {
                 borderWidth: 2, ...colors.glassEdge, overflow: "hidden",
               }}><GlassBlur />
                 {/* Header row — tap to expand experience picker */}
-                <Pressable
+                <Pressable accessibilityRole="button"
                   onPress={() => {
                     if (isExpanded) {
                       setExpandedGarageId(null);
@@ -639,7 +639,7 @@ function ProfileList() {
                       {(profile.bikes ?? []).map(bike => {
                         const bs = [bike.bikeYear, bike.bikeManufacturer, bike.bikeModel].filter(Boolean).join(" ") || "Unnamed bike";
                         return (
-                          <Pressable
+                          <Pressable accessibilityRole="button"
                             key={bike.id}
                             onPress={async () => {
                               if (!bike.isDefault) {
@@ -661,7 +661,7 @@ function ProfileList() {
                               {bike.isDefault && <Feather name="check" size={11} color="#fff" />}
                             </View>
                             <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{bs}</Text>
-                            <Pressable
+                            <Pressable accessibilityRole="button" accessibilityLabel="Remove bike"
                               onPress={async () => {
                                 await riderFetch(`/api/rider/profiles/${profile.id}/bikes/${bike.id}`, { method: "DELETE" });
                                 await refreshProfiles();
@@ -677,7 +677,7 @@ function ProfileList() {
                       })}
                       {showAddBike === profile.id ? (
                         <View style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 10, padding: 12, gap: 8, backgroundColor: colors.background }}>
-                          <TextInput
+                          <TextInput accessibilityLabel="Bike year"
                             placeholder="Year (e.g. 2024)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.year}
@@ -685,14 +685,14 @@ function ProfileList() {
                             keyboardType="numeric"
                             style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
-                          <TextInput
+                          <TextInput accessibilityLabel="Bike make"
                             placeholder="Make (e.g. KTM)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.manufacturer}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, manufacturer: v }))}
                             style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
-                          <TextInput
+                          <TextInput accessibilityLabel="Bike model"
                             placeholder="Model (e.g. 450 SX-F)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.model}
@@ -700,13 +700,13 @@ function ProfileList() {
                             style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <View style={{ flexDirection: "row", gap: 8 }}>
-                            <Pressable
+                            <Pressable accessibilityRole="button"
                               onPress={() => { setShowAddBike(null); setAddBikeForm({ manufacturer: "", model: "", year: "" }); }}
                               style={({ pressed }) => ({ flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 999, backgroundColor: colors.muted, opacity: pressed ? 0.7 : 1 })}
                             >
                               <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>Cancel</Text>
                             </Pressable>
-                            <Pressable
+                            <Pressable accessibilityRole="button"
                               disabled={addBikeSaving}
                               onPress={async () => {
                                 setAddBikeSaving(true);
@@ -730,7 +730,7 @@ function ProfileList() {
                           </View>
                         </View>
                       ) : (
-                        <Pressable
+                        <Pressable accessibilityRole="button"
                           onPress={() => { setShowAddBike(profile.id); setAddBikeForm({ manufacturer: "", model: "", year: "" }); }}
                           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 2, borderColor: colors.outline, borderStyle: "dashed", opacity: pressed ? 0.7 : 1, backgroundColor: colors.background })}
                         >
@@ -745,7 +745,7 @@ function ProfileList() {
                       <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 8 }}>
                         Current Engine Hours — used for maintenance intervals
                       </Text>
-                      <TextInput
+                      <TextInput accessibilityLabel="Current engine hours"
                         keyboardType="numeric"
                         returnKeyType="done"
                         placeholder="e.g. 48"
@@ -770,7 +770,7 @@ function ProfileList() {
                         {LEVELS.map(lvl => {
                           const selected = garageEdit.rideExperience.toLowerCase() === lvl.toLowerCase();
                           return (
-                            <Pressable
+                            <Pressable accessibilityRole="button" accessibilityState={{ selected: selected }}
                               key={lvl}
                               onPress={() => setGarageEdit(prev => ({ ...prev, rideExperience: lvl.toLowerCase() }))}
                               style={({ pressed }) => ({
@@ -796,7 +796,7 @@ function ProfileList() {
                         {RACE_TYPES.map(discipline => {
                           const isChecked = garageEdit.raceTypes.includes(discipline);
                           return (
-                            <Pressable
+                            <Pressable accessibilityRole="button"
                               key={discipline}
                               onPress={() => {
                                 const next = isChecked
@@ -832,7 +832,7 @@ function ProfileList() {
                     </View>
 
                     {/* Save experience */}
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       onPress={async () => {
                         setGarageSaving(true);
                         try {
@@ -866,7 +866,7 @@ function ProfileList() {
                 )}
 
                 {/* Maintenance schedule link */}
-                <Pressable
+                <Pressable accessibilityRole="button"
                   onPress={() => router.push(`/maintenance/${profile.id}` as any)}
                   style={({ pressed }) => ({
                     flexDirection: "row", alignItems: "center", gap: 8,
@@ -888,7 +888,7 @@ function ProfileList() {
       )}
 
       {/* Add profile */}
-      <Pressable style={s.addBtn} onPress={() => router.push("/rider/new" as any)}>
+      <Pressable accessibilityRole="button" style={s.addBtn} onPress={() => router.push("/rider/new" as any)}>
         <Feather name="user-plus" size={16} color={colors.onControl} />
         <Text style={s.addBtnText}>Add Rider Profile</Text>
       </Pressable>
@@ -914,7 +914,7 @@ function ProfileList() {
             const label = option === "light" ? "Light" : "Dark";
             const icon = option === "light" ? "sun" : "moon";
             return (
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: isActive }}
                 key={option}
                 onPress={async () => {
                   setThemePref(option);
@@ -951,7 +951,7 @@ function ProfileList() {
 
       {/* ─── Security ─────────────────────────────────── */}
       <View>
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => { setShowSecurity(v => !v); setPwError(null); setPwSuccess(false); }}
           style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}
         >
@@ -966,7 +966,7 @@ function ProfileList() {
           }}><GlassBlur />
             {/* Biometric toggle */}
             {biometricHardware && (
-              <Pressable
+              <Pressable accessibilityRole="button"
                 onPress={handleToggleBiometric}
                 style={{ flexDirection: "row", alignItems: "center", gap: 12 }}
               >
@@ -1023,7 +1023,7 @@ function ProfileList() {
                   borderWidth: 2, borderColor: colors.outline,
                   borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
-                  <TextInput
+                  <TextInput accessibilityLabel="Current password"
                     style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                     placeholder="Current password"
                     placeholderTextColor={colors.fieldHint}
@@ -1037,7 +1037,7 @@ function ProfileList() {
                   borderWidth: 2, borderColor: colors.outline,
                   borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
-                  <TextInput
+                  <TextInput accessibilityLabel="New password, minimum 8 characters"
                     style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                     placeholder="New password (min 8 characters)"
                     placeholderTextColor={colors.fieldHint}
@@ -1051,7 +1051,7 @@ function ProfileList() {
                   borderWidth: 2, borderColor: colors.outline,
                   borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
-                  <TextInput
+                  <TextInput accessibilityLabel="Confirm new password"
                     style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                     placeholder="Confirm new password"
                     placeholderTextColor={colors.fieldHint}
@@ -1063,7 +1063,7 @@ function ProfileList() {
                     onSubmitEditing={handleChangePassword}
                   />
                 </View>
-                <Pressable
+                <Pressable accessibilityRole="button"
                   onPress={handleChangePassword}
                   disabled={pwSaving}
                   style={({ pressed }) => ({
@@ -1083,7 +1083,7 @@ function ProfileList() {
       </View>
 
       {/* Sign out */}
-      <Pressable style={s.signOutBtn} onPress={handleSignOut} disabled={loggingOut}>
+      <Pressable accessibilityRole="button" style={s.signOutBtn} onPress={handleSignOut} disabled={loggingOut}>
         {loggingOut ? (
           <ActivityIndicator color={colors.onControl} size="small" />
         ) : (

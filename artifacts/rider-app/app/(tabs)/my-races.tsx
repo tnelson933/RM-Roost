@@ -318,7 +318,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
 function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; colors: ReturnType<typeof useColors>; isRegistered?: boolean }) {
   const router = useRouter();
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={() => router.push(`/event/${event.eventId}` as any)}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
@@ -363,7 +363,7 @@ function EmptyState({ icon, title, text, colors }: { icon: string; title: string
 
 function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: ReturnType<typeof useColors>; onPress: () => void }) {
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
@@ -576,7 +576,7 @@ export default function MyRacesScreen() {
         <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
           Sign in to see your race schedule, practice laps, and results.
         </Text>
-        <Pressable style={{ marginTop: 12, backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
+        <Pressable accessibilityRole="button" style={{ marginTop: 12, backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
           <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Sign In</Text>
         </Pressable>
       </View>
@@ -784,7 +784,7 @@ export default function MyRacesScreen() {
         {/* Tappable stat boxes */}
         <View style={styles.statsRow}>
           {/* Events */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={handleTapEvents}
             style={({ pressed }) => ({
               flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
@@ -802,7 +802,7 @@ export default function MyRacesScreen() {
           </Pressable>
 
           {/* Points */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={handleTapPoints}
             style={({ pressed }) => ({
               flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
@@ -820,7 +820,7 @@ export default function MyRacesScreen() {
           </Pressable>
 
           {/* Best Finish */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={handleTapBestFinish}
             style={({ pressed }) => ({
               flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
@@ -844,7 +844,7 @@ export default function MyRacesScreen() {
         {FILTER_TABS.map(tab => {
           const active = activeFilter === tab.key;
           return (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
               key={tab.key}
               style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.control, borderColor: active ? colors.primary : colors.outline }}
               onPress={() => setActiveFilter(tab.key)}

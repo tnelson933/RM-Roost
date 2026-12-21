@@ -9,6 +9,7 @@ import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 
+import { AnimatedSplash } from "@/components/AnimatedSplash";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useRiderAuth } from "@/context/AuthContext";
 import { RockyChatProvider } from "@/context/RockyChatContext";
@@ -84,6 +85,7 @@ export default function RootLayout() {
                   <KeyboardProvider>
                     <RootLayoutNav />
                     <StatusBarBand />
+                    <AnimatedSplash />
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </RockyChatProvider>

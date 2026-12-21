@@ -83,7 +83,7 @@ export function RockyHomeWidget() {
             · AI Mechanic
           </Text>
         </Text>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Open Rocky"
           onPress={() => router.push("/mechanic" as any)}
           hitSlop={10}
           style={({ pressed }) => ({ opacity: pressed ? 0.6 : 1 })}
@@ -124,7 +124,7 @@ export function RockyHomeWidget() {
           contentContainerStyle={styles.chipsRow}
         >
           {CHIPS.map((chip) => (
-            <Pressable
+            <Pressable accessibilityRole="button"
               key={chip.label}
               onPress={() => handleChip(chip)}
               style={({ pressed }) => [
@@ -152,7 +152,7 @@ export function RockyHomeWidget() {
           contentContainerStyle={styles.followUpChipsRow}
         >
           {followUpChips.map((chip) => (
-            <Pressable
+            <Pressable accessibilityRole="button"
               key={chip.label}
               onPress={() => handleChip(chip)}
               style={({ pressed }) => [
@@ -177,7 +177,7 @@ export function RockyHomeWidget() {
         <View style={[styles.errorBanner, { backgroundColor: colors.errorFill }]}>
           <Feather name="alert-circle" size={12} color={colors.errorText} />
           <Text style={[styles.errorText, { color: colors.errorText }]} numberOfLines={2}>{error}</Text>
-          <Pressable onPress={() => setError(null)} hitSlop={8}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss error" onPress={() => setError(null)} hitSlop={8}>
             <Feather name="x" size={12} color={colors.errorText} />
           </Pressable>
         </View>
@@ -185,7 +185,7 @@ export function RockyHomeWidget() {
 
       {/* ── Input bar ── */}
       <View style={[styles.inputBar, { borderTopColor: colors.outline }]}>
-        <TextInput
+        <TextInput accessibilityLabel="Ask Rocky anything"
           style={[
             styles.input,
             {
@@ -205,7 +205,7 @@ export function RockyHomeWidget() {
           blurOnSubmit={false}
           editable={!isTyping}
         />
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Send message"
           onPress={handleSend}
           disabled={!inputText.trim() || isTyping}
           style={({ pressed }) => ({

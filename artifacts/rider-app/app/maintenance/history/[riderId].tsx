@@ -121,13 +121,13 @@ function EditModal({
         style={s.overlay}
         behavior={Platform.OS === "ios" ? "padding" : "height"}
       >
-        <Pressable style={{ flex: 1 }} onPress={onClose} />
+        <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={onClose} />
         <View style={s.sheet}>
           <View style={s.handle} />
           <Text style={s.title}>Edit Entry — {entry?.itemName}</Text>
 
           <Text style={s.label}>SERVICE DATE (YYYY-MM-DD)</Text>
-          <TextInput
+          <TextInput accessibilityLabel="Service date, year month day"
             style={s.input}
             value={servicedAt}
             onChangeText={setServicedAt}
@@ -138,7 +138,7 @@ function EditModal({
           />
 
           <Text style={[s.label, { marginTop: 14 }]}>NOTES (OPTIONAL)</Text>
-          <TextInput
+          <TextInput accessibilityLabel="Notes, optional"
             style={[s.input, s.inputArea]}
             value={notes}
             onChangeText={setNotes}
@@ -149,10 +149,10 @@ function EditModal({
           />
 
           <View style={s.row}>
-            <Pressable style={s.cancelBtn} onPress={onClose}>
+            <Pressable accessibilityRole="button" style={s.cancelBtn} onPress={onClose}>
               <Text style={s.cancelText}>Cancel</Text>
             </Pressable>
-            <Pressable style={s.saveBtn} onPress={handleSave} disabled={saving}>
+            <Pressable accessibilityRole="button" style={s.saveBtn} onPress={handleSave} disabled={saving}>
               {saving ? (
                 <ActivityIndicator size="small" color="#fff" />
               ) : (
@@ -182,7 +182,7 @@ function HistoryRow({
   function renderRightActions() {
     return (
       <View style={{ flexDirection: "row", marginBottom: 0 }}>
-        <Pressable
+        <Pressable accessibilityRole="button"
           style={{
             backgroundColor: "#3B82F6",
             justifyContent: "center",
@@ -199,7 +199,7 @@ function HistoryRow({
           <Feather name="edit-2" size={18} color="#fff" />
           <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Edit</Text>
         </Pressable>
-        <Pressable
+        <Pressable accessibilityRole="button"
           style={{
             backgroundColor: colors.destructive,
             justifyContent: "center",
@@ -228,7 +228,7 @@ function HistoryRow({
       overshootRight={false}
       onSwipeableWillOpen={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
     >
-      <Pressable
+      <Pressable accessibilityRole="button"
         onPress={() => onEdit(entry)}
         style={({ pressed }) => ({
           backgroundColor: pressed ? colors.muted : colors.card,
@@ -383,7 +383,7 @@ export default function MaintenanceHistoryScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
-        <Pressable style={s.backBtn} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <View style={s.headerCenter}>

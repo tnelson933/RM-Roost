@@ -19,15 +19,18 @@ function TabItem({
   label,
   sf,
   feather,
-  color,
+  focused,
 }: {
+  focused: boolean;
   label: string;
   sf: React.ComponentProps<typeof SymbolView>["name"];
   feather: React.ComponentProps<typeof Feather>["name"];
-  color: string;
 }) {
+  // Selected: white with an RM Red bar. Red text on the black bar is only 2.9:1.
+  const color = focused ? "#FFFFFF" : "#A8A8A8";
   return (
     <View style={styles.item}>
+      {focused && <View style={styles.marker} />}
       {Platform.OS === "ios" ? (
         <SymbolView name={sf} tintColor={color} size={22} />
       ) : (
@@ -48,6 +51,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 2,
   },
+  marker: { position: "absolute", top: 0, width: 32, height: 3, borderRadius: 2, backgroundColor: "#B30000" },
   label: { fontSize: 11, fontFamily: "Roboto_500Medium" },
 });
 
@@ -80,8 +84,8 @@ function ClassicTabLayout() {
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color }) => (
-            <TabItem label="Home" sf="house" feather="home" color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Home" sf="house" feather="home" focused={focused} />
           ),
         }}
       />
@@ -89,8 +93,8 @@ function ClassicTabLayout() {
         name="my-races"
         options={{
           title: "My Races",
-          tabBarIcon: ({ color }) => (
-            <TabItem label="My Races" sf="trophy" feather="award" color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="My Races" sf="trophy" feather="award" focused={focused} />
           ),
         }}
       />
@@ -98,8 +102,8 @@ function ClassicTabLayout() {
         name="results"
         options={{
           title: "Results",
-          tabBarIcon: ({ color }) => (
-            <TabItem label="Results" sf="flag.checkered" feather="flag" color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Results" sf="flag.checkered" feather="flag" focused={focused} />
           ),
         }}
       />
@@ -107,8 +111,8 @@ function ClassicTabLayout() {
         name="train"
         options={{
           title: "Train",
-          tabBarIcon: ({ color }) => (
-            <TabItem label="Train" sf="figure.run" feather="activity" color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Train" sf="figure.run" feather="activity" focused={focused} />
           ),
         }}
       />
@@ -116,8 +120,8 @@ function ClassicTabLayout() {
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color }) => (
-            <TabItem label="Profile" sf="person.circle" feather="user" color={color} />
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Profile" sf="person.circle" feather="user" focused={focused} />
           ),
         }}
       />

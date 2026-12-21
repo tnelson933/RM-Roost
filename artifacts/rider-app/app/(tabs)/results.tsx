@@ -248,7 +248,7 @@ function PublicRiderLapSheet({
 
   return (
     <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.58)" }}>
-      <Pressable style={{ flex: 1 }} onPress={onClose} />
+      <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={onClose} />
       <View style={{
         backgroundColor: colors.card,
         borderTopLeftRadius: 22, borderTopRightRadius: 22,
@@ -271,7 +271,7 @@ function PublicRiderLapSheet({
               Lap Times
             </Text>
           </View>
-          <Pressable onPress={onClose} hitSlop={8} style={{ padding: 4 }}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ padding: 4 }}>
             <Feather name="x" size={20} color={colors.mutedForeground} />
           </Pressable>
         </View>
@@ -323,10 +323,10 @@ function PublicRiderLapSheet({
                       backgroundColor: isBest ? "#f59e0b0a" : "transparent",
                     }}
                   >
-                    <Text style={{ width: 44, fontSize: 14, fontWeight: "700", color: isBest ? "#f59e0b" : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+                    <Text style={{ width: 44, fontSize: 14, fontWeight: "700", color: isBest ? colors.podiumGold : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
                       {lap.lapNumber}
                     </Text>
-                    <Text style={{ flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "500", color: isBest ? "#f59e0b" : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_500Medium" }}>
+                    <Text style={{ flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "500", color: isBest ? colors.podiumGold : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_500Medium" }}>
                       {fmtLap(lap.lapTimeMs)}
                       {isBest ? "  ★ Best" : ""}
                     </Text>
@@ -584,7 +584,7 @@ function PublicMotoSheet({
       justifyContent: isLive ? "flex-start" : "flex-end",
       backgroundColor: isLive ? colors.background : "rgba(0,0,0,0.58)",
     }}>
-      {!isLive && <Pressable style={{ flex: 1 }} onPress={onClose} />}
+      {!isLive && <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={onClose} />}
       <View style={{
         backgroundColor: colors.card,
         ...(isLive
@@ -620,7 +620,7 @@ function PublicMotoSheet({
                 {isLive ? "🔴 LIVE" : chip.label}
               </Text>
             </View>
-            <Pressable onPress={onClose} hitSlop={8} style={{ padding: 4 }}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} hitSlop={8} style={{ padding: 4 }}>
               <Feather name="x" size={20} color={colors.mutedForeground} />
             </Pressable>
           </View>
@@ -730,11 +730,11 @@ function PublicMotoSheet({
                   const isDNS = !!entry.dns;
                   const pos   = isDNS ? "DNS" : isDNF ? "DNF" : entry.position != null ? `P${entry.position}` : `${i + 1}`;
                   const isP1  = entry.position === 1 && !isDNF && !isDNS;
-                  const posColor = isP1 ? "#f59e0b" : colors.mutedForeground;
+                  const posColor = isP1 ? colors.podiumGold : colors.mutedForeground;
                   const canTapLaps = !!entry.riderId && !isDNS;
 
                   return (
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       key={i}
                       onPress={canTapLaps ? () => setSelectedLeader(entry) : undefined}
                       style={({ pressed }) => ({
@@ -769,7 +769,7 @@ function PublicMotoSheet({
                           </Text>
                         )}
                         {entry.gap === "Leader" && !isDNS && !isDNF && (
-                          <Text style={{ fontSize: 11, color: "#f59e0b", fontFamily: "Roboto_700Bold" }}>Leader</Text>
+                          <Text style={{ fontSize: 11, color: colors.podiumGold, fontFamily: "Roboto_700Bold" }}>Leader</Text>
                         )}
                         {entry.gap && entry.gap !== "Leader" && !isDNS && !isDNF && (
                           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{entry.gap}</Text>
@@ -848,7 +848,7 @@ function EventScheduleScreen({
         borderBottomWidth: 2, borderBottomColor: colors.outline,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Back"
           onPress={onBack}
           hitSlop={8}
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
@@ -937,7 +937,7 @@ function EventScheduleScreen({
               const chip = chipFor(moto.status, colors);
               const hasLineup = moto.lineup.length > 0;
               return (
-                <Pressable
+                <Pressable accessibilityRole="button"
                   key={moto.motoId}
                   onPress={() => setSelectedMoto(moto)}
                   style={({ pressed }) => ({
@@ -1030,7 +1030,7 @@ function EventCard({
 }) {
   const isLive = event.status === "race_day";
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
@@ -1081,7 +1081,7 @@ function SeriesCard({
   onPress: () => void;
 }) {
   return (
-    <Pressable
+    <Pressable accessibilityRole="button"
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
@@ -1186,7 +1186,7 @@ function SeriesStandingsScreen({
   }, [rows]);
 
   const posColor = (pos: number) =>
-    pos === 1 ? "#f59e0b" : pos === 2 ? "#94a3b8" : pos === 3 ? "#b45309" : colors.mutedForeground;
+    pos === 1 ? colors.podiumGold : pos === 2 ? colors.podiumSilver : pos === 3 ? "#b45309" : colors.mutedForeground;
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
@@ -1198,7 +1198,7 @@ function SeriesStandingsScreen({
         borderBottomWidth: 2, borderBottomColor: colors.outline,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Back"
           onPress={onBack}
           hitSlop={8}
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
@@ -1222,7 +1222,7 @@ function SeriesStandingsScreen({
           <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
             {byClass.length} class{byClass.length !== 1 ? "es" : ""}
           </Text>
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={() => {
               const allOpen = byClass.every(([cls]) => expandedClasses.has(cls));
               setExpandedClasses(allOpen ? new Set() : new Set(byClass.map(([cls]) => cls)));
@@ -1258,7 +1258,7 @@ function SeriesStandingsScreen({
               return (
                 <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 14, backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, overflow: "hidden" }}><GlassBlur />
                   {/* Class header */}
-                  <Pressable
+                  <Pressable accessibilityRole="button"
                     onPress={() => toggleClass(cls)}
                     style={({ pressed }) => ({
                       flexDirection: "row", alignItems: "center",
@@ -1279,7 +1279,7 @@ function SeriesStandingsScreen({
 
                   {/* Leaderboard rows */}
                   {open && riders.map((rider, idx) => (
-                    <Pressable
+                    <Pressable accessibilityRole="button"
                       key={rider.riderId}
                       onPress={() => setSelectedRider(rider)}
                       style={({ pressed }) => ({
@@ -1343,7 +1343,7 @@ function SeriesStandingsScreen({
         onRequestClose={() => setSelectedRider(null)}
       >
         <View style={{ flex: 1, justifyContent: "flex-end", backgroundColor: "rgba(0,0,0,0.52)" }}>
-          <Pressable style={{ flex: 1 }} onPress={() => setSelectedRider(null)} />
+          <Pressable accessibilityRole="button" style={{ flex: 1 }} onPress={() => setSelectedRider(null)} />
           {selectedRider && (
             <View style={{
               backgroundColor: colors.card,
@@ -1370,7 +1370,7 @@ function SeriesStandingsScreen({
                     {selectedRider.raceClass} · {ordinalSuffix(selectedRider.position)} place · {selectedRider.totalScore} pts total
                   </Text>
                 </View>
-                <Pressable onPress={() => setSelectedRider(null)} hitSlop={8} style={{ padding: 4 }}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setSelectedRider(null)} hitSlop={8} style={{ padding: 4 }}>
                   <Feather name="x" size={20} color={colors.mutedForeground} />
                 </Pressable>
               </View>
@@ -1569,7 +1569,7 @@ export default function ResultsScreen() {
           {(["races", "series"] as MainTab[]).map(t => {
             const active = tab === t;
             return (
-              <Pressable
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
                 key={t}
                 onPress={() => setTab(t)}
                 style={{
@@ -1610,7 +1610,7 @@ export default function ResultsScreen() {
         }}>
           <Feather name="search" size={16} color={colors.fieldHint} />
           {tab === "races" ? (
-            <TextInput
+            <TextInput accessibilityLabel="Search by state, city, race or track name"
               value={racesQuery}
               onChangeText={handleRacesQueryChange}
               placeholder="Search by state, city, race or track name…"
@@ -1622,7 +1622,7 @@ export default function ResultsScreen() {
               autoCapitalize="none"
             />
           ) : (
-            <TextInput
+            <TextInput accessibilityLabel="Search by series name, club, state"
               value={seriesQuery}
               onChangeText={handleSeriesQueryChange}
               placeholder="Search by series name, club, state…"
@@ -1635,7 +1635,7 @@ export default function ResultsScreen() {
             />
           )}
           {(tab === "races" ? racesQuery : seriesQuery).length > 0 && (
-            <Pressable
+            <Pressable accessibilityRole="button" accessibilityLabel="Clear search"
               onPress={() => {
                 if (tab === "races") { setRacesQuery(""); setRacesDebouncedQ(""); }
                 else { setSeriesQuery(""); setSeriesDebouncedQ(""); }

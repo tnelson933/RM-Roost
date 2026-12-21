@@ -163,7 +163,7 @@ function ChipBar({ items, selected, onSelect, colors }: {
       {items.map(item => {
         const active = item.key === selected;
         return (
-          <Pressable key={item.key} onPress={() => onSelect(item.key)} style={{
+          <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} key={item.key} onPress={() => onSelect(item.key)} style={{
             paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
             backgroundColor: active ? ACCENT : colors.muted,
             borderWidth: active ? 0 : 2, borderColor: colors.outline,
@@ -279,7 +279,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
         />
       ) : null}
       {/* Header row — always visible */}
-      <Pressable
+      <Pressable accessibilityRole="button"
         onPress={() => setExpanded(v => !v)}
         style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}
       >
@@ -369,7 +369,7 @@ function DrillCard({ drill, phaseColor, colors }: {
   const [expanded, setExpanded] = useState(false);
   return (
     <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}><GlassBlur />
-      <Pressable onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
+      <Pressable accessibilityRole="button" onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
         <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.tint(phaseColor, "20"), alignItems: "center", justifyContent: "center" }}>
           <Feather name="flag" size={18} color={phaseColor} />
         </View>
@@ -565,7 +565,7 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
       )}
 
       {/* New plan button */}
-      <Pressable onPress={onReset} style={({ pressed }) => ({ marginTop: 4, borderRadius: 14, borderWidth: 2, borderColor: ACCENT, paddingVertical: 14, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+      <Pressable accessibilityRole="button" onPress={onReset} style={({ pressed }) => ({ marginTop: 4, borderRadius: 14, borderWidth: 2, borderColor: ACCENT, paddingVertical: 14, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
         <Text style={{ fontSize: 15, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Generate New Plan</Text>
       </Pressable>
     </ScrollView>
@@ -699,7 +699,7 @@ function InputScreen({ onGenerate, colors, insets }: {
           <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>
             What do you want to improve?
           </Text>
-          <TextInput
+          <TextInput accessibilityLabel="What do you want to improve?"
             value={goal}
             onChangeText={setGoal}
             placeholder="e.g. I get bad arm pump in the last 10 minutes of a moto and my grip strength falls apart in rutted corners…"
@@ -721,7 +721,7 @@ function InputScreen({ onGenerate, colors, insets }: {
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {suggestions.map((s, i) => (
-                <Pressable key={i} onPress={() => setGoal(s)} style={({ pressed }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.control, borderWidth: 2, borderColor: colors.outline, opacity: pressed ? 0.7 : 1 })}>
+                <Pressable accessibilityRole="button" key={i} onPress={() => setGoal(s)} style={({ pressed }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.control, borderWidth: 2, borderColor: colors.outline, opacity: pressed ? 0.7 : 1 })}>
                   <Text style={{ fontSize: 12, color: colors.onControlMuted, fontFamily: "Roboto_500Medium" }}>{s}</Text>
                 </Pressable>
               ))}
@@ -738,7 +738,7 @@ function InputScreen({ onGenerate, colors, insets }: {
             {WORKOUT_TYPES.map(wt => {
               const active = workoutType === wt.key;
               return (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
                   key={wt.key}
                   onPress={() => handleSetWorkoutType(wt.key)}
                   style={({ pressed }) => ({
@@ -765,7 +765,7 @@ function InputScreen({ onGenerate, colors, insets }: {
             {DURATION_OPTIONS.map(d => {
               const active = duration === d;
               return (
-                <Pressable key={d} onPress={() => setDuration(d)} style={({ pressed }) => ({
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} key={d} onPress={() => setDuration(d)} style={({ pressed }) => ({
                   flex: 1, minWidth: "18%", paddingVertical: 12, borderRadius: 10,
                   backgroundColor: active ? ACCENT : colors.control,
                   borderWidth: active ? 0 : 2, borderColor: colors.outline,
@@ -780,7 +780,7 @@ function InputScreen({ onGenerate, colors, insets }: {
         </View>
 
         {/* Generate button */}
-        <Pressable
+        <Pressable accessibilityRole="button"
           disabled={!canGenerate}
           onPress={() => onGenerate(goal.trim(), duration!, workoutType!)}
           style={({ pressed }) => ({
@@ -1223,7 +1223,7 @@ export default function TrainScreen() {
         <Feather name="activity" size={48} color={colors.onGroundMuted} />
         <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Your training lives here</Text>
         <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>Sign in to see your practice sessions and lap times.</Text>
-        <Pressable style={{ marginTop: 12, backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
+        <Pressable accessibilityRole="button" style={{ marginTop: 12, backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
           <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Sign In</Text>
         </Pressable>
       </View>
@@ -1253,7 +1253,7 @@ export default function TrainScreen() {
           {(["track", "coach"] as TabMode[]).map(mode => {
             const active = tabMode === mode;
             return (
-              <Pressable key={mode} onPress={() => setTabMode(mode)} style={[styles.segBtn, { backgroundColor: active ? colors.background : "transparent" }]}>
+              <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} key={mode} onPress={() => setTabMode(mode)} style={[styles.segBtn, { backgroundColor: active ? colors.background : "transparent" }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                   <Feather name={mode === "track" ? "activity" : "cpu"} size={13} color={active ? colors.accentText : colors.onControlMuted} />
                   <Text style={{ fontSize: 13, fontWeight: "700", color: active ? colors.accentText : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
@@ -1414,7 +1414,7 @@ export default function TrainScreen() {
               <Feather name="alert-circle" size={40} color={colors.onGroundAccent} />
               <Text style={{ fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Couldn't Generate Plan</Text>
               <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>{coachError}</Text>
-              <Pressable onPress={() => setCoachState("input")} style={{ backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }}>
+              <Pressable accessibilityRole="button" onPress={() => setCoachState("input")} style={{ backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }}>
                 <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Try Again</Text>
               </Pressable>
             </View>

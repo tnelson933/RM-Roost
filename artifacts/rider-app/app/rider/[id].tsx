@@ -97,7 +97,7 @@ function SimpleField({
     <>
       <Text style={s.fieldLabel}>{label}</Text>
       {isEdit ? (
-        <TextInput
+        <TextInput accessibilityLabel={label}
           style={s.fieldInput}
           value={editValue ?? ""}
           onChangeText={onChangeText}
@@ -180,7 +180,7 @@ function StatePickerField({
     <>
       <Text style={s.fieldLabel}>{label}</Text>
       {isEdit ? (
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => { setQuery(""); setOpen(true); }}
           style={[
             s.fieldInput,
@@ -202,11 +202,11 @@ function StatePickerField({
           <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: "75%", paddingBottom: 24 }}>
             <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
               <Text style={{ fontSize: 16, fontWeight: "600", color: colors.foreground }}>Select State</Text>
-              <Pressable onPress={() => setOpen(false)}>
+              <Pressable accessibilityRole="button" accessibilityLabel="Close" onPress={() => setOpen(false)}>
                 <Feather name="x" size={20} color={colors.mutedForeground} />
               </Pressable>
             </View>
-            <TextInput
+            <TextInput accessibilityLabel="Search state"
               style={{ margin: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.field, color: colors.fieldInk, fontSize: 14 }}
               placeholder="Search state…"
               placeholderTextColor={colors.fieldHint}
@@ -219,7 +219,7 @@ function StatePickerField({
               keyExtractor={(item) => item.code}
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
-                <Pressable
+                <Pressable accessibilityRole="button"
                   style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.outline }}
                   onPress={() => {
                     onChangeText?.(item.code);
@@ -277,7 +277,7 @@ function Field({
       <Text style={s.fieldLabel}>{label}</Text>
       {editing && form ? (
         multiline ? (
-          <TextInput
+          <TextInput accessibilityLabel={label}
             style={s.fieldInputMulti}
             value={String(form[valueKey] ?? "")}
             onChangeText={(v) => setField(valueKey, v)}
@@ -287,7 +287,7 @@ function Field({
             numberOfLines={3}
           />
         ) : (
-          <TextInput
+          <TextInput accessibilityLabel={label}
             style={s.fieldInput}
             value={String(form[valueKey] ?? "")}
             onChangeText={(v) => setField(valueKey, v)}
@@ -829,7 +829,7 @@ export default function RiderDetailScreen() {
       <View style={s.root}>
         <DirtBackground />
         <View style={s.header}>
-          <Pressable style={s.backBtn} onPress={() => router.back()}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
           </Pressable>
           <Text style={s.headerTitle}>Rider Profile</Text>
@@ -846,7 +846,7 @@ export default function RiderDetailScreen() {
       <View style={s.root}>
         <DirtBackground />
         <View style={s.header}>
-          <Pressable style={s.backBtn} onPress={() => router.back()}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
           </Pressable>
           <Text style={s.headerTitle}>Rider Profile</Text>
@@ -855,7 +855,7 @@ export default function RiderDetailScreen() {
           <Text style={{ color: colors.onGroundMuted, textAlign: "center" }}>
             {loadError ?? "Could not load profile."}
           </Text>
-          <Pressable
+          <Pressable accessibilityRole="button"
             style={[s.editBtn, { marginTop: 16 }]}
             onPress={loadRider}
           >
@@ -875,7 +875,7 @@ export default function RiderDetailScreen() {
       <DirtBackground />
       {/* Header */}
       <View style={s.header}>
-        <Pressable style={s.backBtn} onPress={() => router.back()}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <Text style={s.headerTitle} numberOfLines={1}>
@@ -883,10 +883,10 @@ export default function RiderDetailScreen() {
         </Text>
         {editing ? (
           <View style={s.headerBtnRow}>
-            <Pressable style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
+            <Pressable accessibilityRole="button" style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
               <Text style={s.cancelBtnText}>Cancel</Text>
             </Pressable>
-            <Pressable style={s.saveBtn} onPress={saveProfile} disabled={saving}>
+            <Pressable accessibilityRole="button" style={s.saveBtn} onPress={saveProfile} disabled={saving}>
               {saving ? (
                 <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
               ) : (
@@ -895,7 +895,7 @@ export default function RiderDetailScreen() {
             </Pressable>
           </View>
         ) : (
-          <Pressable style={s.editBtn} onPress={startEdit}>
+          <Pressable accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
             <Feather name="edit-2" size={13} color={colors.foreground} />
             <Text style={s.editBtnText}>Edit</Text>
           </Pressable>
@@ -1013,7 +1013,7 @@ export default function RiderDetailScreen() {
             <View style={s.fieldRow}>
               <Text style={s.fieldLabel}>Street Address</Text>
               {editing && form ? (
-                <TextInput
+                <TextInput accessibilityLabel="Street Address"
                   style={s.fieldInput}
                   value={form.streetAddress ?? ""}
                   onChangeText={(v) => setField("streetAddress", v)}
@@ -1133,7 +1133,7 @@ export default function RiderDetailScreen() {
                   {BIKE_BRANDS.map((brand) => {
                     const selected = form.bikeManufacturer === brand.name;
                     return (
-                      <Pressable
+                      <Pressable accessibilityRole="button" accessibilityState={{ selected: selected }}
                         key={brand.name}
                         style={[
                           s.brandBtn,
@@ -1158,7 +1158,7 @@ export default function RiderDetailScreen() {
                     );
                   })}
                 </View>
-                <TextInput
+                <TextInput accessibilityLabel="Other bike brand"
                   style={s.brandOtherInput}
                   value={
                     BIKE_BRANDS.some((b) => b.name === form.bikeManufacturer)
@@ -1206,7 +1206,7 @@ export default function RiderDetailScreen() {
             <View style={s.fieldRow}>
               <Text style={s.fieldLabel}>Active Timing Transponder #</Text>
               {editing && form ? (
-                <TextInput
+                <TextInput accessibilityLabel="Active Timing Transponder #"
                   style={s.fieldInput}
                   value={form.myLapsTransponderNumber ?? ""}
                   onChangeText={(v) => setField("myLapsTransponderNumber", v)}
@@ -1230,7 +1230,7 @@ export default function RiderDetailScreen() {
                 <Text style={s.fieldLabel}>RFID Transponder</Text>
                 {rfidEditing ? (
                   <View style={s.rfidEditRow}>
-                    <TextInput
+                    <TextInput accessibilityLabel="RFID Transponder"
                       style={s.rfidInput}
                       value={rfidValue}
                       onChangeText={setRfidValue}
@@ -1241,14 +1241,14 @@ export default function RiderDetailScreen() {
                       autoFocus
                       onSubmitEditing={saveRfid}
                     />
-                    <Pressable style={s.rfidSaveBtn} onPress={saveRfid} disabled={rfidSaving}>
+                    <Pressable accessibilityRole="button" accessibilityLabel="Save transponder number" style={s.rfidSaveBtn} onPress={saveRfid} disabled={rfidSaving}>
                       {rfidSaving ? (
                         <ActivityIndicator color="#fff" size="small" />
                       ) : (
                         <Feather name="check" size={16} color="#fff" />
                       )}
                     </Pressable>
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityLabel="Cancel"
                       style={s.rfidCancelBtn}
                       onPress={() => { setRfidEditing(false); setRfidValue(rider.rfidNumber ?? ""); }}
                       disabled={rfidSaving}
@@ -1265,7 +1265,7 @@ export default function RiderDetailScreen() {
                 )}
               </View>
               {!rfidEditing && (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityLabel="Edit transponder number"
                   style={s.rfidEditBtn}
                   onPress={() => { setRfidValue(rider.rfidNumber ?? ""); setRfidEditing(true); }}
                 >
@@ -1278,7 +1278,7 @@ export default function RiderDetailScreen() {
             <View style={s.fieldRowLast}>
               <Text style={s.fieldLabel}>Sponsors</Text>
               {editing && form ? (
-                <TextInput
+                <TextInput accessibilityLabel="Sponsors"
                   style={s.fieldInputMulti}
                   value={form.sponsors ?? ""}
                   onChangeText={(v) => setField("sponsors", v)}

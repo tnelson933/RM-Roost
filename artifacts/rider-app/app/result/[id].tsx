@@ -135,7 +135,7 @@ export default function ResultDetailScreen() {
         <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
           {error ?? "Results for this event haven't been posted yet."}
         </Text>
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => router.back()}
           style={{ marginTop: 8, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primary }}
         >
@@ -155,7 +155,7 @@ export default function ResultDetailScreen() {
         backgroundColor: colors.chrome,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => router.back()}
           hitSlop={12}
           style={({ pressed }) => ({

@@ -139,7 +139,7 @@ function MemoryPanel({
   return (
     <View style={[styles.memoryContainer, { borderBottomColor: colors.outline, backgroundColor: colors.card }]}>
       {/* Header row — always visible */}
-      <Pressable
+      <Pressable accessibilityRole="button"
         onPress={() => setExpanded((v) => !v)}
         style={({ pressed }) => [styles.memoryHeader, { opacity: pressed ? 0.7 : 1 }]}
       >
@@ -194,7 +194,7 @@ function MemoryPanel({
           )}
 
           {/* Clear memory button */}
-          <Pressable
+          <Pressable accessibilityRole="button"
             onPress={handleClearPress}
             style={({ pressed }) => [
               styles.clearMemoryBtn,
@@ -267,7 +267,7 @@ export default function MechanicScreen() {
         backgroundColor: colors.chrome,
         borderBottomColor: colors.outline,
       }]}>
-        <Pressable
+        <Pressable accessibilityRole="button" accessibilityLabel="Close"
           onPress={() => router.back()}
           hitSlop={12}
           style={({ pressed }) => ({
@@ -293,7 +293,7 @@ export default function MechanicScreen() {
         </View>
 
         {/* Clear chat button */}
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={() => {
             if (confirmingClear) {
               void clearChat();
@@ -367,7 +367,7 @@ export default function MechanicScreen() {
         <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 6, backgroundColor: colors.errorFill, flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Feather name="alert-circle" size={14} color={colors.errorText} />
           <Text style={{ flex: 1, fontSize: 12, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{error}</Text>
-          <Pressable onPress={() => setError(null)}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss error" onPress={() => setError(null)}>
             <Feather name="x" size={14} color={colors.errorText} />
           </Pressable>
         </View>
@@ -382,7 +382,7 @@ export default function MechanicScreen() {
           keyboardShouldPersistTaps="handled"
         >
           {followUpChips.map((chip) => (
-            <Pressable
+            <Pressable accessibilityRole="button"
               key={chip.question}
               onPress={() => void sendMessage(chip.question)}
               style={({ pressed }) => [
@@ -412,7 +412,7 @@ export default function MechanicScreen() {
           backgroundColor: colors.chrome,
           borderTopColor: colors.outline,
         }]}>
-          <TextInput
+          <TextInput accessibilityLabel="Ask Rocky anything about your bike or riding"
             style={[styles.input, {
               backgroundColor: colors.field,
               color: colors.fieldInk,
@@ -429,7 +429,7 @@ export default function MechanicScreen() {
             blurOnSubmit={false}
             editable={!isTyping}
           />
-          <Pressable
+          <Pressable accessibilityRole="button" accessibilityLabel="Send message"
             onPress={handleSend}
             disabled={!inputText.trim() || isTyping}
             style={({ pressed }) => ({

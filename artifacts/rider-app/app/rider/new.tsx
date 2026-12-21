@@ -262,11 +262,11 @@ export default function NewRiderScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
-        <Pressable style={s.backBtn} onPress={() => router.back()} disabled={saving}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => router.back()} disabled={saving}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <Text style={s.headerTitle}>New Rider Profile</Text>
-        <Pressable style={s.createBtn} onPress={handleCreate} disabled={saving}>
+        <Pressable accessibilityRole="button" style={s.createBtn} onPress={handleCreate} disabled={saving}>
           {saving ? (
             <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
           ) : (
@@ -304,7 +304,7 @@ export default function NewRiderScreen() {
             <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>First Name *</Text>
-                <TextInput
+                <TextInput accessibilityLabel="First Name"
                   style={s.fieldInput}
                   value={form.firstName}
                   onChangeText={(v) => setField("firstName", v)}
@@ -316,7 +316,7 @@ export default function NewRiderScreen() {
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Last Name *</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Last Name"
                   style={s.fieldInput}
                   value={form.lastName}
                   onChangeText={(v) => setField("lastName", v)}
@@ -330,7 +330,7 @@ export default function NewRiderScreen() {
             <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Phone</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Phone"
                   style={s.fieldInput}
                   value={form.phone}
                   onChangeText={(v) => setField("phone", v)}
@@ -342,7 +342,7 @@ export default function NewRiderScreen() {
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Date of Birth</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Date of Birth"
                   style={s.fieldInput}
                   value={form.dateOfBirth}
                   onChangeText={(v) => setField("dateOfBirth", maskBirthDate(v))}
@@ -358,7 +358,7 @@ export default function NewRiderScreen() {
             <View style={[s.twoCol]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Home State</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Home State"
                   style={s.fieldInput}
                   value={form.homeState}
                   onChangeText={(v) => setField("homeState", v)}
@@ -383,7 +383,7 @@ export default function NewRiderScreen() {
             <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bib / Plate #</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Bib / Plate #"
                   style={s.fieldInput}
                   value={form.bibNumber}
                   onChangeText={(v) => setField("bibNumber", v)}
@@ -395,7 +395,7 @@ export default function NewRiderScreen() {
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>AMA Number</Text>
-                <TextInput
+                <TextInput accessibilityLabel="AMA Number"
                   style={s.fieldInput}
                   value={form.amaNumber}
                   onChangeText={(v) => setField("amaNumber", v)}
@@ -415,7 +415,7 @@ export default function NewRiderScreen() {
                 {BIKE_BRANDS.map((brand) => {
                   const selected = form.bikeManufacturer === brand.name;
                   return (
-                    <Pressable
+                    <Pressable accessibilityRole="button" accessibilityState={{ selected: selected }}
                       key={brand.name}
                       style={[
                         s.brandBtn,
@@ -440,7 +440,7 @@ export default function NewRiderScreen() {
                   );
                 })}
               </View>
-              <TextInput
+              <TextInput accessibilityLabel="Other bike brand"
                 style={s.brandOtherInput}
                 value={
                   BIKE_BRANDS.some((b) => b.name === form.bikeManufacturer)
@@ -457,7 +457,7 @@ export default function NewRiderScreen() {
             <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bike Model</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Bike Model"
                   style={s.fieldInput}
                   value={form.bikeModel}
                   onChangeText={(v) => setField("bikeModel", v)}
@@ -470,7 +470,7 @@ export default function NewRiderScreen() {
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bike Year</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Bike Year"
                   style={s.fieldInput}
                   value={form.bikeYear}
                   onChangeText={(v) => setField("bikeYear", v)}
@@ -484,7 +484,7 @@ export default function NewRiderScreen() {
 
             <View style={s.fieldRowLast}>
               <Text style={s.fieldLabel}>Sponsors</Text>
-              <TextInput
+              <TextInput accessibilityLabel="Sponsors"
                 style={[s.fieldInput, { minHeight: 70, textAlignVertical: "top" }]}
                 value={form.sponsors}
                 onChangeText={(v) => setField("sponsors", v)}
