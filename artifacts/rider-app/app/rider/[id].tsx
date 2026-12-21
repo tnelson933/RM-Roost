@@ -18,6 +18,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -378,7 +379,7 @@ export default function RiderDetailScreen() {
       firstName: rider.firstName,
       lastName: rider.lastName,
       phone: rider.phone ?? "",
-      dateOfBirth: rider.dateOfBirth ?? "",
+      dateOfBirth: birthDateToDisplay(rider.dateOfBirth),
       emergencyContact: rider.emergencyContact ?? "",
       emergencyPhone: rider.emergencyPhone ?? "",
       rfidNumber: rider.rfidNumber ?? "",
@@ -423,7 +424,7 @@ export default function RiderDetailScreen() {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           phone: form.phone?.trim() || null,
-          dateOfBirth: form.dateOfBirth?.trim() || null,
+          dateOfBirth: birthDateToStored(form.dateOfBirth ?? "") || null,
           emergencyContact: form.emergencyContact?.trim() || null,
           emergencyPhone: form.emergencyPhone?.trim() || null,
           bibNumber: form.bibNumber?.trim() || null,
@@ -991,11 +992,12 @@ export default function RiderDetailScreen() {
                   s={s}
                   colors={colors}
                   label="Date of Birth"
-                  value={rider.dateOfBirth}
+                  value={birthDateToDisplay(rider.dateOfBirth) || null}
                   isEdit={editing}
                   editValue={form?.dateOfBirth ?? ""}
-                  onChangeText={(v) => setField("dateOfBirth", v)}
-                  placeholder="YYYY-MM-DD"
+                  onChangeText={(v) => setField("dateOfBirth", maskBirthDate(v))}
+                  placeholder="MM/DD/YYYY"
+                  keyboardType="numeric"
                 />
               }
             />

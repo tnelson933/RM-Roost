@@ -15,6 +15,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -69,7 +70,7 @@ export default function NewRiderScreen() {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           phone: form.phone.trim() || null,
-          dateOfBirth: form.dateOfBirth.trim() || null,
+          dateOfBirth: birthDateToStored(form.dateOfBirth) || null,
           bibNumber: form.bibNumber.trim() || null,
           amaNumber: form.amaNumber.trim() || null,
           bikeManufacturer: form.bikeManufacturer.trim() || null,
@@ -338,9 +339,11 @@ export default function NewRiderScreen() {
                 <TextInput
                   style={s.fieldInput}
                   value={form.dateOfBirth}
-                  onChangeText={(v) => setField("dateOfBirth", v)}
-                  placeholder="YYYY-MM-DD"
+                  onChangeText={(v) => setField("dateOfBirth", maskBirthDate(v))}
+                  placeholder="MM/DD/YYYY"
                   placeholderTextColor={colors.fieldHint}
+                  keyboardType="number-pad"
+                  maxLength={10}
                   autoCorrect={false}
                 />
               </View>
