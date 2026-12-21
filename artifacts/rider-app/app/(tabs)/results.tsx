@@ -317,7 +317,7 @@ function PublicRiderLapSheet({
                     style={{
                       flexDirection: "row", alignItems: "center",
                       paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
+                      borderBottomWidth: 2, borderBottomColor: colors.outline,
                       backgroundColor: isBest ? "#f59e0b0a" : "transparent",
                     }}
                   >
@@ -495,7 +495,7 @@ function LiveFastestLapsView({
       {fastestLaps.map((entry, index) => (
         <View key={entry.riderId} style={{
           flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 13,
-          borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
+          borderBottomWidth: 2, borderBottomColor: colors.outline,
           backgroundColor: index === 0 ? colors.tint(colors.primary, "0e") : "transparent",
         }}>
           <Text style={{ width: 34, fontSize: 15, fontWeight: "800", color: index === 0 ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
@@ -665,7 +665,7 @@ function PublicMotoSheet({
                     style={{
                       flexDirection: "row", alignItems: "center", gap: 14,
                       paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
+                      borderBottomWidth: 2, borderBottomColor: colors.outline,
                     }}
                   >
                     <View style={{
@@ -738,7 +738,7 @@ function PublicMotoSheet({
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center", gap: 14,
                         paddingHorizontal: 20, paddingVertical: 11,
-                        borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
+                        borderBottomWidth: 2, borderBottomColor: colors.outline,
                         opacity: pressed && canTapLaps ? 0.7 : 1,
                       })}
                     >
@@ -1283,7 +1283,7 @@ function SeriesStandingsScreen({
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center",
                         paddingHorizontal: 14, paddingVertical: 11,
-                        borderTopWidth: 2, borderTopColor: colors.outline + "88",
+                        borderTopWidth: 2, borderTopColor: colors.outline,
                         backgroundColor: pressed ? colors.tint(colors.muted, "60") : (idx % 2 === 0 ? "transparent" : colors.tint(colors.muted, "30")),
                       })}
                     >
@@ -1392,7 +1392,7 @@ function SeriesStandingsScreen({
                       style={{
                         flexDirection: "row", alignItems: "center",
                         paddingHorizontal: 20, paddingVertical: 13,
-                        borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
+                        borderBottomWidth: 2, borderBottomColor: colors.outline,
                         backgroundColor: i % 2 === 0 ? "transparent" : colors.tint(colors.muted, "20"),
                       }}
                     >

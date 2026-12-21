@@ -436,10 +436,6 @@ function ProfileList() {
                 { opacity: pressed ? 0.85 : 1 },
               ]}
             >
-              {/* Selected accent bar */}
-              {isSelected && (
-                <View style={{ height: 3, backgroundColor: ACCENT }} />
-              )}
 
               <View style={s.profileCardInner}>
                 <View style={s.profileRow}>
@@ -508,7 +504,7 @@ function ProfileList() {
                     marginTop: 10,
                     paddingTop: 10,
                     borderTopWidth: 2,
-                    borderTopColor: colors.outline + "80",
+                    borderTopColor: colors.outline,
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: "center",

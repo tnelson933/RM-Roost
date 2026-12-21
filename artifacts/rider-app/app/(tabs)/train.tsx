@@ -509,9 +509,9 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
           )}
         </View>
         {/* Phase overview strip */}
-        <View style={{ flexDirection: "row", borderTopWidth: 2, borderTopColor: colors.outline + "80" }}>
+        <View style={{ flexDirection: "row", borderTopWidth: 2, borderTopColor: colors.outline }}>
           {(plan.phases ?? []).map((phase, i) => (
-            <View key={i} style={{ flex: 1, padding: 8, alignItems: "center", borderRightWidth: i < plan.phases.length - 1 ? 2 : 0, borderRightColor: colors.outline + "60" }}>
+            <View key={i} style={{ flex: 1, padding: 8, alignItems: "center", borderRightWidth: i < plan.phases.length - 1 ? 2 : 0, borderRightColor: colors.outline }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: phase.phaseColor, marginBottom: 3 }} />
               <Text style={{ fontSize: 9, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", textAlign: "center" }}>{phase.name}</Text>
               <Text style={{ fontSize: 10, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>{phase.duration}m</Text>
