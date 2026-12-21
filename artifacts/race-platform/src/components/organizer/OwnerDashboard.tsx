@@ -173,20 +173,17 @@ function downloadCsv(name: string, header: string[], rows: (string | number)[][]
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
-const isDesktopApp = () => typeof window !== "undefined" && !!(window as unknown as { electronAPI?: unknown }).electronAPI;
-
 export function OwnerDashboard() {
   const [preset, setPreset] = useState<string | null>("12m");
   const [[from, to], setRange] = useState<[string, string]>(() => PRESETS[1].range());
   const [groupBy, setGroupBy] = useState<GroupBy>("month");
   const [basis, setBasis] = useState<Basis>("entered");
 
-  const desktop = isDesktopApp();
   const validRange = !!from && !!to && from <= to;
   const { data, isLoading, isFetching, error, refetch } = useQuery({
     queryKey: ["platform-stats", from, to, groupBy, basis],
     queryFn: () => fetchStats({ from, to, groupBy, basis }),
-    enabled: !desktop && validRange,
+    enabled: validRange,
     placeholderData: keepPreviousData,
     staleTime: 60_000,
   });
@@ -205,13 +202,6 @@ export function OwnerDashboard() {
   }, [data, clubFilter, clubSort.key, clubSort.dir]);
   const stateRows = useMemo(() => data ? sortRows(data.states, stateSort.key, stateSort.dir) : [], [data, stateSort.key, stateSort.dir]);
 
-  if (desktop) {
-    return (
-      <StatusPanel title="Platform numbers need the cloud" role="status">
-        The owner dashboard counts every club on RM Roost, so it only works on rmroost.com. Open it in a web browser.
-      </StatusPanel>
-    );
-  }
   if (isLoading) return <PageSkeleton tiles={4} rows={6} />;
   if (error && !data) {
     return (

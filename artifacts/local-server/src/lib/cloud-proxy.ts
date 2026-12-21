@@ -93,8 +93,10 @@ function requestBody(req: Request): { body: string | Readable; duplex?: "half" }
   return { body: req, duplex: "half" };
 }
 
-async function forward(
+/** Replays the request against a cloud server with the given sign-in. */
+export async function forwardToCloud(
   req: Request,
+  baseUrl: string,
   auth: Record<string, string>,
   signal: AbortSignal,
 ): Promise<globalThis.Response> {
@@ -107,7 +109,7 @@ async function forward(
   if (payload && bodyWasParsed(req) && !headers["content-type"]) {
     headers["content-type"] = "application/json";
   }
-  return fetch(`${cloudBaseUrl()}${req.originalUrl}`, {
+  return fetch(`${baseUrl}${req.originalUrl}`, {
     method: req.method,
     headers,
     body: payload?.body as never,
@@ -117,7 +119,7 @@ async function forward(
   } as RequestInit);
 }
 
-function sendJsonError(res: Response, status: number, error: string): void {
+export function sendJsonError(res: Response, status: number, error: string): void {
   if (res.headersSent) {
     res.end();
     return;
@@ -145,11 +147,11 @@ export const cloudPassThrough: RequestHandler = async (req, res) => {
   try {
     let auth: Record<string, string> = {};
     if (actAsOrganizer) auth = await getCloudAuthHeader();
-    upstream = await forward(req, auth, controller.signal);
+    upstream = await forwardToCloud(req, cloudBaseUrl(), auth, controller.signal);
     if (upstream.status === 401 && actAsOrganizer && canRetry) {
       await upstream.body?.cancel().catch(() => {});
       auth = await getCloudAuthHeader({ fresh: true });
-      upstream = await forward(req, auth, controller.signal);
+      upstream = await forwardToCloud(req, cloudBaseUrl(), auth, controller.signal);
     }
   } catch (err) {
     clearTimeout(connectTimer);
@@ -174,6 +176,11 @@ export const cloudPassThrough: RequestHandler = async (req, res) => {
     return;
   }
 
+  relayResponse(req, res, upstream);
+};
+
+/** Sends the cloud's answer back to the browser, without its cookies. */
+export function relayResponse(req: Request, res: Response, upstream: globalThis.Response): void {
   res.status(upstream.status);
   for (const name of FORWARD_RESPONSE_HEADERS) {
     const value = upstream.headers.get(name);
@@ -201,4 +208,4 @@ export const cloudPassThrough: RequestHandler = async (req, res) => {
     else res.end();
   });
   body.pipe(res);
-};
+}

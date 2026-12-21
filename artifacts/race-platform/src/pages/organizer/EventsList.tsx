@@ -8,6 +8,7 @@ import { activateOnKey } from "@/lib/activateOnKey";
 import { formatMoney } from "@/lib/money";
 import { StateSelect } from "@/components/ui/StateSelect";
 import { useAuth } from "@/contexts/AuthContext";
+import { usesDesktopData } from "@/lib/platformTeam";
 import { RM_TRACKR_OPTION_ID, RM_TRACKR_NAME, RM_TRACKR_PRICE } from "@/lib/rmTrackr";
 import { SellItemQuickAdd, useTrackrPurchaseOption } from "@/components/organizer/SellItems";
 import { useListEvents, useCreateEvent, useListClubs, useListSeries, useUpdateSeries, getListSeriesQueryKey, useListPointsTables, getListEventsQueryKey, useGetClubSettings, usePutClubSettings } from "@workspace/api-client-react";
@@ -227,7 +228,7 @@ export default function EventsList() {
   // Clubs list for the super_admin club selector
   const { data: clubs } = useListClubs({ query: { enabled: isSuperAdmin } as any });
 
-  const isDesktop = typeof (window as any).electronAPI !== "undefined";
+  const isDesktop = usesDesktopData(user);
   const [isSyncing, setIsSyncing] = useState(false);
   const [, setLocation] = useLocation();
 

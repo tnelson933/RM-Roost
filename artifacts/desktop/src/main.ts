@@ -926,8 +926,9 @@ function registerIpcHandlers(): void {
         };
         const clubId = data?.user?.clubId;
         if (!clubId) {
-          // Super admins have no club: no club data syncs, but they get a local
-          // sign-in for the admin tools (Tag Programmer). Saved club sign-ins
+          // Super admins have no club, so nothing syncs. The local sign-in lets
+          // the offline server open their pages live from rmroost.com, and the
+          // Tag Programmer offline. Saved club sign-ins
           // and the sync engine are left as they are.
           if (data?.user?.role === "super_admin" && data.user.id) {
             const local = await postLocalControl("/api/desktop/admin-account", {
