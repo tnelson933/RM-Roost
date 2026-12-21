@@ -66,6 +66,7 @@ const EXACT: Record<string, string> = {
   "/admin/content-reports": "Admin · Reports",
   "/admin/organizer-inquiries": "Admin · Organizer Inquiries",
   "/admin/trackr-registry": "Admin · RM TrackR Registry",
+  "/admin/tag-programmer": "Admin · Tag Programmer",
 };
 
 /** Routes with an id, until the page knows the name. First match wins. */

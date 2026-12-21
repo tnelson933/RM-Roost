@@ -39,6 +39,7 @@ import { getNetworkInfo, scanLocalNetwork, probeDevice } from "./network-discove
 import type { RfidHardware } from "./rfid-network";
 import { ReaderManager, type ReaderInput, type ReaderStatus, type SavedReader } from "./reader-manager";
 import { postCrossingToLocalServer } from "./crossing-post";
+import { TagWriter } from "./tag-writer";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -131,6 +132,16 @@ function getDbPath(): string {
 // ── Timing readers ────────────────────────────────────────────────────────────
 
 let readerManager: ReaderManager | null = null;
+
+// The USB tag writer (bench programmer for RM TrackR transponders).
+let tagWriterInstance: TagWriter | null = null;
+function tagWriter(): TagWriter {
+  tagWriterInstance ??= new TagWriter((status) => {
+    const contents = mainWindow?.webContents;
+    if (contents && !contents.isDestroyed()) contents.send("tag-writer:status", status);
+  });
+  return tagWriterInstance;
+}
 
 /**
  * Every timing reader this computer connects to (several RM TrackRs and RFID
@@ -706,6 +717,13 @@ function registerIpcHandlers(): void {
   });
 
   ipcMain.handle("serial:getStatus", () => getSerialStatus());
+
+  // ── USB tag writer: read and renumber RM TrackR transponders ─────────────────
+  ipcMain.handle("tag-writer:listPorts", () => TagWriter.listPorts());
+  ipcMain.handle("tag-writer:connect", (_event, portPath: string) => tagWriter().connect(String(portPath ?? "")));
+  ipcMain.handle("tag-writer:disconnect", () => tagWriter().disconnect());
+  ipcMain.handle("tag-writer:getStatus", () => tagWriter().status());
+  ipcMain.handle("tag-writer:write", (_event, from: string, to: string) => tagWriter().write(String(from ?? ""), String(to ?? "")));
 
   // ── Timing readers: several at once, each with its own id and name ──────────
   ipcMain.handle("readers:list", () => readers().list());

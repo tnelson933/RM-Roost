@@ -15,6 +15,9 @@ import type {
   ReaderStatus,
   ReaderInput,
   ReaderChanges,
+  TagWriterStatus,
+  TagWriterPort,
+  TagWriteResult,
 } from "./ipc-types";
 
 const electronAPI = {
@@ -64,6 +67,20 @@ const electronAPI = {
       const handler = (_: unknown, status: ActiveTransponderStatus) => cb(status);
       ipcRenderer.on("active-transponder:status", handler);
       return () => ipcRenderer.off("active-transponder:status", handler);
+    },
+  },
+
+  // USB tag writer: reads transponders set on it and changes their numbers.
+  tagWriter: {
+    listPorts: (): Promise<TagWriterPort[]> => ipcRenderer.invoke("tag-writer:listPorts"),
+    connect: (portPath: string): Promise<void> => ipcRenderer.invoke("tag-writer:connect", portPath),
+    disconnect: (): Promise<void> => ipcRenderer.invoke("tag-writer:disconnect"),
+    getStatus: (): Promise<TagWriterStatus> => ipcRenderer.invoke("tag-writer:getStatus"),
+    write: (from: string, to: string): Promise<TagWriteResult> => ipcRenderer.invoke("tag-writer:write", from, to),
+    onStatus: (cb: (status: TagWriterStatus) => void): (() => void) => {
+      const handler = (_: unknown, status: TagWriterStatus) => cb(status);
+      ipcRenderer.on("tag-writer:status", handler);
+      return () => ipcRenderer.off("tag-writer:status", handler);
     },
   },
 
