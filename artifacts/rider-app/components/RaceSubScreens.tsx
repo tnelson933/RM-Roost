@@ -124,8 +124,8 @@ export function SubHeader({
     <View style={{
       paddingTop: insets.top + 4,
       paddingHorizontal: 16, paddingBottom: 12,
-      backgroundColor: colors.chrome,
-      borderBottomWidth: 2, borderBottomColor: colors.border,
+      backgroundColor: colors.chromeSub,
+      borderBottomWidth: 2, borderBottomColor: colors.outline,
     }}>
       <BrandBar />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8, marginTop: 8 }}>
@@ -142,11 +142,11 @@ export function SubHeader({
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3 }}>
+          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3 }}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{subtitle}</Text>
+            <Text style={{ fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{subtitle}</Text>
           ) : null}
         </View>
         {rightEl}
@@ -196,7 +196,7 @@ export function EventDetailScreen({
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
         {/* Class + points summary */}
         <View style={{
-          borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder,
+          borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
           backgroundColor: colors.card, padding: 14,
           flexDirection: "row", alignItems: "center", gap: 12,
         }}>
@@ -231,7 +231,7 @@ export function EventDetailScreen({
         {hasAnyGaps && (
           <View style={{
             flexDirection: "row", borderRadius: 10, overflow: "hidden",
-            borderWidth: 2, borderColor: colors.border, backgroundColor: colors.muted,
+            borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.muted,
           }}>
             {([
               { key: "best", label: "vs Best Lap" },
@@ -272,7 +272,7 @@ export function EventDetailScreen({
           return (
             <View key={moto.motoId} style={{
               borderRadius: 14,
-              borderWidth: 2, borderColor: colors.cardBorder,
+              borderWidth: 2, borderColor: colors.outline,
               backgroundColor: colors.card, overflow: "hidden",
             }}>
               {/* Moto header */}
@@ -447,7 +447,7 @@ export function EventsListScreen({
               key={`${ev.eventId}-${ev.raceClass}`}
               onPress={() => onSelectEvent(ev)}
               style={({ pressed }) => ({
-                borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder,
+                borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
                 backgroundColor: colors.card, overflow: "hidden",
                 opacity: pressed ? 0.75 : 1,
               })}
@@ -600,7 +600,7 @@ export function SeriesStandingsScreen({
           </View>
 
           {/* Leaderboard card */}
-          <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder, backgroundColor: colors.card, overflow: "hidden" }}>
+          <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.card, overflow: "hidden" }}>
             {/* Column headers */}
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "50"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
               <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>#</Text>
@@ -732,7 +732,7 @@ export function PointsScreen({
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 32 }}>
         {/* Career total card */}
         <View style={{
-          borderRadius: 14, borderWidth: 2, borderColor: primary + "44",
+          borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
           backgroundColor: colors.card, padding: 20,
           flexDirection: "row", alignItems: "center", gap: 16,
         }}>
@@ -779,7 +779,7 @@ export function PointsScreen({
                   riderIds,
                 })}
                 style={({ pressed }) => ({
-                  borderRadius: 14, borderWidth: 2, borderColor: ACCENT + "33",
+                  borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
                   backgroundColor: colors.card, overflow: "hidden",
                   opacity: pressed ? 0.75 : 1,
                 })}
@@ -835,7 +835,7 @@ export function PointsScreen({
         ) : (
           eventsWithPoints.map(ev => (
             <View key={`${ev.eventId}-${ev.raceClass}`} style={{
-              borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder,
+              borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
               backgroundColor: colors.card, overflow: "hidden",
             }}>
               {/* Event header */}

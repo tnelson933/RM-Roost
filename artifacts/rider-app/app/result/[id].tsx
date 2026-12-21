@@ -150,7 +150,7 @@ export default function ResultDetailScreen() {
         paddingTop: insets.top + 8,
         paddingHorizontal: 16, paddingBottom: 14,
         backgroundColor: colors.chrome,
-        borderBottomWidth: 2, borderBottomColor: colors.border,
+        borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>
         <Pressable
           onPress={() => router.back()}
@@ -160,14 +160,14 @@ export default function ResultDetailScreen() {
             alignSelf: "flex-start", marginBottom: 10, opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Feather name="arrow-left" size={18} color={colors.accentText} />
-          <Text style={{ fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Back</Text>
+          <Feather name="arrow-left" size={18} color={colors.onChromeAccent} />
+          <Text style={{ fontSize: 15, color: colors.onChromeAccent, fontFamily: "Roboto_700Bold" }}>Back</Text>
         </Pressable>
-        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }} numberOfLines={2}>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }} numberOfLines={2}>
           {eventName}
         </Text>
         {eventDate ? (
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 3 }}>
+          <Text style={{ fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 3 }}>
             {fmtDate(eventDate)}
           </Text>
         ) : null}
@@ -178,7 +178,7 @@ export default function ResultDetailScreen() {
           <View key={`${ev.eventId}-${ri}`} style={{ gap: 12 }}>
             {/* Rider + class summary */}
             <View style={{
-              borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder,
+              borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
               backgroundColor: colors.card, padding: 14,
               flexDirection: "row", alignItems: "center", gap: 12,
             }}>
@@ -222,7 +222,7 @@ export default function ResultDetailScreen() {
 
               return (
                 <View key={moto.motoId} style={{
-                  borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder,
+                  borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
                   backgroundColor: colors.card, overflow: "hidden",
                 }}>
                   {/* Moto header */}

@@ -243,7 +243,7 @@ export default function EventDetailScreen() {
       backgroundColor: colors.chrome,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    backText: { fontSize: 15, color: colors.onChromeAccent, fontFamily: "Roboto_700Bold" },
     eventHeader: {
       paddingHorizontal: 16,
       paddingTop: 4,
@@ -322,7 +322,7 @@ export default function EventDetailScreen() {
     motoRow: {
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
       backgroundColor: colors.card, borderWidth: 2,
-      borderColor: colors.cardBorder, padding: 12,
+      borderColor: colors.outline, padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
     },
     motoRowMine: { borderColor: colors.primary, borderWidth: 2 },
@@ -339,7 +339,7 @@ export default function EventDetailScreen() {
     // Registration
     registerCard: {
       margin: 16, borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.cardBorder, padding: 16,
+      borderWidth: 2, borderColor: colors.outline, padding: 16,
     },
     primaryBtn: { marginTop: 14, backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14, alignItems: "center" },
     mutedBtn:   { marginTop: 14, backgroundColor: colors.muted,   borderRadius: 999, paddingVertical: 14, alignItems: "center" },
@@ -397,7 +397,7 @@ export default function EventDetailScreen() {
         {/* Top bar */}
         <View style={s.topBar}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={20} color={colors.accentText} />
+            <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
             <Text style={s.backText}>Events</Text>
           </Pressable>
           <RmCashWidget />
@@ -500,7 +500,7 @@ export default function EventDetailScreen() {
                   <Text style={s.cardName}>{nextMyMoto.name}</Text>
                   {nextMyMoto.raceClass && <Text style={s.cardClass}>{nextMyMoto.raceClass}</Text>}
                   {myGateIn(nextMyMoto) != null && (
-                    <View style={[s.gateChip, { borderWidth: 2, borderColor: colors.primary + "33" }]}>
+                    <View style={[s.gateChip, { borderWidth: 2, borderColor: colors.outline }]}>
                       <Feather name="flag" size={14} color={colors.accentText} />
                       <Text style={{ fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                         Gate #{myGateIn(nextMyMoto)}
@@ -738,7 +738,7 @@ export default function EventDetailScreen() {
                       borderRadius: 10,
                       backgroundColor: pressed ? colors.tint(colors.primary, "18") : colors.background,
                       borderWidth: 2,
-                      borderColor: pressed ? colors.primary : colors.border,
+                      borderColor: pressed ? colors.primary : colors.outline,
                       flexDirection: "row",
                       alignItems: "center",
                       justifyContent: "space-between",
@@ -808,7 +808,7 @@ export default function EventDetailScreen() {
                       borderRadius: 10,
                       backgroundColor: pressed ? colors.tint(colors.primary, "18") : colors.background,
                       borderWidth: 2,
-                      borderColor: alreadyInClass ? colors.border : pressed ? colors.primary : colors.border,
+                      borderColor: alreadyInClass ? colors.outline : pressed ? colors.primary : colors.outline,
                       opacity: alreadyInClass ? 0.5 : 1,
                       flexDirection: "row",
                       alignItems: "center",

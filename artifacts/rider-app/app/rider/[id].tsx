@@ -203,7 +203,7 @@ function StatePickerField({
               </Pressable>
             </View>
             <TextInput
-              style={{ margin: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: colors.input, backgroundColor: colors.field, color: colors.fieldInk, fontSize: 14 }}
+              style={{ margin: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.field, color: colors.fieldInk, fontSize: 14 }}
               placeholder="Search state…"
               placeholderTextColor={colors.fieldHint}
               value={query}
@@ -492,7 +492,7 @@ export default function RiderDetailScreen() {
       paddingVertical: 12,
       paddingTop: insets.top + 12,
       borderBottomWidth: 2,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.outline,
       gap: 12,
       backgroundColor: colors.chrome,
     },
@@ -508,7 +508,7 @@ export default function RiderDetailScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onChrome,
       fontFamily: "Roboto_700Bold",
     },
     editBtn: {
@@ -517,7 +517,7 @@ export default function RiderDetailScreen() {
       backgroundColor: colors.muted,
       borderRadius: 999,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.outline,
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
@@ -544,7 +544,7 @@ export default function RiderDetailScreen() {
       backgroundColor: colors.muted,
       borderRadius: 999,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.outline,
     },
     cancelBtnText: {
       fontSize: 13,
@@ -563,7 +563,7 @@ export default function RiderDetailScreen() {
       borderRadius: 16,
       padding: 20,
       borderWidth: 2,
-      borderColor: colors.cardBorder,
+      borderColor: colors.outline,
       alignItems: "center",
       gap: 4,
     },
@@ -597,7 +597,7 @@ export default function RiderDetailScreen() {
       backgroundColor: colors.card,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.cardBorder,
+      borderColor: colors.outline,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -709,7 +709,7 @@ export default function RiderDetailScreen() {
       color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
-      borderColor: colors.input,
+      borderColor: colors.outline,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
@@ -772,7 +772,7 @@ export default function RiderDetailScreen() {
       paddingHorizontal: 12,
       paddingVertical: 8,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.outline,
     },
     rfidEditBtn: {
       padding: 6,

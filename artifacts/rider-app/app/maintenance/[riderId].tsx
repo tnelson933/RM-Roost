@@ -213,13 +213,13 @@ export default function MaintenanceScreen() {
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
       paddingHorizontal: 16, paddingVertical: 12, paddingTop: insets.top + 12,
-      borderBottomWidth: 2, borderBottomColor: colors.border,
+      borderBottomWidth: 2, borderBottomColor: colors.outline,
       backgroundColor: colors.chrome,
     },
     backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onChrome, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
     headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
     historyBtn: {
       width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
@@ -239,13 +239,13 @@ export default function MaintenanceScreen() {
     summaryLabel: { fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
-      alignItems: "center", gap: 10, borderWidth: 2, borderColor: colors.cardBorder,
+      alignItems: "center", gap: 10, borderWidth: 2, borderColor: colors.outline,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 },
     itemCard: {
       backgroundColor: colors.card, borderRadius: 14,
-      borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden",
+      borderWidth: 2, borderColor: colors.outline, overflow: "hidden",
     },
     itemInner: { padding: 14, gap: 8 },
     itemTopRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
@@ -262,7 +262,7 @@ export default function MaintenanceScreen() {
     shopBtn: {
       flexDirection: "row", alignItems: "center", gap: 5,
       paddingHorizontal: 10, paddingVertical: 7, borderRadius: 999,
-      backgroundColor: colors.muted, borderWidth: 2, borderColor: colors.border,
+      backgroundColor: colors.muted, borderWidth: 2, borderColor: colors.outline,
     },
     shopBtnText: { fontSize: 12, color: colors.foreground, fontFamily: "Roboto_700Bold" },
     deleteBtn: { padding: 8, borderRadius: 999, backgroundColor: colors.muted },
@@ -283,7 +283,7 @@ export default function MaintenanceScreen() {
     sheetItemName: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
     notesLabel: { fontSize: 12, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     notesInput: {
-      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.input,
+      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.outline,
       borderRadius: 0, padding: 12, fontSize: 13, color: colors.fieldInk,
       fontFamily: "Roboto_400Regular", minHeight: 80, textAlignVertical: "top",
     },
@@ -350,7 +350,7 @@ export default function MaintenanceScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
         >
           {/* Disclaimer */}
-          <View style={{ backgroundColor: colors.muted, borderRadius: 10, padding: 12, borderWidth: 2, borderColor: colors.border, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
+          <View style={{ backgroundColor: colors.muted, borderRadius: 10, padding: 12, borderWidth: 2, borderColor: colors.outline, flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
             <Feather name="info" size={13} color={colors.mutedForeground} style={{ marginTop: 1 }} />
             <Text style={{ flex: 1, fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 16 }}>
               <Text style={{ fontFamily: "Roboto_700Bold" }}>Suggested intervals only.</Text>
@@ -361,15 +361,15 @@ export default function MaintenanceScreen() {
           {/* Summary */}
           {items.length > 0 && (
             <View style={s.summaryRow}>
-              <View style={[s.summaryBox, { backgroundColor: overdueCount > 0 ? colors.errorFill : colors.card, borderColor: overdueCount > 0 ? "#FCA5A5" : colors.border }]}>
+              <View style={[s.summaryBox, { backgroundColor: overdueCount > 0 ? colors.errorFill : colors.card, borderColor: colors.outline }]}>
                 <Text style={[s.summaryNum, { color: overdueCount > 0 ? colors.errorText : colors.mutedForeground }]}>{overdueCount}</Text>
                 <Text style={[s.summaryLabel, { color: overdueCount > 0 ? colors.errorText : colors.mutedForeground }]}>Overdue</Text>
               </View>
-              <View style={[s.summaryBox, { backgroundColor: dueSoonCount > 0 ? "#FEF3C7" : colors.card, borderColor: dueSoonCount > 0 ? "#FDE68A" : colors.border }]}>
+              <View style={[s.summaryBox, { backgroundColor: dueSoonCount > 0 ? "#FEF3C7" : colors.card, borderColor: colors.outline }]}>
                 <Text style={[s.summaryNum, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>{dueSoonCount}</Text>
                 <Text style={[s.summaryLabel, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>Due Soon</Text>
               </View>
-              <View style={[s.summaryBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
+              <View style={[s.summaryBox, { backgroundColor: colors.card, borderColor: colors.outline }]}>
                 <Text style={[s.summaryNum, { color: colors.accentText }]}>{items.length}</Text>
                 <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>Total Items</Text>
               </View>

@@ -47,7 +47,7 @@ function ProfileAvatars() {
               pa.circle,
               {
                 backgroundColor: bg,
-                borderColor: colors.background,
+                borderColor: colors.chrome,
                 marginLeft: idx === 0 ? 0 : -7,
                 zIndex: MAX - idx,
               },
@@ -61,7 +61,7 @@ function ProfileAvatars() {
         <View
           style={[
             pa.circle,
-            { backgroundColor: colors.mutedForeground, borderColor: colors.background, marginLeft: -7, zIndex: 0 },
+            { backgroundColor: colors.mutedForeground, borderColor: colors.chrome, marginLeft: -7, zIndex: 0 },
           ]}
         >
           <Text style={pa.text}>+{overflow}</Text>
@@ -101,8 +101,10 @@ export function BrandBar() {
   const router = useRouter();
   return (
     <View style={styles.row}>
+      {/* Black backing for the logo row: bleeds to the screen's top and side edges. */}
+      <View pointerEvents="none" style={[styles.backing, { backgroundColor: colors.chrome }]} />
       <View style={styles.left}>
-        <RoostLogo height={52} color={colors.foreground} />
+        <RoostLogo height={52} color={colors.onChrome} />
       </View>
 
       <View style={styles.right}>
@@ -124,7 +126,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    paddingBottom: 12,
+    marginBottom: 12,
+  },
+  backing: {
+    position: "absolute",
+    top: -200,
+    left: -100,
+    right: -100,
+    bottom: 0,
   },
   left: {
     flexDirection: "row",

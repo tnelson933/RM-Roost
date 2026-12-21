@@ -138,7 +138,7 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
       backgroundColor: colors.card,
       borderWidth: live ? 2 : (mine ? 2 : 2),
-      borderColor: live ? colors.live : (mine ? colors.primary : colors.border),
+      borderColor: live ? colors.live : (mine ? colors.primary : colors.outline),
       padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
     }}>
@@ -321,7 +321,7 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         borderWidth: isRegistered ? 2 : 2,
-        borderColor: isRegistered ? colors.primary : colors.border,
+        borderColor: isRegistered ? colors.primary : colors.outline,
         backgroundColor: colors.card, padding: 14, opacity: pressed ? 0.78 : 1,
       })}
     >
@@ -365,7 +365,7 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        borderWidth: 2, borderColor: colors.cardBorder,
+        borderWidth: 2, borderColor: colors.outline,
         backgroundColor: colors.card, overflow: "hidden", opacity: pressed ? 0.75 : 1,
       })}
     >
@@ -556,7 +556,7 @@ export default function MyRacesScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 16, backgroundColor: colors.chrome, borderBottomWidth: 2, borderBottomColor: colors.border },
+    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 16, backgroundColor: colors.chromeSub, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
     filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.border, backgroundColor: colors.ground },
     footer:    { height: insets.bottom + 32 },
@@ -770,7 +770,7 @@ export default function MyRacesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
           My Racing
         </Text>
 
@@ -782,7 +782,7 @@ export default function MyRacesScreen() {
             style={({ pressed }) => ({
               flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12,
               alignItems: "center", opacity: pressed ? 0.7 : 1,
-              borderWidth: 2, borderColor: colors.border,
+              borderWidth: 2, borderColor: colors.outline,
             })}
           >
             <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
@@ -800,7 +800,7 @@ export default function MyRacesScreen() {
             style={({ pressed }) => ({
               flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12,
               alignItems: "center", opacity: pressed ? 0.7 : 1,
-              borderWidth: 2, borderColor: colors.border,
+              borderWidth: 2, borderColor: colors.outline,
             })}
           >
             <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
@@ -818,7 +818,7 @@ export default function MyRacesScreen() {
             style={({ pressed }) => ({
               flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12,
               alignItems: "center", opacity: pressed ? 0.7 : 1,
-              borderWidth: 2, borderColor: colors.border,
+              borderWidth: 2, borderColor: colors.outline,
             })}
           >
             <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
@@ -839,7 +839,7 @@ export default function MyRacesScreen() {
           return (
             <Pressable
               key={tab.key}
-              style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.muted, borderColor: active ? colors.primary : colors.border }}
+              style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.muted, borderColor: active ? colors.primary : colors.outline }}
               onPress={() => setActiveFilter(tab.key)}
             >
               <Feather name={tab.icon as any} size={11} color={active ? "#fff" : colors.mutedForeground} />

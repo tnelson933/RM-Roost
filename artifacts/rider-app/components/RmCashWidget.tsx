@@ -3,7 +3,11 @@ import { StyleSheet, Text, View } from "react-native";
 
 import { RmCashIcon } from "@/components/RmCashIcon";
 import { useRiderAuth } from "@/context/AuthContext";
+import palettes from "@/constants/colors";
 import { useColors } from "@/hooks/useColors";
+
+// The pill sits on the black header row in both modes, so it always uses the dark palette.
+const PILL = palettes.dark;
 
 export function RmCashWidget() {
   const colors = useColors();
@@ -27,15 +31,15 @@ export function RmCashWidget() {
     <View
       style={[
         styles.pill,
-        { backgroundColor: colors.card, borderColor: colors.cardBorder },
+        { backgroundColor: PILL.card, borderColor: colors.outline },
       ]}
     >
-      <RmCashIcon size={16} color={colors.rmCash} />
+      <RmCashIcon size={16} color={PILL.rmCash} />
       <View>
-        <Text style={[styles.label, { color: colors.mutedForeground }]}>
+        <Text style={[styles.label, { color: PILL.mutedForeground }]}>
           RM CASH
         </Text>
-        <Text style={[styles.amount, { color: colors.rmCash }]}>${balance.toFixed(2)}</Text>
+        <Text style={[styles.amount, { color: PILL.rmCash }]}>${balance.toFixed(2)}</Text>
       </View>
     </View>
   );

@@ -69,7 +69,7 @@ function AuthForm() {
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
       backgroundColor: colors.field, borderRadius: 0,
-      paddingHorizontal: 14, borderWidth: 2, borderColor: colors.input,
+      paddingHorizontal: 14, borderWidth: 2, borderColor: colors.outline,
     },
     input: { flex: 1, paddingVertical: 14, fontSize: 16, color: colors.fieldInk, fontFamily: "Roboto_400Regular" },
     btn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 999, alignItems: "center", marginTop: 4 },
@@ -275,11 +275,11 @@ function ProfileList() {
   const s = StyleSheet.create({
     scroll: { flex: 1 },
     container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 16, gap: 14 },
-    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
-    pageSubtitle: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 },
+    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
+    pageSubtitle: { fontSize: 13, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
     accountCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 16,
-      borderWidth: 2, borderColor: colors.cardBorder,
+      borderWidth: 2, borderColor: colors.outline,
       flexDirection: "row", alignItems: "center", gap: 12,
     },
     accountIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tint(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
@@ -292,7 +292,7 @@ function ProfileList() {
     activeBanner: {
       flexDirection: "row", alignItems: "center", gap: 8,
       backgroundColor: colors.tint(ACCENT, "14"), borderRadius: 10, padding: 10,
-      borderWidth: 2, borderColor: ACCENT + "35",
+      borderWidth: 2, borderColor: colors.outline,
     },
     activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" },
     activeBannerBtn: {
@@ -303,7 +303,7 @@ function ProfileList() {
     // Profile card
     profileCard: {
       backgroundColor: colors.card, borderRadius: 14,
-      borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden",
+      borderWidth: 2, borderColor: colors.outline, overflow: "hidden",
     },
     profileCardSelected: { borderWidth: 2, borderColor: ACCENT },
     profileCardInner: { padding: 14 },
@@ -324,25 +324,25 @@ function ProfileList() {
     addBtn: {
       backgroundColor: colors.muted, borderRadius: 14, padding: 16,
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-      borderWidth: 2, borderColor: colors.border, borderStyle: "dashed",
+      borderWidth: 2, borderColor: colors.outline, borderStyle: "dashed",
     },
     addBtnText: { fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_700Bold" },
     signOutBtn: {
       backgroundColor: colors.muted, borderRadius: 999, padding: 14,
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.outline,
     },
     signOutText: { fontSize: 14, color: colors.errorText, fontFamily: "Roboto_700Bold" },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
       alignItems: "center", gap: 8,
-      borderWidth: 2, borderColor: colors.cardBorder,
+      borderWidth: 2, borderColor: colors.outline,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" },
     infoCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 14,
-      borderWidth: 2, borderColor: colors.cardBorder, gap: 4,
+      borderWidth: 2, borderColor: colors.outline, gap: 4,
     },
     infoTitle: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 },
     infoText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 18 },
@@ -356,7 +356,7 @@ function ProfileList() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
-      <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 16, backgroundColor: colors.chrome }}>
+      <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 16, backgroundColor: colors.chromeSub }}>
         <BrandBar />
         <Text style={s.pageTitle}>My Profiles</Text>
         <Text style={s.pageSubtitle}>Select which riders drive the app data</Text>
@@ -387,7 +387,7 @@ function ProfileList() {
                 style={({ pressed }) => ({
                   paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
                   backgroundColor: allSelected ? ACCENT : colors.muted,
-                  borderWidth: 2, borderColor: allSelected ? ACCENT : colors.border,
+                  borderWidth: 2, borderColor: allSelected ? ACCENT : colors.outline,
                   opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 4,
                 })}
               >
@@ -457,7 +457,7 @@ function ProfileList() {
                   {/* Checkbox */}
                   <View style={[
                     s.checkOuter,
-                    { borderColor: isSelected ? ACCENT : colors.tint(colors.border, "aa"), backgroundColor: isSelected ? ACCENT : "transparent" },
+                    { borderColor: isSelected ? ACCENT : colors.outline, backgroundColor: isSelected ? ACCENT : "transparent" },
                   ]}>
                     {isSelected ? (
                       <Feather name="check" size={14} color="#fff" />
@@ -532,7 +532,7 @@ function ProfileList() {
             backgroundColor: colors.card,
             borderRadius: 14,
             borderWidth: 2,
-            borderColor: colors.cardBorder,
+            borderColor: colors.outline,
             flexDirection: "row",
             alignItems: "center",
             padding: 16,
@@ -576,7 +576,7 @@ function ProfileList() {
             return (
               <View key={`garage-${profile.id}`} style={{
                 backgroundColor: colors.card, borderRadius: 14, marginBottom: 10,
-                borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden",
+                borderWidth: 2, borderColor: colors.outline, overflow: "hidden",
               }}>
                 {/* Header row — tap to expand experience picker */}
                 <Pressable
@@ -648,12 +648,12 @@ function ProfileList() {
                               flexDirection: "row", alignItems: "center", gap: 10,
                               paddingHorizontal: 12, paddingVertical: 10,
                               borderRadius: 10, borderWidth: 2,
-                              borderColor: bike.isDefault ? ACCENT : colors.border,
+                              borderColor: bike.isDefault ? ACCENT : colors.outline,
                               backgroundColor: bike.isDefault ? colors.tint(ACCENT, "10") : colors.background,
                               marginBottom: 6, opacity: pressed ? 0.75 : 1,
                             })}
                           >
-                            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: bike.isDefault ? ACCENT : colors.border, backgroundColor: bike.isDefault ? ACCENT : "transparent", alignItems: "center", justifyContent: "center" }}>
+                            <View style={{ width: 20, height: 20, borderRadius: 10, borderWidth: 2, borderColor: bike.isDefault ? ACCENT : colors.outline, backgroundColor: bike.isDefault ? ACCENT : "transparent", alignItems: "center", justifyContent: "center" }}>
                               {bike.isDefault && <Feather name="check" size={11} color="#fff" />}
                             </View>
                             <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{bs}</Text>
@@ -672,28 +672,28 @@ function ProfileList() {
                         );
                       })}
                       {showAddBike === profile.id ? (
-                        <View style={{ borderWidth: 2, borderColor: colors.border, borderRadius: 10, padding: 12, gap: 8, backgroundColor: colors.background }}>
+                        <View style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 10, padding: 12, gap: 8, backgroundColor: colors.background }}>
                           <TextInput
                             placeholder="Year (e.g. 2024)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.year}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, year: v }))}
                             keyboardType="numeric"
-                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <TextInput
                             placeholder="Make (e.g. KTM)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.manufacturer}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, manufacturer: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <TextInput
                             placeholder="Model (e.g. 450 SX-F)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.model}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, model: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <Pressable
@@ -728,7 +728,7 @@ function ProfileList() {
                       ) : (
                         <Pressable
                           onPress={() => { setShowAddBike(profile.id); setAddBikeForm({ manufacturer: "", model: "", year: "" }); }}
-                          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 2, borderColor: colors.border, borderStyle: "dashed", opacity: pressed ? 0.7 : 1, backgroundColor: colors.background })}
+                          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 2, borderColor: colors.outline, borderStyle: "dashed", opacity: pressed ? 0.7 : 1, backgroundColor: colors.background })}
                         >
                           <Feather name="plus" size={14} color={colors.mutedForeground} />
                           <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>Add bike</Text>
@@ -749,7 +749,7 @@ function ProfileList() {
                         value={garageEdit.bikeHours}
                         onChangeText={v => setGarageEdit(prev => ({ ...prev, bikeHours: v.replace(/[^0-9]/g, "") }))}
                         style={{
-                          borderWidth: 2, borderColor: colors.border, borderRadius: 10,
+                          borderWidth: 2, borderColor: colors.outline, borderRadius: 10,
                           paddingHorizontal: 12, paddingVertical: 10,
                           fontSize: 15, color: colors.foreground, fontFamily: "Roboto_400Regular",
                           backgroundColor: colors.background,
@@ -772,7 +772,7 @@ function ProfileList() {
                               style={({ pressed }) => ({
                                 paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
                                 backgroundColor: selected ? ACCENT : colors.background,
-                                borderWidth: 2, borderColor: selected ? ACCENT : colors.border,
+                                borderWidth: 2, borderColor: selected ? ACCENT : colors.outline,
                                 opacity: pressed ? 0.75 : 1,
                               })}
                             >
@@ -805,14 +805,14 @@ function ProfileList() {
                                 flexDirection: "row", alignItems: "center", gap: 10,
                                 paddingHorizontal: 12, paddingVertical: 10,
                                 borderRadius: 10, borderWidth: 2,
-                                borderColor: isChecked ? ACCENT : colors.border,
+                                borderColor: isChecked ? ACCENT : colors.outline,
                                 backgroundColor: isChecked ? colors.tint(ACCENT, "12") : colors.background,
                                 opacity: pressed ? 0.75 : 1,
                               })}
                             >
                               <View style={{
                                 width: 20, height: 20, borderRadius: 6,
-                                borderWidth: 2, borderColor: isChecked ? ACCENT : colors.border + "aa",
+                                borderWidth: 2, borderColor: isChecked ? ACCENT : colors.outline,
                                 backgroundColor: isChecked ? ACCENT : "transparent",
                                 alignItems: "center", justifyContent: "center",
                               }}>
@@ -902,7 +902,7 @@ function ProfileList() {
         <Text style={[s.sectionLabel, { marginBottom: 8 }]}>Appearance</Text>
         <View style={{
           backgroundColor: colors.card, borderRadius: 999,
-          borderWidth: 2, borderColor: colors.cardBorder,
+          borderWidth: 2, borderColor: colors.outline,
           flexDirection: "row", overflow: "hidden",
         }}>
           {(["light", "dark"] as ThemePreference[]).map((option, idx) => {
@@ -959,7 +959,7 @@ function ProfileList() {
         {showSecurity && (
           <View style={{
             backgroundColor: colors.card, borderRadius: 14,
-            borderWidth: 2, borderColor: colors.cardBorder, padding: 16, gap: 12,
+            borderWidth: 2, borderColor: colors.outline, padding: 16, gap: 12,
           }}>
             {/* Biometric toggle */}
             {biometricHardware && (
@@ -1017,7 +1017,7 @@ function ProfileList() {
                   </View>
                 )}
                 <View style={{
-                  borderWidth: 2, borderColor: colors.input,
+                  borderWidth: 2, borderColor: colors.outline,
                   borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
                   <TextInput
@@ -1031,7 +1031,7 @@ function ProfileList() {
                   />
                 </View>
                 <View style={{
-                  borderWidth: 2, borderColor: colors.input,
+                  borderWidth: 2, borderColor: colors.outline,
                   borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
                   <TextInput
@@ -1045,7 +1045,7 @@ function ProfileList() {
                   />
                 </View>
                 <View style={{
-                  borderWidth: 2, borderColor: colors.input,
+                  borderWidth: 2, borderColor: colors.outline,
                   borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
                   <TextInput

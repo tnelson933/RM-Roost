@@ -67,7 +67,7 @@ export function RockyHomeWidget() {
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: colors.cardBorder,
+          borderColor: colors.outline,
         },
       ]}
     >
@@ -102,11 +102,11 @@ export function RockyHomeWidget() {
             </View>
           )}
           {isTyping ? (
-            <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+            <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.outline }]}>
               <ActivityIndicator size="small" color={colors.accentText} />
             </View>
           ) : lastAssistant ? (
-            <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.border }]}>
+            <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.outline }]}>
               <Text style={[styles.assistantBubbleText, { color: colors.foreground }]} numberOfLines={5}>
                 {lastAssistant.content}
               </Text>
@@ -130,7 +130,7 @@ export function RockyHomeWidget() {
                 styles.chip,
                 {
                   backgroundColor: colors.muted,
-                  borderColor: colors.border,
+                  borderColor: colors.outline,
                   opacity: pressed ? 0.72 : 1,
                 },
               ]}
@@ -158,7 +158,7 @@ export function RockyHomeWidget() {
                 styles.followUpChip,
                 {
                   backgroundColor: colors.tint(ACCENT, "12"),
-                  borderColor: ACCENT + "40",
+                  borderColor: colors.outline,
                   opacity: pressed ? 0.72 : 1,
                 },
               ]}
@@ -189,7 +189,7 @@ export function RockyHomeWidget() {
             styles.input,
             {
               backgroundColor: colors.field,
-              borderColor: colors.input,
+              borderColor: colors.outline,
               color: colors.fieldInk,
             },
           ]}
@@ -213,7 +213,7 @@ export function RockyHomeWidget() {
             borderRadius: 17,
             backgroundColor: inputText.trim() && !isTyping ? ACCENT : colors.muted,
             borderWidth: 2,
-            borderColor: inputText.trim() && !isTyping ? ACCENT : colors.border,
+            borderColor: inputText.trim() && !isTyping ? ACCENT : colors.outline,
             alignItems: "center",
             justifyContent: "center",
             opacity: pressed ? 0.75 : 1,

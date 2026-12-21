@@ -6,20 +6,20 @@ const light = {
   tint: "#B30000", // RM Red
   background: "#FFFFFF", // White
   foreground: "#333333", // Ink
-  card: "#FFFFFF", // White
+  card: "#F2F2F2", // Panel Gray: borderless light gray boxes on the white ground
   cardForeground: "#333333", // Ink
   /** Primary action fill, with white text. Use `accentText` for red text. */
   primary: "#B30000", // RM Red
   primaryForeground: "#FFFFFF",
   secondary: "#1A8409", // Checkout Green
   secondaryForeground: "#FFFFFF",
-  muted: "#F2F2F2", // Panel Gray
+  muted: "#ECECEC", // Hairline: one step darker than the Panel Gray boxes it sits in
   mutedForeground: "#707070", // Muted
-  accent: "#F2F2F2", // Panel Gray
+  accent: "#ECECEC", // Hairline
   accentForeground: "#333333", // Ink
   destructive: "#B30000", // RM Red
   destructiveForeground: "#FFFFFF",
-  border: "#ECECEC", // Hairline
+  border: "#D1D1D1", // Divider: rule lines between rows
   input: "#999999", // Gray 999 (field borders)
   /** Accent-colored text and icons. */
   accentText: "#B30000", // RM Red
@@ -31,7 +31,7 @@ const light = {
   errorText: "#B30000", // RM Red
   rmCash: "#015F2D", // RM Cash Green
   /** Form fields. */
-  field: "#FFFFFF",
+  field: "#ECECEC", // Hairline: fields have no outline, so they need a fill that shows on white
   fieldInk: "#333333", // Ink
   fieldHint: "#707070", // Muted
   /** Screen ground, and text and icons that sit straight on it, outside any panel. */
@@ -39,10 +39,16 @@ const light = {
   onGround: "#333333", // Ink
   onGroundMuted: "#707070", // Muted
   onGroundAccent: "#B30000", // RM Red
-  /** Header bands and the strip behind the status bar. */
-  chrome: "#FFFFFF", // White
+  /** Header bands and the strip behind the status bar: black in both modes. */
+  chrome: "#000000",
+  /** Outlines are not drawn: boxes, pills and fields are told apart by fill alone. */
+  outline: "transparent",
+  chromeSub: "#333333", // Ink: the band behind a page title, under the black logo row
+  onChrome: "#FFFFFF", // text and icons on a header band
+  onChromeMuted: "#999999", // Gray 999
+  onChromeAccent: "#FFFFFF", // accent text on black is white
   /** Outline of cards and boxes. */
-  cardBorder: "#ECECEC", // Hairline
+  cardBorder: "#F2F2F2", // same as the card: boxes have no visible outline
 };
 
 // Values marked "RM Rides" are that app's on-dark colors; the storefront design
@@ -64,7 +70,7 @@ const dark: typeof light = {
   accentForeground: "#FFFFFF",
   destructive: "#B30000", // RM Red
   destructiveForeground: "#FFFFFF",
-  border: "#4A4A4A", // Footer Rule: box outlines and divider rules
+  border: "#4A4A4A", // Footer Rule: rule lines between rows
   input: "#FFFFFF",
   accentText: "#FFFFFF", // RM Rides: accent text on black is white
   live: "#FFC629", // RM Rides timing yellow
@@ -81,6 +87,11 @@ const dark: typeof light = {
   onGroundMuted: "#999999", // Gray 999
   onGroundAccent: "#FFFFFF", // accent text on black is white
   chrome: "#000000", // header bands, status bar band and tab bar stay black
+  outline: "transparent",
+  chromeSub: "#333333", // Ink: the band behind a page title, under the black logo row
+  onChrome: "#FFFFFF",
+  onChromeMuted: "#999999", // Gray 999
+  onChromeAccent: "#FFFFFF",
   cardBorder: "#242424", // same as the card: charcoal boxes have no visible outline on black
 };
 

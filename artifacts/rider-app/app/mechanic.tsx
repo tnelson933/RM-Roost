@@ -79,7 +79,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
         styles.bubble,
         isUser
           ? { backgroundColor: ACCENT, maxWidth: "78%" }
-          : { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder, maxWidth: "82%" },
+          : { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline, maxWidth: "82%" },
       ]}>
         <LinkedText
           text={msg.content}
@@ -102,7 +102,7 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
       <View style={[styles.avatar, { backgroundColor: colors.tint(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
         <Text style={{ fontSize: 14 }}>🔧</Text>
       </View>
-      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder }]}>
+      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline }]}>
         <ActivityIndicator size="small" color={colors.accentText} />
       </View>
     </View>
@@ -179,7 +179,7 @@ function MemoryPanel({
                     styles.memoryEntry,
                     {
                       backgroundColor: colors.muted,
-                      borderColor: colors.border,
+                      borderColor: colors.outline,
                       borderBottomWidth: i < memory.length - 1 ? 2 : 0,
                     },
                   ]}
@@ -198,7 +198,7 @@ function MemoryPanel({
               styles.clearMemoryBtn,
               {
                 backgroundColor: confirmingClear ? colors.errorFill : colors.muted,
-                borderColor: confirmingClear ? "#FECACA" : colors.border,
+                borderColor: confirmingClear ? "#FECACA" : colors.outline,
                 opacity: pressed ? 0.7 : 1,
               },
             ]}
@@ -262,7 +262,7 @@ export default function MechanicScreen() {
       <View style={[styles.header, {
         paddingTop: insets.top + 8,
         backgroundColor: colors.chrome,
-        borderBottomColor: colors.border,
+        borderBottomColor: colors.outline,
       }]}>
         <Pressable
           onPress={() => router.back()}
@@ -279,12 +279,12 @@ export default function MechanicScreen() {
 
         <View style={{ flex: 1, alignItems: "center" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
+            <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
             <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "22"), borderWidth: 2, borderColor: colors.tint(ACCENT, "44") }}>
               <Text style={{ fontSize: 9, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
             </View>
           </View>
-          <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
+          <Text style={{ fontSize: 11, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
             Mechanic & Riding Coach
           </Text>
         </View>
@@ -386,7 +386,7 @@ export default function MechanicScreen() {
                 styles.followUpChip,
                 {
                   backgroundColor: colors.tint(ACCENT, "12"),
-                  borderColor: ACCENT + "40",
+                  borderColor: colors.outline,
                   opacity: pressed ? 0.72 : 1,
                 },
               ]}
@@ -413,7 +413,7 @@ export default function MechanicScreen() {
             style={[styles.input, {
               backgroundColor: colors.field,
               color: colors.fieldInk,
-              borderColor: colors.input,
+              borderColor: colors.outline,
             }]}
             placeholder="Ask Rocky anything about your bike or riding…"
             placeholderTextColor={colors.fieldHint}
@@ -435,7 +435,7 @@ export default function MechanicScreen() {
               alignItems: "center", justifyContent: "center",
               opacity: pressed ? 0.75 : 1,
               borderWidth: 2,
-              borderColor: inputText.trim() && !isTyping ? ACCENT : colors.border,
+              borderColor: inputText.trim() && !isTyping ? ACCENT : colors.outline,
             })}
           >
             <Feather name="send" size={17} color={inputText.trim() && !isTyping ? "#fff" : colors.mutedForeground} />

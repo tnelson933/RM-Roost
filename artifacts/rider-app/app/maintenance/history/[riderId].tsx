@@ -97,7 +97,7 @@ function EditModal({
     title: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 20 },
     label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", marginBottom: 6 },
     input: {
-      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.input,
+      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.outline,
       borderRadius: 0, paddingHorizontal: 14, paddingVertical: 11,
       fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
     },
@@ -105,7 +105,7 @@ function EditModal({
     row: { flexDirection: "row", gap: 12, marginTop: 20 },
     cancelBtn: {
       flex: 1, paddingVertical: 13, borderRadius: 999,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.outline,
       alignItems: "center",
     },
     cancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
@@ -232,7 +232,7 @@ function HistoryRow({
           backgroundColor: pressed ? colors.muted : colors.card,
           borderRadius: 14,
           borderWidth: 2,
-          borderColor: colors.border,
+          borderColor: colors.outline,
           padding: 14,
           gap: 4,
         })}
@@ -345,7 +345,7 @@ export default function MaintenanceHistoryScreen() {
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
       paddingHorizontal: 16, paddingVertical: 12, paddingTop: insets.top + 12,
-      borderBottomWidth: 2, borderBottomColor: colors.border,
+      borderBottomWidth: 2, borderBottomColor: colors.outline,
       backgroundColor: colors.chrome,
     },
     backBtn: {
@@ -353,8 +353,8 @@ export default function MaintenanceHistoryScreen() {
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onChrome, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
     hint: {
       fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 2, opacity: 0.7,
@@ -363,7 +363,7 @@ export default function MaintenanceHistoryScreen() {
     content: { padding: 16, gap: 10, paddingBottom: insets.bottom + 32 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 40,
-      alignItems: "center", gap: 12, borderWidth: 2, borderColor: colors.cardBorder,
+      alignItems: "center", gap: 12, borderWidth: 2, borderColor: colors.outline,
       marginTop: 16,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },

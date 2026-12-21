@@ -145,7 +145,7 @@ export default function LoginScreen() {
       flexDirection: "row", alignItems: "center",
       backgroundColor: colors.field, borderRadius: 0,
       paddingHorizontal: 14, borderWidth: 2,
-      borderColor: colors.input, marginBottom: 12,
+      borderColor: colors.outline, marginBottom: 12,
     },
     input: {
       flex: 1, paddingVertical: 14,
@@ -160,7 +160,7 @@ export default function LoginScreen() {
     btnText: { color: "#fff", fontWeight: "700", fontSize: 16, fontFamily: "Roboto_700Bold" },
     biometricBtn: {
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.outline,
       paddingVertical: 15, borderRadius: 999, marginTop: 12,
     },
     biometricText: { fontSize: 15, fontWeight: "600", color: colors.onGround, fontFamily: "Roboto_700Bold" },

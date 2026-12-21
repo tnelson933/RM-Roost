@@ -10,18 +10,16 @@ import { useTheme } from "@/context/ThemeContext";
  */
 export function useColors() {
   const { resolvedScheme } = useTheme();
-  const isDark = resolvedScheme === "dark";
-  const palette = isDark ? colors.dark : colors.light;
+  const palette = resolvedScheme === "dark" ? colors.dark : colors.light;
   return {
     ...palette,
     radius: colors.radius,
     /**
-     * A tinted fill: `color` at the two-digit hex `alpha`. In light mode it is
-     * translucent, as before. In dark mode it is the same tint flattened onto
-     * the panel color, so the fill is opaque and its text stays readable
-     * when the box sits on the ground instead of inside a panel.
+     * A tinted fill: `color` at the two-digit hex `alpha`, flattened onto the
+     * panel color so the fill is opaque. Its text then stays readable wherever
+     * the box sits: inside a panel, on the screen ground or on a black header.
      */
-    tint: (color: string, alpha: string) => (isDark ? flatten(color, alpha, palette.card) : color + alpha),
+    tint: (color: string, alpha: string) => flatten(color, alpha, palette.card),
   };
 }
 
