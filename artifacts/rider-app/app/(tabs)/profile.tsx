@@ -448,7 +448,7 @@ function ProfileList() {
                 <View style={s.profileRow}>
                   <View style={s.profileLeft}>
                     {/* Avatar */}
-                    <View style={[s.profileAvatar, { backgroundColor: isSelected ? colors.tint(ACCENT, "20") : colors.tint(colors.primary, "12") }]}>
+                    <View style={[s.profileAvatar, { backgroundColor: isSelected ? colors.tint(ACCENT, "20") : colors.chip }]}>
                       <Feather name="user" size={20} color={isSelected ? colors.accentText : colors.accentText} />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -464,13 +464,10 @@ function ProfileList() {
                   {/* Checkbox */}
                   <View style={[
                     s.checkOuter,
-                    { borderColor: isSelected ? ACCENT : colors.outline, backgroundColor: isSelected ? ACCENT : "transparent" },
+                    { borderColor: isSelected ? ACCENT : colors.mutedForeground, backgroundColor: isSelected ? ACCENT : "transparent" },
                   ]}>
-                    {isSelected ? (
-                      <Feather name="check" size={14} color="#fff" />
-                    ) : (
-                      <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: colors.muted }} />
-                    )}
+                    {/* Not selected: an empty ring. A dot inside would read as a selected radio button. */}
+                    {isSelected ? <Feather name="check" size={14} color="#fff" /> : null}
                   </View>
                 </View>
 

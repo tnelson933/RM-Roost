@@ -523,9 +523,9 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
             </View>
           )}
 
-          {/* Why it matters */}
+          {/* How this helps on race day */}
           <View style={{ gap: 8 }}>
-            <Text style={planStyles.eyebrow(colors.mutedForeground)}>Why it matters</Text>
+            <Text style={planStyles.eyebrow(colors.mutedForeground)}>On race day</Text>
             {Array.isArray(plan.mxRelevance) ? (
               <View style={{ gap: 6 }}>
                 {(plan.mxRelevance as string[]).map((bullet, i) => (
