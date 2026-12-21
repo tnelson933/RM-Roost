@@ -1,7 +1,8 @@
 import React from "react";
-import { View, Text, Image, StyleSheet, TouchableOpacity } from "react-native";
+import { View, Text, StyleSheet, TouchableOpacity } from "react-native";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/useColors";
+import { RoostLogo } from "@/components/RoostLogo";
 import { RmCashWidget } from "@/components/RmCashWidget";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -101,17 +102,7 @@ export function BrandBar({ onPanel = false }: { onPanel?: boolean } = {}) {
   return (
     <View style={styles.row}>
       <View style={styles.left}>
-        <View style={styles.logoBacking}>
-          <Image
-            source={require("../assets/images/icon.png")}
-            style={styles.logo}
-            resizeMode="contain"
-          />
-        </View>
-        <View>
-          <Text style={[styles.brand, { color: onPanel ? colors.foreground : colors.onGround }]}>RM</Text>
-          <Text style={[styles.sub, { color: onPanel ? colors.mutedForeground : colors.onGroundMuted }]}>TRACKER</Text>
-        </View>
+        <RoostLogo height={52} color={onPanel ? colors.foreground : colors.onGround} />
       </View>
 
       <View style={styles.right}>
@@ -139,33 +130,5 @@ const styles = StyleSheet.create({
   right: {
     flexDirection: "row",
     alignItems: "center",
-  },
-  logoBacking: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    backgroundColor: "#ffffff",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  logo: {
-    width: 44,
-    height: 44,
-  },
-  brand: {
-    fontSize: 15,
-    fontWeight: "800",
-    fontFamily: "Roboto_700Bold",
-    letterSpacing: 1,
-    lineHeight: 17,
-  },
-  sub: {
-    fontSize: 9,
-    fontWeight: "700",
-    fontFamily: "Roboto_700Bold",
-    letterSpacing: 1.5,
-    textTransform: "uppercase",
-    lineHeight: 12,
   },
 });
