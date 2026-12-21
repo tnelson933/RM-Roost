@@ -182,7 +182,7 @@ router.post("/rfid", (req, res) => {
   if (numEventId) {
     const conflict = db
       .prepare(
-        "SELECT id FROM rfid_assignments WHERE rfid_number = ? AND event_id = ? AND rider_id != ?",
+        "SELECT id FROM rfid_assignments WHERE rfid_number = ? COLLATE NOCASE AND event_id = ? AND rider_id != ?",
       )
       .get(rfidNumber, numEventId, numRiderId) as Record<string, unknown> | undefined;
 
@@ -232,18 +232,18 @@ router.post("/rfid", (req, res) => {
 
   if (rider) {
     db.prepare(
-      "UPDATE practice_crossings SET rider_id = ?, rider_name = ?, bib_number = ? WHERE rfid_number = ? AND rider_id IS NULL",
+      "UPDATE practice_crossings SET rider_id = ?, rider_name = ?, bib_number = ? WHERE rfid_number = ? COLLATE NOCASE AND rider_id IS NULL",
     ).run(numRiderId, riderName, rider.bib_number ?? null, rfidNumber);
 
     const unidentifiedMotos = db
       .prepare(
-        "SELECT DISTINCT moto_id FROM lap_crossings WHERE rfid_number = ? AND rider_id IS NULL",
+        "SELECT DISTINCT moto_id FROM lap_crossings WHERE rfid_number = ? COLLATE NOCASE AND rider_id IS NULL",
       )
       .all(rfidNumber) as { moto_id: number }[];
 
     if (unidentifiedMotos.length > 0) {
       db.prepare(
-        "UPDATE lap_crossings SET rider_id = ? WHERE rfid_number = ? AND rider_id IS NULL",
+        "UPDATE lap_crossings SET rider_id = ? WHERE rfid_number = ? COLLATE NOCASE AND rider_id IS NULL",
       ).run(numRiderId, rfidNumber);
 
       for (const { moto_id } of unidentifiedMotos) {
@@ -355,7 +355,7 @@ router.post("/rfid/assign", (req, res) => {
   if (numEventId) {
     const conflict = db
       .prepare(
-        "SELECT id FROM rfid_assignments WHERE rfid_number = ? AND event_id = ? AND rider_id != ?",
+        "SELECT id FROM rfid_assignments WHERE rfid_number = ? COLLATE NOCASE AND event_id = ? AND rider_id != ?",
       )
       .get(rfidNumber, numEventId, numRiderId) as Record<string, unknown> | undefined;
 

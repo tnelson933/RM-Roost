@@ -12,6 +12,7 @@
  * under the cloud's id and the pair is returned in `remaps` so the desktop
  * renumbers its copy. Serial sequences are never moved into the desktop range.
  */
+import { tagEquals } from "./tagMatch";
 import {
   clubsTable, clubSellItemsTable, compCodesTable, discountCategoriesTable, eventsTable,
   pointsTablesTable, registrationsTable, rentalTranspondersTable, ridersTable, seriesTable,
@@ -462,7 +463,7 @@ async function pushRentalTransponders(ctx: OrgPushContext, rentalsOut: (clubId: 
     } else {
       const [byNumber] = await ctx.tx.select({ id: rentalTranspondersTable.id, label: rentalTranspondersTable.label, notes: rentalTranspondersTable.notes })
         .from(rentalTranspondersTable)
-        .where(and(eq(rentalTranspondersTable.clubId, ctx.clubId), eq(rentalTranspondersTable.transponderNumber, number)));
+        .where(and(eq(rentalTranspondersTable.clubId, ctx.clubId), tagEquals(rentalTranspondersTable.transponderNumber, number)));
       if (byNumber) {
         // Listed on the website too: the same unit. Its name and notes stay unless the desktop set them.
         await ctx.tx.update(rentalTranspondersTable).set({ label: label ?? byNumber.label, notes: notes ?? byNumber.notes, ...flags })

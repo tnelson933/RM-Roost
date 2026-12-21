@@ -1,3 +1,4 @@
+import { tagEquals } from "../lib/tagMatch";
 import { Router, type Response } from "express";
 import { db, rentalTranspondersTable, usersTable } from "@workspace/db";
 import { and, eq } from "drizzle-orm";
@@ -122,7 +123,7 @@ router.delete("/rental-transponders/:id", async (req, res) => {
   await db.transaction(async (tx) => {
     await tx.delete(rentalTranspondersTable).where(eq(rentalTranspondersTable.id, id));
     await tx.update(trackrTranspondersTable).set({ clubId: null, updatedAt: new Date() })
-      .where(and(eq(trackrTranspondersTable.transponderNumber, unit.transponderNumber), eq(trackrTranspondersTable.clubId, clubId)));
+      .where(and(tagEquals(trackrTranspondersTable.transponderNumber, unit.transponderNumber), eq(trackrTranspondersTable.clubId, clubId)));
   });
   clearRegistryCache();
   return res.status(204).end();

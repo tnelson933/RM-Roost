@@ -1,3 +1,4 @@
+import { tagEquals } from "../lib/tagMatch";
 import { Router } from "express";
 import { trackrFieldProblem } from "../lib/trackrRegistry";
 import { createHash } from "crypto";
@@ -371,7 +372,7 @@ router.post("/rider/registrations/:regId/transponder", requireRiderAuth, async (
 
   const others = await db.select({ riderId: registrationsTable.riderId }).from(registrationsTable).where(and(
     eq(registrationsTable.eventId, event.id),
-    eq(registrationsTable.myLapsTransponderNumber, number),
+    tagEquals(registrationsTable.myLapsTransponderNumber, number),
     ne(registrationsTable.status, "void"),
     ne(registrationsTable.riderId, rider.id),
   )).limit(1);
@@ -404,7 +405,7 @@ router.post("/rider/registrations/:regId/rfid", requireRiderAuth, async (req, re
 
   const [taken] = await db.select({ riderId: rfidAssignmentsTable.riderId }).from(rfidAssignmentsTable).where(and(
     eq(rfidAssignmentsTable.eventId, event.id),
-    eq(rfidAssignmentsTable.rfidNumber, number),
+    tagEquals(rfidAssignmentsTable.rfidNumber, number),
   )).limit(1);
   if (taken && taken.riderId !== rider.id) {
     return res.status(409).json({ error: "That sticker number is already assigned to another rider at this event. Check the number, or see the organizer." });

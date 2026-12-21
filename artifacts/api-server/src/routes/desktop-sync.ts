@@ -1,3 +1,4 @@
+import { tagEquals } from "../lib/tagMatch";
 import { Router } from "express";
 import { normalizeState } from "../lib/normalizeState";
 import { registrySnapshot } from "../lib/trackrRegistry";
@@ -832,7 +833,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
         .where(
           and(
             eq(lapCrossingsTable.motoId, motoId),
-            eq(lapCrossingsTable.rfidNumber, rfidNumber),
+            tagEquals(lapCrossingsTable.rfidNumber, rfidNumber),
             eq(lapCrossingsTable.lapNumber, lapNumber),
           ),
         );

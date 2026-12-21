@@ -167,7 +167,7 @@ router.delete("/rental-transponders/:id", (_req, res) => {
  */
 export function noteRentalHandedOut(clubId: number, transponderNumber: string): void {
   const db = getDb();
-  const unit = db.prepare("SELECT id, missing FROM rental_transponders WHERE club_id = ? AND transponder_number = ?")
+  const unit = db.prepare("SELECT id, missing FROM rental_transponders WHERE club_id = ? AND transponder_number = ? COLLATE NOCASE")
     .get(clubId, transponderNumber) as { id: number; missing: number } | undefined;
   if (!unit) {
     db.prepare("INSERT INTO rental_transponders (id, club_id, transponder_number, created_at) VALUES (?, ?, ?, ?)")
