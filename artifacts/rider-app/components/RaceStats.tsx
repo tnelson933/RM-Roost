@@ -4,20 +4,16 @@ import { Pressable, Text, View } from "react-native";
 import { PressableScale } from "@/components/PressableScale";
 import { useColors } from "@/hooks/useColors";
 
-/** Gold, silver and bronze for P1–P3; null off the podium. */
+/** Gold for every podium finish (P1–P3); null off the podium. P1 is told apart by its trophy. */
 export function podiumColor(position: number | null | undefined): string | null {
-  if (position === 1) return "#F5B700";
-  if (position === 2) return "#C9D1DB";
-  if (position === 3) return "#D08A4A";
+  if (position != null && position >= 1 && position <= 3) return "#F5B700";
   return null;
 }
 
 /** Deeper podium shades for text on a light background, where pale silver/gold wash out. */
 export function podiumTextColor(position: number | null | undefined, dark: boolean): string | null {
   if (dark) return podiumColor(position);
-  if (position === 1) return "#B8860B";
-  if (position === 2) return "#6B7785";
-  if (position === 3) return "#9A5B22";
+  if (position != null && position >= 1 && position <= 3) return "#B8860B";
   return null;
 }
 

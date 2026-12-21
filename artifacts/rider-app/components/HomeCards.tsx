@@ -56,7 +56,9 @@ export function NextRaceHero({
       style={{ marginHorizontal: 16, borderRadius: 16, overflow: "hidden", minHeight: 210, justifyContent: "flex-end", backgroundColor: "#161616" }}
     >
       <CoverBackdrop url={coverUrl} />
-      <PhotoFade from={0.15} strength={0.92} />
+      {/* An even scrim plus the bottom fade, so the text reads over a busy or bright photo. */}
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: "rgba(0,0,0,0.45)" }]} />
+      <PhotoFade from={0} strength={0.92} />
       <View style={{ padding: 16, gap: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {live && <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#22c55e" }} />}
@@ -88,9 +90,9 @@ export function NextRaceHero({
 }
 
 const hs = StyleSheet.create({
-  eyebrow: { fontSize: 13, color: "#E6E6E6", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
-  title: { fontSize: 30, lineHeight: 32, color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
-  meta: { fontSize: 14, color: "#E6E6E6", fontFamily: fonts.medium },
+  eyebrow: { fontSize: 13, color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2, textShadowColor: "rgba(0,0,0,0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  title: { fontSize: 30, lineHeight: 32, color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", textShadowColor: "rgba(0,0,0,0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
+  meta: { fontSize: 14, color: "#FFFFFF", fontFamily: fonts.medium, textShadowColor: "rgba(0,0,0,0.45)", textShadowOffset: { width: 0, height: 1 }, textShadowRadius: 4 },
 });
 
 /** The last few finishes as podium-coloured badges, oldest on the left. */
