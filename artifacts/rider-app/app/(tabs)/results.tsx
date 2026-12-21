@@ -524,8 +524,8 @@ function PublicMotoSheet({
             {status === "completed" && detail && <ResultsStatusLabel official={official} />}
           </View>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingTop: 2 }}>
-            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: isLive ? colors.live : colors.tint(chip.color, "22") }}>
-              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: isLive ? colors.liveForeground : chip.color, fontFamily: "Roboto_700Bold" }}>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: isLive ? colors.live : colors.chip }}>
+              <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: isLive ? colors.liveForeground : colors.onChip, fontFamily: "Roboto_700Bold" }}>
                 {chip.label}
               </Text>
             </View>
@@ -698,8 +698,8 @@ function EventScheduleScreen({
               </View>
             )}
             {!isLive && (
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.mutedForeground, "22") }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>COMPLETED</Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
+                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.onChip, fontFamily: "Roboto_700Bold" }}>COMPLETED</Text>
               </View>
             )}
           </View>
@@ -726,15 +726,15 @@ function EventScheduleScreen({
             </View>
           )}
           {doneCount > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.tint(colors.mutedForeground, "18"), paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
-              <Feather name="check" size={11} color={colors.mutedForeground} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{doneCount} Done</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.chip, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+              <Feather name="check" size={11} color={colors.onChip} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onChip, fontFamily: "Roboto_700Bold" }}>{doneCount} Done</Text>
             </View>
           )}
           {upcomingCount > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.control, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
-              <Feather name="clock" size={11} color={colors.onControlMuted} />
-              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>{upcomingCount} Upcoming</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.chip, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+              <Feather name="clock" size={11} color={colors.onChip} />
+              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.onChip, fontFamily: "Roboto_700Bold" }}>{upcomingCount} Upcoming</Text>
             </View>
           )}
         </View>
@@ -789,13 +789,13 @@ function EventScheduleScreen({
                   {/* Badge */}
                   <View style={{
                     width: 44, height: 44, borderRadius: 10,
-                    backgroundColor: live ? colors.tint(colors.live, "20") : done ? colors.tint(colors.mutedForeground, "18") : colors.muted,
+                    backgroundColor: live ? colors.tint(colors.live, "20") : colors.chip,
                     alignItems: "center", justifyContent: "center",
                   }}>
-                    <Text style={{ fontSize: 9, fontWeight: "700", color: live ? colors.live : done ? colors.mutedForeground : colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                    <Text style={{ fontSize: 9, fontWeight: "700", color: live ? colors.live : colors.onChip, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                       RACE
                     </Text>
-                    <Text style={{ fontSize: 16, fontWeight: "800", color: live ? colors.live : done ? colors.mutedForeground : colors.foreground, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
+                    <Text style={{ fontSize: 16, fontWeight: "800", color: live ? colors.live : colors.onChip, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
                       #{moto.motoNumber}
                     </Text>
                   </View>
@@ -818,8 +818,8 @@ function EventScheduleScreen({
 
                   {/* Chip + chevron */}
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: live ? colors.live : colors.tint(chip.color, "22") }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: live ? colors.liveForeground : chip.color }}>
+                    <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: live ? colors.live : colors.chip }}>
+                      <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: live ? colors.liveForeground : colors.onChip }}>
                         {chip.label}
                       </Text>
                     </View>

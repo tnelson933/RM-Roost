@@ -230,8 +230,8 @@ function ScheduleMotoCard({
           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>{fmtStartTime(moto.scheduledTime)}</Text>
         )}
       </View>
-      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: live ? colors.live : colors.tint(chip.color, "22") }}>
-        <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: live ? colors.liveForeground : chip.color }}>
+      <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: live ? colors.live : colors.chip }}>
+        <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: live ? colors.liveForeground : colors.onChip }}>
           {chip.label}
         </Text>
       </View>

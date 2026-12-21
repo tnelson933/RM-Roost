@@ -176,8 +176,8 @@ export function EventCard({
             </View>
           )}
           {status === "open" && (
-            <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.tint(colors.mutedForeground, "22") }}>
-              <Text style={{ fontSize: 9, color: colors.mutedForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>REGISTRATION OPEN</Text>
+            <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.chip }}>
+              <Text style={{ fontSize: 9, color: colors.onChip, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>REGISTRATION OPEN</Text>
             </View>
           )}
           {registered && (

@@ -294,10 +294,10 @@ export default function EventDetailScreen() {
     liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live },
     liveText: { fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
     openBadge: {
-      alignSelf: "flex-start", backgroundColor: colors.tint(colors.mutedForeground, "20"),
+      alignSelf: "flex-start", backgroundColor: colors.chip,
       paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, marginBottom: 8,
     },
-    openText: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
+    openText: { fontSize: 11, fontWeight: "700", color: colors.onChip, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
     eventName: {
       fontSize: 22, fontWeight: "800", color: colors.onGround,
       fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 6,
@@ -666,8 +666,8 @@ export default function EventDetailScreen() {
                       </View>
 
                       {/* Status chip */}
-                      <View style={[s.statusChip, { backgroundColor: colors.tint(chip.color, "22") }]}>
-                        <Text style={[s.statusChipText, { color: chip.color }]}>{chip.label}</Text>
+                      <View style={[s.statusChip, { backgroundColor: chip.color === colors.live ? colors.live : colors.chip }]}>
+                        <Text style={[s.statusChipText, { color: chip.color === colors.live ? colors.liveForeground : colors.onChip }]}>{chip.label}</Text>
                       </View>
                     </View>
                   );
