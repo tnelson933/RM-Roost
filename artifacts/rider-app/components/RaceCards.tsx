@@ -4,7 +4,7 @@ import React from "react";
 import { StyleSheet, Text, View } from "react-native";
 import { GlassBlur } from "@/components/GlassBlur";
 import { PressableScale } from "@/components/PressableScale";
-import { PositionBadge, podiumColor } from "@/components/RaceStats";
+import { PositionBadge } from "@/components/RaceStats";
 import { useColors } from "@/hooks/useColors";
 import { displayDate } from "@/lib/format";
 
@@ -45,7 +45,7 @@ function shortDate(iso: string | null | undefined): string {
 }
 
 /**
- * A finished race: podium-coloured edge stripe, position badge, event name,
+ * A finished race: position badge, event name,
  * date/class/place chips, per-moto finishes and points.
  */
 export function ResultCard({
@@ -68,7 +68,6 @@ export function ResultCard({
   official?: boolean;
 }) {
   const colors = useColors();
-  const edge = podiumColor(position) ?? (position != null ? colors.primary : colors.border);
   return (
     <PressableScale
       onPress={onPress}
@@ -80,7 +79,6 @@ export function ResultCard({
       }}
     >
       <GlassBlur />
-      <View style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: 4, backgroundColor: edge }} />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingLeft: 16 }}>
         <View style={{ minWidth: 56, alignItems: "center" }}>
           {position != null || dnf
