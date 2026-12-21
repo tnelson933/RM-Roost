@@ -40,6 +40,7 @@ import type { RfidHardware } from "./rfid-network";
 import { ReaderManager, type ReaderInput, type ReaderStatus, type SavedReader } from "./reader-manager";
 import { postCrossingToLocalServer } from "./crossing-post";
 import { TagWriter } from "./tag-writer";
+import { cloudLoginErrorMessage, cloudLoginExceptionMessage } from "./cloud-login-errors";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -870,7 +871,11 @@ function registerIpcHandlers(): void {
       try {
         cloudUrl = validateCloudUrl(rawCloudUrl);
       } catch (err) {
-        return { ok: false, error: err instanceof Error ? err.message : String(err) };
+        console.warn("[cloudLogin] bad cloud URL:", err instanceof Error ? err.message : err);
+        return {
+          ok: false,
+          error: "This app's RM Roost server address isn't valid. Reinstall the latest RM Roost Desktop from rmroost.com, then sign in again.",
+        };
       }
 
       try {
@@ -882,13 +887,17 @@ function registerIpcHandlers(): void {
 
         if (!loginRes.ok) {
           const body = await loginRes.text().catch(() => "");
-          return { ok: false, error: `Cloud login failed (${loginRes.status}): ${body}` };
+          // Shown on the login screen as is: plain words only, never the raw reply.
+          return { ok: false, error: cloudLoginErrorMessage(loginRes.status, body) };
         }
 
         const data = (await loginRes.json()) as { user?: { clubId?: number } };
         const clubId = data?.user?.clubId;
         if (!clubId) {
-          return { ok: false, error: "Cloud login succeeded but no club ID was returned." };
+          return {
+            ok: false,
+            error: "This account isn't linked to a club, so the desktop app has nothing to load. Sign in with your club's organizer account.",
+          };
         }
 
         saveCredentials({ email, password, cloudUrl, clubId: String(clubId) });
@@ -908,10 +917,8 @@ function registerIpcHandlers(): void {
 
         return { ok: true };
       } catch (err) {
-        return {
-          ok: false,
-          error: err instanceof Error ? err.message : String(err),
-        };
+        console.warn("[cloudLogin] failed:", err instanceof Error ? err.message : err);
+        return { ok: false, error: cloudLoginExceptionMessage(err) };
       }
     },
   );
