@@ -298,7 +298,7 @@ export default function ResultDetailScreen() {
                           <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{moto.points} pts</Text>
                         ) : null}
                         {moto.official != null && moto.motoType !== "practice" ? (
-                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, color: moto.official ? colors.success : colors.warning }}>
+                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, color: moto.official ? colors.mutedForeground : colors.warning }}>
                             {moto.official ? "Official results" : "Unofficial results"}
                           </Text>
                         ) : null}

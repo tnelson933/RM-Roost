@@ -64,7 +64,7 @@ interface LapRow {
 export function ResultsStatusLabel({ official }: { official: boolean | undefined }) {
   const colors = useColors();
   return (
-    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 4, color: official ? colors.success : colors.warning }}>
+    <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.6, marginTop: 4, color: official ? colors.mutedForeground : colors.warning }}>
       {official ? "Official results" : "Unofficial results"}
     </Text>
   );

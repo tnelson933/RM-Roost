@@ -298,7 +298,7 @@ export function QuickCheckinCard() {
         return (
           <View key={info.eventId} style={card}><GlassBlur />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Feather name={allDone ? "check-circle" : "map-pin"} size={18} color={allDone ? colors.success : colors.accentText} />
+              <Feather name={allDone ? "check-circle" : "map-pin"} size={18} color={allDone ? colors.mutedForeground : colors.accentText} />
               <Text style={{ flex: 1, fontSize: 16, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
                 {allDone ? "You're checked in" : atTrack ? "You're at the track" : "Quick Check-In today"}
               </Text>
@@ -341,8 +341,8 @@ export function QuickCheckinCard() {
                 </View>
                 {r.checkedIn ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Feather name="check" size={16} color={colors.success} />
-                    <Text style={{ color: colors.success, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Checked in</Text>
+                    <Feather name="check" size={16} color={colors.mutedForeground} />
+                    <Text style={{ color: colors.mutedForeground, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Checked in</Text>
                   </View>
                 ) : r.eligible && atTrack ? (
                   <PressableScale disabled={busy !== null || confirming !== null} onPress={() => startCheckIn([r], r.registrationId)} style={button(true)}>

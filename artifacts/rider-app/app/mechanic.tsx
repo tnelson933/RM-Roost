@@ -220,17 +220,16 @@ function MemoryPanel({
             style={({ pressed }) => [
               styles.clearMemoryBtn,
               {
-                backgroundColor: confirmingClear ? colors.errorFill : colors.muted,
-                borderColor: confirmingClear ? "#FECACA" : colors.outline,
+                backgroundColor: ACCENT,
                 opacity: pressed ? 0.7 : 1,
               },
             ]}
           >
-            <Feather name="trash-2" size={13} color={confirmingClear ? colors.errorText : colors.mutedForeground} />
+            <Feather name="trash-2" size={13} color={colors.onMark} />
             <Text
               style={[
                 styles.clearMemoryLabel,
-                { color: confirmingClear ? colors.errorText : colors.mutedForeground },
+                { color: colors.onMark },
               ]}
             >
               {confirmingClear ? "Tap again to confirm" : "Clear memory"}
@@ -317,7 +316,7 @@ export default function MechanicScreen() {
                 <Text style={{ fontSize: 9, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
               </View>
             </View>
-            <Text style={{ fontSize: 11, color: colors.success, fontFamily: "Roboto_500Medium", marginTop: 1 }}>
+            <Text style={{ fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_500Medium", marginTop: 1 }}>
               {isTyping ? "Rocky is typing…" : "Online · Mechanic & riding coach"}
             </Text>
           </View>
@@ -528,14 +527,12 @@ export default function MechanicScreen() {
             disabled={!inputText.trim() || isTyping}
             style={({ pressed }) => ({
               width: 42, height: 42, borderRadius: 21,
-              backgroundColor: inputText.trim() && !isTyping ? ACCENT : colors.muted,
+              backgroundColor: ACCENT,
               alignItems: "center", justifyContent: "center",
               opacity: pressed ? 0.75 : 1,
-              borderWidth: 2,
-              borderColor: inputText.trim() && !isTyping ? ACCENT : colors.outline,
             })}
           >
-            <Feather name="send" size={17} color={inputText.trim() && !isTyping ? "#fff" : colors.mutedForeground} />
+            <Feather name="send" size={17} color={colors.onMark} />
           </Pressable>
         </View>
       </KeyboardAvoidingView>
@@ -608,10 +605,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     alignSelf: "flex-start",
-    paddingHorizontal: 12,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 8,
     borderRadius: 999,
-    borderWidth: 2,
     marginTop: 2,
   },
   clearMemoryLabel: {

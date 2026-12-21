@@ -133,7 +133,7 @@ const FILTER_TABS: { key: FilterTab; label: string; icon: string }[] = [
 function chipFor(status: string, colors: ReturnType<typeof useColors>): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
     in_progress: { label: "LIVE",     color: colors.live }, // drawn as a solid pill
-    completed:   { label: "DONE",     color: colors.success },
+    completed:   { label: "DONE",     color: colors.mutedForeground },
     scheduled:   { label: "UPCOMING", color: colors.mutedForeground },
   };
   return map[status] ?? { label: status.replace(/_/g, " ").toUpperCase(), color: colors.mutedForeground };

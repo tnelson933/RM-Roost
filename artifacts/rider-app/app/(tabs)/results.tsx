@@ -163,7 +163,7 @@ function ordinalSuffix(n: number): string {
 function chipFor(status: string, colors: ReturnType<typeof useColors>): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
     in_progress: { label: "LIVE",     color: colors.live }, // drawn as a solid pill
-    completed:   { label: "DONE",     color: colors.success },
+    completed:   { label: "DONE",     color: colors.mutedForeground },
     scheduled:   { label: "UPCOMING", color: colors.mutedForeground },
   };
   return map[status] ?? { label: status.replace(/_/g, " ").toUpperCase(), color: colors.mutedForeground };
@@ -698,8 +698,8 @@ function EventScheduleScreen({
               </View>
             )}
             {!isLive && (
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.success, "22") }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold" }}>COMPLETED</Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.mutedForeground, "22") }}>
+                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>COMPLETED</Text>
               </View>
             )}
           </View>
@@ -726,9 +726,9 @@ function EventScheduleScreen({
             </View>
           )}
           {doneCount > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.tint(colors.success, "18"), paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
-              <Feather name="check" size={11} color={colors.success} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold" }}>{doneCount} Done</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.tint(colors.mutedForeground, "18"), paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+              <Feather name="check" size={11} color={colors.mutedForeground} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{doneCount} Done</Text>
             </View>
           )}
           {upcomingCount > 0 && (
@@ -789,13 +789,13 @@ function EventScheduleScreen({
                   {/* Badge */}
                   <View style={{
                     width: 44, height: 44, borderRadius: 10,
-                    backgroundColor: live ? colors.tint(colors.live, "20") : done ? colors.tint(colors.success, "18") : colors.muted,
+                    backgroundColor: live ? colors.tint(colors.live, "20") : done ? colors.tint(colors.mutedForeground, "18") : colors.muted,
                     alignItems: "center", justifyContent: "center",
                   }}>
-                    <Text style={{ fontSize: 9, fontWeight: "700", color: live ? colors.live : done ? colors.success : colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                    <Text style={{ fontSize: 9, fontWeight: "700", color: live ? colors.live : done ? colors.mutedForeground : colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                       RACE
                     </Text>
-                    <Text style={{ fontSize: 16, fontWeight: "800", color: live ? colors.live : done ? colors.success : colors.foreground, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
+                    <Text style={{ fontSize: 16, fontWeight: "800", color: live ? colors.live : done ? colors.mutedForeground : colors.foreground, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
                       #{moto.motoNumber}
                     </Text>
                   </View>

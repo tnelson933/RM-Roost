@@ -85,7 +85,7 @@ export function SuggestedRiders({ refreshKey, onFollowed }: { refreshKey: number
                 backgroundColor: colors.cardOverlay, ...colors.glassEdge,
               }}>
               <GlassBlur />
-              <RiderAvatar url={r.avatarUrl} name={r.name} size={56} />
+              <RiderAvatar url={r.avatarUrl} name={r.name} size={56} background="#242424" />
               <Text numberOfLines={1} style={{ color: colors.foreground, fontFamily: fonts.bold, fontSize: 14, textAlign: "center" }}>
                 {r.number ? `#${r.number} ` : ""}{r.name}
               </Text>

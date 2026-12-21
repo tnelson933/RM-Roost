@@ -105,7 +105,7 @@ export function ResultCard({
             {place ? <MetaChip icon="map-pin" label={place} /> : null}
           </View>
           {official != null ? (
-            <Text style={{ fontSize: 12, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.6, textTransform: "uppercase", color: official ? colors.success : colors.warning }}>
+            <Text style={{ fontSize: 12, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.6, textTransform: "uppercase", color: official ? colors.mutedForeground : colors.warning }}>
               {official ? "Official results" : "Unofficial results"}
             </Text>
           ) : null}
@@ -178,8 +178,8 @@ export function EventCard({
             </View>
           )}
           {status === "open" && (
-            <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.tint(colors.success, "22") }}>
-              <Text style={{ fontSize: 9, color: colors.success, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>REGISTRATION OPEN</Text>
+            <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 999, backgroundColor: colors.tint(colors.mutedForeground, "22") }}>
+              <Text style={{ fontSize: 9, color: colors.mutedForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>REGISTRATION OPEN</Text>
             </View>
           )}
           {registered && (

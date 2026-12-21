@@ -297,10 +297,10 @@ export default function EventDetailScreen() {
     liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live },
     liveText: { fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
     openBadge: {
-      alignSelf: "flex-start", backgroundColor: colors.tint(colors.success, "20"),
+      alignSelf: "flex-start", backgroundColor: colors.tint(colors.mutedForeground, "20"),
       paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, marginBottom: 8,
     },
-    openText: { fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
+    openText: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
     eventName: {
       fontSize: 22, fontWeight: "800", color: colors.onGround,
       fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 6,
@@ -440,7 +440,7 @@ export default function EventDetailScreen() {
   const chipFor = (status: string) => {
     const map: Record<string, { label: string; color: string }> = {
       in_progress: { label: "LIVE",      color: colors.live },
-      completed:   { label: "FINISHED",  color: colors.success },
+      completed:   { label: "FINISHED",  color: colors.mutedForeground },
       scheduled:   { label: "UPCOMING",  color: colors.mutedForeground },
     };
     return map[status] ?? { label: status.toUpperCase(), color: colors.mutedForeground };
@@ -693,8 +693,8 @@ export default function EventDetailScreen() {
 
         {/* ── My registrations: shown whenever the rider has entries; Change class only while open (QA APP-RACES-03) ── */}
         {isAuthenticated && myRegistrations.length > 0 && (
-          <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.tint(colors.success, "10"), borderWidth: 2, borderColor: colors.tint(colors.success, "30") }}>
-            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
+          <View style={{ marginHorizontal: 16, marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.tint(colors.mutedForeground, "10"), borderWidth: 2, borderColor: colors.tint(colors.mutedForeground, "30") }}>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
               {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
             </Text>
             {myRegistrations.map(reg => (
