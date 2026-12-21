@@ -95,7 +95,7 @@ export default function NewRiderScreen() {
   }
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -117,7 +117,7 @@ export default function NewRiderScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     createBtn: {
@@ -153,7 +153,7 @@ export default function NewRiderScreen() {
       paddingVertical: 12,
       borderBottomWidth: 2,
       borderBottomColor: colors.border,
-      backgroundColor: colors.muted + "60",
+      backgroundColor: colors.tint(colors.muted, "60"),
     },
     sectionTitle: {
       fontSize: 11,
@@ -246,7 +246,7 @@ export default function NewRiderScreen() {
     },
     note: {
       fontSize: 12,
-      color: colors.mutedForeground,
+      color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular",
       textAlign: "center",
       lineHeight: 18,

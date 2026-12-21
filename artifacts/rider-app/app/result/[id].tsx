@@ -117,20 +117,20 @@ export default function ResultDetailScreen() {
 
   if (loading) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={colors.accentText} size="large" />
+      <View style={{ flex: 1, backgroundColor: colors.ground, alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator color={colors.onGround} size="large" />
       </View>
     );
   }
 
   if (error || results.length === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }}>
-        <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
+      <View style={{ flex: 1, backgroundColor: colors.ground, alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }}>
+        <Feather name="alert-circle" size={36} color={colors.onGroundMuted} />
+        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
           No results found
         </Text>
-        <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
           {error ?? "Results for this event haven't been posted yet."}
         </Text>
         <Pressable
@@ -144,12 +144,12 @@ export default function ResultDetailScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
       {/* Header */}
       <View style={{
         paddingTop: insets.top + 8,
         paddingHorizontal: 16, paddingBottom: 14,
-        backgroundColor: colors.background,
+        backgroundColor: colors.ground,
         borderBottomWidth: 2, borderBottomColor: colors.border,
       }}>
         <Pressable
@@ -160,14 +160,14 @@ export default function ResultDetailScreen() {
             alignSelf: "flex-start", marginBottom: 10, opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Feather name="arrow-left" size={18} color={colors.accentText} />
-          <Text style={{ fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Back</Text>
+          <Feather name="arrow-left" size={18} color={colors.onGroundAccent} />
+          <Text style={{ fontSize: 15, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Back</Text>
         </Pressable>
-        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }} numberOfLines={2}>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }} numberOfLines={2}>
           {eventName}
         </Text>
         {eventDate ? (
-          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 3 }}>
+          <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 3 }}>
             {fmtDate(eventDate)}
           </Text>
         ) : null}
@@ -182,7 +182,7 @@ export default function ResultDetailScreen() {
               backgroundColor: colors.card, padding: 14,
               flexDirection: "row", alignItems: "center", gap: 12,
             }}>
-              <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center" }}>
+              <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center" }}>
                 <Feather name="flag" size={22} color={colors.accentText} />
               </View>
               <View style={{ flex: 1 }}>
@@ -229,9 +229,9 @@ export default function ResultDetailScreen() {
                   <View style={{
                     flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
                     borderBottomWidth: 2, borderBottomColor: colors.border,
-                    backgroundColor: colors.muted + "50",
+                    backgroundColor: colors.tint(colors.muted, "50"),
                   }}>
-                    <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center" }}>
+                    <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center" }}>
                       <Text style={{ fontSize: 8, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                         {moto.motoType === "practice" ? "PRAC" : "RACE"}
                       </Text>
@@ -270,7 +270,7 @@ export default function ResultDetailScreen() {
                     <View>
                       <View style={{
                         flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7,
-                        backgroundColor: colors.muted + "40",
+                        backgroundColor: colors.tint(colors.muted, "40"),
                         borderBottomWidth: 2, borderBottomColor: colors.border,
                       }}>
                         <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
@@ -288,7 +288,7 @@ export default function ResultDetailScreen() {
                               paddingHorizontal: 14, paddingVertical: 10,
                               borderBottomWidth: i < moto.lapTimes.length - 1 ? 2 : 0,
                               borderBottomColor: colors.border,
-                              backgroundColor: isFastest ? primary + "0e" : "transparent",
+                              backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                             }}
                           >
                             <Text style={{ width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{i + 1}</Text>

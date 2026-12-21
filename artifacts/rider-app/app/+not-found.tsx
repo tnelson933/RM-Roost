@@ -9,13 +9,13 @@ export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: "Oops!" }} />
-      <View style={[styles.container, { backgroundColor: colors.background }]}>
-        <Text style={[styles.title, { color: colors.foreground }]}>
+      <View style={[styles.container, { backgroundColor: colors.ground }]}>
+        <Text style={[styles.title, { color: colors.onGround }]}>
           This screen doesn&apos;t exist.
         </Text>
 
         <Link href="/" style={styles.link}>
-          <Text style={[styles.linkText, { color: colors.accentText }]}>
+          <Text style={[styles.linkText, { color: colors.onGroundAccent }]}>
             Go to home screen!
           </Text>
         </Link>

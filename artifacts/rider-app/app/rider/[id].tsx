@@ -484,7 +484,7 @@ export default function RiderDetailScreen() {
   // ─── Styles ──────────────────────────────────────────────────────────────
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -506,7 +506,7 @@ export default function RiderDetailScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     editBtn: {
@@ -569,7 +569,7 @@ export default function RiderDetailScreen() {
       width: 64,
       height: 64,
       borderRadius: 32,
-      backgroundColor: colors.primary + "15",
+      backgroundColor: colors.tint(colors.primary, "15"),
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 8,
@@ -606,7 +606,7 @@ export default function RiderDetailScreen() {
       paddingVertical: 12,
       borderBottomWidth: 2,
       borderBottomColor: colors.border,
-      backgroundColor: colors.muted + "60",
+      backgroundColor: colors.tint(colors.muted, "60"),
     },
     sectionTitle: {
       fontSize: 11,
@@ -804,7 +804,7 @@ export default function RiderDetailScreen() {
     },
     emailNote: {
       fontSize: 12,
-      color: colors.mutedForeground,
+      color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular",
       textAlign: "center",
       paddingHorizontal: 8,
@@ -829,7 +829,7 @@ export default function RiderDetailScreen() {
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.accentText} />
+          <ActivityIndicator color={colors.onGround} />
         </View>
       </View>
     );
@@ -845,7 +845,7 @@ export default function RiderDetailScreen() {
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
-          <Text style={{ color: colors.mutedForeground, textAlign: "center" }}>
+          <Text style={{ color: colors.onGroundMuted, textAlign: "center" }}>
             {loadError ?? "Could not load profile."}
           </Text>
           <Pressable

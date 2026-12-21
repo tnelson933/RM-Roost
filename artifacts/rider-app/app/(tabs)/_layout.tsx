@@ -12,8 +12,13 @@ import { useTheme } from "@/context/ThemeContext";
 
 function NativeTabLayout() {
   const colors = useColors();
+  const { resolvedScheme } = useTheme();
   return (
-    <NativeTabs tintColor={colors.accentText}>
+    // In dark mode the bar stays black, so its white icons read over the sand ground.
+    <NativeTabs
+      tintColor={colors.accentText}
+      backgroundColor={resolvedScheme === "dark" ? colors.card : null}
+    >
       <NativeTabs.Trigger name="index">
         <Icon sf={{ default: "house", selected: "house.fill" }} />
         <Label>Home</Label>

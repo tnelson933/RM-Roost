@@ -111,7 +111,7 @@ export default function LoginScreen() {
   const s = StyleSheet.create({
     container: {
       flexGrow: 1,
-      backgroundColor: colors.background,
+      backgroundColor: colors.ground,
       paddingTop: insets.top + 40,
       paddingBottom: insets.bottom + 32,
       paddingHorizontal: 28,
@@ -124,11 +124,11 @@ export default function LoginScreen() {
       marginBottom: 16,
     },
     appName: {
-      fontSize: 28, fontWeight: "800", color: colors.foreground,
+      fontSize: 28, fontWeight: "800", color: colors.onGround,
       fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, textAlign: "center",
     },
     tagline: {
-      fontSize: 14, color: colors.mutedForeground,
+      fontSize: 14, color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular", textAlign: "center", marginTop: 4,
     },
     tabRow: {
@@ -161,10 +161,10 @@ export default function LoginScreen() {
       borderWidth: 2, borderColor: colors.border,
       paddingVertical: 15, borderRadius: 999, marginTop: 12,
     },
-    biometricText: { fontSize: 15, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    biometricText: { fontSize: 15, fontWeight: "600", color: colors.onGround, fontFamily: "Roboto_700Bold" },
     orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
     orLine: { flex: 1, height: 2, backgroundColor: colors.border },
-    orText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    orText: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
     error: {
       backgroundColor: colors.errorFill, borderRadius: 6, padding: 12,
       fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular", marginBottom: 12,
@@ -178,18 +178,18 @@ export default function LoginScreen() {
       borderTopWidth: 2, borderTopColor: colors.border,
       paddingTop: 24,
     },
-    footerText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 },
+    footerText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 },
     forgotLink: { marginTop: 4, alignItems: "center" },
-    forgotText: { fontSize: 13, color: colors.accentText, fontFamily: "Roboto_400Regular" },
+    forgotText: { fontSize: 13, color: colors.onGroundAccent, fontFamily: "Roboto_400Regular" },
     backLink: { marginTop: 12, alignItems: "center" },
-    backText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    backText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
   });
 
   // ── Forgot password view ──────────────────────────────────────────────────
   if (mode === "forgot") {
     return (
       <KeyboardAvoidingView
-        style={{ flex: 1, backgroundColor: colors.background }}
+        style={{ flex: 1, backgroundColor: colors.ground }}
         behavior={Platform.OS === "ios" ? "padding" : undefined}
       >
         <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
@@ -255,7 +255,7 @@ export default function LoginScreen() {
   // ── Login / Register view ─────────────────────────────────────────────────
   return (
     <KeyboardAvoidingView
-      style={{ flex: 1, backgroundColor: colors.background }}
+      style={{ flex: 1, backgroundColor: colors.ground }}
       behavior={Platform.OS === "ios" ? "padding" : undefined}
     >
       <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
@@ -279,7 +279,7 @@ export default function LoginScreen() {
               <Feather
                 name={biometricType === "face" ? "aperture" : "check-circle"}
                 size={20}
-                color={colors.accentText}
+                color={colors.onGroundAccent}
               />
               <Text style={s.biometricText}>
                 {biometricType === "face" ? "Sign in with Face ID" : "Sign in with Fingerprint"}

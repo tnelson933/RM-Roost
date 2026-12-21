@@ -80,17 +80,17 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         </Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {event.isRegistered && (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: ACCENT + "20" }}>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(ACCENT, "20") }}>
               <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
             </View>
           )}
           {isLive ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.live + "20" }}>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.live, "20") }}>
               <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.live }} />
               <Text style={{ fontSize: 10, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold" }}>LIVE</Text>
             </View>
           ) : (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.success + "20" }}>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.success, "20") }}>
               <Text style={{ fontSize: 10, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold" }}>OPEN</Text>
             </View>
           )}
@@ -106,7 +106,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
       {classes.length > 0 && (
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
           {classes.map(cls => (
-            <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: ACCENT + "18" }}>
+            <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "18") }}>
               <Text style={{ fontSize: 11, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
             </View>
           ))}
@@ -180,8 +180,8 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
 function SectionHeader({ icon, title, colors }: { icon: string; title: string; colors: ReturnType<typeof useColors> }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginBottom: 10, marginTop: 4 }}>
-      <Feather name={icon as any} size={12} color={colors.accentText} />
-      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
+      <Feather name={icon as any} size={12} color={colors.onGroundAccent} />
+      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
     </View>
   );
 }
@@ -303,7 +303,7 @@ export default function HomeScreen() {
   if (currentView) {
     if (currentView.type === "events") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <EventsListScreen
             events={allHistory}
             onSelectEvent={ev => pushView({ type: "event_detail", event: ev })}
@@ -316,7 +316,7 @@ export default function HomeScreen() {
     }
     if (currentView.type === "event_detail") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <EventDetailScreen
             event={currentView.event}
             onBack={popView}
@@ -328,7 +328,7 @@ export default function HomeScreen() {
     }
     if (currentView.type === "points") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <PointsScreen
             events={allHistory}
             totalPoints={combinedTotalPoints}
@@ -344,7 +344,7 @@ export default function HomeScreen() {
     }
     if (currentView.type === "series_standings") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <SeriesStandingsScreen
             seriesId={currentView.seriesId}
             seriesName={currentView.seriesName}
@@ -366,10 +366,10 @@ export default function HomeScreen() {
   const hasStats = combinedEventsRaced > 0 || combinedTotalPoints > 0 || combinedBestPosition != null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentText} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
       >
         {/* ── Hero header ── */}
         <View style={{
@@ -381,7 +381,7 @@ export default function HomeScreen() {
           borderBottomColor: colors.border,
           marginBottom: 20,
         }}>
-          <BrandBar />
+          <BrandBar onPanel />
 
           {/* Greeting */}
           <View style={{ marginTop: 14 }}>
@@ -406,7 +406,7 @@ export default function HomeScreen() {
             <SectionHeader icon="calendar" title="My Upcoming Events" colors={colors} />
             {loading && upcoming.length === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                <ActivityIndicator color={colors.accentText} size="small" />
+                <ActivityIndicator color={colors.onGround} size="small" />
               </View>
             ) : upcoming.length > 0 ? (
               upcoming.map(e => <UpcomingEventCard key={e.eventId} event={e} colors={colors} onPress={() => router.push(`/event/${e.eventId}` as any)} />)
@@ -425,7 +425,7 @@ export default function HomeScreen() {
             <SectionHeader icon="award" title="Recent Results" colors={colors} />
             {loading && recentResults.length === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                <ActivityIndicator color={colors.accentText} size="small" />
+                <ActivityIndicator color={colors.onGround} size="small" />
               </View>
             ) : recentResults.length > 0 ? (
               recentResults.map((r, i) => (

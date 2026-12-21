@@ -95,7 +95,7 @@ const pa = StyleSheet.create({
 
 // ─── BrandBar ─────────────────────────────────────────────────────────────────
 
-export function BrandBar() {
+export function BrandBar({ onPanel = false }: { onPanel?: boolean } = {}) {
   const colors = useColors();
   const router = useRouter();
   return (
@@ -109,8 +109,8 @@ export function BrandBar() {
           />
         </View>
         <View>
-          <Text style={[styles.brand, { color: colors.foreground }]}>RM</Text>
-          <Text style={[styles.sub, { color: colors.mutedForeground }]}>TRACKER</Text>
+          <Text style={[styles.brand, { color: onPanel ? colors.foreground : colors.onGround }]}>RM</Text>
+          <Text style={[styles.sub, { color: onPanel ? colors.mutedForeground : colors.onGroundMuted }]}>TRACKER</Text>
         </View>
       </View>
 

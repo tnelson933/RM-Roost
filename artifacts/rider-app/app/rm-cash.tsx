@@ -34,17 +34,17 @@ export default function RmCashScreen() {
   }, [isAuthenticated, riderFetch]);
 
   const s = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.ground },
     topBar: {
       paddingTop: insets.top + 10,
       paddingHorizontal: 16,
       paddingBottom: 8,
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: colors.background,
+      backgroundColor: colors.ground,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    backText: { fontSize: 15, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" },
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
@@ -53,12 +53,12 @@ export default function RmCashScreen() {
       alignSelf: "center", marginTop: 12, marginBottom: 12,
     },
     title: {
-      fontSize: 22, fontWeight: "800", color: colors.foreground,
+      fontSize: 22, fontWeight: "800", color: colors.onGround,
       fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3,
       textAlign: "center",
     },
     subtitle: {
-      fontSize: 13, color: colors.mutedForeground,
+      fontSize: 13, color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular", textAlign: "center", marginTop: 4, marginBottom: 20,
     },
     balanceCard: {
@@ -83,7 +83,7 @@ export default function RmCashScreen() {
       flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10,
     },
     sectionTitle: {
-      fontSize: 11, fontWeight: "700", color: colors.mutedForeground,
+      fontSize: 11, fontWeight: "700", color: colors.onGroundMuted,
       fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8,
     },
     emptyCard: {
@@ -139,7 +139,7 @@ export default function RmCashScreen() {
     <View style={s.container}>
       <View style={s.topBar}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
-          <Feather name="chevron-left" size={20} color={colors.accentText} />
+          <Feather name="chevron-left" size={20} color={colors.onGroundAccent} />
           <Text style={s.backText}>Back</Text>
         </Pressable>
       </View>
@@ -159,7 +159,7 @@ export default function RmCashScreen() {
         </View>
 
         <View style={s.sectionRow}>
-          <Feather name="clock" size={13} color={colors.mutedForeground} />
+          <Feather name="clock" size={13} color={colors.onGroundMuted} />
           <Text style={s.sectionTitle}>Transaction History</Text>
         </View>
 

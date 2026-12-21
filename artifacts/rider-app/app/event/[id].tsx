@@ -232,7 +232,7 @@ export default function EventDetailScreen() {
 
   // ── Styles ───────────────────────────────────────────────────────────────
   const s = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
+    container: { flex: 1, backgroundColor: colors.ground },
     topBar: {
       paddingTop: insets.top + 10,
       paddingHorizontal: 16,
@@ -240,10 +240,10 @@ export default function EventDetailScreen() {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      backgroundColor: colors.background,
+      backgroundColor: colors.ground,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    backText: { fontSize: 15, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" },
     eventHeader: {
       paddingHorizontal: 16,
       paddingTop: 4,
@@ -253,22 +253,22 @@ export default function EventDetailScreen() {
     },
     liveBadge: {
       flexDirection: "row", alignItems: "center", gap: 4,
-      backgroundColor: colors.live + "20", paddingHorizontal: 10, paddingVertical: 4,
+      backgroundColor: colors.tint(colors.live, "20"), paddingHorizontal: 10, paddingVertical: 4,
       borderRadius: 999, alignSelf: "flex-start", marginBottom: 8,
     },
     liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live },
     liveText: { fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
     openBadge: {
-      alignSelf: "flex-start", backgroundColor: colors.success + "20",
+      alignSelf: "flex-start", backgroundColor: colors.tint(colors.success, "20"),
       paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, marginBottom: 8,
     },
     openText: { fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 },
     eventName: {
-      fontSize: 22, fontWeight: "800", color: colors.foreground,
+      fontSize: 22, fontWeight: "800", color: colors.onGround,
       fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 6,
     },
     metaRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 5 },
-    metaText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    metaText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
 
     // NOW RACING card
     nowCard: {
@@ -316,7 +316,7 @@ export default function EventDetailScreen() {
       flexDirection: "row", alignItems: "center", gap: 6,
     },
     sectionTitle: {
-      fontSize: 12, fontWeight: "700", color: colors.mutedForeground,
+      fontSize: 12, fontWeight: "700", color: colors.onGroundMuted,
       fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8,
     },
     motoRow: {
@@ -356,7 +356,7 @@ export default function EventDetailScreen() {
   if (loading) {
     return (
       <View style={[s.container, { alignItems: "center", justifyContent: "center" }]}>
-        <ActivityIndicator color={colors.accentText} size="large" />
+        <ActivityIndicator color={colors.onGround} size="large" />
       </View>
     );
   }
@@ -364,11 +364,11 @@ export default function EventDetailScreen() {
   if (error || !event) {
     return (
       <View style={[s.container, { alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }]}>
-        <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Event not found</Text>
-        <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{error}</Text>
+        <Feather name="alert-circle" size={36} color={colors.onGroundMuted} />
+        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Event not found</Text>
+        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{error}</Text>
         <Pressable onPress={() => router.back()} style={{ marginTop: 8 }}>
-          <Text style={{ color: colors.accentText, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Go back</Text>
+          <Text style={{ color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Go back</Text>
         </Pressable>
       </View>
     );
@@ -391,13 +391,13 @@ export default function EventDetailScreen() {
       <ScrollView
         ref={scrollViewRef}
         style={s.container}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentText} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
       >
         {/* Top bar */}
         <View style={s.topBar}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={20} color={colors.accentText} />
+            <Feather name="chevron-left" size={20} color={colors.onGroundAccent} />
             <Text style={s.backText}>Events</Text>
           </Pressable>
           <RmCashWidget />
@@ -418,24 +418,24 @@ export default function EventDetailScreen() {
           )}
           <Text style={s.eventName}>{event.name}</Text>
           <View style={s.metaRow}>
-            <Feather name="calendar" size={13} color={colors.mutedForeground} />
+            <Feather name="calendar" size={13} color={colors.onGroundMuted} />
             <Text style={s.metaText}>{fmtDate(event.date)}</Text>
           </View>
           {(event.location || event.state) && (
             <View style={s.metaRow}>
-              <Feather name="map-pin" size={13} color={colors.mutedForeground} />
+              <Feather name="map-pin" size={13} color={colors.onGroundMuted} />
               <Text style={s.metaText}>{[event.location, event.state].filter(Boolean).join(", ")}</Text>
             </View>
           )}
           {event.trackName && (
             <View style={s.metaRow}>
-              <Feather name="flag" size={13} color={colors.mutedForeground} />
+              <Feather name="flag" size={13} color={colors.onGroundMuted} />
               <Text style={s.metaText}>{event.trackName}</Text>
             </View>
           )}
           {event.clubName && (
             <View style={s.metaRow}>
-              <Feather name="users" size={13} color={colors.mutedForeground} />
+              <Feather name="users" size={13} color={colors.onGroundMuted} />
               <Text style={s.metaText}>{event.clubName}</Text>
             </View>
           )}
@@ -528,10 +528,10 @@ export default function EventDetailScreen() {
             {raceMotos.length > 0 && (
               <>
                 <View style={s.sectionRow} onLayout={e => setScheduleY(e.nativeEvent.layout.y)}>
-                  <Feather name="list" size={14} color={colors.mutedForeground} />
+                  <Feather name="list" size={14} color={colors.onGroundMuted} />
                   <Text style={s.sectionTitle}>Race Schedule</Text>
                   {scheduledMotos.length > 0 && (
-                    <Text style={{ marginLeft: "auto", fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+                    <Text style={{ marginLeft: "auto", fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>
                       {scheduledMotos.length} remaining
                     </Text>
                   )}
@@ -576,7 +576,7 @@ export default function EventDetailScreen() {
                       </View>
 
                       {/* Status chip */}
-                      <View style={[s.statusChip, { backgroundColor: chip.color + "22" }]}>
+                      <View style={[s.statusChip, { backgroundColor: colors.tint(chip.color, "22") }]}>
                         <Text style={[s.statusChipText, { color: chip.color }]}>{chip.label}</Text>
                       </View>
                     </View>
@@ -587,11 +587,11 @@ export default function EventDetailScreen() {
 
             {raceMotos.length === 0 && (
               <View style={{ alignItems: "center", paddingTop: 48, paddingHorizontal: 32, gap: 8 }}>
-                <Feather name="clock" size={36} color={colors.mutedForeground} />
-                <Text style={{ fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                <Feather name="clock" size={36} color={colors.onGroundMuted} />
+                <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>
                   Schedule not yet posted
                 </Text>
-                <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+                <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
                   Pull to refresh — race order will appear once the organizer posts it.
                 </Text>
               </View>
@@ -621,7 +621,7 @@ export default function EventDetailScreen() {
                   {(event.raceClasses ?? []).map(cls => {
                     const isRegistered = registeredClasses.has(cls);
                     return (
-                      <View key={cls} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: isRegistered ? colors.live + "18" : colors.muted, borderWidth: isRegistered ? 2 : 0, borderColor: colors.live, marginRight: 6, marginBottom: 6 }}>
+                      <View key={cls} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: isRegistered ? colors.tint(colors.live, "18") : colors.muted, borderWidth: isRegistered ? 2 : 0, borderColor: colors.live, marginRight: 6, marginBottom: 6 }}>
                         <Text style={{ fontSize: 12, color: isRegistered ? colors.live : colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{cls}</Text>
                         {isRegistered && (
                           <Text style={{ fontSize: 10, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", marginLeft: 5 }}>· Registered</Text>
@@ -634,7 +634,7 @@ export default function EventDetailScreen() {
             )}
             {/* ── My registrations (view + change class) ── */}
             {isAuthenticated && myRegistrations.length > 0 && (
-              <View style={{ marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.success + "10", borderWidth: 2, borderColor: colors.success + "30" }}>
+              <View style={{ marginTop: 12, marginBottom: 8, padding: 12, borderRadius: 10, backgroundColor: colors.tint(colors.success, "10"), borderWidth: 2, borderColor: colors.tint(colors.success, "30") }}>
                 <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 8 }}>
                   {myRegistrations.length === 1 ? "My Registration" : "My Registrations"}
                 </Text>
@@ -691,13 +691,13 @@ export default function EventDetailScreen() {
             </Text>
             {/* Already-registered class badges */}
             {registeredClasses.size > 0 && (
-              <View style={{ marginBottom: 14, padding: 10, borderRadius: 6, backgroundColor: colors.success + "18", borderWidth: 2, borderColor: colors.success + "40" }}>
+              <View style={{ marginBottom: 14, padding: 10, borderRadius: 6, backgroundColor: colors.tint(colors.success, "18"), borderWidth: 2, borderColor: colors.tint(colors.success, "40") }}>
                 <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 6 }}>
                   Already registered
                 </Text>
                 <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
                   {Array.from(registeredClasses).map(cls => (
-                    <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.success + "22" }}>
+                    <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.success, "22") }}>
                       <Text style={{ fontSize: 12, color: colors.success, fontFamily: "Roboto_500Medium" }}>{cls}</Text>
                     </View>
                   ))}
@@ -736,7 +736,7 @@ export default function EventDetailScreen() {
                       marginBottom: 10,
                       padding: 12,
                       borderRadius: 10,
-                      backgroundColor: pressed ? colors.primary + "18" : colors.background,
+                      backgroundColor: pressed ? colors.tint(colors.primary, "18") : colors.background,
                       borderWidth: 2,
                       borderColor: pressed ? colors.primary : colors.border,
                       flexDirection: "row",
@@ -786,7 +786,7 @@ export default function EventDetailScreen() {
               </View>
             )}
             {changeClassError != null && (
-              <View style={{ marginBottom: 12, padding: 10, borderRadius: 6, backgroundColor: colors.live + "18", borderWidth: 2, borderColor: colors.live + "40" }}>
+              <View style={{ marginBottom: 12, padding: 10, borderRadius: 6, backgroundColor: colors.tint(colors.live, "18"), borderWidth: 2, borderColor: colors.tint(colors.live, "40") }}>
                 <Text style={{ fontSize: 13, color: colors.live, fontFamily: "Roboto_400Regular" }}>{changeClassError}</Text>
               </View>
             )}
@@ -806,7 +806,7 @@ export default function EventDetailScreen() {
                       marginBottom: 8,
                       padding: 14,
                       borderRadius: 10,
-                      backgroundColor: pressed ? colors.primary + "18" : colors.background,
+                      backgroundColor: pressed ? colors.tint(colors.primary, "18") : colors.background,
                       borderWidth: 2,
                       borderColor: alreadyInClass ? colors.border : pressed ? colors.primary : colors.border,
                       opacity: alreadyInClass ? 0.5 : 1,

@@ -107,7 +107,7 @@ export default function OrganizationsScreen() {
   );
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
     header: {
       flexDirection: "row",
       alignItems: "center",
@@ -129,7 +129,7 @@ export default function OrganizationsScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
@@ -141,7 +141,7 @@ export default function OrganizationsScreen() {
     },
     description: {
       fontSize: 13,
-      color: colors.mutedForeground,
+      color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular",
       lineHeight: 18,
     },
@@ -168,7 +168,7 @@ export default function OrganizationsScreen() {
       width: 40,
       height: 40,
       borderRadius: 10,
-      backgroundColor: ACCENT + "15",
+      backgroundColor: colors.tint(ACCENT, "15"),
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
@@ -229,7 +229,7 @@ export default function OrganizationsScreen() {
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.accentText} />
+          <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
         <ScrollView
@@ -237,7 +237,7 @@ export default function OrganizationsScreen() {
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />
           }
         >
           <Text style={s.description}>

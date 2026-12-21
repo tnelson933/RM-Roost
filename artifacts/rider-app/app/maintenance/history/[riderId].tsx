@@ -341,7 +341,7 @@ export default function MaintenanceHistoryScreen() {
   }
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
       paddingHorizontal: 16, paddingVertical: 12,
@@ -352,10 +352,10 @@ export default function MaintenanceHistoryScreen() {
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
     hint: {
-      fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
+      fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 2, opacity: 0.7,
     },
     scroll: { flex: 1 },
@@ -371,7 +371,7 @@ export default function MaintenanceHistoryScreen() {
       textAlign: "center", lineHeight: 19,
     },
     countLabel: {
-      fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
+      fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 4,
     },
   });
@@ -390,14 +390,14 @@ export default function MaintenanceHistoryScreen() {
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.accentText} />
+          <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
         <ScrollView
           style={s.scroll}
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
         >
           {entries.length === 0 ? (
             <View style={s.emptyBox}>

@@ -64,8 +64,8 @@ function AuthForm() {
       backgroundColor: colors.primary,
       alignItems: "center", justifyContent: "center", marginBottom: 8,
     },
-    title: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
-    subtitle: { fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 8 },
+    title: { fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
+    subtitle: { fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginBottom: 8 },
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
       backgroundColor: colors.field, borderRadius: 0,
@@ -76,8 +76,8 @@ function AuthForm() {
     btnDisabled: { opacity: 0.5 },
     btnText: { color: "#fff", fontWeight: "700", fontSize: 15, fontFamily: "Roboto_700Bold" },
     switchRow: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 4 },
-    switchText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
-    switchLink: { fontSize: 13, color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    switchText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
+    switchLink: { fontSize: 13, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" },
     error: { backgroundColor: colors.errorFill, borderRadius: 6, padding: 12, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" },
   });
 
@@ -275,23 +275,23 @@ function ProfileList() {
   const s = StyleSheet.create({
     scroll: { flex: 1 },
     container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 16, gap: 14 },
-    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
-    pageSubtitle: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 },
+    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
+    pageSubtitle: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
     accountCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 16,
       borderWidth: 2, borderColor: colors.border,
       flexDirection: "row", alignItems: "center", gap: 12,
     },
-    accountIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.primary + "20", alignItems: "center", justifyContent: "center" },
+    accountIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tint(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
     accountEmail: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     accountLabel: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 2 },
     sectionRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 2 },
-    sectionLabel: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.8, textTransform: "uppercase" },
-    sectionHint: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
+    sectionLabel: { fontSize: 11, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", letterSpacing: 0.8, textTransform: "uppercase" },
+    sectionHint: { fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
     // Active summary banner
     activeBanner: {
       flexDirection: "row", alignItems: "center", gap: 8,
-      backgroundColor: ACCENT + "14", borderRadius: 10, padding: 10,
+      backgroundColor: colors.tint(ACCENT, "14"), borderRadius: 10, padding: 10,
       borderWidth: 2, borderColor: ACCENT + "35",
     },
     activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" },
@@ -353,7 +353,7 @@ function ProfileList() {
       style={s.scroll}
       contentContainerStyle={s.container}
       showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
       <View>
@@ -441,7 +441,7 @@ function ProfileList() {
                 <View style={s.profileRow}>
                   <View style={s.profileLeft}>
                     {/* Avatar */}
-                    <View style={[s.profileAvatar, { backgroundColor: isSelected ? ACCENT + "20" : colors.primary + "12" }]}>
+                    <View style={[s.profileAvatar, { backgroundColor: isSelected ? colors.tint(ACCENT, "20") : colors.tint(colors.primary, "12") }]}>
                       <Feather name="user" size={20} color={isSelected ? colors.accentText : colors.accentText} />
                     </View>
                     <View style={{ flex: 1 }}>
@@ -457,7 +457,7 @@ function ProfileList() {
                   {/* Checkbox */}
                   <View style={[
                     s.checkOuter,
-                    { borderColor: isSelected ? ACCENT : colors.border + "aa", backgroundColor: isSelected ? ACCENT : "transparent" },
+                    { borderColor: isSelected ? ACCENT : colors.tint(colors.border, "aa"), backgroundColor: isSelected ? ACCENT : "transparent" },
                   ]}>
                     {isSelected ? (
                       <Feather name="check" size={14} color="#fff" />
@@ -540,7 +540,7 @@ function ProfileList() {
             opacity: pressed ? 0.75 : 1,
           })}
         >
-          <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: ACCENT + "15", alignItems: "center", justifyContent: "center" }}>
+          <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.tint(ACCENT, "15"), alignItems: "center", justifyContent: "center" }}>
             <Feather name="flag" size={18} color={colors.accentText} />
           </View>
           <View style={{ flex: 1 }}>
@@ -559,8 +559,8 @@ function ProfileList() {
       {profiles.length > 0 && (
         <>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 8, marginTop: 4 }}>
-            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.8, textTransform: "uppercase" }}>My Garage</Text>
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>— riding level & maintenance</Text>
+            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", letterSpacing: 0.8, textTransform: "uppercase" }}>My Garage</Text>
+            <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>— riding level & maintenance</Text>
           </View>
 
           {profiles.map(profile => {
@@ -593,7 +593,7 @@ function ProfileList() {
                     padding: 14, opacity: pressed ? 0.75 : 1,
                   })}
                 >
-                  <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: ACCENT + "18", alignItems: "center", justifyContent: "center" }}>
+                  <View style={{ width: 32, height: 32, borderRadius: 6, backgroundColor: colors.tint(ACCENT, "18"), alignItems: "center", justifyContent: "center" }}>
                     <DirtBikeIcon size={20} color={colors.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
@@ -649,7 +649,7 @@ function ProfileList() {
                               paddingHorizontal: 12, paddingVertical: 10,
                               borderRadius: 10, borderWidth: 2,
                               borderColor: bike.isDefault ? ACCENT : colors.border,
-                              backgroundColor: bike.isDefault ? ACCENT + "10" : colors.background,
+                              backgroundColor: bike.isDefault ? colors.tint(ACCENT, "10") : colors.background,
                               marginBottom: 6, opacity: pressed ? 0.75 : 1,
                             })}
                           >
@@ -806,7 +806,7 @@ function ProfileList() {
                                 paddingHorizontal: 12, paddingVertical: 10,
                                 borderRadius: 10, borderWidth: 2,
                                 borderColor: isChecked ? ACCENT : colors.border,
-                                backgroundColor: isChecked ? ACCENT + "12" : colors.background,
+                                backgroundColor: isChecked ? colors.tint(ACCENT, "12") : colors.background,
                                 opacity: pressed ? 0.75 : 1,
                               })}
                             >
@@ -953,7 +953,7 @@ function ProfileList() {
           style={{ flexDirection: "row", alignItems: "center", marginBottom: 8 }}
         >
           <Text style={[s.sectionLabel, { flex: 1 }]}>Security</Text>
-          <Feather name={showSecurity ? "chevron-up" : "chevron-down"} size={16} color={colors.mutedForeground} />
+          <Feather name={showSecurity ? "chevron-up" : "chevron-down"} size={16} color={colors.onGroundMuted} />
         </Pressable>
 
         {showSecurity && (
@@ -1103,14 +1103,14 @@ export default function ProfileScreen() {
 
   if (isLoading) {
     return (
-      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
-        <ActivityIndicator color={colors.accentText} />
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.ground }}>
+        <ActivityIndicator color={colors.onGround} />
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground, paddingTop: insets.top }}>
       {isAuthenticated ? <ProfileList /> : <AuthForm />}
     </View>
   );

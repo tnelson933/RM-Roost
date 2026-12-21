@@ -10,6 +10,28 @@ import { useTheme } from "@/context/ThemeContext";
  */
 export function useColors() {
   const { resolvedScheme } = useTheme();
-  const palette = resolvedScheme === "dark" ? colors.dark : colors.light;
-  return { ...palette, radius: colors.radius };
+  const isDark = resolvedScheme === "dark";
+  const palette = isDark ? colors.dark : colors.light;
+  return {
+    ...palette,
+    radius: colors.radius,
+    /**
+     * A tinted fill: `color` at the two-digit hex `alpha`. In light mode it is
+     * translucent, as before. In dark mode it is the same tint flattened onto
+     * the black panel color, so the fill is opaque and its text stays readable
+     * when the box sits on the sand ground instead of inside a panel.
+     */
+    tint: (color: string, alpha: string) => (isDark ? flatten(color, alpha) : color + alpha),
+  };
+}
+
+function flatten(color: string, alpha: string): string {
+  const hex = /^#([0-9a-f]{6})$/i.exec(color)?.[1];
+  if (!hex) return color + alpha;
+  const a = parseInt(alpha, 16) / 255;
+  const channel = (i: number) =>
+    Math.round(parseInt(hex.slice(i, i + 2), 16) * a)
+      .toString(16)
+      .padStart(2, "0");
+  return `#${channel(0)}${channel(2)}${channel(4)}`;
 }
