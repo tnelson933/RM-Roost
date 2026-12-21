@@ -25,7 +25,7 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
-import { CashOnStripe } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { EventLiveButton } from "@/components/LiveNowBanner";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 import { EmptyState } from "@/components/EmptyState";
@@ -270,19 +270,14 @@ export default function EventDetailScreen() {
   // ── Styles ───────────────────────────────────────────────────────────────
   const s = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
+    // The same logo header as the tabs, with the back link under it on the photo.
     topBar: {
-      paddingTop: insets.top + 10,
-      paddingHorizontal: 16,
-      paddingBottom: 8,
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "space-between",
-      backgroundColor: colors.chrome,
-      // Clips the red stripe to the bar.
-      overflow: "hidden",
+      paddingTop: brandBarTop(insets.top),
+      paddingHorizontal: 20,
+      paddingBottom: 10,
     },
-    backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.onChromeAccent, fontFamily: "Roboto_700Bold" },
+    backBtn: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" },
+    backText: { fontSize: 15, color: colors.onGround, fontFamily: "Roboto_700Bold" },
     eventHeader: {
       paddingHorizontal: 16,
       paddingTop: 4,
@@ -398,8 +393,9 @@ export default function EventDetailScreen() {
       <View style={s.container}>
         <DirtBackground />
         <View style={s.topBar}>
+          <BrandBar />
           <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back to events" hitSlop={8}>
-            <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
+            <Feather name="chevron-left" size={20} color={colors.onGround} />
             <Text style={s.backText}>Events</Text>
           </PressableScale>
         </View>
@@ -461,11 +457,11 @@ export default function EventDetailScreen() {
       >
         {/* Top bar */}
         <View style={s.topBar}>
-          <PressableScale accessibilityRole="button" style={s.backBtn} onPress={() => goBack(router)}>
-            <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
+          <BrandBar />
+          <PressableScale accessibilityRole="button" style={s.backBtn} onPress={() => goBack(router)} hitSlop={8}>
+            <Feather name="chevron-left" size={20} color={colors.onGround} />
             <Text style={s.backText}>Events</Text>
           </PressableScale>
-          <CashOnStripe />
         </View>
 
         {/* This event is streaming right now */}

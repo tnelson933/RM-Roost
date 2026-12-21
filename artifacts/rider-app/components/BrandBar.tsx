@@ -1,5 +1,5 @@
 import React from "react";
-import { View, Text, Image, StyleSheet } from "react-native";
+import { View, Text, Image, Pressable, StyleSheet } from "react-native";
 import { useIsFocused, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColors } from "@/hooks/useColors";
@@ -121,6 +121,16 @@ export function CashOnStripe({ onPress }: { onPress?: () => void }) {
   );
 }
 
+/** The right side of a header: the riders' photos, then RM Cash on the stripe. */
+export function HeaderAccount({ onCashPress }: { onCashPress?: () => void }) {
+  return (
+    <View style={styles.right}>
+      <ProfileAvatars />
+      <CashOnStripe onPress={onCashPress} />
+    </View>
+  );
+}
+
 export function BrandBar() {
   const router = useRouter();
   const focused = useIsFocused();
@@ -130,14 +140,18 @@ export function BrandBar() {
       {focused ? <StatusBar style="light" /> : null}
       {/* Black backing for the logo row: bleeds to the screen's top and side edges. */}
       <View pointerEvents="none" style={[styles.backing, { backgroundColor: BAR }]} />
-      <View style={styles.left}>
+      {/* The logo goes back to Home from anywhere. */}
+      <Pressable
+        style={styles.left}
+        onPress={() => router.navigate("/(tabs)")}
+        accessibilityRole="button"
+        accessibilityLabel="RM Roost, go to Home"
+        hitSlop={6}
+      >
         <RoostLogo height={46} color={ON_BAR} />
-      </View>
+      </Pressable>
 
-      <View style={styles.right}>
-        <ProfileAvatars />
-        <CashOnStripe onPress={() => router.push("/rm-cash")} />
-      </View>
+      <HeaderAccount onCashPress={() => router.push("/rm-cash")} />
     </View>
   );
 }
