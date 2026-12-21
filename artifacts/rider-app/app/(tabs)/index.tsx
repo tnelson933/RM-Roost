@@ -129,7 +129,7 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         backgroundColor: colors.card,
-        borderWidth: 2, borderColor: colors.border,
+        borderWidth: 2, borderColor: colors.cardBorder,
         padding: 14, flexDirection: "row", alignItems: "center", gap: 12,
         opacity: pressed ? 0.82 : 1,
       })}
@@ -191,7 +191,7 @@ function SectionHeader({ icon, title, colors }: { icon: string; title: string; c
 function NoProfileCard({ colors }: { colors: ReturnType<typeof useColors> }) {
   const router = useRouter();
   return (
-    <View style={{ marginHorizontal: 16, marginBottom: 24, borderRadius: 14, backgroundColor: colors.card, padding: 20, alignItems: "center", gap: 8, borderWidth: 2, borderColor: colors.border }}>
+    <View style={{ marginHorizontal: 16, marginBottom: 24, borderRadius: 14, backgroundColor: colors.card, padding: 20, alignItems: "center", gap: 8, borderWidth: 2, borderColor: colors.cardBorder }}>
       <Feather name="user-x" size={32} color={colors.mutedForeground + "70"} />
       <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No Rider Profile</Text>
       <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 }}>
@@ -376,12 +376,12 @@ export default function HomeScreen() {
           paddingTop: insets.top + 16,
           paddingHorizontal: 20,
           paddingBottom: 24,
-          backgroundColor: colors.card,
+          backgroundColor: colors.chrome,
           borderBottomWidth: 2,
           borderBottomColor: colors.border,
           marginBottom: 20,
         }}>
-          <BrandBar onPanel />
+          <BrandBar />
 
           {/* Greeting */}
           <View style={{ marginTop: 14 }}>
@@ -411,7 +411,7 @@ export default function HomeScreen() {
             ) : upcoming.length > 0 ? (
               upcoming.map(e => <UpcomingEventCard key={e.eventId} event={e} colors={colors} onPress={() => router.push(`/event/${e.eventId}` as any)} />)
             ) : (
-              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, alignItems: "center", gap: 6 }}>
+              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder, alignItems: "center", gap: 6 }}>
                 <Feather name="calendar" size={24} color={colors.mutedForeground + "60"} />
                 <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>You're not registered for any upcoming events.</Text>
               </View>
@@ -437,7 +437,7 @@ export default function HomeScreen() {
                 />
               ))
             ) : (
-              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, alignItems: "center", gap: 6 }}>
+              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder, alignItems: "center", gap: 6 }}>
                 <Feather name="award" size={24} color={colors.mutedForeground + "60"} />
                 <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>Race results will appear here once events complete.</Text>
               </View>

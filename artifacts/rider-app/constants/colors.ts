@@ -1,5 +1,5 @@
 // Light follows the RMATV Atomic Design System. Dark follows the RM Rides app:
-// black panels on a near-white ground (RM Rides uses sand; Roost uses #FAFAFA), white form fields, RM Red actions, white
+// charcoal panels on a black ground (RM Rides uses black panels on sand), white form fields, RM Red actions, white
 // accent text. Token names in comments are design-system colors.
 const light = {
   text: "#333333", // Ink
@@ -39,20 +39,20 @@ const light = {
   onGround: "#333333", // Ink
   onGroundMuted: "#707070", // Muted
   onGroundAccent: "#B30000", // RM Red
+  /** Header bands and the strip behind the status bar. */
+  chrome: "#FFFFFF", // White
+  /** Outline of cards and boxes. */
+  cardBorder: "#ECECEC", // Hairline
 };
 
 // Values marked "RM Rides" are that app's on-dark colors; the storefront design
 // system has no dark theme, so they are not system tokens.
-// Roost's dark-mode ground and outline gray. Not in the RMATV or RM Rides systems:
-// chosen for Roost in place of the RM Rides sand (#BFB8A8).
-const GROUND_GRAY = "#FAFAFA";
-
 const dark: typeof light = {
   text: "#FFFFFF",
   tint: "#B30000", // RM Red
   background: "#000000", // RM Rides panel black
   foreground: "#FFFFFF",
-  card: "#000000",
+  card: "#242424", // Charcoal panels on the black ground
   cardForeground: "#FFFFFF",
   primary: "#B30000", // RM Red
   primaryForeground: "#FFFFFF",
@@ -64,7 +64,7 @@ const dark: typeof light = {
   accentForeground: "#FFFFFF",
   destructive: "#B30000", // RM Red
   destructiveForeground: "#FFFFFF",
-  border: GROUND_GRAY, // box outlines and divider rules
+  border: "#4A4A4A", // Footer Rule: box outlines and divider rules
   input: "#FFFFFF",
   accentText: "#FFFFFF", // RM Rides: accent text on black is white
   live: "#FFC629", // RM Rides timing yellow
@@ -76,10 +76,12 @@ const dark: typeof light = {
   field: "#FFFFFF", // RM Rides: fields stay white on black
   fieldInk: "#000000",
   fieldHint: "#707070", // Muted
-  ground: GROUND_GRAY, // screen ground
-  onGround: "#000000", // RM Rides: text on the ground is black
-  onGroundMuted: "#000000", // RM Rides: secondary text on the ground is black too
-  onGroundAccent: "#8F0000", // Red Hover: darker red for the gray ground
+  ground: "#000000", // black screen ground
+  onGround: "#FFFFFF",
+  onGroundMuted: "#999999", // Gray 999
+  onGroundAccent: "#FFFFFF", // accent text on black is white
+  chrome: "#000000", // header bands, status bar band and tab bar stay black
+  cardBorder: "#242424", // same as the card: charcoal boxes have no visible outline on black
 };
 
 const colors = {

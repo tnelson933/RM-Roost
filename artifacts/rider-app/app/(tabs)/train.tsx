@@ -188,7 +188,7 @@ function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeo
   const bestMs = Math.min(...validLaps.map(l => l.lapTimeMs!));
   const fastestIdx = validLaps.findIndex(l => l.lapTimeMs === bestMs);
   return (
-    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.border, overflow: "hidden", backgroundColor: colors.card }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden", backgroundColor: colors.card }}>
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
         <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
         <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
@@ -216,7 +216,7 @@ function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeo
 function Leaderboard({ entries, colors }: { entries: LeaderboardEntry[]; colors: ReturnType<typeof useColors> }) {
   if (entries.length === 0) return null;
   return (
-    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.border, overflow: "hidden", backgroundColor: colors.card }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden", backgroundColor: colors.card }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
         <Feather name="list" size={12} color={colors.mutedForeground} />
         <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, flex: 1 }}>Gate Pick Order</Text>
@@ -266,7 +266,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
       : ex.equipmentSetup ?? ex.progressionTip ?? null);
 
   return (
-    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder, backgroundColor: colors.card, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}>
       {/* Illustration banner — shown when imageUrl is present and loaded */}
       {ex.imageUrl && !imgError ? (
         <Image
@@ -366,7 +366,7 @@ function DrillCard({ drill, phaseColor, colors }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.cardBorder, backgroundColor: colors.card, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}>
       <Pressable onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
         <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.tint(phaseColor, "20"), alignItems: "center", justifyContent: "center" }}>
           <Feather name="flag" size={18} color={phaseColor} />
@@ -430,7 +430,7 @@ function TipCard({ emoji, label, labelColor, text, colors }: {
 }) {
   const bullets = splitTipSentences(text);
   return (
-    <View style={{ borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, padding: 14 }}>
+    <View style={{ borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder, padding: 14 }}>
       <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
         <Text style={{ fontSize: 20 }}>{emoji}</Text>
         <View style={{ flex: 1 }}>
@@ -1193,7 +1193,7 @@ export default function TrainScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.border },
+    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: colors.chrome, borderBottomWidth: 2, borderBottomColor: colors.border },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 14 },
     statBox:   { flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12, alignItems: "center" },
     statValue: { fontSize: 18, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" },
@@ -1237,7 +1237,7 @@ export default function TrainScreen() {
       {/* ── Shared header ── */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>Train</Text>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>Train</Text>
 
         {/* Segmented control: Track | Coach */}
         <View style={[styles.segControl, { marginTop: 14, marginHorizontal: 0 }]}>

@@ -365,7 +365,7 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        borderWidth: 2, borderColor: colors.border,
+        borderWidth: 2, borderColor: colors.cardBorder,
         backgroundColor: colors.card, overflow: "hidden", opacity: pressed ? 0.75 : 1,
       })}
     >
@@ -556,7 +556,7 @@ export default function MyRacesScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 16, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.border },
+    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 16, backgroundColor: colors.chrome, borderBottomWidth: 2, borderBottomColor: colors.border },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
     filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.border, backgroundColor: colors.ground },
     footer:    { height: insets.bottom + 32 },
@@ -770,7 +770,7 @@ export default function MyRacesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
           My Racing
         </Text>
 

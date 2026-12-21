@@ -101,9 +101,11 @@ export default function NewRiderScreen() {
       alignItems: "center",
       paddingHorizontal: 16,
       paddingVertical: 12,
+      paddingTop: insets.top + 12,
       borderBottomWidth: 2,
       borderBottomColor: colors.border,
       gap: 12,
+      backgroundColor: colors.chrome,
     },
     backBtn: {
       width: 36,
@@ -117,7 +119,7 @@ export default function NewRiderScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.onGround,
+      color: colors.foreground,
       fontFamily: "Roboto_700Bold",
     },
     createBtn: {
@@ -142,7 +144,7 @@ export default function NewRiderScreen() {
       backgroundColor: colors.card,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.cardBorder,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -254,7 +256,7 @@ export default function NewRiderScreen() {
   });
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={s.root}>
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()} disabled={saving}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />

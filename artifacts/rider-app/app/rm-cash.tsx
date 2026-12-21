@@ -42,15 +42,15 @@ export default function RmCashScreen() {
       paddingBottom: 8,
       flexDirection: "row",
       alignItems: "center",
-      backgroundColor: colors.ground,
+      backgroundColor: colors.chrome,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" },
+    backText: { fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" },
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
       backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.cardBorder,
       alignItems: "center", justifyContent: "center",
       alignSelf: "center", marginTop: 12, marginBottom: 12,
     },
@@ -67,7 +67,7 @@ export default function RmCashScreen() {
       borderRadius: 16,
       backgroundColor: colors.card,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.cardBorder,
       paddingVertical: 28,
       paddingHorizontal: 16,
       alignItems: "center",
@@ -90,7 +90,7 @@ export default function RmCashScreen() {
     },
     emptyCard: {
       borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.cardBorder,
       paddingVertical: 40, paddingHorizontal: 24,
       alignItems: "center", gap: 10,
     },
@@ -100,7 +100,7 @@ export default function RmCashScreen() {
     },
     txCard: {
       borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.cardBorder,
       overflow: "hidden",
     },
     txRow: {
@@ -141,7 +141,7 @@ export default function RmCashScreen() {
     <View style={s.container}>
       <View style={s.topBar}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
-          <Feather name="chevron-left" size={20} color={colors.onGroundAccent} />
+          <Feather name="chevron-left" size={20} color={colors.accentText} />
           <Text style={s.backText}>Back</Text>
         </Pressable>
       </View>

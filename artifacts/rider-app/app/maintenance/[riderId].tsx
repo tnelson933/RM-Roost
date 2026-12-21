@@ -212,13 +212,14 @@ export default function MaintenanceScreen() {
     root: { flex: 1, backgroundColor: colors.ground },
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
-      paddingHorizontal: 16, paddingVertical: 12,
+      paddingHorizontal: 16, paddingVertical: 12, paddingTop: insets.top + 12,
       borderBottomWidth: 2, borderBottomColor: colors.border,
+      backgroundColor: colors.chrome,
     },
     backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
     historyBtn: {
       width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
@@ -238,13 +239,13 @@ export default function MaintenanceScreen() {
     summaryLabel: { fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
-      alignItems: "center", gap: 10, borderWidth: 2, borderColor: colors.border,
+      alignItems: "center", gap: 10, borderWidth: 2, borderColor: colors.cardBorder,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 },
     itemCard: {
       backgroundColor: colors.card, borderRadius: 14,
-      borderWidth: 2, borderColor: colors.border, overflow: "hidden",
+      borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden",
     },
     itemInner: { padding: 14, gap: 8 },
     itemTopRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
@@ -300,7 +301,7 @@ export default function MaintenanceScreen() {
   });
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={s.root}>
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -368,7 +369,7 @@ export default function MaintenanceScreen() {
                 <Text style={[s.summaryNum, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>{dueSoonCount}</Text>
                 <Text style={[s.summaryLabel, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>Due Soon</Text>
               </View>
-              <View style={[s.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
+              <View style={[s.summaryBox, { backgroundColor: colors.card, borderColor: colors.cardBorder }]}>
                 <Text style={[s.summaryNum, { color: colors.accentText }]}>{items.length}</Text>
                 <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>Total Items</Text>
               </View>

@@ -67,7 +67,7 @@ export function RockyHomeWidget() {
         styles.card,
         {
           backgroundColor: colors.card,
-          borderColor: colors.border,
+          borderColor: colors.cardBorder,
         },
       ]}
     >
@@ -333,8 +333,8 @@ const styles = StyleSheet.create({
   },
   input: {
     flex: 1,
-    borderRadius: 0,
-    paddingHorizontal: 14,
+    borderRadius: 999,
+    paddingHorizontal: 18,
     paddingVertical: 8,
     fontSize: 13,
     lineHeight: 18,

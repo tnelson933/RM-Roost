@@ -275,11 +275,11 @@ function ProfileList() {
   const s = StyleSheet.create({
     scroll: { flex: 1 },
     container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 16, gap: 14 },
-    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
-    pageSubtitle: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
+    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
+    pageSubtitle: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 },
     accountCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 16,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.cardBorder,
       flexDirection: "row", alignItems: "center", gap: 12,
     },
     accountIcon: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.tint(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
@@ -303,7 +303,7 @@ function ProfileList() {
     // Profile card
     profileCard: {
       backgroundColor: colors.card, borderRadius: 14,
-      borderWidth: 2, borderColor: colors.border, overflow: "hidden",
+      borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden",
     },
     profileCardSelected: { borderWidth: 2, borderColor: ACCENT },
     profileCardInner: { padding: 14 },
@@ -336,13 +336,13 @@ function ProfileList() {
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
       alignItems: "center", gap: 8,
-      borderWidth: 2, borderColor: colors.border,
+      borderWidth: 2, borderColor: colors.cardBorder,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" },
     infoCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 14,
-      borderWidth: 2, borderColor: colors.border, gap: 4,
+      borderWidth: 2, borderColor: colors.cardBorder, gap: 4,
     },
     infoTitle: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 },
     infoText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 18 },
@@ -356,7 +356,7 @@ function ProfileList() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
-      <View>
+      <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 16, backgroundColor: colors.chrome }}>
         <BrandBar />
         <Text style={s.pageTitle}>My Profiles</Text>
         <Text style={s.pageSubtitle}>Select which riders drive the app data</Text>
@@ -532,7 +532,7 @@ function ProfileList() {
             backgroundColor: colors.card,
             borderRadius: 14,
             borderWidth: 2,
-            borderColor: colors.border,
+            borderColor: colors.cardBorder,
             flexDirection: "row",
             alignItems: "center",
             padding: 16,
@@ -576,7 +576,7 @@ function ProfileList() {
             return (
               <View key={`garage-${profile.id}`} style={{
                 backgroundColor: colors.card, borderRadius: 14, marginBottom: 10,
-                borderWidth: 2, borderColor: colors.border, overflow: "hidden",
+                borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden",
               }}>
                 {/* Header row — tap to expand experience picker */}
                 <Pressable
@@ -902,7 +902,7 @@ function ProfileList() {
         <Text style={[s.sectionLabel, { marginBottom: 8 }]}>Appearance</Text>
         <View style={{
           backgroundColor: colors.card, borderRadius: 999,
-          borderWidth: 2, borderColor: colors.border,
+          borderWidth: 2, borderColor: colors.cardBorder,
           flexDirection: "row", overflow: "hidden",
         }}>
           {(["light", "dark"] as ThemePreference[]).map((option, idx) => {
@@ -959,7 +959,7 @@ function ProfileList() {
         {showSecurity && (
           <View style={{
             backgroundColor: colors.card, borderRadius: 14,
-            borderWidth: 2, borderColor: colors.border, padding: 16, gap: 12,
+            borderWidth: 2, borderColor: colors.cardBorder, padding: 16, gap: 12,
           }}>
             {/* Biometric toggle */}
             {biometricHardware && (
@@ -1110,7 +1110,7 @@ export default function ProfileScreen() {
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.ground, paddingTop: insets.top }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground, paddingTop: isAuthenticated ? 0 : insets.top }}>
       {isAuthenticated ? <ProfileList /> : <AuthForm />}
     </View>
   );

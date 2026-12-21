@@ -96,13 +96,13 @@ const pa = StyleSheet.create({
 
 // ─── BrandBar ─────────────────────────────────────────────────────────────────
 
-export function BrandBar({ onPanel = false }: { onPanel?: boolean } = {}) {
+export function BrandBar() {
   const colors = useColors();
   const router = useRouter();
   return (
     <View style={styles.row}>
       <View style={styles.left}>
-        <RoostLogo height={52} color={onPanel ? colors.foreground : colors.onGround} />
+        <RoostLogo height={52} color={colors.foreground} />
       </View>
 
       <View style={styles.right}>

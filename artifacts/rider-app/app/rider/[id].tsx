@@ -490,9 +490,11 @@ export default function RiderDetailScreen() {
       alignItems: "center",
       paddingHorizontal: 16,
       paddingVertical: 12,
+      paddingTop: insets.top + 12,
       borderBottomWidth: 2,
       borderBottomColor: colors.border,
       gap: 12,
+      backgroundColor: colors.chrome,
     },
     backBtn: {
       width: 36,
@@ -506,7 +508,7 @@ export default function RiderDetailScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.onGround,
+      color: colors.foreground,
       fontFamily: "Roboto_700Bold",
     },
     editBtn: {
@@ -561,7 +563,7 @@ export default function RiderDetailScreen() {
       borderRadius: 16,
       padding: 20,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.cardBorder,
       alignItems: "center",
       gap: 4,
     },
@@ -595,7 +597,7 @@ export default function RiderDetailScreen() {
       backgroundColor: colors.card,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.cardBorder,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -821,7 +823,7 @@ export default function RiderDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
+      <View style={s.root}>
         <View style={s.header}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -837,7 +839,7 @@ export default function RiderDetailScreen() {
 
   if (loadError || !rider) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
+      <View style={s.root}>
         <View style={s.header}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -864,7 +866,7 @@ export default function RiderDetailScreen() {
   // ─── Full render ──────────────────────────────────────────────────────────
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={s.root}>
       {/* Header */}
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>

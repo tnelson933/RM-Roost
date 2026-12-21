@@ -27,7 +27,7 @@ export function RmCashWidget() {
     <View
       style={[
         styles.pill,
-        { backgroundColor: colors.card, borderColor: colors.border },
+        { backgroundColor: colors.card, borderColor: colors.cardBorder },
       ]}
     >
       <RmCashIcon size={16} color={colors.rmCash} />

@@ -344,16 +344,17 @@ export default function MaintenanceHistoryScreen() {
     root: { flex: 1, backgroundColor: colors.ground },
     header: {
       flexDirection: "row", alignItems: "center", gap: 12,
-      paddingHorizontal: 16, paddingVertical: 12,
+      paddingHorizontal: 16, paddingVertical: 12, paddingTop: insets.top + 12,
       borderBottomWidth: 2, borderBottomColor: colors.border,
+      backgroundColor: colors.chrome,
     },
     backBtn: {
       width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     hint: {
       fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 2, opacity: 0.7,
@@ -362,7 +363,7 @@ export default function MaintenanceHistoryScreen() {
     content: { padding: 16, gap: 10, paddingBottom: insets.bottom + 32 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 40,
-      alignItems: "center", gap: 12, borderWidth: 2, borderColor: colors.border,
+      alignItems: "center", gap: 12, borderWidth: 2, borderColor: colors.cardBorder,
       marginTop: 16,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
@@ -377,7 +378,7 @@ export default function MaintenanceHistoryScreen() {
   });
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={s.root}>
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />

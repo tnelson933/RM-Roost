@@ -79,7 +79,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
         styles.bubble,
         isUser
           ? { backgroundColor: ACCENT, maxWidth: "78%" }
-          : { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, maxWidth: "82%" },
+          : { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder, maxWidth: "82%" },
       ]}>
         <LinkedText
           text={msg.content}
@@ -102,7 +102,7 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
       <View style={[styles.avatar, { backgroundColor: colors.tint(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
         <Text style={{ fontSize: 14 }}>🔧</Text>
       </View>
-      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border }]}>
+      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder }]}>
         <ActivityIndicator size="small" color={colors.accentText} />
       </View>
     </View>
@@ -261,7 +261,7 @@ export default function MechanicScreen() {
       {/* Header */}
       <View style={[styles.header, {
         paddingTop: insets.top + 8,
-        backgroundColor: colors.card,
+        backgroundColor: colors.chrome,
         borderBottomColor: colors.border,
       }]}>
         <Pressable
@@ -538,7 +538,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 2,
   },
   input: {
-    flex: 1, borderRadius: 0, paddingHorizontal: 14, paddingVertical: 10,
+    flex: 1, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
     fontSize: 14, lineHeight: 20,
     borderWidth: 2,
     maxHeight: 120, fontFamily: "Roboto_400Regular",

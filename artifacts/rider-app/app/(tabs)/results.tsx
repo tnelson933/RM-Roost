@@ -442,7 +442,7 @@ function LiveAnalyticsView({
         {cards.map(card => (
           <View key={card.label} style={{
             width: "47%", minHeight: 112, borderRadius: 14, borderWidth: 2,
-            borderColor: colors.border, backgroundColor: colors.card, padding: 12,
+            borderColor: colors.cardBorder, backgroundColor: colors.card, padding: 12,
           }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 10 }}>
               <Feather name={card.icon} size={14} color={card.color} />
@@ -843,7 +843,7 @@ function EventScheduleScreen({
       <View style={{
         paddingHorizontal: 16, paddingTop: topInset + 14, paddingBottom: 14,
         borderBottomWidth: 2, borderBottomColor: colors.border,
-        backgroundColor: colors.ground,
+        backgroundColor: colors.chrome,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
         <Pressable
@@ -851,7 +851,7 @@ function EventScheduleScreen({
           hitSlop={8}
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
         >
-          <Feather name="arrow-left" size={22} color={colors.onGround} />
+          <Feather name="arrow-left" size={22} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -867,15 +867,15 @@ function EventScheduleScreen({
               </View>
             )}
           </View>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold", marginTop: 4 }} numberOfLines={2}>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold", marginTop: 4 }} numberOfLines={2}>
             {event.name}
           </Text>
-          <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
             {[event.location || event.trackName, event.state].filter(Boolean).join(", ")}
             {event.date ? `  ·  ${fmtEventRange(event.date, event.endDate)}` : ""}
           </Text>
           {event.clubName ? (
-            <Text style={{ fontSize: 11, color: colors.onGroundMuted + "88", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
+            <Text style={{ fontSize: 11, color: colors.mutedForeground + "88", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
           ) : null}
         </View>
       </View>
@@ -1084,7 +1084,7 @@ function SeriesCard({
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         backgroundColor: colors.card,
-        borderWidth: 2, borderColor: colors.border,
+        borderWidth: 2, borderColor: colors.cardBorder,
         overflow: "hidden", opacity: pressed ? 0.78 : 1,
       })}
     >
@@ -1193,7 +1193,7 @@ function SeriesStandingsScreen({
         paddingTop: topInset + 14,
         paddingHorizontal: 16, paddingBottom: 14,
         borderBottomWidth: 2, borderBottomColor: colors.border,
-        backgroundColor: colors.ground,
+        backgroundColor: colors.chrome,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
         <Pressable
@@ -1201,13 +1201,13 @@ function SeriesStandingsScreen({
           hitSlop={8}
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
         >
-          <Feather name="arrow-left" size={22} color={colors.onGround} />
+          <Feather name="arrow-left" size={22} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
             {series.name}
           </Text>
-          <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+          <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
             {[series.season, series.clubName, series.state].filter(Boolean).join(" · ")}
           </Text>
         </View>
@@ -1254,7 +1254,7 @@ function SeriesStandingsScreen({
             {byClass.map(([cls, riders]) => {
               const open = expandedClasses.has(cls);
               return (
-                <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border, overflow: "hidden" }}>
+                <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.cardBorder, overflow: "hidden" }}>
                   {/* Class header */}
                   <Pressable
                     onPress={() => toggleClass(cls)}
@@ -1550,11 +1550,11 @@ export default function ResultsScreen() {
       {/* Header */}
       <View style={{
         paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12,
-        backgroundColor: colors.ground,
+        backgroundColor: colors.chrome,
         borderBottomWidth: 2, borderBottomColor: colors.border,
       }}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 12 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 12 }}>
           Race Results
         </Text>
 

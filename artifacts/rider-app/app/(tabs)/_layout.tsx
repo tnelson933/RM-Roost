@@ -65,7 +65,7 @@ function ClassicTabLayout() {
         headerShown: false,
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: BAR.card,
+          backgroundColor: BAR.chrome,
           borderTopWidth: 0,
           elevation: 0,
           paddingTop: 0,

@@ -116,6 +116,7 @@ export default function OrganizationsScreen() {
       borderBottomWidth: 2,
       borderBottomColor: colors.border,
       gap: 12,
+      backgroundColor: colors.chrome,
     },
     backBtn: {
       width: 36,
@@ -129,7 +130,7 @@ export default function OrganizationsScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.onGround,
+      color: colors.foreground,
       fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
@@ -149,7 +150,7 @@ export default function OrganizationsScreen() {
       backgroundColor: colors.card,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.cardBorder,
       overflow: "hidden",
     },
     orgRow: {
@@ -197,7 +198,7 @@ export default function OrganizationsScreen() {
       alignItems: "center",
       gap: 10,
       borderWidth: 2,
-      borderColor: colors.border,
+      borderColor: colors.cardBorder,
     },
     emptyTitle: {
       fontSize: 16,

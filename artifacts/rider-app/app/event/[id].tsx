@@ -240,10 +240,10 @@ export default function EventDetailScreen() {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      backgroundColor: colors.ground,
+      backgroundColor: colors.chrome,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" },
+    backText: { fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" },
     eventHeader: {
       paddingHorizontal: 16,
       paddingTop: 4,
@@ -322,7 +322,7 @@ export default function EventDetailScreen() {
     motoRow: {
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
       backgroundColor: colors.card, borderWidth: 2,
-      borderColor: colors.border, padding: 12,
+      borderColor: colors.cardBorder, padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
     },
     motoRowMine: { borderColor: colors.primary, borderWidth: 2 },
@@ -339,7 +339,7 @@ export default function EventDetailScreen() {
     // Registration
     registerCard: {
       margin: 16, borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.border, padding: 16,
+      borderWidth: 2, borderColor: colors.cardBorder, padding: 16,
     },
     primaryBtn: { marginTop: 14, backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14, alignItems: "center" },
     mutedBtn:   { marginTop: 14, backgroundColor: colors.muted,   borderRadius: 999, paddingVertical: 14, alignItems: "center" },
@@ -397,7 +397,7 @@ export default function EventDetailScreen() {
         {/* Top bar */}
         <View style={s.topBar}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
-            <Feather name="chevron-left" size={20} color={colors.onGroundAccent} />
+            <Feather name="chevron-left" size={20} color={colors.accentText} />
             <Text style={s.backText}>Events</Text>
           </Pressable>
           <RmCashWidget />
