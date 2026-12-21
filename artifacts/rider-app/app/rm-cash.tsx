@@ -44,7 +44,7 @@ export default function RmCashScreen() {
       backgroundColor: colors.background,
     },
     backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.primary, fontFamily: "Roboto_700Bold" },
+    backText: { fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" },
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
@@ -54,7 +54,7 @@ export default function RmCashScreen() {
     },
     title: {
       fontSize: 22, fontWeight: "800", color: colors.foreground,
-      fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.3,
+      fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3,
       textAlign: "center",
     },
     subtitle: {
@@ -76,8 +76,8 @@ export default function RmCashScreen() {
       fontFamily: "Roboto_700Bold", letterSpacing: 1, textTransform: "uppercase", marginBottom: 6,
     },
     balanceAmount: {
-      fontSize: 52, fontWeight: "800", color: "#015F2D",
-      fontFamily: "Barlow_800ExtraBold", letterSpacing: -1,
+      fontSize: 52, fontWeight: "800", color: colors.rmCash,
+      fontFamily: "Barlow_600SemiBold", letterSpacing: -1,
     },
     sectionRow: {
       flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10,
@@ -114,14 +114,14 @@ export default function RmCashScreen() {
       fontFamily: "Roboto_700Bold",
     },
     txAmount: {
-      fontSize: 14, color: "#015F2D",
+      fontSize: 14, color: colors.rmCash,
       fontFamily: "Roboto_700Bold",
     },
     useBtn: {
       marginBottom: insets.bottom + 20,
       marginTop: 16,
       marginHorizontal: 16,
-      backgroundColor: "#B30000",
+      backgroundColor: colors.primary,
       borderRadius: 999,
       paddingVertical: 16,
       flexDirection: "row",
@@ -139,14 +139,14 @@ export default function RmCashScreen() {
     <View style={s.container}>
       <View style={s.topBar}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
-          <Feather name="chevron-left" size={20} color={colors.primary} />
+          <Feather name="chevron-left" size={20} color={colors.accentText} />
           <Text style={s.backText}>Back</Text>
         </Pressable>
       </View>
 
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={s.iconCircle}>
-          <Feather name="zap" size={30} color="#015F2D" />
+          <Feather name="zap" size={30} color={colors.rmCash} />
         </View>
         <Text style={s.title}>RM Cash</Text>
         <Text style={s.subtitle}>Your Rocky Mountain ATV/MC balance</Text>

@@ -125,7 +125,7 @@ export default function LoginScreen() {
     },
     appName: {
       fontSize: 28, fontWeight: "800", color: colors.foreground,
-      fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5, textAlign: "center",
+      fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, textAlign: "center",
     },
     tagline: {
       fontSize: 14, color: colors.mutedForeground,
@@ -141,13 +141,13 @@ export default function LoginScreen() {
     tabTextActive: { color: colors.foreground },
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
-      backgroundColor: colors.background, borderRadius: 0,
+      backgroundColor: colors.field, borderRadius: 0,
       paddingHorizontal: 14, borderWidth: 2,
       borderColor: colors.input, marginBottom: 12,
     },
     input: {
       flex: 1, paddingVertical: 14,
-      fontSize: 16, color: colors.foreground,
+      fontSize: 16, color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
     },
     btn: {
@@ -166,8 +166,8 @@ export default function LoginScreen() {
     orLine: { flex: 1, height: 2, backgroundColor: colors.border },
     orText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
     error: {
-      backgroundColor: "#FEDEDE", borderRadius: 8, padding: 12,
-      fontSize: 13, color: "#B30000", fontFamily: "Roboto_400Regular", marginBottom: 12,
+      backgroundColor: colors.errorFill, borderRadius: 8, padding: 12,
+      fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular", marginBottom: 12,
     },
     success: {
       backgroundColor: "#D1FAE5", borderRadius: 8, padding: 12,
@@ -180,7 +180,7 @@ export default function LoginScreen() {
     },
     footerText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 },
     forgotLink: { marginTop: 4, alignItems: "center" },
-    forgotText: { fontSize: 13, color: colors.primary, fontFamily: "Roboto_400Regular" },
+    forgotText: { fontSize: 13, color: colors.accentText, fontFamily: "Roboto_400Regular" },
     backLink: { marginTop: 12, alignItems: "center" },
     backText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
   });
@@ -215,11 +215,11 @@ export default function LoginScreen() {
           ) : (
             <>
               <View style={s.inputWrapper}>
-                <Feather name="mail" size={16} color={colors.mutedForeground} style={{ marginRight: 10 }} />
+                <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
                 <TextInput
                   style={s.input}
                   placeholder="Email address"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   value={email}
                   onChangeText={setEmail}
                   autoCapitalize="none"
@@ -279,7 +279,7 @@ export default function LoginScreen() {
               <Feather
                 name={biometricType === "face" ? "aperture" : "check-circle"}
                 size={20}
-                color={colors.primary}
+                color={colors.accentText}
               />
               <Text style={s.biometricText}>
                 {biometricType === "face" ? "Sign in with Face ID" : "Sign in with Fingerprint"}
@@ -307,11 +307,11 @@ export default function LoginScreen() {
 
         {/* Email */}
         <View style={s.inputWrapper}>
-          <Feather name="mail" size={16} color={colors.mutedForeground} style={{ marginRight: 10 }} />
+          <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
           <TextInput
             style={s.input}
             placeholder="Email address"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             value={email}
             onChangeText={setEmail}
             autoCapitalize="none"
@@ -323,11 +323,11 @@ export default function LoginScreen() {
 
         {/* Password */}
         <View style={s.inputWrapper}>
-          <Feather name="lock" size={16} color={colors.mutedForeground} style={{ marginRight: 10 }} />
+          <Feather name="lock" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
           <TextInput
             style={s.input}
             placeholder="Password"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             value={password}
             onChangeText={setPassword}
             secureTextEntry={!showPassword}
@@ -335,7 +335,7 @@ export default function LoginScreen() {
             onSubmitEditing={handleSubmit}
           />
           <Pressable onPress={() => setShowPassword(v => !v)} hitSlop={8}>
-            <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
+            <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.fieldHint} />
           </Pressable>
         </View>
 

@@ -184,14 +184,14 @@ export default function NewRiderScreen() {
     },
     fieldInput: {
       fontSize: 15,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.primary,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
     },
     twoCol: { flexDirection: "row" },
     twoColField: { flex: 1, paddingHorizontal: 16, paddingVertical: 13 },
@@ -219,19 +219,19 @@ export default function NewRiderScreen() {
     },
     brandOtherInput: {
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.input,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       marginHorizontal: 16,
       marginBottom: 14,
     },
     errorBanner: {
-      backgroundColor: "#FEDEDE",
+      backgroundColor: colors.errorFill,
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -241,7 +241,7 @@ export default function NewRiderScreen() {
     errorText: {
       flex: 1,
       fontSize: 13,
-      color: "#B30000",
+      color: colors.errorText,
       fontFamily: "Roboto_400Regular",
     },
     note: {
@@ -281,7 +281,7 @@ export default function NewRiderScreen() {
         >
           {error && (
             <View style={s.errorBanner}>
-              <Feather name="alert-circle" size={15} color="#B30000" />
+              <Feather name="alert-circle" size={15} color={colors.errorText} />
               <Text style={s.errorText}>{error}</Text>
             </View>
           )}
@@ -301,7 +301,7 @@ export default function NewRiderScreen() {
                   value={form.firstName}
                   onChangeText={(v) => setField("firstName", v)}
                   placeholder="First name"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCapitalize="words"
                 />
               </View>
@@ -313,7 +313,7 @@ export default function NewRiderScreen() {
                   value={form.lastName}
                   onChangeText={(v) => setField("lastName", v)}
                   placeholder="Last name"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCapitalize="words"
                 />
               </View>
@@ -327,7 +327,7 @@ export default function NewRiderScreen() {
                   value={form.phone}
                   onChangeText={(v) => setField("phone", v)}
                   placeholder="555-867-5309"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="phone-pad"
                 />
               </View>
@@ -339,7 +339,7 @@ export default function NewRiderScreen() {
                   value={form.dateOfBirth}
                   onChangeText={(v) => setField("dateOfBirth", v)}
                   placeholder="YYYY-MM-DD"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCorrect={false}
                 />
               </View>
@@ -353,7 +353,7 @@ export default function NewRiderScreen() {
                   value={form.homeState}
                   onChangeText={(v) => setField("homeState", v)}
                   placeholder="e.g. AZ"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCapitalize="characters"
                   maxLength={2}
                 />
@@ -378,7 +378,7 @@ export default function NewRiderScreen() {
                   value={form.bibNumber}
                   onChangeText={(v) => setField("bibNumber", v)}
                   placeholder="42"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                 />
               </View>
@@ -390,7 +390,7 @@ export default function NewRiderScreen() {
                   value={form.amaNumber}
                   onChangeText={(v) => setField("amaNumber", v)}
                   placeholder="AMA #"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                 />
               </View>
@@ -439,7 +439,7 @@ export default function NewRiderScreen() {
                 }
                 onChangeText={(v) => setField("bikeManufacturer", v)}
                 placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor={colors.fieldHint}
                 autoCorrect={false}
               />
             </View>
@@ -452,7 +452,7 @@ export default function NewRiderScreen() {
                   value={form.bikeModel}
                   onChangeText={(v) => setField("bikeModel", v)}
                   placeholder="e.g. EXC 450"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCorrect={false}
                   autoCapitalize="none"
                 />
@@ -465,7 +465,7 @@ export default function NewRiderScreen() {
                   value={form.bikeYear}
                   onChangeText={(v) => setField("bikeYear", v)}
                   placeholder="e.g. 2024"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                   maxLength={4}
                 />
@@ -479,7 +479,7 @@ export default function NewRiderScreen() {
                 value={form.sponsors}
                 onChangeText={(v) => setField("sponsors", v)}
                 placeholder="e.g. Local Moto Shop, Fox Racing"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor={colors.fieldHint}
                 multiline
                 numberOfLines={3}
               />

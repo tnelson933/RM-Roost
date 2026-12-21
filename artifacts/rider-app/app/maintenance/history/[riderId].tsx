@@ -97,9 +97,9 @@ function EditModal({
     title: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 20 },
     label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", marginBottom: 6 },
     input: {
-      backgroundColor: colors.background, borderWidth: 2, borderColor: colors.input,
+      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.input,
       borderRadius: 0, paddingHorizontal: 14, paddingVertical: 11,
-      fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular",
+      fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
     },
     inputArea: { height: 80, textAlignVertical: "top" },
     row: { flexDirection: "row", gap: 12, marginTop: 20 },
@@ -130,7 +130,7 @@ function EditModal({
             value={servicedAt}
             onChangeText={setServicedAt}
             placeholder="2024-06-15"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             keyboardType="numbers-and-punctuation"
             maxLength={10}
           />
@@ -141,7 +141,7 @@ function EditModal({
             value={notes}
             onChangeText={setNotes}
             placeholder="e.g. Used Motul 10W-40"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             multiline
             maxLength={300}
           />
@@ -199,7 +199,7 @@ function HistoryRow({
         </Pressable>
         <Pressable
           style={{
-            backgroundColor: "#B30000",
+            backgroundColor: colors.destructive,
             justifyContent: "center",
             alignItems: "center",
             width: 72,
@@ -390,7 +390,7 @@ export default function MaintenanceHistoryScreen() {
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={ACCENT} />
+          <ActivityIndicator color={colors.accentText} />
         </View>
       ) : (
         <ScrollView

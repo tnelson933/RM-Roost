@@ -64,21 +64,21 @@ function AuthForm() {
       backgroundColor: colors.primary,
       alignItems: "center", justifyContent: "center", marginBottom: 8,
     },
-    title: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5 },
+    title: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
     subtitle: { fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 8 },
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
-      backgroundColor: colors.background, borderRadius: 0,
+      backgroundColor: colors.field, borderRadius: 0,
       paddingHorizontal: 14, borderWidth: 2, borderColor: colors.input,
     },
-    input: { flex: 1, paddingVertical: 14, fontSize: 16, color: colors.foreground, fontFamily: "Roboto_400Regular" },
+    input: { flex: 1, paddingVertical: 14, fontSize: 16, color: colors.fieldInk, fontFamily: "Roboto_400Regular" },
     btn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 999, alignItems: "center", marginTop: 4 },
     btnDisabled: { opacity: 0.5 },
     btnText: { color: "#fff", fontWeight: "700", fontSize: 15, fontFamily: "Roboto_700Bold" },
     switchRow: { flexDirection: "row", justifyContent: "center", gap: 6, marginTop: 4 },
     switchText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
-    switchLink: { fontSize: 13, color: colors.primary, fontFamily: "Roboto_700Bold" },
-    error: { backgroundColor: "#FEDEDE", borderRadius: 8, padding: 12, fontSize: 13, color: "#B30000", fontFamily: "Roboto_400Regular" },
+    switchLink: { fontSize: 13, color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    error: { backgroundColor: colors.errorFill, borderRadius: 8, padding: 12, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" },
   });
 
   return (
@@ -93,21 +93,21 @@ function AuthForm() {
         {error && <Text style={s.error}>{error}</Text>}
 
         <View style={s.inputWrapper}>
-          <Feather name="mail" size={16} color={colors.mutedForeground} style={{ marginRight: 8 }} />
+          <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
           <TextInput
-            style={s.input} placeholder="Email address" placeholderTextColor={colors.mutedForeground}
+            style={s.input} placeholder="Email address" placeholderTextColor={colors.fieldHint}
             value={email} onChangeText={setEmail} autoCapitalize="none" keyboardType="email-address" autoCorrect={false}
           />
         </View>
 
         <View style={s.inputWrapper}>
-          <Feather name="lock" size={16} color={colors.mutedForeground} style={{ marginRight: 8 }} />
+          <Feather name="lock" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
           <TextInput
-            style={s.input} placeholder="Password" placeholderTextColor={colors.mutedForeground}
+            style={s.input} placeholder="Password" placeholderTextColor={colors.fieldHint}
             value={password} onChangeText={setPassword} secureTextEntry={!showPassword}
           />
           <Pressable onPress={() => setShowPassword(v => !v)}>
-            <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.mutedForeground} />
+            <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.fieldHint} />
           </Pressable>
         </View>
 
@@ -275,7 +275,7 @@ function ProfileList() {
   const s = StyleSheet.create({
     scroll: { flex: 1 },
     container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 16, gap: 14 },
-    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5 },
+    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
     pageSubtitle: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 },
     accountCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 16,
@@ -294,7 +294,7 @@ function ProfileList() {
       backgroundColor: ACCENT + "14", borderRadius: 10, padding: 10,
       borderWidth: 2, borderColor: ACCENT + "35",
     },
-    activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: ACCENT, fontFamily: "Roboto_700Bold" },
+    activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" },
     activeBannerBtn: {
       paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
       backgroundColor: ACCENT, flexDirection: "row", alignItems: "center", gap: 4,
@@ -316,7 +316,7 @@ function ProfileList() {
     statBox: { flex: 1, backgroundColor: colors.muted, borderRadius: 8, padding: 10, alignItems: "center" },
     statLabel: { fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 2 },
     statValue: { fontSize: 18, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.primary, fontFamily: "Roboto_700Bold" },
+    statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" },
     lastRaced: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 8 },
     // Checkbox
     checkOuter: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
@@ -332,7 +332,7 @@ function ProfileList() {
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
       borderWidth: 2, borderColor: colors.border,
     },
-    signOutText: { fontSize: 14, color: "#B30000", fontFamily: "Roboto_700Bold" },
+    signOutText: { fontSize: 14, color: colors.errorText, fontFamily: "Roboto_700Bold" },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
       alignItems: "center", gap: 8,
@@ -365,7 +365,7 @@ function ProfileList() {
       {/* Account email */}
       <View style={s.accountCard}>
         <View style={s.accountIcon}>
-          <Feather name="mail" size={18} color={colors.primary} />
+          <Feather name="mail" size={18} color={colors.accentText} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.accountLabel}>Account Email</Text>
@@ -401,7 +401,7 @@ function ProfileList() {
 
           {/* Active summary banner */}
           <View style={s.activeBanner}>
-            <Feather name="check-circle" size={14} color={ACCENT} />
+            <Feather name="check-circle" size={14} color={colors.accentText} />
             <Text style={s.activeBannerText} numberOfLines={1}>
               Showing: {activeSummary()}
             </Text>
@@ -442,7 +442,7 @@ function ProfileList() {
                   <View style={s.profileLeft}>
                     {/* Avatar */}
                     <View style={[s.profileAvatar, { backgroundColor: isSelected ? ACCENT + "20" : colors.primary + "12" }]}>
-                      <Feather name="user" size={20} color={isSelected ? ACCENT : colors.primary} />
+                      <Feather name="user" size={20} color={isSelected ? colors.accentText : colors.accentText} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={s.profileName}>
@@ -512,11 +512,11 @@ function ProfileList() {
                     opacity: pressed ? 0.5 : 1,
                   })}
                 >
-                  <Feather name="edit-2" size={12} color={colors.primary} />
-                  <Text style={{ fontSize: 12, fontWeight: "600", color: colors.primary, fontFamily: "Roboto_700Bold" }}>
+                  <Feather name="edit-2" size={12} color={colors.accentText} />
+                  <Text style={{ fontSize: 12, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                     Edit Profile
                   </Text>
-                  <Feather name="chevron-right" size={12} color={colors.primary} />
+                  <Feather name="chevron-right" size={12} color={colors.accentText} />
                 </Pressable>
               </View>
             </Pressable>
@@ -541,7 +541,7 @@ function ProfileList() {
           })}
         >
           <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: ACCENT + "15", alignItems: "center", justifyContent: "center" }}>
-            <Feather name="flag" size={18} color={ACCENT} />
+            <Feather name="flag" size={18} color={colors.accentText} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -594,14 +594,14 @@ function ProfileList() {
                   })}
                 >
                   <View style={{ width: 32, height: 32, borderRadius: 8, backgroundColor: ACCENT + "18", alignItems: "center", justifyContent: "center" }}>
-                    <DirtBikeIcon size={20} color={ACCENT} />
+                    <DirtBikeIcon size={20} color={colors.accentText} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
                       {profile.firstName} {profile.lastName}
                     </Text>
                     {(profile.bikes && profile.bikes.length > 0) ? (
-                      <Text style={{ fontSize: 12, color: ACCENT, fontFamily: "Roboto_500Medium", marginTop: 1 }}>
+                      <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_500Medium", marginTop: 1 }}>
                         {bikeStr || `${profile.bikes.length} bike${profile.bikes.length === 1 ? "" : "s"}`}
                       </Text>
                     ) : (
@@ -666,7 +666,7 @@ function ProfileList() {
                               style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1 })}
                               hitSlop={8}
                             >
-                              <Feather name="trash-2" size={14} color="#B30000" />
+                              <Feather name="trash-2" size={14} color={colors.errorText} />
                             </Pressable>
                           </Pressable>
                         );
@@ -675,25 +675,25 @@ function ProfileList() {
                         <View style={{ borderWidth: 2, borderColor: colors.border, borderRadius: 10, padding: 12, gap: 8, backgroundColor: colors.background }}>
                           <TextInput
                             placeholder="Year (e.g. 2024)"
-                            placeholderTextColor={colors.mutedForeground}
+                            placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.year}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, year: v }))}
                             keyboardType="numeric"
-                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", backgroundColor: colors.card }}
+                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <TextInput
                             placeholder="Make (e.g. KTM)"
-                            placeholderTextColor={colors.mutedForeground}
+                            placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.manufacturer}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, manufacturer: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", backgroundColor: colors.card }}
+                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <TextInput
                             placeholder="Model (e.g. 450 SX-F)"
-                            placeholderTextColor={colors.mutedForeground}
+                            placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.model}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, model: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", backgroundColor: colors.card }}
+                            style={{ borderWidth: 2, borderColor: colors.input, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <Pressable
@@ -745,7 +745,7 @@ function ProfileList() {
                         keyboardType="numeric"
                         returnKeyType="done"
                         placeholder="e.g. 48"
-                        placeholderTextColor={colors.mutedForeground}
+                        placeholderTextColor={colors.fieldHint}
                         value={garageEdit.bikeHours}
                         onChangeText={v => setGarageEdit(prev => ({ ...prev, bikeHours: v.replace(/[^0-9]/g, "") }))}
                         style={{
@@ -818,7 +818,7 @@ function ProfileList() {
                               }}>
                                 {isChecked && <Feather name="check" size={12} color="#fff" />}
                               </View>
-                              <Text style={{ fontSize: 14, fontWeight: "600", color: isChecked ? ACCENT : colors.foreground, fontFamily: "Roboto_700Bold" }}>
+                              <Text style={{ fontSize: 14, fontWeight: "600", color: isChecked ? colors.accentText : colors.foreground, fontFamily: "Roboto_700Bold" }}>
                                 {discipline}
                               </Text>
                             </Pressable>
@@ -871,11 +871,11 @@ function ProfileList() {
                     borderTopWidth: 2, borderTopColor: colors.border,
                   })}
                 >
-                  <Feather name="tool" size={14} color={colors.primary} />
-                  <Text style={{ flex: 1, fontSize: 13, color: colors.primary, fontFamily: "Roboto_700Bold" }}>
+                  <Feather name="tool" size={14} color={colors.accentText} />
+                  <Text style={{ flex: 1, fontSize: 13, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                     Maintenance Schedule
                   </Text>
-                  <Feather name="chevron-right" size={14} color={colors.primary} />
+                  <Feather name="chevron-right" size={14} color={colors.accentText} />
                 </Pressable>
               </View>
             );
@@ -970,7 +970,7 @@ function ProfileList() {
                 <Feather
                   name={biometricType === "face" ? "aperture" : "check-circle"}
                   size={18}
-                  color={biometricEnabled ? ACCENT : colors.mutedForeground}
+                  color={biometricEnabled ? colors.accentText : colors.mutedForeground}
                 />
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -1011,19 +1011,19 @@ function ProfileList() {
             ) : (
               <>
                 {pwError && (
-                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: "#FEDEDE", borderRadius: 8, padding: 10 }}>
-                    <Feather name="alert-circle" size={14} color="#B30000" style={{ marginTop: 1 }} />
-                    <Text style={{ flex: 1, fontSize: 13, color: "#B30000", fontFamily: "Roboto_400Regular" }}>{pwError}</Text>
+                  <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8, backgroundColor: colors.errorFill, borderRadius: 8, padding: 10 }}>
+                    <Feather name="alert-circle" size={14} color={colors.errorText} style={{ marginTop: 1 }} />
+                    <Text style={{ flex: 1, fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{pwError}</Text>
                   </View>
                 )}
                 <View style={{
                   borderWidth: 2, borderColor: colors.input,
-                  borderRadius: 0, backgroundColor: colors.background, paddingHorizontal: 12,
+                  borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
                   <TextInput
-                    style={{ paddingVertical: 12, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular" }}
+                    style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                     placeholder="Current password"
-                    placeholderTextColor={colors.mutedForeground}
+                    placeholderTextColor={colors.fieldHint}
                     secureTextEntry
                     value={pwCurrent}
                     onChangeText={setPwCurrent}
@@ -1032,12 +1032,12 @@ function ProfileList() {
                 </View>
                 <View style={{
                   borderWidth: 2, borderColor: colors.input,
-                  borderRadius: 0, backgroundColor: colors.background, paddingHorizontal: 12,
+                  borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
                   <TextInput
-                    style={{ paddingVertical: 12, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular" }}
+                    style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                     placeholder="New password (min 8 characters)"
-                    placeholderTextColor={colors.mutedForeground}
+                    placeholderTextColor={colors.fieldHint}
                     secureTextEntry
                     value={pwNew}
                     onChangeText={setPwNew}
@@ -1046,12 +1046,12 @@ function ProfileList() {
                 </View>
                 <View style={{
                   borderWidth: 2, borderColor: colors.input,
-                  borderRadius: 0, backgroundColor: colors.background, paddingHorizontal: 12,
+                  borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
                 }}>
                   <TextInput
-                    style={{ paddingVertical: 12, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular" }}
+                    style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                     placeholder="Confirm new password"
-                    placeholderTextColor={colors.mutedForeground}
+                    placeholderTextColor={colors.fieldHint}
                     secureTextEntry
                     value={pwConfirm}
                     onChangeText={setPwConfirm}
@@ -1082,10 +1082,10 @@ function ProfileList() {
       {/* Sign out */}
       <Pressable style={s.signOutBtn} onPress={handleSignOut} disabled={loggingOut}>
         {loggingOut ? (
-          <ActivityIndicator color="#B30000" size="small" />
+          <ActivityIndicator color={colors.errorText} size="small" />
         ) : (
           <>
-            <Feather name="log-out" size={16} color="#B30000" />
+            <Feather name="log-out" size={16} color={colors.errorText} />
             <Text style={s.signOutText}>Sign Out</Text>
           </>
         )}
@@ -1104,7 +1104,7 @@ export default function ProfileScreen() {
   if (isLoading) {
     return (
       <View style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
-        <ActivityIndicator color={colors.primary} />
+        <ActivityIndicator color={colors.accentText} />
       </View>
     );
   }

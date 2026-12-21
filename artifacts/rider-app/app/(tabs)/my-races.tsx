@@ -108,13 +108,13 @@ const FILTER_TABS: { key: FilterTab; label: string; icon: string }[] = [
 
 // ─── Shared chip helpers ──────────────────────────────────────────────────────
 
-function chipFor(status: string): { label: string; color: string } {
+function chipFor(status: string, colors: ReturnType<typeof useColors>): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
-    in_progress: { label: "LIVE",     color: "#B30000" },
-    completed:   { label: "DONE",     color: "#1A8409" },
-    scheduled:   { label: "UPCOMING", color: "#707070" },
+    in_progress: { label: "LIVE",     color: colors.live },
+    completed:   { label: "DONE",     color: colors.success },
+    scheduled:   { label: "UPCOMING", color: colors.mutedForeground },
   };
-  return map[status] ?? { label: status.toUpperCase(), color: "#707070" };
+  return map[status] ?? { label: status.toUpperCase(), color: colors.mutedForeground };
 }
 
 // ─── Schedule moto card ───────────────────────────────────────────────────────
@@ -123,10 +123,10 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
   const mine   = moto.isAnyFamilyMemberInMoto;
   const live   = moto.status === "in_progress";
   const isPrac = moto.type === "practice";
-  const chip   = chipFor(moto.status);
+  const chip   = chipFor(moto.status, colors);
 
-  const badgeBg = live ? "#B3000020" : mine ? colors.primary + "18" : colors.muted;
-  const badgeFg = live ? "#B30000"   : mine ? colors.primary        : colors.mutedForeground;
+  const badgeBg = live ? colors.live + "20" : mine ? colors.primary + "18" : colors.muted;
+  const badgeFg = live ? colors.live   : mine ? colors.accentText        : colors.mutedForeground;
 
   const myBestLap = isPrac && moto.practiceLaps
     ? Math.min(...moto.practiceLaps.filter(l => (l.lapTimeMs ?? 0) > 0).map(l => l.lapTimeMs!)) || null
@@ -138,7 +138,7 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
       backgroundColor: colors.card,
       borderWidth: live ? 2 : (mine ? 2 : 2),
-      borderColor: live ? "#B30000" : (mine ? colors.primary : colors.border),
+      borderColor: live ? colors.live : (mine ? colors.primary : colors.border),
       padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
     }}>
@@ -158,17 +158,17 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
         {!isPrac && !isEnduro && moto.familyGates.length > 0 && (
           <View style={{ marginTop: 3, gap: 1 }}>
             {moto.familyGates.map(g => (
-              <Text key={g.gate} style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: live ? "#B30000" : colors.primary }}>
+              <Text key={g.gate} style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: live ? colors.live : colors.accentText }}>
                 Gate #{g.gate}{moto.familyGates.length > 1 ? ` · ${g.riderName}` : ""}
               </Text>
             ))}
           </View>
         )}
         {!isPrac && !isEnduro && mine && moto.familyGates.length === 0 && moto.status === "scheduled" && (
-          <Text style={{ fontSize: 12, color: colors.primary, fontFamily: "Roboto_500Medium", marginTop: 2 }}>Gate draw pending</Text>
+          <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_500Medium", marginTop: 2 }}>Gate draw pending</Text>
         )}
         {mine && isEnduro && (
-          <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: live ? "#B30000" : colors.primary, marginTop: 2 }}>
+          <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: live ? colors.live : colors.accentText, marginTop: 2 }}>
             ★ Your test
           </Text>
         )}
@@ -176,7 +176,7 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
           <View style={{ flexDirection: "row", gap: 10, marginTop: 3 }}>
             {myBestLap != null && (
               <Text style={{ fontSize: 12, fontFamily: "Roboto_500Medium", color: colors.mutedForeground }}>
-                Best: <Text style={{ color: colors.primary, fontFamily: "Roboto_700Bold" }}>{fmtLap(myBestLap)}</Text>
+                Best: <Text style={{ color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{fmtLap(myBestLap)}</Text>
               </Text>
             )}
             {myRank != null && (
@@ -220,12 +220,12 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
 
   return (
     <>
-      <View style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 12, overflow: "hidden", borderWidth: 2, borderColor: "#B3000055", backgroundColor: colors.card }}>
-        <View style={{ padding: 14, backgroundColor: "#B3000012" }}>
+      <View style={{ marginHorizontal: 16, marginBottom: 8, borderRadius: 12, overflow: "hidden", borderWidth: 2, borderColor: colors.live + "55", backgroundColor: colors.card }}>
+        <View style={{ padding: 14, backgroundColor: colors.live + "12" }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", marginBottom: 8 }}>
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#B30000", flexDirection: "row", alignItems: "center", gap: 4 }}>
-              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#fff" }} />
-              <Text style={{ fontSize: 10, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>RACE DAY</Text>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.live, flexDirection: "row", alignItems: "center", gap: 4 }}>
+              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.liveForeground }} />
+              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.liveForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>RACE DAY</Text>
             </View>
           </View>
           <Text style={{ fontSize: 16, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{event.eventName}</Text>
@@ -236,8 +236,8 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
             {myRiders.map(name => (
               <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.primary + "18", paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-                <Feather name="user" size={10} color={colors.primary} />
-                <Text style={{ fontSize: 12, fontWeight: "600", color: colors.primary, fontFamily: "Roboto_700Bold" }}>{name}</Text>
+                <Feather name="user" size={10} color={colors.accentText} />
+                <Text style={{ fontSize: 12, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{name}</Text>
               </View>
             ))}
             {myClasses.map(cls => (
@@ -248,18 +248,18 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         </View>
         {inProgress && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#B3000018", borderTopWidth: 2, borderTopColor: "#B3000033" }}>
-            <Feather name="radio" size={13} color="#B30000" />
-            <Text style={{ fontSize: 12, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold", flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.live + "18", borderTopWidth: 2, borderTopColor: colors.live + "33" }}>
+            <Feather name="radio" size={13} color={colors.live} />
+            <Text style={{ fontSize: 12, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", flex: 1 }}>
               NOW: Race #{inProgress.motoNumber} · {inProgress.name}
             </Text>
           </View>
         )}
         {!isEnduro && nextMyMoto && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#B3000014", borderTopWidth: 2, borderTopColor: "#B3000033" }}>
-            <Feather name="alert-circle" size={13} color="#B30000" />
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.primary + "14", borderTopWidth: 2, borderTopColor: colors.primary + "33" }}>
+            <Feather name="alert-circle" size={13} color={colors.accentText} />
             <View style={{ flex: 1 }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold" }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                 {racesAway === 0 ? `YOU'RE ON DECK — Race #${nextMyMoto.motoNumber}` : `UP NEXT — Race #${nextMyMoto.motoNumber}`}
                 {nextMyMoto.familyGates.length > 0 ? `  ·  Gate #${nextMyMoto.familyGates.map(g => g.gate).join(", #")}` : ""}
               </Text>
@@ -272,17 +272,17 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         )}
         {isEnduro && enduroStartTimes.length > 0 && (
-          <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: "#B3000014", borderTopWidth: 2, borderTopColor: "#B3000033" }}>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.primary + "14", borderTopWidth: 2, borderTopColor: colors.primary + "33" }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
-              <Feather name="clock" size={13} color="#B30000" />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
+              <Feather name="clock" size={13} color={colors.accentText} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
                 Test Class Schedule
               </Text>
             </View>
             {enduroStartTimes.map(cs => (
               <View key={cs.raceClass} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 2 }}>
                 <Text style={{ fontSize: 12, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{cs.raceClass}</Text>
-                <Text style={{ fontSize: 13, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold" }}>{fmtStartTime(cs.startTime)}</Text>
+                <Text style={{ fontSize: 13, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{fmtStartTime(cs.startTime)}</Text>
               </View>
             ))}
           </View>
@@ -329,7 +329,7 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
         <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{event.name}</Text>
         {isRegistered && (
           <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.primary + "20" }}>
-            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", letterSpacing: 0.3 }}>REGISTERED</Text>
+            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.3 }}>REGISTERED</Text>
           </View>
         )}
       </View>
@@ -340,8 +340,8 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
         <Text style={{ fontSize: 12, color: colors.mutedForeground + "99", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
-        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#1A8409" }} />
-        <Text style={{ fontSize: 12, color: "#1A8409", fontFamily: "Roboto_700Bold" }}>Registration Open</Text>
+        <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success }} />
+        <Text style={{ fontSize: 12, color: colors.success, fontFamily: "Roboto_700Bold" }}>Registration Open</Text>
       </View>
     </Pressable>
   );
@@ -373,8 +373,8 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
         <View style={{ flex: 1, gap: 2 }}>
           {event.riderName ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 }}>
-              <Feather name="user" size={10} color="#B30000" />
-              <Text style={{ fontSize: 11, fontWeight: "600", color: "#B30000", fontFamily: "Roboto_700Bold" }}>{event.riderName}</Text>
+              <Feather name="user" size={10} color={colors.accentText} />
+              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{event.riderName}</Text>
             </View>
           ) : null}
           <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{event.eventName}</Text>
@@ -563,7 +563,7 @@ export default function MyRacesScreen() {
   });
 
   if (authLoading) {
-    return <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={colors.primary} /></View>;
+    return <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={colors.accentText} /></View>;
   }
 
   if (!isAuthenticated) {
@@ -691,7 +691,7 @@ export default function MyRacesScreen() {
 
   function renderContent() {
     if (loading && !refreshing) {
-      return <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.primary} /></View>;
+      return <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.accentText} /></View>;
     }
     if (error) {
       return <EmptyState icon="alert-circle" title="Couldn't load data" text={error} colors={colors} />;
@@ -708,8 +708,8 @@ export default function MyRacesScreen() {
         return upcoming.length > 0 ? (
           <>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginTop: 20, marginBottom: 8 }}>
-              <Feather name="calendar" size={13} color={colors.primary} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>Upcoming Events</Text>
+              <Feather name="calendar" size={13} color={colors.accentText} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>Upcoming Events</Text>
             </View>
             {upcoming.map(e => <UpcomingCard key={e.eventId} event={e} colors={colors} isRegistered={registeredEventIds.has(e.eventId)} />)}
           </>
@@ -720,15 +720,15 @@ export default function MyRacesScreen() {
       case "near_me":
         if (locationLoading) {
           return <View style={{ marginTop: 60, alignItems: "center", gap: 12 }}>
-            <ActivityIndicator color={colors.primary} />
+            <ActivityIndicator color={colors.accentText} />
             <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Finding your location…</Text>
           </View>;
         }
         return nearMeEvents.length > 0 ? (
           <>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginTop: 20, marginBottom: 8 }}>
-              <Feather name="map-pin" size={13} color={colors.primary} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+              <Feather name="map-pin" size={13} color={colors.accentText} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                 {nearMeState ? `Open in ${nearMeState}` : "Open Near You"}
               </Text>
             </View>
@@ -747,8 +747,8 @@ export default function MyRacesScreen() {
         return history.length > 0 ? (
           <>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginTop: 20, marginBottom: 8 }}>
-              <Feather name="award" size={13} color={colors.primary} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>Race History</Text>
+              <Feather name="award" size={13} color={colors.accentText} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>Race History</Text>
             </View>
             {history.map(e => (
               <HistoryCard
@@ -770,7 +770,7 @@ export default function MyRacesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
           My Racing
         </Text>
 
@@ -785,7 +785,7 @@ export default function MyRacesScreen() {
               borderWidth: 2, borderColor: colors.border,
             })}
           >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
               {combinedEventsRaced}
             </Text>
             <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -803,7 +803,7 @@ export default function MyRacesScreen() {
               borderWidth: 2, borderColor: colors.border,
             })}
           >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
               {combinedTotalPoints}
             </Text>
             <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -821,7 +821,7 @@ export default function MyRacesScreen() {
               borderWidth: 2, borderColor: colors.border,
             })}
           >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
               {combinedBestPosition != null ? `P${combinedBestPosition}` : "—"}
             </Text>
             <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -853,7 +853,7 @@ export default function MyRacesScreen() {
 
       {/* Content */}
       <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentText} />}
       >
         <View style={{ paddingTop: 4 }}>
           {renderContent()}

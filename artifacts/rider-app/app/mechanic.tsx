@@ -87,7 +87,7 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
             styles.bubbleText,
             { color: isUser ? "#fff" : colors.foreground, fontFamily: "Roboto_400Regular" },
           ]}
-          linkColor={isUser ? "#ffd0d6" : ACCENT}
+          linkColor={isUser ? "#ffd0d6" : colors.accentText}
         />
       </View>
     </View>
@@ -103,7 +103,7 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
         <Text style={{ fontSize: 14 }}>🔧</Text>
       </View>
       <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.border }]}>
-        <ActivityIndicator size="small" color={ACCENT} />
+        <ActivityIndicator size="small" color={colors.accentText} />
       </View>
     </View>
   );
@@ -142,13 +142,13 @@ function MemoryPanel({
         style={({ pressed }) => [styles.memoryHeader, { opacity: pressed ? 0.7 : 1 }]}
       >
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <Feather name="cpu" size={13} color={ACCENT} />
-          <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: ACCENT, letterSpacing: 0.3 }}>
+          <Feather name="cpu" size={13} color={colors.accentText} />
+          <Text style={{ fontSize: 12, fontFamily: "Roboto_700Bold", color: colors.accentText, letterSpacing: 0.3 }}>
             Rocky's Memory
           </Text>
           {memory.length > 0 && (
             <View style={[styles.memoryBadge, { backgroundColor: ACCENT + "20", borderColor: ACCENT + "40" }]}>
-              <Text style={{ fontSize: 10, color: ACCENT, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
+              <Text style={{ fontSize: 10, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
             </View>
           )}
         </View>
@@ -197,17 +197,17 @@ function MemoryPanel({
             style={({ pressed }) => [
               styles.clearMemoryBtn,
               {
-                backgroundColor: confirmingClear ? "#FEDEDE" : colors.muted,
+                backgroundColor: confirmingClear ? colors.errorFill : colors.muted,
                 borderColor: confirmingClear ? "#FECACA" : colors.border,
                 opacity: pressed ? 0.7 : 1,
               },
             ]}
           >
-            <Feather name="trash-2" size={13} color={confirmingClear ? "#B30000" : colors.mutedForeground} />
+            <Feather name="trash-2" size={13} color={confirmingClear ? colors.errorText : colors.mutedForeground} />
             <Text
               style={[
                 styles.clearMemoryLabel,
-                { color: confirmingClear ? "#B30000" : colors.mutedForeground },
+                { color: confirmingClear ? colors.errorText : colors.mutedForeground },
               ]}
             >
               {confirmingClear ? "Tap again to confirm" : "Clear memory"}
@@ -281,7 +281,7 @@ export default function MechanicScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
             <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 8, backgroundColor: ACCENT + "22", borderWidth: 2, borderColor: ACCENT + "44" }}>
-              <Text style={{ fontSize: 9, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
+              <Text style={{ fontSize: 9, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
             </View>
           </View>
           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
@@ -304,7 +304,7 @@ export default function MechanicScreen() {
           style={({ pressed }) => ({
             height: 36, borderRadius: 18,
             paddingHorizontal: 10,
-            backgroundColor: confirmingClear ? "#FEDEDE" : colors.muted,
+            backgroundColor: confirmingClear ? colors.errorFill : colors.muted,
             alignItems: "center", justifyContent: "center",
             opacity: pressed ? 0.6 : 1,
             flexDirection: "row", gap: 4,
@@ -313,10 +313,10 @@ export default function MechanicScreen() {
           <Feather
             name="trash-2"
             size={15}
-            color={confirmingClear ? "#B30000" : colors.mutedForeground}
+            color={confirmingClear ? colors.errorText : colors.mutedForeground}
           />
           {confirmingClear && (
-            <Text style={{ fontSize: 11, color: "#B30000", fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 11, color: colors.errorText, fontFamily: "Roboto_700Bold" }}>
               {CONFIRM_CLEAR_LABEL}
             </Text>
           )}
@@ -326,12 +326,12 @@ export default function MechanicScreen() {
       {/* Bike context banner (if bike info set) */}
       {bikeStr.length > 0 && (
         <View style={[styles.contextBanner, { backgroundColor: ACCENT + "10", borderBottomColor: ACCENT + "25" }]}>
-          <Feather name="settings" size={11} color={ACCENT} />
-          <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Roboto_500Medium" }}>{bikeStr}</Text>
+          <Feather name="settings" size={11} color={colors.accentText} />
+          <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>{bikeStr}</Text>
           {storedInfo.rideExperience && (
             <>
               <View style={{ width: 3, height: 3, borderRadius: 2, backgroundColor: ACCENT + "60" }} />
-              <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Roboto_500Medium", textTransform: "capitalize" }}>{storedInfo.rideExperience}</Text>
+              <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium", textTransform: "capitalize" }}>{storedInfo.rideExperience}</Text>
             </>
           )}
         </View>
@@ -361,11 +361,11 @@ export default function MechanicScreen() {
 
       {/* Error banner */}
       {error && (
-        <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 8, backgroundColor: "#FEDEDE", flexDirection: "row", alignItems: "center", gap: 8 }}>
-          <Feather name="alert-circle" size={14} color="#B30000" />
-          <Text style={{ flex: 1, fontSize: 12, color: "#B30000", fontFamily: "Roboto_400Regular" }}>{error}</Text>
+        <View style={{ marginHorizontal: 12, marginBottom: 6, padding: 10, borderRadius: 8, backgroundColor: colors.errorFill, flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Feather name="alert-circle" size={14} color={colors.errorText} />
+          <Text style={{ flex: 1, fontSize: 12, color: colors.errorText, fontFamily: "Roboto_400Regular" }}>{error}</Text>
           <Pressable onPress={() => setError(null)}>
-            <Feather name="x" size={14} color="#B30000" />
+            <Feather name="x" size={14} color={colors.errorText} />
           </Pressable>
         </View>
       )}
@@ -391,7 +391,7 @@ export default function MechanicScreen() {
                 },
               ]}
             >
-              <Text style={[styles.followUpChipText, { color: ACCENT }]} numberOfLines={1}>
+              <Text style={[styles.followUpChipText, { color: colors.accentText }]} numberOfLines={1}>
                 {chip.label}
               </Text>
             </Pressable>

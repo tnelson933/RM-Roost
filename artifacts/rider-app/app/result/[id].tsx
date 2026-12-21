@@ -118,7 +118,7 @@ export default function ResultDetailScreen() {
   if (loading) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator color={ACCENT} size="large" />
+        <ActivityIndicator color={colors.accentText} size="large" />
       </View>
     );
   }
@@ -160,10 +160,10 @@ export default function ResultDetailScreen() {
             alignSelf: "flex-start", marginBottom: 10, opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Feather name="arrow-left" size={18} color={primary} />
-          <Text style={{ fontSize: 15, color: primary, fontFamily: "Roboto_700Bold" }}>Back</Text>
+          <Feather name="arrow-left" size={18} color={colors.accentText} />
+          <Text style={{ fontSize: 15, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Back</Text>
         </Pressable>
-        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5 }} numberOfLines={2}>
+        <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }} numberOfLines={2}>
           {eventName}
         </Text>
         {eventDate ? (
@@ -183,11 +183,11 @@ export default function ResultDetailScreen() {
               flexDirection: "row", alignItems: "center", gap: 12,
             }}>
               <View style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center" }}>
-                <Feather name="flag" size={22} color={primary} />
+                <Feather name="flag" size={22} color={colors.accentText} />
               </View>
               <View style={{ flex: 1 }}>
                 {ev.riderName ? (
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", marginBottom: 2 }}>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", marginBottom: 2 }}>
                     {ev.riderName}
                   </Text>
                 ) : null}
@@ -202,7 +202,7 @@ export default function ResultDetailScreen() {
               </View>
               {ev.bestPosition != null && (
                 <View style={{ alignItems: "center" }}>
-                  <Text style={{ fontSize: 28, fontWeight: "800", color: primary, fontFamily: "Barlow_800ExtraBold" }}>
+                  <Text style={{ fontSize: 28, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold" }}>
                     P{ev.bestPosition}
                   </Text>
                   <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -232,10 +232,10 @@ export default function ResultDetailScreen() {
                     backgroundColor: colors.muted + "50",
                   }}>
                     <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center" }}>
-                      <Text style={{ fontSize: 8, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                      <Text style={{ fontSize: 8, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                         {moto.motoType === "practice" ? "PRAC" : "RACE"}
                       </Text>
-                      <Text style={{ fontSize: 15, fontWeight: "800", color: primary, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
+                      <Text style={{ fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
                         #{moto.motoNumber}
                       </Text>
                     </View>
@@ -295,7 +295,7 @@ export default function ResultDetailScreen() {
                             <Text style={{
                               flex: 1, fontSize: 15,
                               fontWeight: isFastest ? "800" : "400",
-                              color: isFastest ? primary : colors.foreground,
+                              color: isFastest ? colors.accentText : colors.foreground,
                               fontFamily: isFastest ? "Roboto_700Bold" : "Roboto_400Regular",
                             }}>
                               {t}
@@ -303,8 +303,8 @@ export default function ResultDetailScreen() {
                             <View style={{ width: 68, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 3 }}>
                               {isFastest ? (
                                 <>
-                                  <Feather name="zap" size={11} color={primary} />
-                                  <Text style={{ fontSize: 10, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>BEST</Text>
+                                  <Feather name="zap" size={11} color={colors.accentText} />
+                                  <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text>
                                 </>
                               ) : delta ? (
                                 <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{delta}</Text>

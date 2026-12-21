@@ -163,13 +163,13 @@ function isEventToday(e: BrowseEvent): boolean {
   return !!start && start <= todayStr && todayStr <= end;
 }
 
-function chipFor(status: string): { label: string; color: string } {
+function chipFor(status: string, colors: ReturnType<typeof useColors>): { label: string; color: string } {
   const map: Record<string, { label: string; color: string }> = {
-    in_progress: { label: "LIVE",     color: "#B30000" },
-    completed:   { label: "DONE",     color: "#1A8409" },
-    scheduled:   { label: "UPCOMING", color: "#707070" },
+    in_progress: { label: "LIVE",     color: colors.live },
+    completed:   { label: "DONE",     color: colors.success },
+    scheduled:   { label: "UPCOMING", color: colors.mutedForeground },
   };
-  return map[status] ?? { label: status.toUpperCase(), color: "#707070" };
+  return map[status] ?? { label: status.toUpperCase(), color: colors.mutedForeground };
 }
 
 function fmtEventRange(date: string, endDate?: string | null): string {
@@ -277,7 +277,7 @@ function PublicRiderLapSheet({
         <ScrollView showsVerticalScrollIndicator={false}>
           {loading ? (
             <View style={{ paddingVertical: 44, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.accentText} />
             </View>
           ) : laps.length === 0 ? (
             <View style={{ paddingVertical: 44, alignItems: "center", gap: 8 }}>
@@ -328,7 +328,7 @@ function PublicRiderLapSheet({
                       {fmtLap(lap.lapTimeMs)}
                       {isBest ? "  ★ Best" : ""}
                     </Text>
-                    <Text style={{ width: 80, fontSize: 12, color: isP1 ? colors.primary : colors.mutedForeground, fontFamily: isP1 ? "Roboto_700Bold" : "Roboto_400Regular", textAlign: "right" }}>
+                    <Text style={{ width: 80, fontSize: 12, color: isP1 ? colors.accentText : colors.mutedForeground, fontFamily: isP1 ? "Roboto_700Bold" : "Roboto_400Regular", textAlign: "right" }}>
                       {gapDisplay}
                     </Text>
                   </View>
@@ -378,9 +378,9 @@ function LiveMotoTabs({
               opacity: pressed ? 0.65 : 1,
             })}
           >
-            <Feather name={tab.icon} size={15} color={active ? colors.primary : colors.mutedForeground} />
+            <Feather name={tab.icon} size={15} color={active ? colors.accentText : colors.mutedForeground} />
             <Text style={{
-              fontSize: 10, fontWeight: "700", color: active ? colors.primary : colors.mutedForeground,
+              fontSize: 10, fontWeight: "700", color: active ? colors.accentText : colors.mutedForeground,
               fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.2,
             }}>
               {tab.label}
@@ -416,7 +416,7 @@ function LiveAnalyticsView({
     {
       label: "Most Passes",
       icon: "bar-chart-2",
-      color: colors.primary,
+      color: colors.accentText,
       rider: analytics?.mostPasses,
       detail: rider => `${rider.positionsGained ?? 0} positions gained`,
     },
@@ -430,7 +430,7 @@ function LiveAnalyticsView({
     {
       label: "Fastest Lap",
       icon: "zap",
-      color: colors.primary,
+      color: colors.accentText,
       rider: analytics?.fastestLap,
       detail: rider => analytics?.fastestLap?.bestLap ?? "No lap yet",
     },
@@ -498,14 +498,14 @@ function LiveFastestLapsView({
           borderBottomWidth: 2, borderBottomColor: colors.border + "55",
           backgroundColor: index === 0 ? colors.primary + "0e" : "transparent",
         }}>
-          <Text style={{ width: 34, fontSize: 15, fontWeight: "800", color: index === 0 ? colors.primary : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ width: 34, fontSize: 15, fontWeight: "800", color: index === 0 ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
             {index + 1}
           </Text>
           <View style={{ flex: 1 }}>
             <Text numberOfLines={1} style={{ fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{entry.riderName}</Text>
             <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>#{entry.bibNumber ?? "—"}</Text>
           </View>
-          <Text style={{ width: 80, fontSize: 14, fontWeight: "700", color: index === 0 ? colors.primary : colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
+          <Text style={{ width: 80, fontSize: 14, fontWeight: "700", color: index === 0 ? colors.accentText : colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
             {entry.bestLap ?? "—"}
           </Text>
         </View>
@@ -539,7 +539,7 @@ function PublicMotoSheet({
   const { top: topInset } = useSafeAreaInsets();
   const isLive      = moto.status === "in_progress";
   const isScheduled = moto.status === "scheduled";
-  const chip        = chipFor(moto.status);
+  const chip        = chipFor(moto.status, colors);
 
   const fetchDetail = useCallback(async () => {
     try {
@@ -635,7 +635,7 @@ function PublicMotoSheet({
         >
           {fetching && (
             <View style={{ paddingVertical: 44, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.accentText} />
             </View>
           )}
 
@@ -643,8 +643,8 @@ function PublicMotoSheet({
           {!fetching && isScheduled && (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 10 }}>
-                <Feather name="users" size={12} color={colors.primary} />
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                <Feather name="users" size={12} color={colors.accentText} />
+                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                   Race Lineup
                 </Text>
                 {lineupRows.length > 0 && (
@@ -699,9 +699,9 @@ function PublicMotoSheet({
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 20, paddingTop: 18, paddingBottom: 10 }}>
                 {isLive
-                  ? <Feather name="radio" size={12} color="#B30000" />
-                  : <Feather name="award" size={12} color={colors.primary} />}
-                <Text style={{ fontSize: 11, fontWeight: "700", color: isLive ? "#B30000" : colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                  ? <Feather name="radio" size={12} color={colors.live} />
+                  : <Feather name="award" size={12} color={colors.accentText} />}
+                <Text style={{ fontSize: 11, fontWeight: "700", color: isLive ? colors.live : colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                   {isLive ? "Live Leaderboard" : "Final Results"}
                 </Text>
                 {isLive && (
@@ -751,7 +751,7 @@ function PublicMotoSheet({
                         )}
                       </View>
                       <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 14, fontWeight: "500", color: canTapLaps ? colors.primary : colors.foreground, fontFamily: "Roboto_500Medium" }}>
+                        <Text style={{ fontSize: 14, fontWeight: "500", color: canTapLaps ? colors.accentText : colors.foreground, fontFamily: "Roboto_500Medium" }}>
                           {entry.riderName}
                         </Text>
                         {entry.bibNumber && (
@@ -856,14 +856,14 @@ function EventScheduleScreen({
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
             {isLive && (
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#B30000", flexDirection: "row", alignItems: "center", gap: 4 }}>
-                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#fff" }} />
-                <Text style={{ fontSize: 10, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>RACE DAY</Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.live, flexDirection: "row", alignItems: "center", gap: 4 }}>
+                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.liveForeground }} />
+                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.liveForeground, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>RACE DAY</Text>
               </View>
             )}
             {!isLive && (
-              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#1A840922" }}>
-                <Text style={{ fontSize: 10, fontWeight: "700", color: "#1A8409", fontFamily: "Roboto_700Bold" }}>COMPLETED</Text>
+              <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.success + "22" }}>
+                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold" }}>COMPLETED</Text>
               </View>
             )}
           </View>
@@ -884,15 +884,15 @@ function EventScheduleScreen({
       {!loading && motos.length > 0 && (
         <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.border }}>
           {liveCount > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#B3000018", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
-              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#B30000" }} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold" }}>{liveCount} Live</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.live + "18", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+              <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live }} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold" }}>{liveCount} Live</Text>
             </View>
           )}
           {doneCount > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: "#1A840918", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
-              <Feather name="check" size={11} color="#1A8409" />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: "#1A8409", fontFamily: "Roboto_700Bold" }}>{doneCount} Done</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.success + "18", paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+              <Feather name="check" size={11} color={colors.success} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold" }}>{doneCount} Done</Text>
             </View>
           )}
           {upcomingCount > 0 && (
@@ -905,11 +905,11 @@ function EventScheduleScreen({
       )}
 
       <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentText} />}
       >
         {loading ? (
           <View style={{ paddingVertical: 60, alignItems: "center" }}>
-            <ActivityIndicator color={colors.primary} />
+            <ActivityIndicator color={colors.accentText} />
           </View>
         ) : motos.length === 0 ? (
           <View style={{ paddingVertical: 60, alignItems: "center", gap: 8, paddingHorizontal: 32 }}>
@@ -932,7 +932,7 @@ function EventScheduleScreen({
             {motos.map(moto => {
               const live = moto.status === "in_progress";
               const done = moto.status === "completed";
-              const chip = chipFor(moto.status);
+              const chip = chipFor(moto.status, colors);
               const hasLineup = moto.lineup.length > 0;
               return (
                 <Pressable
@@ -942,7 +942,7 @@ function EventScheduleScreen({
                     marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
                     backgroundColor: colors.card,
                     borderWidth: live ? 2 : 2,
-                    borderColor: live ? "#B30000" : colors.border,
+                    borderColor: live ? colors.live : colors.border,
                     padding: 12,
                     flexDirection: "row", alignItems: "center", gap: 10,
                     opacity: pressed ? 0.78 : 1,
@@ -951,13 +951,13 @@ function EventScheduleScreen({
                   {/* Badge */}
                   <View style={{
                     width: 44, height: 44, borderRadius: 10,
-                    backgroundColor: live ? "#B3000020" : done ? "#1A840918" : colors.muted,
+                    backgroundColor: live ? colors.live + "20" : done ? colors.success + "18" : colors.muted,
                     alignItems: "center", justifyContent: "center",
                   }}>
-                    <Text style={{ fontSize: 9, fontWeight: "700", color: live ? "#B30000" : done ? "#1A8409" : colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                    <Text style={{ fontSize: 9, fontWeight: "700", color: live ? colors.live : done ? colors.success : colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                       RACE
                     </Text>
-                    <Text style={{ fontSize: 16, fontWeight: "800", color: live ? "#B30000" : done ? "#1A8409" : colors.foreground, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
+                    <Text style={{ fontSize: 16, fontWeight: "800", color: live ? colors.live : done ? colors.success : colors.foreground, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>
                       #{moto.motoNumber}
                     </Text>
                   </View>
@@ -1034,14 +1034,14 @@ function EventCard({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
         backgroundColor: colors.card,
         borderWidth: isLive ? 2 : 2,
-        borderColor: isLive ? "#B30000" : colors.border,
+        borderColor: isLive ? colors.live : colors.border,
         overflow: "hidden", opacity: pressed ? 0.78 : 1,
       })}
     >
       {isLive && (
-        <View style={{ backgroundColor: "#B3000012", paddingHorizontal: 14, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 6 }}>
-          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: "#B30000" }} />
-          <Text style={{ fontSize: 11, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>LIVE NOW</Text>
+        <View style={{ backgroundColor: colors.live + "12", paddingHorizontal: 14, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 6 }}>
+          <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live }} />
+          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", letterSpacing: 0.5 }}>LIVE NOW</Text>
         </View>
       )}
       <View style={{ padding: 14 }}>
@@ -1096,7 +1096,7 @@ function SeriesCard({
             alignItems: "center", justifyContent: "center",
             flexShrink: 0,
           }}>
-            <Feather name="award" size={18} color={colors.primary} />
+            <Feather name="award" size={18} color={colors.accentText} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
@@ -1216,8 +1216,8 @@ function SeriesStandingsScreen({
       {/* Class count strip */}
       {!loading && byClass.length > 0 && (
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.border }}>
-          <Feather name="layers" size={12} color={colors.primary} />
-          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+          <Feather name="layers" size={12} color={colors.accentText} />
+          <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
             {byClass.length} class{byClass.length !== 1 ? "es" : ""}
           </Text>
           <Pressable
@@ -1227,7 +1227,7 @@ function SeriesStandingsScreen({
             }}
             style={({ pressed }) => ({ marginLeft: "auto", opacity: pressed ? 0.6 : 1 })}
           >
-            <Text style={{ fontSize: 12, color: colors.primary, fontFamily: "Roboto_500Medium" }}>
+            <Text style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>
               {byClass.every(([cls]) => expandedClasses.has(cls)) ? "Collapse all" : "Expand all"}
             </Text>
           </Pressable>
@@ -1235,11 +1235,11 @@ function SeriesStandingsScreen({
       )}
 
       <ScrollView
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentText} />}
       >
         {loading ? (
           <View style={{ paddingVertical: 80, alignItems: "center" }}>
-            <ActivityIndicator color={colors.primary} />
+            <ActivityIndicator color={colors.accentText} />
           </View>
         ) : byClass.length === 0 ? (
           <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 10 }}>
@@ -1266,7 +1266,7 @@ function SeriesStandingsScreen({
                     })}
                   >
                     <View style={{ width: 28, height: 28, borderRadius: 8, backgroundColor: colors.primary + "18", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                      <Feather name="layers" size={13} color={colors.primary} />
+                      <Feather name="layers" size={13} color={colors.accentText} />
                     </View>
                     <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
                     <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>
@@ -1315,7 +1315,7 @@ function SeriesStandingsScreen({
 
                       {/* Points + chevron */}
                       <View style={{ alignItems: "flex-end", gap: 2 }}>
-                        <Text style={{ fontSize: 16, fontWeight: "800", color: colors.primary, fontFamily: "Roboto_700Bold" }}>
+                        <Text style={{ fontSize: 16, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                           {rider.totalScore}
                         </Text>
                         <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -1406,7 +1406,7 @@ function SeriesStandingsScreen({
                           {finishLabel}
                         </Text>
                       </View>
-                      <Text style={{ width: 52, fontSize: 15, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
+                      <Text style={{ width: 52, fontSize: 15, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
                         {ev.eventScore}
                       </Text>
                     </View>
@@ -1554,7 +1554,7 @@ export default function ResultsScreen() {
         borderBottomWidth: 2, borderBottomColor: colors.border,
       }}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5, marginBottom: 12 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 12 }}>
           Race Results
         </Text>
 
@@ -1584,12 +1584,12 @@ export default function ResultsScreen() {
                   <Feather
                     name={t === "races" ? "flag" : "award"}
                     size={13}
-                    color={active ? colors.primary : colors.mutedForeground}
+                    color={active ? colors.accentText : colors.mutedForeground}
                   />
                   <Text style={{
                     fontSize: 13, fontWeight: "700",
                     fontFamily: "Roboto_700Bold",
-                    color: active ? colors.primary : colors.mutedForeground,
+                    color: active ? colors.accentText : colors.mutedForeground,
                   }}>
                     {t === "races" ? "Race Events" : "Series"}
                   </Text>
@@ -1602,18 +1602,18 @@ export default function ResultsScreen() {
         {/* Search bar */}
         <View style={{
           flexDirection: "row", alignItems: "center", gap: 8,
-          backgroundColor: colors.background, borderRadius: 0,
+          backgroundColor: colors.field, borderRadius: 0,
           paddingHorizontal: 12, paddingVertical: 10,
           borderWidth: 2, borderColor: colors.input,
         }}>
-          <Feather name="search" size={16} color={colors.mutedForeground} />
+          <Feather name="search" size={16} color={colors.fieldHint} />
           {tab === "races" ? (
             <TextInput
               value={racesQuery}
               onChangeText={handleRacesQueryChange}
               placeholder="Search by state, city, race or track name…"
-              placeholderTextColor={colors.mutedForeground}
-              style={{ flex: 1, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", padding: 0 }}
+              placeholderTextColor={colors.fieldHint}
+              style={{ flex: 1, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular", padding: 0 }}
               returnKeyType="search"
               clearButtonMode="while-editing"
               autoCorrect={false}
@@ -1624,8 +1624,8 @@ export default function ResultsScreen() {
               value={seriesQuery}
               onChangeText={handleSeriesQueryChange}
               placeholder="Search by series name, club, state…"
-              placeholderTextColor={colors.mutedForeground}
-              style={{ flex: 1, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", padding: 0 }}
+              placeholderTextColor={colors.fieldHint}
+              style={{ flex: 1, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular", padding: 0 }}
               returnKeyType="search"
               clearButtonMode="while-editing"
               autoCorrect={false}
@@ -1649,11 +1649,11 @@ export default function ResultsScreen() {
       {/* ── RACES TAB ─────────────────────────────────────────────────────────── */}
       {tab === "races" && (
         <ScrollView
-          refreshControl={<RefreshControl refreshing={eventsRefreshing} onRefresh={async () => { setEventsRefreshing(true); await loadEvents(racesDebouncedQ); }} tintColor={colors.primary} />}
+          refreshControl={<RefreshControl refreshing={eventsRefreshing} onRefresh={async () => { setEventsRefreshing(true); await loadEvents(racesDebouncedQ); }} tintColor={colors.accentText} />}
         >
           {eventsLoading ? (
             <View style={{ paddingVertical: 80, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.accentText} />
             </View>
           ) : events.length === 0 ? (
             <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 8 }}>
@@ -1672,12 +1672,12 @@ export default function ResultsScreen() {
               {liveEvents.length > 0 && (
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 10 }}>
-                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: "#B30000" }} />
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                    <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.live }} />
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                       Live Now
                     </Text>
-                    <View style={{ marginLeft: 4, backgroundColor: "#B3000020", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 }}>
-                      <Text style={{ fontSize: 10, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold" }}>{liveEvents.length}</Text>
+                    <View style={{ marginLeft: 4, backgroundColor: colors.live + "20", paddingHorizontal: 6, paddingVertical: 1, borderRadius: 999 }}>
+                      <Text style={{ fontSize: 10, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold" }}>{liveEvents.length}</Text>
                     </View>
                   </View>
                   {liveEvents.map(e => (
@@ -1689,8 +1689,8 @@ export default function ResultsScreen() {
               {pastEvents.length > 0 && (
                 <>
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: liveEvents.length > 0 ? 8 : 20, paddingBottom: 10 }}>
-                    <Feather name="flag" size={12} color={colors.primary} />
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                    <Feather name="flag" size={12} color={colors.accentText} />
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                       Past Races
                     </Text>
                     <Text style={{ marginLeft: "auto", fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
@@ -1712,11 +1712,11 @@ export default function ResultsScreen() {
       {/* ── SERIES TAB ────────────────────────────────────────────────────────── */}
       {tab === "series" && (
         <ScrollView
-          refreshControl={<RefreshControl refreshing={seriesRefreshing} onRefresh={async () => { setSeriesRefreshing(true); await loadSeries(seriesDebouncedQ); }} tintColor={colors.primary} />}
+          refreshControl={<RefreshControl refreshing={seriesRefreshing} onRefresh={async () => { setSeriesRefreshing(true); await loadSeries(seriesDebouncedQ); }} tintColor={colors.accentText} />}
         >
           {seriesLoading ? (
             <View style={{ paddingVertical: 80, alignItems: "center" }}>
-              <ActivityIndicator color={colors.primary} />
+              <ActivityIndicator color={colors.accentText} />
             </View>
           ) : filteredSeries.length === 0 ? (
             <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 8 }}>
@@ -1733,8 +1733,8 @@ export default function ResultsScreen() {
           ) : (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 16, paddingTop: 20, paddingBottom: 10 }}>
-                <Feather name="award" size={12} color={colors.primary} />
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
+                <Feather name="award" size={12} color={colors.accentText} />
+                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>
                   Championship Series
                 </Text>
                 <Text style={{ marginLeft: "auto", fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>

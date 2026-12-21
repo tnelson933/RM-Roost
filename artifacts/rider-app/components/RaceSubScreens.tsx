@@ -142,7 +142,7 @@ export function SubHeader({
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.3 }}>
+          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3 }}>
             {title}
           </Text>
           {subtitle ? (
@@ -204,7 +204,7 @@ export function EventDetailScreen({
             width: 48, height: 48, borderRadius: 24,
             backgroundColor: primary + "18", alignItems: "center", justifyContent: "center",
           }}>
-            <Feather name="flag" size={22} color={primary} />
+            <Feather name="flag" size={22} color={colors.accentText} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -217,7 +217,7 @@ export function EventDetailScreen({
           </View>
           {event.bestPosition != null && (
             <View style={{ alignItems: "center" }}>
-              <Text style={{ fontSize: 28, fontWeight: "800", color: primary, fontFamily: "Barlow_800ExtraBold" }}>
+              <Text style={{ fontSize: 28, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold" }}>
                 P{event.bestPosition}
               </Text>
               <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -287,10 +287,10 @@ export function EventDetailScreen({
                   backgroundColor: primary + "18",
                   alignItems: "center", justifyContent: "center",
                 }}>
-                  <Text style={{ fontSize: 8, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                  <Text style={{ fontSize: 8, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                     {moto.motoType === "practice" ? "PRAC" : "RACE"}
                   </Text>
-                  <Text style={{ fontSize: 15, fontWeight: "800", color: primary, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
+                  <Text style={{ fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
                     #{moto.motoNumber}
                   </Text>
                 </View>
@@ -371,17 +371,17 @@ export function EventDetailScreen({
                         <Text style={{ width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>
                           {i + 1}
                         </Text>
-                        <Text style={{ flex: 1, fontSize: 15, fontWeight: isFastest ? "800" : "400", color: isFastest ? primary : colors.foreground, fontFamily: isFastest ? "Roboto_700Bold" : "Roboto_400Regular" }}>
+                        <Text style={{ flex: 1, fontSize: 15, fontWeight: isFastest ? "800" : "400", color: isFastest ? colors.accentText : colors.foreground, fontFamily: isFastest ? "Roboto_700Bold" : "Roboto_400Regular" }}>
                           {t}
                         </Text>
                         <View style={{ width: 68, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 3 }}>
                           {gapEl?.kind === "best" ? (
                             <>
-                              <Feather name="zap" size={11} color={primary} />
-                              <Text style={{ fontSize: 10, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>BEST</Text>
+                              <Feather name="zap" size={11} color={colors.accentText} />
+                              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text>
                             </>
                           ) : gapEl?.kind === "leader" ? (
-                            <Text style={{ fontSize: 10, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>LEADER</Text>
+                            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>LEADER</Text>
                           ) : gapEl?.kind === "text" ? (
                             <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{gapEl.text}</Text>
                           ) : null}
@@ -462,7 +462,7 @@ export function EventsListScreen({
                     {[fmtDateShared(ev.eventDate), ev.eventLocation ?? ev.eventState].filter(Boolean).join("  ·  ")}
                   </Text>
                   <View style={{ alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: primary + "18" }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>{ev.raceClass}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{ev.raceClass}</Text>
                   </View>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 4 }}>
@@ -480,7 +480,7 @@ export function EventsListScreen({
               {ev.motos.map(m => (
                 <View key={m.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: colors.border }}>
                   <View style={{ width: 28, height: 28, borderRadius: 6, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
                   </View>
                   <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
                   {m.totalTime ? (
@@ -587,14 +587,14 @@ export function SeriesStandingsScreen({
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={primary} />
+          <ActivityIndicator color={colors.accentText} />
         </View>
       ) : (
         <ScrollView contentContainerStyle={{ padding: 16, gap: 0, paddingBottom: insets.bottom + 32 }}>
           {/* Section header */}
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 10 }}>
-            <Feather name="award" size={13} color={primary} />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+            <Feather name="award" size={13} color={colors.accentText} />
+            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
               {riderClass} — Top 10
             </Text>
           </View>
@@ -631,14 +631,14 @@ export function SeriesStandingsScreen({
                       backgroundColor: isMe ? ACCENT : (row.position <= 3 ? primary + "18" : colors.muted),
                       alignItems: "center", justifyContent: "center", marginRight: 8,
                     }}>
-                      <Text style={{ fontSize: 12, fontWeight: "700", color: isMe ? "#fff" : (row.position <= 3 ? primary : colors.mutedForeground), fontFamily: "Roboto_700Bold" }}>
+                      <Text style={{ fontSize: 12, fontWeight: "700", color: isMe ? "#fff" : (row.position <= 3 ? colors.accentText : colors.mutedForeground), fontFamily: "Roboto_700Bold" }}>
                         {row.position}
                       </Text>
                     </View>
-                    <Text style={{ flex: 1, fontSize: 14, fontWeight: isMe ? "700" : "400", color: isMe ? ACCENT : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>
+                    <Text style={{ flex: 1, fontSize: 14, fontWeight: isMe ? "700" : "400", color: isMe ? colors.accentText : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>
                       {row.riderName}
                     </Text>
-                    <Text style={{ width: 52, fontSize: 14, fontWeight: isMe ? "700" : "500", color: isMe ? ACCENT : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_500Medium", textAlign: "right" }}>
+                    <Text style={{ width: 52, fontSize: 14, fontWeight: isMe ? "700" : "500", color: isMe ? colors.accentText : colors.foreground, fontFamily: isMe ? "Roboto_700Bold" : "Roboto_500Medium", textAlign: "right" }}>
                       {row.totalScore}
                     </Text>
                   </View>
@@ -660,15 +660,15 @@ export function SeriesStandingsScreen({
                   <View style={{ width: 26, height: 26, borderRadius: 13, backgroundColor: ACCENT, alignItems: "center", justifyContent: "center", marginRight: 8 }}>
                     <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{myRowBelow.position}</Text>
                   </View>
-                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                     {myRowBelow.riderName}
                   </Text>
-                  <Text style={{ width: 52, fontSize: 14, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
+                  <Text style={{ width: 52, fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textAlign: "right" }}>
                     {myRowBelow.totalScore}
                   </Text>
                 </View>
                 <View style={{ paddingHorizontal: 14, paddingBottom: 10 }}>
-                  <Text style={{ fontSize: 11, color: ACCENT, fontFamily: "Roboto_500Medium" }}>
+                  <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>
                     Your position · {ordinal(riderPosition)} place
                   </Text>
                 </View>
@@ -737,13 +737,13 @@ export function PointsScreen({
           flexDirection: "row", alignItems: "center", gap: 16,
         }}>
           <View style={{ width: 56, height: 56, borderRadius: 28, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center" }}>
-            <Feather name="star" size={24} color={primary} />
+            <Feather name="star" size={24} color={colors.accentText} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
               Career Total
             </Text>
-            <Text style={{ fontSize: 40, fontWeight: "800", color: primary, fontFamily: "Barlow_800ExtraBold", letterSpacing: -1, lineHeight: 46 }}>
+            <Text style={{ fontSize: 40, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold", letterSpacing: -1, lineHeight: 46 }}>
               {totalPoints}
             </Text>
             <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
@@ -755,14 +755,14 @@ export function PointsScreen({
         {/* Series section */}
         {seriesLoading ? (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 8 }}>
-            <ActivityIndicator size="small" color={primary} />
+            <ActivityIndicator size="small" color={colors.accentText} />
             <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Loading series…</Text>
           </View>
         ) : seriesList.length > 0 ? (
           <>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
-              <Feather name="trending-up" size={13} color={ACCENT} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+              <Feather name="trending-up" size={13} color={colors.accentText} />
+              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
                 Series Standings
               </Text>
             </View>
@@ -790,7 +790,7 @@ export function PointsScreen({
                     width: 52, height: 52, borderRadius: 26,
                     backgroundColor: ACCENT, alignItems: "center", justifyContent: "center",
                   }}>
-                    <Text style={{ fontSize: 22, fontWeight: "800", color: "#fff", fontFamily: "Barlow_800ExtraBold", lineHeight: 24 }}>
+                    <Text style={{ fontSize: 22, fontWeight: "800", color: "#fff", fontFamily: "Barlow_600SemiBold", lineHeight: 24 }}>
                       {s.position}
                     </Text>
                     <Text style={{ fontSize: 10, fontWeight: "700", color: "rgba(255,255,255,0.8)", fontFamily: "Roboto_700Bold", lineHeight: 12, textTransform: "uppercase", letterSpacing: 0.3 }}>
@@ -803,14 +803,14 @@ export function PointsScreen({
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, backgroundColor: ACCENT + "18" }}>
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold" }}>{s.raceClass}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{s.raceClass}</Text>
                       </View>
                       <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                         {s.totalPoints} pts
                       </Text>
                     </View>
                   </View>
-                  <Feather name="chevron-right" size={16} color={ACCENT} />
+                  <Feather name="chevron-right" size={16} color={colors.accentText} />
                 </View>
               </Pressable>
             ))}
@@ -819,8 +819,8 @@ export function PointsScreen({
 
         {eventsWithPoints.length > 0 && (
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 2 }}>
-            <Feather name="flag" size={13} color={primary} />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+            <Feather name="flag" size={13} color={colors.accentText} />
+            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
               Event Breakdown
             </Text>
           </View>
@@ -854,7 +854,7 @@ export function PointsScreen({
                   </Text>
                 </View>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: primary + "18" }}>
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                     {ev.totalPoints} pts
                   </Text>
                 </View>
@@ -871,7 +871,7 @@ export function PointsScreen({
                     borderBottomColor: colors.border,
                   }}>
                     <View style={{ width: 28, height: 28, borderRadius: 6, backgroundColor: primary + "18", alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
                     </View>
                     <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
                     {m.position != null && (
@@ -879,7 +879,7 @@ export function PointsScreen({
                         P{m.position}
                       </Text>
                     )}
-                    <Text style={{ fontSize: 14, fontWeight: "700", color: primary, fontFamily: "Roboto_700Bold" }}>
+                    <Text style={{ fontSize: 14, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                       +{m.points} pts
                     </Text>
                   </View>

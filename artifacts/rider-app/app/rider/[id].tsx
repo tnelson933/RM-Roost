@@ -98,7 +98,7 @@ function SimpleField({
           value={editValue ?? ""}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={colors.mutedForeground}
+          placeholderTextColor={colors.fieldHint}
           keyboardType={keyboardType}
           autoCorrect={false}
           autoCapitalize={keyboardType === "default" ? "words" : "none"}
@@ -205,7 +205,7 @@ function StatePickerField({
             <TextInput
               style={{ margin: 12, padding: 10, borderRadius: 8, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
               placeholder="Search state…"
-              placeholderTextColor={colors.mutedForeground}
+              placeholderTextColor={colors.fieldHint}
               value={query}
               onChangeText={setQuery}
               autoCorrect={false}
@@ -226,7 +226,7 @@ function StatePickerField({
                   <Text style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, width: 32, color: colors.foreground }}>{item.code}</Text>
                   <Text style={{ fontSize: 14, color: colors.foreground, flex: 1 }}>{item.name}</Text>
                   {(editValue ?? "").toUpperCase() === item.code && (
-                    <Feather name="check" size={16} color={colors.primary} />
+                    <Feather name="check" size={16} color={colors.accentText} />
                   )}
                 </Pressable>
               )}
@@ -278,7 +278,7 @@ function Field({
             value={String(form[valueKey] ?? "")}
             onChangeText={(v) => setField(valueKey, v)}
             placeholder={placeholder}
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             multiline
             numberOfLines={3}
           />
@@ -288,7 +288,7 @@ function Field({
             value={String(form[valueKey] ?? "")}
             onChangeText={(v) => setField(valueKey, v)}
             placeholder={placeholder}
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             keyboardType={keyboardType}
             autoCorrect={false}
             autoCapitalize={keyboardType === "default" ? "words" : "none"}
@@ -578,7 +578,7 @@ export default function RiderDetailScreen() {
       fontSize: 22,
       fontWeight: "800",
       color: colors.foreground,
-      fontFamily: "Barlow_800ExtraBold",
+      fontFamily: "Barlow_600SemiBold",
     },
     heroBib: {
       fontSize: 14,
@@ -648,25 +648,25 @@ export default function RiderDetailScreen() {
     },
     fieldInput: {
       fontSize: 15,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.primary,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
     },
     fieldInputMulti: {
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.primary,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       minHeight: 80,
       textAlignVertical: "top",
     },
@@ -704,14 +704,14 @@ export default function RiderDetailScreen() {
     },
     brandOtherInput: {
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.input,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       marginHorizontal: 16,
       marginBottom: 14,
     },
@@ -748,14 +748,14 @@ export default function RiderDetailScreen() {
     rfidInput: {
       flex: 1,
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.primary,
       borderRadius: 0,
       paddingHorizontal: 12,
       paddingVertical: 8,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       fontVariant: ["tabular-nums"],
     },
     rfidSaveBtn: {
@@ -776,7 +776,7 @@ export default function RiderDetailScreen() {
       padding: 6,
     },
     errorBanner: {
-      backgroundColor: "#FEDEDE",
+      backgroundColor: colors.errorFill,
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -786,7 +786,7 @@ export default function RiderDetailScreen() {
     errorText: {
       flex: 1,
       fontSize: 13,
-      color: "#B30000",
+      color: colors.errorText,
       fontFamily: "Roboto_400Regular",
     },
     savedBanner: {
@@ -799,7 +799,7 @@ export default function RiderDetailScreen() {
     },
     savedText: {
       fontSize: 13,
-      color: "#1A8409",
+      color: colors.success,
       fontFamily: "Roboto_700Bold",
     },
     emailNote: {
@@ -829,7 +829,7 @@ export default function RiderDetailScreen() {
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.accentText} />
         </View>
       </View>
     );
@@ -908,13 +908,13 @@ export default function RiderDetailScreen() {
           {/* Save feedback banners */}
           {saveError && (
             <View style={s.errorBanner}>
-              <Feather name="alert-circle" size={15} color="#B30000" />
+              <Feather name="alert-circle" size={15} color={colors.errorText} />
               <Text style={s.errorText}>{saveError}</Text>
             </View>
           )}
           {savedOk && (
             <View style={s.savedBanner}>
-              <Feather name="check-circle" size={15} color="#1A8409" />
+              <Feather name="check-circle" size={15} color={colors.success} />
               <Text style={s.savedText}>Profile saved successfully</Text>
             </View>
           )}
@@ -922,7 +922,7 @@ export default function RiderDetailScreen() {
           {/* Hero card */}
           <View style={s.heroCard}>
             <View style={s.heroAvatar}>
-              <Feather name="user" size={28} color={colors.primary} />
+              <Feather name="user" size={28} color={colors.accentText} />
             </View>
             <Text style={s.heroName}>
               {editing && form
@@ -1007,7 +1007,7 @@ export default function RiderDetailScreen() {
                   value={form.streetAddress ?? ""}
                   onChangeText={(v) => setField("streetAddress", v)}
                   placeholder="123 Main St"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCorrect={false}
                 />
               ) : rider.streetAddress ? (
@@ -1156,7 +1156,7 @@ export default function RiderDetailScreen() {
                   }
                   onChangeText={(v) => setField("bikeManufacturer", v)}
                   placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCorrect={false}
                 />
               </>
@@ -1200,7 +1200,7 @@ export default function RiderDetailScreen() {
                   value={form.myLapsTransponderNumber ?? ""}
                   onChangeText={(v) => setField("myLapsTransponderNumber", v)}
                   placeholder="e.g. 4012345"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                   autoCorrect={false}
                 />
@@ -1224,7 +1224,7 @@ export default function RiderDetailScreen() {
                       value={rfidValue}
                       onChangeText={setRfidValue}
                       placeholder="e.g. AB12CD34"
-                      placeholderTextColor={colors.mutedForeground}
+                      placeholderTextColor={colors.fieldHint}
                       autoCorrect={false}
                       autoCapitalize="characters"
                       autoFocus
@@ -1272,7 +1272,7 @@ export default function RiderDetailScreen() {
                   value={form.sponsors ?? ""}
                   onChangeText={(v) => setField("sponsors", v)}
                   placeholder="e.g. Local Moto Shop, Fox Racing"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   multiline
                   numberOfLines={3}
                 />

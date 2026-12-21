@@ -57,9 +57,9 @@ function StatusBadge({ item }: { item: MaintenanceItem }) {
   const days = getDaysSince(item.lastServicedAt);
 
   const map = {
-    overdue:  { color: "#B30000", bg: "#FEDEDE", label: "Overdue" },
+    overdue:  { color: colors.errorText, bg: colors.errorFill, label: "Overdue" },
     due_soon: { color: "#D97706", bg: "#FEF3C7", label: "Due Soon" },
-    ok:       { color: "#1A8409", bg: "#DCFCE7", label: "OK" },
+    ok:       { color: colors.success, bg: "#DCFCE7", label: "OK" },
     unknown:  { color: colors.mutedForeground, bg: colors.muted, label: "Not logged" },
   };
 
@@ -234,7 +234,7 @@ export default function MaintenanceScreen() {
     content: { padding: 16, gap: 12, paddingBottom: insets.bottom + 32 },
     summaryRow: { flexDirection: "row", gap: 10 },
     summaryBox: { flex: 1, borderRadius: 12, padding: 14, alignItems: "center", gap: 4, borderWidth: 2 },
-    summaryNum: { fontSize: 24, fontWeight: "800", fontFamily: "Barlow_800ExtraBold" },
+    summaryNum: { fontSize: 24, fontWeight: "800", fontFamily: "Barlow_600SemiBold" },
     summaryLabel: { fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6 },
     emptyBox: {
       backgroundColor: colors.card, borderRadius: 14, padding: 32,
@@ -282,8 +282,8 @@ export default function MaintenanceScreen() {
     sheetItemName: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
     notesLabel: { fontSize: 12, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     notesInput: {
-      backgroundColor: colors.background, borderWidth: 2, borderColor: colors.input,
-      borderRadius: 0, padding: 12, fontSize: 13, color: colors.foreground,
+      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.input,
+      borderRadius: 0, padding: 12, fontSize: 13, color: colors.fieldInk,
       fontFamily: "Roboto_400Regular", minHeight: 80, textAlignVertical: "top",
     },
     sheetBtns: { flexDirection: "row", gap: 10 },
@@ -339,7 +339,7 @@ export default function MaintenanceScreen() {
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.accentText} />
         </View>
       ) : (
         <ScrollView
@@ -360,16 +360,16 @@ export default function MaintenanceScreen() {
           {/* Summary */}
           {items.length > 0 && (
             <View style={s.summaryRow}>
-              <View style={[s.summaryBox, { backgroundColor: overdueCount > 0 ? "#FEDEDE" : colors.card, borderColor: overdueCount > 0 ? "#FCA5A5" : colors.border }]}>
-                <Text style={[s.summaryNum, { color: overdueCount > 0 ? "#B30000" : colors.mutedForeground }]}>{overdueCount}</Text>
-                <Text style={[s.summaryLabel, { color: overdueCount > 0 ? "#B30000" : colors.mutedForeground }]}>Overdue</Text>
+              <View style={[s.summaryBox, { backgroundColor: overdueCount > 0 ? colors.errorFill : colors.card, borderColor: overdueCount > 0 ? "#FCA5A5" : colors.border }]}>
+                <Text style={[s.summaryNum, { color: overdueCount > 0 ? colors.errorText : colors.mutedForeground }]}>{overdueCount}</Text>
+                <Text style={[s.summaryLabel, { color: overdueCount > 0 ? colors.errorText : colors.mutedForeground }]}>Overdue</Text>
               </View>
               <View style={[s.summaryBox, { backgroundColor: dueSoonCount > 0 ? "#FEF3C7" : colors.card, borderColor: dueSoonCount > 0 ? "#FDE68A" : colors.border }]}>
                 <Text style={[s.summaryNum, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>{dueSoonCount}</Text>
                 <Text style={[s.summaryLabel, { color: dueSoonCount > 0 ? "#D97706" : colors.mutedForeground }]}>Due Soon</Text>
               </View>
               <View style={[s.summaryBox, { backgroundColor: colors.card, borderColor: colors.border }]}>
-                <Text style={[s.summaryNum, { color: colors.primary }]}>{items.length}</Text>
+                <Text style={[s.summaryNum, { color: colors.accentText }]}>{items.length}</Text>
                 <Text style={[s.summaryLabel, { color: colors.mutedForeground }]}>Total Items</Text>
               </View>
             </View>
@@ -392,9 +392,9 @@ export default function MaintenanceScreen() {
           {items.map(item => {
             const status = getStatus(item);
             const leftBorderColor =
-              status === "overdue" ? "#B30000" :
+              status === "overdue" ? colors.errorText :
               status === "due_soon" ? "#D97706" :
-              status === "ok" ? "#1A8409" : colors.border;
+              status === "ok" ? colors.success : colors.border;
 
             return (
               <View key={item.itemKey} style={[s.itemCard, { borderLeftWidth: 3, borderLeftColor: leftBorderColor }]}>
@@ -444,7 +444,7 @@ export default function MaintenanceScreen() {
                       style={s.deleteBtn}
                       onPress={() => handleDelete(item)}
                     >
-                      <Feather name="trash-2" size={15} color="#B30000" />
+                      <Feather name="trash-2" size={15} color={colors.errorText} />
                     </Pressable>
                   </View>
                 </View>
@@ -485,7 +485,7 @@ export default function MaintenanceScreen() {
               <TextInput
                 style={s.notesInput}
                 placeholder="Oil type, brand, observations…"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor={colors.fieldHint}
                 value={logSheetNotes}
                 onChangeText={setLogSheetNotes}
                 multiline

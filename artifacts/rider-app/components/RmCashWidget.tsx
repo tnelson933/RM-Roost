@@ -30,12 +30,12 @@ export function RmCashWidget() {
         { backgroundColor: colors.muted, borderColor: colors.border },
       ]}
     >
-      <Feather name="zap" size={10} color="#015F2D" />
+      <Feather name="zap" size={10} color={colors.rmCash} />
       <View>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>
           RM CASH
         </Text>
-        <Text style={styles.amount}>${balance.toFixed(2)}</Text>
+        <Text style={[styles.amount, { color: colors.rmCash }]}>${balance.toFixed(2)}</Text>
       </View>
     </View>
   );
@@ -64,6 +64,5 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     fontFamily: "Roboto_700Bold",
     lineHeight: 15,
-    color: "#015F2D",
   },
 });

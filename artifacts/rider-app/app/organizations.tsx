@@ -229,7 +229,7 @@ export default function OrganizationsScreen() {
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primary} />
+          <ActivityIndicator color={colors.accentText} />
         </View>
       ) : (
         <ScrollView
@@ -266,7 +266,7 @@ export default function OrganizationsScreen() {
                   <View style={s.orgRow}>
                     {/* Club icon */}
                     <View style={s.iconBox}>
-                      <Feather name="flag" size={18} color={ACCENT} />
+                      <Feather name="flag" size={18} color={colors.accentText} />
                     </View>
 
                     {/* Club info */}
@@ -281,7 +281,7 @@ export default function OrganizationsScreen() {
                     <View style={{ alignItems: "flex-end", gap: 2 }}>
                       <Text style={s.notifLabel}>Notifications</Text>
                       {toggling.has(org.clubId) ? (
-                        <ActivityIndicator size="small" color={colors.primary} style={{ marginRight: 4 }} />
+                        <ActivityIndicator size="small" color={colors.accentText} style={{ marginRight: 4 }} />
                       ) : (
                         <Switch
                           value={org.notificationsEnabled}

@@ -74,7 +74,7 @@ export function RockyHomeWidget() {
       {/* ── Header ── */}
       <View style={styles.header}>
         <View style={styles.iconWrap}>
-          <Feather name="zap" size={14} color={ACCENT} />
+          <Feather name="zap" size={14} color={colors.accentText} />
         </View>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>
           Rocky{" "}
@@ -103,7 +103,7 @@ export function RockyHomeWidget() {
           )}
           {isTyping ? (
             <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.border }]}>
-              <ActivityIndicator size="small" color={ACCENT} />
+              <ActivityIndicator size="small" color={colors.accentText} />
             </View>
           ) : lastAssistant ? (
             <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.border }]}>
@@ -163,7 +163,7 @@ export function RockyHomeWidget() {
                 },
               ]}
             >
-              <Text style={[styles.followUpChipText, { color: ACCENT }]}>
+              <Text style={[styles.followUpChipText, { color: colors.accentText }]}>
                 {chip.label}
               </Text>
             </Pressable>
@@ -173,11 +173,11 @@ export function RockyHomeWidget() {
 
       {/* ── Error banner ── */}
       {error && (
-        <View style={styles.errorBanner}>
-          <Feather name="alert-circle" size={12} color="#B30000" />
-          <Text style={styles.errorText} numberOfLines={2}>{error}</Text>
+        <View style={[styles.errorBanner, { backgroundColor: colors.errorFill }]}>
+          <Feather name="alert-circle" size={12} color={colors.errorText} />
+          <Text style={[styles.errorText, { color: colors.errorText }]} numberOfLines={2}>{error}</Text>
           <Pressable onPress={() => setError(null)} hitSlop={8}>
-            <Feather name="x" size={12} color="#B30000" />
+            <Feather name="x" size={12} color={colors.errorText} />
           </Pressable>
         </View>
       )}
@@ -368,12 +368,10 @@ const styles = StyleSheet.create({
     marginBottom: 6,
     padding: 8,
     borderRadius: 8,
-    backgroundColor: "#FEDEDE",
   },
   errorText: {
     flex: 1,
     fontSize: 11,
-    color: "#B30000",
     fontFamily: "Roboto_400Regular",
   },
   disclaimer: {

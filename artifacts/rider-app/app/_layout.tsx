@@ -50,10 +50,9 @@ function RootLayoutNav() {
 }
 
 export default function RootLayout() {
-  // RM design system type: Barlow 700/800 for display, Roboto for everything else.
+  // RM design system type: Barlow 600 for display, Roboto for everything else.
   const [fontsLoaded, fontError] = useFonts({
-    Barlow_700Bold: require("../assets/fonts/Barlow_700Bold.ttf"),
-    Barlow_800ExtraBold: require("../assets/fonts/Barlow_800ExtraBold.ttf"),
+    Barlow_600SemiBold: require("../assets/fonts/Barlow_600SemiBold.ttf"),
     Roboto_400Regular: require("../assets/fonts/Roboto_400Regular.ttf"),
     Roboto_500Medium: require("../assets/fonts/Roboto_500Medium.ttf"),
     Roboto_700Bold: require("../assets/fonts/Roboto_700Bold.ttf"),

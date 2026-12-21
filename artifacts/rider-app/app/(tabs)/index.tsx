@@ -69,7 +69,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         marginHorizontal: 16, marginBottom: 10, borderRadius: 12,
         backgroundColor: colors.card,
         borderWidth: isLive ? 2 : 2,
-        borderColor: isLive ? "#B30000" : colors.border,
+        borderColor: isLive ? colors.live : colors.border,
         padding: 14,
         opacity: pressed ? 0.82 : 1,
       })}
@@ -81,17 +81,17 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {event.isRegistered && (
             <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: ACCENT + "20" }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
+              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
             </View>
           )}
           {isLive ? (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#B3000020" }}>
-              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: "#B30000" }} />
-              <Text style={{ fontSize: 10, fontWeight: "700", color: "#B30000", fontFamily: "Roboto_700Bold" }}>LIVE</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.live + "20" }}>
+              <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.live }} />
+              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold" }}>LIVE</Text>
             </View>
           ) : (
-            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: "#1A840920" }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: "#1A8409", fontFamily: "Roboto_700Bold" }}>OPEN</Text>
+            <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.success + "20" }}>
+              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.success, fontFamily: "Roboto_700Bold" }}>OPEN</Text>
             </View>
           )}
         </View>
@@ -107,7 +107,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
           {classes.map(cls => (
             <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, backgroundColor: ACCENT + "18" }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: ACCENT, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
             </View>
           ))}
         </View>
@@ -145,7 +145,7 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
         borderColor: ACCENT + "44",
       }}>
         {result.bestPosition != null ? (
-          <Text style={{ fontSize: 14, fontWeight: "800", color: result.bestPosition <= 3 ? ACCENT : colors.foreground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontSize: 14, fontWeight: "800", color: result.bestPosition <= 3 ? colors.accentText : colors.foreground, fontFamily: "Roboto_700Bold" }}>
             P{result.bestPosition}
           </Text>
         ) : (
@@ -156,7 +156,7 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
       {/* Event info */}
       <View style={{ flex: 1 }}>
         {result.riderName && (
-          <Text style={{ fontSize: 10, fontWeight: "600", color: ACCENT, fontFamily: "Roboto_700Bold", marginBottom: 1 }}>{result.riderName}</Text>
+          <Text style={{ fontSize: 10, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold", marginBottom: 1 }}>{result.riderName}</Text>
         )}
         <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{result.eventName}</Text>
         <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
@@ -167,7 +167,7 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
       {/* Points */}
       {result.totalPoints > 0 && (
         <View style={{ alignItems: "flex-end" }}>
-          <Text style={{ fontSize: 16, fontWeight: "800", color: colors.primary, fontFamily: "Roboto_700Bold" }}>{result.totalPoints}</Text>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{result.totalPoints}</Text>
           <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>pts</Text>
         </View>
       )}
@@ -180,8 +180,8 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
 function SectionHeader({ icon, title, colors }: { icon: string; title: string; colors: ReturnType<typeof useColors> }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginBottom: 10, marginTop: 4 }}>
-      <Feather name={icon as any} size={12} color={ACCENT} />
-      <Text style={{ fontSize: 11, fontWeight: "700", color: ACCENT, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
+      <Feather name={icon as any} size={12} color={colors.accentText} />
+      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
     </View>
   );
 }
@@ -369,7 +369,7 @@ export default function HomeScreen() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={ACCENT} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.accentText} />}
       >
         {/* ── Hero header ── */}
         <View style={{
@@ -385,7 +385,7 @@ export default function HomeScreen() {
 
           {/* Greeting */}
           <View style={{ marginTop: 14 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: -0.5 }}>
+            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
               {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome Back!"}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
@@ -406,7 +406,7 @@ export default function HomeScreen() {
             <SectionHeader icon="calendar" title="My Upcoming Events" colors={colors} />
             {loading && upcoming.length === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                <ActivityIndicator color={ACCENT} size="small" />
+                <ActivityIndicator color={colors.accentText} size="small" />
               </View>
             ) : upcoming.length > 0 ? (
               upcoming.map(e => <UpcomingEventCard key={e.eventId} event={e} colors={colors} onPress={() => router.push(`/event/${e.eventId}` as any)} />)
@@ -425,7 +425,7 @@ export default function HomeScreen() {
             <SectionHeader icon="award" title="Recent Results" colors={colors} />
             {loading && recentResults.length === 0 ? (
               <View style={{ alignItems: "center", paddingVertical: 20 }}>
-                <ActivityIndicator color={ACCENT} size="small" />
+                <ActivityIndicator color={colors.accentText} size="small" />
               </View>
             ) : recentResults.length > 0 ? (
               recentResults.map((r, i) => (
