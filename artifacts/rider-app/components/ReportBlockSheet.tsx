@@ -201,6 +201,6 @@ const s = StyleSheet.create({
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontFamily: fonts.medium, fontSize: 14 },
-  input: { borderRadius: 10, padding: 12, minHeight: 80, textAlignVertical: "top", fontFamily: fonts.regular, fontSize: 15 },
+  input: { borderRadius: 20, padding: 12, paddingHorizontal: 16, minHeight: 80, textAlignVertical: "top", fontFamily: fonts.regular, fontSize: 15 },
   error: { fontFamily: fonts.medium, fontSize: 14, marginTop: 8, borderRadius: 6, padding: 10, overflow: "hidden" },
 });

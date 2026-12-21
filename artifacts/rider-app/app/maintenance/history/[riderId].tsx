@@ -109,10 +109,10 @@ function EditModal({
     label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", marginBottom: 6 },
     input: {
       backgroundColor: colors.field, borderWidth: 2, borderColor: colors.outline,
-      borderRadius: 0, paddingHorizontal: 14, paddingVertical: 11,
+      borderRadius: 999, paddingHorizontal: 16, paddingVertical: 11,
       fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
     },
-    inputArea: { height: 80, textAlignVertical: "top" },
+    inputArea: { height: 80, borderRadius: 20, textAlignVertical: "top" },
     row: { flexDirection: "row", gap: 12, marginTop: 20 },
     cancelBtn: {
       flex: 1, paddingVertical: 13, borderRadius: 999,

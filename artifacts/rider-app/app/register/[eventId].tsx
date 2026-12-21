@@ -154,8 +154,8 @@ function Field({ colors, label, value, onChange, placeholder, keyboardType, auto
         editable={editable}
         style={{
           fontSize: 16, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
-          borderWidth: 1, borderColor: error ? colors.destructive : colors.outline, borderRadius: 10,
-          paddingHorizontal: 12, paddingVertical: 11, backgroundColor: colors.field, opacity: editable ? 1 : 0.6,
+          borderWidth: 1, borderColor: error ? colors.destructive : colors.outline, borderRadius: 999,
+          paddingHorizontal: 16, paddingVertical: 11, backgroundColor: colors.field, opacity: editable ? 1 : 0.6,
         }}
       />
       {error ? <Text style={{ marginTop: 4, alignSelf: "flex-start", fontSize: 12, color: colors.errorText, backgroundColor: colors.errorFill, borderRadius: 6, overflow: "hidden", paddingHorizontal: 6, paddingVertical: 2, fontFamily: "Roboto_400Regular" }}>{error}</Text>

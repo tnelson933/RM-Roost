@@ -80,7 +80,7 @@ export function QuickCheckinFix({ registrationId, reason, onFixed }: Props) {
   const input = (placeholder: string) => (
     <TextInput value={value} onChangeText={t => { setValue(t); setError(null); }} placeholder={placeholder}
       placeholderTextColor={colors.fieldHint} autoCapitalize="characters" autoCorrect={false}
-      style={{ flex: 1, backgroundColor: colors.field, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 8, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }} />
+      style={{ flex: 1, backgroundColor: colors.field, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }} />
   );
 
   let body: React.ReactNode = null;

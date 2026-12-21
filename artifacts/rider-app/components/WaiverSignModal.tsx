@@ -174,7 +174,7 @@ function SignBody({ text, pdfUrl, riderName, minor, onClose, onSave }: Props) {
           : check(asGuardian, toggleGuardian, `I'm signing as parent or guardian of ${riderName || "this rider"}`)}
         <Text style={[body, { fontFamily: "Roboto_700Bold", marginTop: 6, marginBottom: 6 }]}>{guardian ? "Parent or guardian's full legal name" : "Your full legal name"}</Text>
         <TextInput value={name} onChangeText={v => { setName(v); setError(null); }} autoCapitalize="words" autoCorrect={false} maxLength={120} returnKeyType="done" accessibilityLabel="Full legal name"
-          style={{ borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, fontSize: 16, color: colors.fieldInk, backgroundColor: colors.field, fontFamily: "Roboto_400Regular" }} />
+          style={{ borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: colors.fieldInk, backgroundColor: colors.field, fontFamily: "Roboto_400Regular" }} />
 
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 6 }}>
           <Text style={[body, { flex: 1, fontFamily: "Roboto_700Bold" }]}>Sign with your finger</Text>

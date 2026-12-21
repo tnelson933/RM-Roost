@@ -319,7 +319,7 @@ export default function MaintenanceScreen() {
     notesLabel: { fontSize: 12, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     notesInput: {
       backgroundColor: colors.field, borderWidth: 2, borderColor: colors.outline,
-      borderRadius: 0, padding: 12, fontSize: 13, color: colors.fieldInk,
+      borderRadius: 20, padding: 12, paddingHorizontal: 16, fontSize: 13, color: colors.fieldInk,
       fontFamily: "Roboto_400Regular", minHeight: 80, textAlignVertical: "top",
     },
     sheetBtns: { flexDirection: "row", gap: 10 },

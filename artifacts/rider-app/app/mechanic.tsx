@@ -303,12 +303,12 @@ export default function MechanicScreen() {
           hitSlop={12}
           style={({ pressed }) => ({
             width: 36, height: 36, borderRadius: 18,
-            backgroundColor: colors.muted,
+            backgroundColor: colors.primary,
             alignItems: "center", justifyContent: "center",
             opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Feather name="chevron-down" size={20} color={colors.foreground} />
+          <Feather name="chevron-down" size={20} color={colors.onMark} />
         </Pressable>
 
         <View style={{ flex: 1, flexDirection: "row", alignItems: "center", gap: 10 }}>
@@ -638,7 +638,7 @@ const styles = StyleSheet.create({
     borderTopWidth: 2,
   },
   input: {
-    flex: 1, borderRadius: 999, paddingHorizontal: 18, paddingVertical: 10,
+    flex: 1, borderRadius: 24, paddingHorizontal: 18, paddingVertical: 10,
     fontSize: 14, lineHeight: 20,
     borderWidth: 2,
     maxHeight: 120, fontFamily: "Roboto_400Regular",

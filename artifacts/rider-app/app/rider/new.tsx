@@ -201,8 +201,8 @@ export default function NewRiderScreen() {
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.outline,
-      borderRadius: 10,
-      paddingHorizontal: 12,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       paddingVertical: 9,
       backgroundColor: colors.field,
     },
@@ -236,8 +236,8 @@ export default function NewRiderScreen() {
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.outline,
-      borderRadius: 10,
-      paddingHorizontal: 12,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       paddingVertical: 9,
       backgroundColor: colors.field,
       marginHorizontal: 16,
@@ -496,7 +496,7 @@ export default function NewRiderScreen() {
             <View style={s.fieldRowLast}>
               <Text style={s.fieldLabel}>Sponsors</Text>
               <TextInput accessibilityLabel="Sponsors"
-                style={[s.fieldInput, { minHeight: 70, textAlignVertical: "top" }]}
+                style={[s.fieldInput, { minHeight: 70, textAlignVertical: "top", borderRadius: 20 }]}
                 value={form.sponsors}
                 onChangeText={(v) => setField("sponsors", v)}
                 placeholder="e.g. Local Moto Shop, Fox Racing"

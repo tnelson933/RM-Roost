@@ -138,7 +138,7 @@ export function ProfileManagers({
             value={inviteEmail} onChangeText={setInviteEmail} placeholder="Their email address"
             placeholderTextColor={colors.fieldHint} autoCapitalize="none" keyboardType="email-address"
             autoCorrect={false} onSubmitEditing={invite} returnKeyType="send" accessibilityLabel="Manager's email address"
-            style={{ flex: 1, borderRadius: 6, backgroundColor: colors.field, paddingHorizontal: 12, paddingVertical: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15 }}
+            style={{ flex: 1, borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16, paddingVertical: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15 }}
           />
           <Pressable onPress={invite} disabled={inviting || !inviteEmail.trim()} accessibilityRole="button"
             style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 20, alignItems: "center", justifyContent: "center", opacity: pressed || inviting || !inviteEmail.trim() ? 0.6 : 1 })}>

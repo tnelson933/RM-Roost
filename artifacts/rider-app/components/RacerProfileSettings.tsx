@@ -153,7 +153,7 @@ export function RacerProfileSettings({
           placeholderTextColor={colors.fieldHint}
           multiline
           maxLength={BIO_MAX}
-          style={{ minHeight: 64, backgroundColor: colors.field, borderRadius: 6, padding: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15, textAlignVertical: "top" }}
+          style={{ minHeight: 64, backgroundColor: colors.field, borderRadius: 20, padding: 12, paddingHorizontal: 16, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15, textAlignVertical: "top" }}
           accessibilityLabel="Bio"
         />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>

@@ -226,8 +226,8 @@ export default function LoginScreen() {
     tabTextActive: { color: colors.foreground },
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
-      backgroundColor: colors.field, borderRadius: 0,
-      paddingHorizontal: 14, borderWidth: 2,
+      backgroundColor: colors.field, borderRadius: 999,
+      paddingHorizontal: 16, borderWidth: 2,
       borderColor: colors.outline, marginBottom: 16,
     },
     input: {

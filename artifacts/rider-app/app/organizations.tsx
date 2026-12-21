@@ -306,9 +306,9 @@ export default function OrganizationsScreen() {
                           accessibilityLabel={`Notifications from ${org.clubName}`}
                           value={org.notificationsEnabled}
                           onValueChange={(v) => handleToggle(org.clubId, v)}
-                          trackColor={{ false: colors.border, true: colors.primary + "90" }}
-                          thumbColor={org.notificationsEnabled ? colors.primary : colors.mutedForeground}
-                          ios_backgroundColor={colors.border}
+                          trackColor={{ false: colors.controlInset, true: colors.primary }}
+                          thumbColor={colors.onMark}
+                          ios_backgroundColor={colors.controlInset}
                         />
                       )}
                     </View>

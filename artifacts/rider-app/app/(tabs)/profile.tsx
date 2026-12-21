@@ -83,8 +83,8 @@ function AuthForm() {
     subtitle: { fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginBottom: 8 },
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
-      backgroundColor: colors.field, borderRadius: 0,
-      paddingHorizontal: 14, borderWidth: 2, borderColor: colors.outline,
+      backgroundColor: colors.field, borderRadius: 999,
+      paddingHorizontal: 16, borderWidth: 2, borderColor: colors.outline,
     },
     input: { flex: 1, paddingVertical: 14, fontSize: 16, color: colors.fieldInk, fontFamily: "Roboto_400Regular" },
     btn: { backgroundColor: colors.primary, paddingVertical: 14, borderRadius: 999, alignItems: "center", marginTop: 4 },
@@ -627,21 +627,21 @@ function ProfileList() {
                             value={addBikeForm.year}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, year: v }))}
                             keyboardType="numeric"
-                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <TextInput accessibilityLabel="Bike make"
                             placeholder="Make (e.g. KTM)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.manufacturer}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, manufacturer: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <TextInput accessibilityLabel="Bike model"
                             placeholder="Model (e.g. 450 SX-F)"
                             placeholderTextColor={colors.fieldHint}
                             value={addBikeForm.model}
                             onChangeText={v => setAddBikeForm(f => ({ ...f, model: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 0, paddingHorizontal: 10, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
+                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
                           />
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <Pressable accessibilityRole="button"
@@ -699,10 +699,10 @@ function ProfileList() {
                         value={garageEdit.bikeHours}
                         onChangeText={v => setGarageEdit(prev => ({ ...prev, bikeHours: v.replace(/[^0-9]/g, "") }))}
                         style={{
-                          borderWidth: 2, borderColor: colors.outline, borderRadius: 10,
-                          paddingHorizontal: 12, paddingVertical: 10,
-                          fontSize: 15, color: colors.foreground, fontFamily: "Roboto_400Regular",
-                          backgroundColor: colors.background,
+                          borderWidth: 2, borderColor: colors.outline, borderRadius: 999,
+                          paddingHorizontal: 16, paddingVertical: 10,
+                          fontSize: 15, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
+                          backgroundColor: colors.field,
                         }}
                       />
                     </View>
@@ -916,7 +916,7 @@ function ProfileList() {
                   )}
                   <View style={{
                     borderWidth: 2, borderColor: colors.outline,
-                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                    borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16,
                   }}>
                     <TextInput accessibilityLabel="Your password" autoComplete="current-password" textContentType="password"
                       style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
@@ -972,7 +972,7 @@ function ProfileList() {
                   )}
                   <View style={{
                     borderWidth: 2, borderColor: colors.outline,
-                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                    borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16,
                   }}>
                     <TextInput accessibilityLabel="Current password" autoComplete="current-password" textContentType="password"
                       style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
@@ -986,7 +986,7 @@ function ProfileList() {
                   </View>
                   <View style={{
                     borderWidth: 2, borderColor: colors.outline,
-                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                    borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16,
                   }}>
                     <TextInput accessibilityLabel="New password, minimum 8 characters" autoComplete="new-password" textContentType="newPassword"
                       style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
@@ -1000,7 +1000,7 @@ function ProfileList() {
                   </View>
                   <View style={{
                     borderWidth: 2, borderColor: colors.outline,
-                    borderRadius: 0, backgroundColor: colors.field, paddingHorizontal: 12,
+                    borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16,
                   }}>
                     <TextInput accessibilityLabel="Confirm new password" autoComplete="new-password" textContentType="newPassword"
                       style={{ paddingVertical: 12, fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}

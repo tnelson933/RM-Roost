@@ -98,7 +98,7 @@ export function RiderTransponders({
   const card = { backgroundColor: colors.cardOverlay, borderRadius: 14, ...colors.glassEdge, padding: 14, gap: 10, marginBottom: 16 } as const;
   const title = <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>My transponders</Text>;
   const muted = { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 18 };
-  const input = { borderRadius: 6, backgroundColor: colors.field, paddingHorizontal: 12, paddingVertical: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15 } as const;
+  const input = { borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16, paddingVertical: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15 } as const;
 
   if (unsupported) {
     // Older server: the single numbers, read-only (only organizers changed them then).

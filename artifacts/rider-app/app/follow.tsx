@@ -281,7 +281,7 @@ const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   headerTitle: { flex: 1, fontSize: 17, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   content: { padding: 16, paddingBottom: insets.bottom, gap: 10 },
-  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.field, ...colors.groundField, borderRadius: 999, paddingHorizontal: 14 },
+  searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.field, ...colors.groundField, borderRadius: 999, paddingHorizontal: 16 },
   searchInput: { flex: 1, paddingVertical: 12, color: colors.fieldInk, fontFamily: "Roboto_400Regular" },
   section: { fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", marginTop: 10 },
   muted: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },

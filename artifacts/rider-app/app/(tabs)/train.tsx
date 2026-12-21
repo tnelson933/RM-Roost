@@ -774,9 +774,9 @@ function InputScreen({ onGenerate, colors, insets }: {
             multiline
             numberOfLines={4}
             style={{
-              borderRadius: 10, borderWidth: 2,
+              borderRadius: 20, borderWidth: 2,
               borderColor: goal.trim().length > 0 ? ACCENT : colors.outline,
-              ...(colors.groundField as object), padding: 14,
+              ...(colors.groundField as object), padding: 14, paddingHorizontal: 16,
               fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
               lineHeight: 20, minHeight: 110, textAlignVertical: "top",
             }}
@@ -874,7 +874,7 @@ function InputScreen({ onGenerate, colors, insets }: {
 
         {/* Powered by notice */}
         <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
-          Powered by Claude AI · Trained on professional MX/SX conditioning programs
+          Powered by AI · Trained on professional MX/SX conditioning programs
         </Text>
 
         {/* Disclaimer */}
