@@ -148,3 +148,5 @@ export interface ReaderChanges {
   address?: string;
   hardware?: "impinj" | "zebra" | "generic";
 }
+
+export type { TagWriterStatus, TagWriterPort, TagWriteResult, WriterTag } from "./tag-writer";

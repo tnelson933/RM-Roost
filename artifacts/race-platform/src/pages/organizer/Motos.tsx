@@ -1,5 +1,6 @@
 import { inScheduleOrder } from "@/lib/scheduleOrder";
 import { eventTimingTags, timingTagsLabel } from "@/components/organizer/timingTags";
+import { startRaceEndingPractice } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { plural } from "@/lib/plural";
 import { confirmAction } from "@/components/ConfirmHost";
@@ -2004,10 +2005,12 @@ export default function Motos() {
 
     try {
       // Fire all group start requests simultaneously so no moto briefly shows "Waiting".
-      await Promise.all([
+      // A running practice session is ended first, if the organizer agrees.
+      const started = await startRaceEndingPractice(() => Promise.all([
         updateMoto(motoId, { status: "in_progress" } as any),
         ...partnerIds.map(pid => updateMoto(pid, { status: "in_progress" } as any)),
-      ]);
+      ]));
+      if (started === false) return;
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: partnerIds.length > 0 ? `${(motoObj as any)?.combinedStart ? "Combined" : "Staggered"} start — ${groupMembers.length} motos now live` : `Moto started — ${timingLabel} timing active` });
     } catch (err: unknown) {
@@ -2030,6 +2033,17 @@ export default function Motos() {
         setConflictDialog({ open: true, existingMoto: existing, pendingMotoId: motoId });
         return;
       }
+      void (async () => {
+        try {
+          const started = await startRaceEndingPractice(() => updateMoto(motoId, { status } as any));
+          if (started === false) return;
+          queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+          toast({ title: `Moto started — ${timingTagsLabel(eventTimingTags(event))} timing active` });
+        } catch (err) {
+          toast({ title: "Couldn't start moto", description: errorText(err), variant: "destructive" });
+        }
+      })();
+      return;
     }
     updateMutation.mutate(
       { motoId, data: { status } },
@@ -2045,15 +2059,16 @@ export default function Motos() {
               const next = sorted.slice(finishedIdx + 1).find(m => m.status === "scheduled");
               if (next) {
                 setTimeout(() => {
-                  updateMutation.mutate(
-                    { motoId: next.id, data: { status: "in_progress" } },
-                    {
-                      onSuccess: () => {
-                        queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-                        toast({ title: `Auto-started: ${next.name}` });
-                      },
+                  void (async () => {
+                    try {
+                      const started = await startRaceEndingPractice(() => updateMoto(next.id, { status: "in_progress" } as any));
+                      if (started === false) return;
+                      queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+                      toast({ title: `Auto-started: ${next.name}` });
+                    } catch (err) {
+                      toast({ title: `Couldn't start ${next.name}`, description: errorText(err), variant: "destructive" });
                     }
-                  );
+                  })();
                 }, 800);
               }
             }
@@ -2123,15 +2138,16 @@ export default function Motos() {
       ? Math.round(parseFloat(timeLimitMinutes) * 60 * 1000)
       : null;
     setPracticeStartDialog({ open: false, moto: null, timeLimitMinutes: "" });
-    updateMutation.mutate(
-      { motoId: moto.id, data: { status: "in_progress", ...(timeLimitMs ? { timeLimitMs } : {}) } as any },
-      {
-        onSuccess: () => {
-          queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
-          toast({ title: `Practice started${timeLimitMs ? ` — ${Math.round(timeLimitMs / 60000)} min timer` : ""}` });
-        },
+    void (async () => {
+      try {
+        const started = await startRaceEndingPractice(() => updateMoto(moto.id, { status: "in_progress", ...(timeLimitMs ? { timeLimitMs } : {}) } as any));
+        if (started === false) return;
+        queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
+        toast({ title: `Practice started${timeLimitMs ? ` — ${Math.round(timeLimitMs / 60000)} min timer` : ""}` });
+      } catch (err) {
+        toast({ title: "Couldn't start practice", description: errorText(err), variant: "destructive" });
       }
-    );
+    })();
   };
 
   const handlePoolDropMismatchConfirm = () => {
@@ -2145,9 +2161,12 @@ export default function Motos() {
   const handleReopen = async (moto: Moto) => {
     if (!(await confirmAction({ title: `Reopen "${moto.name}"?`, description: "It goes back to running with its laps kept, so missed laps or runs can be recorded. Its results go back to unofficial; finish it again when done.", confirmLabel: "Reopen" }))) return;
     try {
-      const res = await fetch(`/api/motos/${moto.id}/reopen`, { method: "POST", credentials: "include" });
-      const body = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(body.error ?? "Couldn't reopen it. Try again.");
+      const reopened = await startRaceEndingPractice(async () => {
+        const res = await fetch(`/api/motos/${moto.id}/reopen`, { method: "POST", credentials: "include" });
+        const body = await res.json().catch(() => ({}));
+        if (!res.ok) throw Object.assign(new Error(body.error ?? "Couldn't reopen it. Try again."), { status: res.status, data: body });
+      });
+      if (reopened === false) return;
       queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: `${moto.name} reopened`, description: "Record the missing laps or runs, then finish it again." });
     } catch (err) {

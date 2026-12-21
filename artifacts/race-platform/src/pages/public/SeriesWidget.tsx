@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { finishedMotoOrder, rankClassOverall } from "@/lib/classOverall";
+import { WidgetResultsBoard, type WidgetResultRow } from "@/components/public/WidgetResultsBoard";
 import { useParams } from "wouter";
 import rmLogo from "@assets/rm-logo.png";
 
@@ -13,57 +13,6 @@ const BRAND_COLORS: Record<string, { bg: string; text: string }> = {
   "Suzuki":   { bg: "#FFDE00", text: "#1a1a1a" },
   "Beta":     { bg: "#E8220D", text: "#ffffff" },
 };
-
-/**
- * Parse a totalTime value that may be:
- *  - a plain millisecond number or number-string (e.g. 91217 or "91217")
- *  - a "MM:SS.d" formatted string (e.g. "31:58.1", "3:07.07")
- * Returns milliseconds, or null if unparseable.
- */
-function parseTotalTimeMs(totalTime: string | number | null | undefined): number | null {
-  if (totalTime == null) return null;
-  if (typeof totalTime === "number") return totalTime > 0 ? totalTime : null;
-  const colonIdx = totalTime.indexOf(":");
-  if (colonIdx >= 0) {
-    const mins = parseFloat(totalTime.slice(0, colonIdx));
-    const secs = parseFloat(totalTime.slice(colonIdx + 1));
-    if (!isNaN(mins) && !isNaN(secs)) return Math.round((mins * 60 + secs) * 1000);
-    return null;
-  }
-  const n = parseFloat(totalTime);
-  if (!isNaN(n) && n > 0) return n > 10000 ? n : Math.round(n * 1000);
-  return null;
-}
-
-function toLapNums(lapTimes: unknown[] | undefined): number[] {
-  if (!lapTimes) return [];
-  return lapTimes.map(item => {
-    if (typeof item === "number") return item;
-    if (typeof item === "string") return Number(item);
-    // {lap, time} objects from traditional results
-    if (item && typeof item === "object" && "time" in item) {
-      return parseTotalTimeMs((item as Record<string, unknown>).time as string) ?? 0;
-    }
-    return 0;
-  }).filter(n => n > 0);
-}
-
-function eligibleLapNums(lapTimes: unknown[] | undefined, raceStyle?: string | null): number[] {
-  return toLapNums(raceStyle === "motocross" ? lapTimes?.slice(1) : lapTimes);
-}
-
-function fmtMs(ms: number | null | undefined): string {
-  if (!ms || ms <= 0) return "—";
-  const totalSec = ms / 1000;
-  const m = Math.floor(totalSec / 60);
-  const s = (totalSec % 60).toFixed(3);
-  return m > 0 ? `${m}:${s.padStart(6, "0")}` : `${Number(s).toFixed(3)}s`;
-}
-
-function bestLapMs(laps: number[]): number | null {
-  const valid = laps.filter(t => t > 0);
-  return valid.length ? Math.min(...valid) : null;
-}
 
 function posBadge(pos: number | null | undefined): React.CSSProperties {
   if (!pos) return { background: "#e2e8f0", color: "#94a3b8" };
@@ -118,9 +67,7 @@ export default function SeriesWidget() {
   const [eventMotos, setEventMotos] = useState<Moto[]>([]);
   const [eventRaceStyle, setEventRaceStyle] = useState<string | null>(null);
   const [eventLoading, setEventLoading] = useState(false);
-  const [search, setSearch] = useState("");
   const [activeEventClass, setActiveEventClass] = useState("");
-  const [expanded, setExpanded] = useState<number | null>(null);
 
   useEffect(() => {
     if (!seriesId) return;
@@ -177,69 +124,15 @@ export default function SeriesWidget() {
   const classStandings = standings.filter(s => s.raceClass === displayClass).sort((a, b) => a.position - b.position);
   const eventColumns = classStandings[0]?.events || [];
 
-  const eventClasses = [...new Set(eventResults.map(r => r.raceClass).filter(Boolean))] as string[];
-  const displayEventClass = activeEventClass || eventClasses[0] || "";
-
-  const filteredEventResults: RaceResult[] = search.trim()
-    ? eventResults.filter(r => r.riderName.toLowerCase().includes(search.toLowerCase()))
-    : eventResults.filter(r => r.raceClass === displayEventClass);
-
-  // Find a completed "main" moto for the active event class (supercross format)
-  const mainMotoForEventClass = !search.trim()
-    ? eventMotos.find(
-        m => (m as any).raceClass === displayEventClass && (m as any).type === "main" && m.status === "completed"
-      )
-    : null;
-
-  const uniqueRiders = (() => {
-    if (search.trim()) {
-      return Array.from(
-        filteredEventResults.reduce<Map<number, RaceResult>>((map, r) => {
-          const ex = map.get(r.riderId);
-          if (!ex || (r.position ?? 999) < (ex.position ?? 999)) map.set(r.riderId, r);
-          return map;
-        }, new Map()).values()
-      ).sort((a, b) => (a.position ?? 999) - (b.position ?? 999));
-    }
-
-    if (mainMotoForEventClass) {
-      // Supercross: use main moto results only for definitive ranking
-      return eventResults
-        .filter(r => r.raceClass === displayEventClass && r.motoId === mainMotoForEventClass.id)
-        .sort((a, b) => (a.position ?? 999) - (b.position ?? 999));
-    }
-
-    // Traditional multi-heat: total across all motos (Olympic: lowest wins).
-    const classRows = eventResults.filter(r => r.raceClass === displayEventClass);
-    const lowerIsBetter = classRows.some(r => (r as any).lowerIsBetter);
-    // Finished races only (no practice), in running order for the tie-break.
-    const order = finishedMotoOrder(eventMotos as any[], displayEventClass);
-    const counted = order.length ? classRows.filter(r => order.includes(r.motoId)) : classRows;
-    return rankClassOverall(counted as any[], lowerIsBetter, order.length ? order : undefined)
-      .map(entry => ({ ...entry.result, position: entry.position }));
-  })();
-
-  const riderMotoResults = (riderId: number, raceClass: string) =>
-    eventResults.filter(r => r.riderId === riderId && r.raceClass === raceClass)
-      .sort((a, b) => {
-        const ma = eventMotos.find(m => m.id === a.motoId);
-        const mb = eventMotos.find(m => m.id === b.motoId);
-        return (ma?.motoNumber ?? 0) - (mb?.motoNumber ?? 0);
-      });
-
   const goToEvent = (eventId: number, eventName: string, cls?: string) => {
     setSelectedEventId(eventId);
     setSelectedEventName(eventName);
     setActiveEventClass(cls ?? "");
-    setSearch("");
-    setExpanded(null);
     setView("event");
   };
 
   const goBack = () => {
     setView("standings");
-    setExpanded(null);
-    setSearch("");
   };
 
   if (loading) {
@@ -408,157 +301,19 @@ export default function SeriesWidget() {
       {/* ══════════ EVENT DRILL-DOWN VIEW ══════════ */}
       {view === "event" && (
         <>
-          {/* Search */}
-          <div style={{ padding: "10px 18px", borderBottom: "1px solid #e2e8f0" }}>
-            <input type="text" placeholder="Search rider name…" value={search}
-              onChange={e => { setSearch(e.target.value); setExpanded(null); }}
-              style={{ width: "100%", background: "#f8fafc", border: "1px solid #cbd5e1", borderRadius: 6, color: "#0f172a", padding: "8px 12px", fontSize: 13, outline: "none", boxSizing: "border-box" }} />
-          </div>
-
-          {/* Class tabs */}
-          {!search.trim() && eventClasses.length > 1 && (
-            <div style={{ padding: "0 18px", borderBottom: "1px solid #e2e8f0", display: "flex", gap: 2, overflowX: "auto" }}>
-              {eventClasses.map(cls => (
-                <button key={cls} onClick={() => { setActiveEventClass(cls); setExpanded(null); }}
-                  style={{ padding: "10px 14px", fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.07em", border: "none", borderBottom: cls === displayEventClass ? "2px solid #dc2626" : "2px solid transparent", background: "none", color: cls === displayEventClass ? "#dc2626" : "#94a3b8", cursor: "pointer", whiteSpace: "nowrap" }}>
-                  {cls}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {eventLoading ? (
-            <div style={{ padding: "40px", textAlign: "center", color: "#94a3b8", fontSize: 13 }}>Loading results…</div>
-          ) : uniqueRiders.length === 0 ? (
-            <div style={{ padding: "48px 20px", textAlign: "center", color: "#94a3b8", fontSize: 13 }}>
-              {search.trim() ? "No riders found." : "No results recorded for this race."}
-            </div>
-          ) : (
-            <>
-              {/* Column header */}
-              <div style={{ display: "grid", gridTemplateColumns: "40px 1fr 50px 78px 78px", padding: "8px 18px", borderBottom: "1px solid #e2e8f0", fontSize: 9, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#94a3b8" }}>
-                <span>Pos</span><span>Rider</span>
-                <span style={{ textAlign: "center" }}>Laps</span>
-                <span style={{ textAlign: "right" }}>Best</span>
-                <span style={{ textAlign: "right" }}>{mainMotoForEventClass ? "Total" : "Pts"}</span>
-              </div>
-
-              {uniqueRiders.map(rider => {
-                const motoResults = riderMotoResults(rider.riderId, rider.raceClass ?? "");
-                const allLaps = motoResults.flatMap(m => toLapNums(m.lapTimes ?? undefined));
-                const directLaps = toLapNums(rider.lapTimes ?? undefined);
-                const lapsToShow = allLaps.length > 0 ? allLaps : directLaps;
-                const eligibleLaps = motoResults.length > 0
-                  ? motoResults.flatMap(m => eligibleLapNums(m.lapTimes ?? undefined, eventRaceStyle))
-                  : eligibleLapNums(rider.lapTimes ?? undefined, eventRaceStyle);
-                const bl = bestLapMs(eligibleLaps);
-                const totalMs = parseTotalTimeMs(rider.totalTime);
-                const totalPts = !mainMotoForEventClass
-                  ? motoResults.reduce((sum, r) => sum + ((r as any).points ?? 0), 0)
-                  : null;
-                const isExpanded = expanded === rider.riderId;
-                const rInfo = riderInfoMap.get(rider.riderId);
-
-                return (
-                  <div key={rider.id} style={{ borderBottom: "1px solid #f1f5f9" }}>
-                    <div role="button" tabIndex={0}
-                      onClick={() => setExpanded(isExpanded ? null : rider.riderId)}
-                      onKeyDown={e => e.key === "Enter" && setExpanded(isExpanded ? null : rider.riderId)}
-                      style={{ display: "grid", gridTemplateColumns: "40px 1fr 50px 78px 78px", padding: "10px 18px", cursor: "pointer", background: isExpanded ? "#f8fafc" : "transparent" }}>
-                      {/* Pos */}
-                      <div style={{ display: "flex", alignItems: "center" }}>
-                        <span style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 26, height: 26, borderRadius: "50%", fontSize: 11, fontWeight: 800, ...posBadge(rider.position) }}>
-                          {rider.dnf ? "F" : rider.dns ? "S" : (rider.position ?? "—")}
-                        </span>
-                      </div>
-                      {/* Rider info */}
-                      <div style={{ display: "flex", flexDirection: "column", justifyContent: "center", gap: 3, minWidth: 0 }}>
-                        <div style={{ fontSize: 13, fontWeight: 600, color: "#0f172a", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                          {rider.riderName}
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
-                          {rider.bibNumber && <span style={{ fontSize: 10, color: "#94a3b8" }}>#{rider.bibNumber}</span>}
-                          {rInfo?.amaNumber && <span style={{ fontSize: 10, color: "#94a3b8" }}>AMA# {rInfo.amaNumber}</span>}
-                          {rInfo?.bikeBrand && BRAND_COLORS[rInfo.bikeBrand] && (
-                            <span style={{ display: "inline-block", background: BRAND_COLORS[rInfo.bikeBrand].bg, color: BRAND_COLORS[rInfo.bikeBrand].text, fontSize: 9, fontWeight: 800, textTransform: "uppercase", letterSpacing: "0.05em", borderRadius: 3, padding: "1px 6px" }}>
-                              {rInfo.bikeBrand}
-                            </span>
-                          )}
-                          {rider.dnf && <span style={{ color: "#dc2626", fontSize: 10 }}>DNF</span>}
-                          {rider.dns && <span style={{ color: "#94a3b8", fontSize: 10 }}>DNS</span>}
-                        </div>
-                      </div>
-                      {/* Laps */}
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, color: "#64748b" }}>{lapsToShow.length || "—"}</div>
-                      {/* Best */}
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", fontSize: 12, color: "#16a34a", fontVariantNumeric: "tabular-nums" }}>{fmtMs(bl)}</div>
-                      {/* Total time (main format) OR total points (multi-heat) */}
-                      <div style={{ display: "flex", alignItems: "center", justifyContent: "flex-end", fontSize: 12, fontVariantNumeric: "tabular-nums", color: mainMotoForEventClass ? "#64748b" : "#dc2626", fontWeight: mainMotoForEventClass ? 400 : 700 }}>
-                        {mainMotoForEventClass
-                          ? fmtMs(totalMs)
-                          : (totalPts != null && totalPts > 0 ? `${totalPts}` : "—")}
-                      </div>
-                    </div>
-
-                    {/* Expanded lap history */}
-                    {isExpanded && (
-                      <div style={{ background: "#f8fafc", padding: "12px 18px 16px", borderTop: "1px solid #e2e8f0" }}>
-                        <div style={{ fontSize: 10, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.1em", color: "#94a3b8", marginBottom: 10 }}>
-                          Lap History · {rider.riderName}
-                        </div>
-                        {motoResults.length > 0 ? motoResults.map(moto => {
-                          const laps = toLapNums(moto.lapTimes ?? undefined);
-                          const motoInfo = eventMotos.find(m => m.id === moto.motoId);
-                           const mbl = bestLapMs(eligibleLapNums(moto.lapTimes ?? undefined, eventRaceStyle));
-                          return (
-                            <div key={moto.id} style={{ marginBottom: 14 }}>
-                              <div style={{ fontSize: 11, fontWeight: 700, color: "#dc2626", marginBottom: 8, display: "flex", alignItems: "center", gap: 8 }}>
-                                <span style={{ textTransform: "uppercase", letterSpacing: "0.05em" }}>{motoInfo?.name ?? `Moto`}</span>
-                                {moto.dnf && <span style={{ color: "#dc2626", fontSize: 10 }}>DNF</span>}
-                                {laps.length > 0 && <span style={{ marginLeft: "auto", color: "#94a3b8", fontSize: 10 }}>Best: <span style={{ color: "#16a34a" }}>{fmtMs(mbl)}</span></span>}
-                              </div>
-                              {laps.length > 0 ? (
-                                <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                                  {laps.map((lap, i) => {
-                                    const isBest = (eventRaceStyle !== "motocross" || i > 0) && mbl !== null && lap === mbl;
-                                    return (
-                                      <div key={i} style={{ background: isBest ? "rgba(22,163,74,0.08)" : "#f1f5f9", border: `1px solid ${isBest ? "rgba(22,163,74,0.35)" : "#e2e8f0"}`, borderRadius: 5, padding: "4px 10px", fontSize: 12, color: isBest ? "#16a34a" : "#374151", fontVariantNumeric: "tabular-nums" }}>
-                                        <span style={{ fontSize: 9, color: isBest ? "#16a34a" : "#94a3b8", marginRight: 4 }}>L{i + 1}</span>
-                                        {fmtMs(lap)}
-                                        {isBest && <span style={{ fontSize: 9, marginLeft: 4 }}>★</span>}
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              ) : (
-                                <div style={{ fontSize: 12, color: "#94a3b8" }}>No laps recorded.</div>
-                              )}
-                            </div>
-                          );
-                        }) : directLaps.length > 0 ? (
-                          <div style={{ display: "flex", flexWrap: "wrap", gap: 5 }}>
-                            {directLaps.map((lap, i) => {
-                              const isBest = (eventRaceStyle !== "motocross" || i > 0) &&
-                                bestLapMs(eligibleLapNums(rider.lapTimes ?? undefined, eventRaceStyle)) === lap;
-                              return (
-                                <div key={i} style={{ background: isBest ? "rgba(22,163,74,0.08)" : "#f1f5f9", border: `1px solid ${isBest ? "rgba(22,163,74,0.35)" : "#e2e8f0"}`, borderRadius: 5, padding: "4px 10px", fontSize: 12, color: isBest ? "#16a34a" : "#374151", fontVariantNumeric: "tabular-nums" }}>
-                                  <span style={{ fontSize: 9, color: "#94a3b8", marginRight: 4 }}>L{i + 1}</span>
-                                  {fmtMs(lap)}
-                                  {isBest && <span style={{ fontSize: 9, marginLeft: 4 }}>★</span>}
-                                </div>
-                              );
-                            })}
-                          </div>
-                        ) : (
-                          <div style={{ fontSize: 12, color: "#94a3b8" }}>No lap data available.</div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </>
-          )}
+          <WidgetResultsBoard
+            key={selectedEventId ?? 0}
+            eventId={selectedEventId ?? 0}
+            results={eventResults as unknown as WidgetResultRow[]}
+            motos={eventMotos as any[]}
+            raceStyle={eventRaceStyle}
+            initialClass={activeEventClass || undefined}
+            loading={eventLoading}
+            refetchMs={series?.events.find(e => e.id === selectedEventId)?.status === "race_day" ? 30_000 : false}
+            emptyMessage="No results recorded for this race."
+            riderInfo={id => riderInfoMap.get(id)}
+            padX={18}
+          />
         </>
       )}
 

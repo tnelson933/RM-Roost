@@ -2,6 +2,7 @@ import { combineProblem, planCombinedStarts, type CombineCandidate } from "@work
 import { Router } from "express";
 import { practiceInsertNumber } from "@workspace/api-zod";
 import { getDb, parseJsonArr } from "../db";
+import { activePractice, practiceActiveBody } from "../lib/timingConflicts";
 import { sseBroadcast, buildLeaderboard } from "./timing";
 import { isoTime } from "../lib/cloud-shape";
 import { afterMotoCompleted, scoreMotoPoints } from "./results";
@@ -143,6 +144,9 @@ router.post("/motos/:motoId/reopen", (req, res) => {
   const moto = db.prepare("SELECT * FROM motos WHERE id = ?").get(motoId) as any;
   if (!moto) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   if (moto.status !== "completed") return res.status(409).json({ error: "Only a finished moto can be reopened." });
+  const reopenEvent = db.prepare("SELECT club_id FROM events WHERE id = ?").get(moto.event_id) as { club_id: number | null } | undefined;
+  const livePractice = activePractice(reopenEvent?.club_id ?? null);
+  if (livePractice) return res.status(409).json(practiceActiveBody(livePractice));
   if (moto.time_limit_ms != null && moto.type !== "enduro_test") {
     return res.status(409).json({ error: "A timed race can't be reopened: its clock has run out and would finish it again. Fix its results in Review & finalize instead." });
   }
@@ -281,6 +285,12 @@ router.patch("/motos/:motoId", (req, res) => {
   if (req.body.status !== undefined) {
     if (!["scheduled", "in_progress", "completed", "cancelled"].includes(req.body.status)) {
       return res.status(400).json({ error: "That moto status isn't valid. Refresh the Motos page and try again." });
+    }
+    // A live practice session would stop getting reads: the page asks to end it first.
+    if (req.body.status === "in_progress" && existingFormat.status !== "in_progress") {
+      const ev = db.prepare("SELECT e.club_id AS club_id FROM motos m JOIN events e ON e.id = m.event_id WHERE m.id = ?").get(id) as { club_id: number | null } | undefined;
+      const practice = activePractice(ev?.club_id ?? null);
+      if (practice) return res.status(409).json(practiceActiveBody(practice));
     }
     fields.push("status = ?");
     values.push(req.body.status);

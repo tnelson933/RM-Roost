@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { gateTrackrRead } from "../lib/trackr-registry";
+import { raceActiveBody, runningRaces } from "../lib/timingConflicts";
 import type { Response } from "express";
 import { getDb } from "../db";
 import { PRACTICE_DURATION_ERROR, practiceDurationMs, practiceEndsAt, practiceTimeRemainingMs, practiceTimeUp } from "@workspace/race-day-engine/practice-clock";
@@ -425,6 +426,9 @@ router.post("/practice", (req, res) => {
   if (durationMs === "invalid") return res.status(400).json({ error: PRACTICE_DURATION_ERROR });
 
   const db = getDb();
+  // A running race would stop getting reads: the page asks to finish it first.
+  const races = runningRaces(clubId);
+  if (races.length > 0) return res.status(409).json(raceActiveBody(races));
   // One live practice per club, as in the cloud: reads go to the newest.
   db.prepare("UPDATE practice_sessions SET status = 'ended', ended_at = ? WHERE club_id = ? AND status = 'active'")
     .run(new Date().toISOString(), clubId);
@@ -504,6 +508,10 @@ router.patch("/practice/:id", (req, res) => {
   if (req.body.status !== undefined) {
     if (!["idle", "active", "ended"].includes(String(req.body.status))) {
       return res.status(400).json({ error: "status must be one of: idle, active, ended" });
+    }
+    if (req.body.status === "active" && existing.status !== "active") {
+      const races = runningRaces(existing.club_id);
+      if (races.length > 0) return res.status(409).json(raceActiveBody(races));
     }
     sets.push("status = ?");
     vals.push(req.body.status);

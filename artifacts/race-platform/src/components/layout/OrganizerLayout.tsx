@@ -40,13 +40,15 @@ import {
   Fuel,
   Flag,
   ChevronDown,
-  SlidersHorizontal,
-} from "lucide-react";
+  SlidersHorizontal, Usb } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { MirrorDialog, SuperAdminRail, MirrorBanner, quitMirror, type MirrorInfo } from "./MirrorControls";
 import { OrganizerInquiriesNavLink } from "./OrganizerInquiriesNavLink";
 import { isPlatformStaff, isPlatformTeam, RACE_RUNNING_PERM_KEYS } from "@/lib/platformTeam";
 
+
+/** The desktop app with the USB tag writer bridge (desktop 1.0.145+). */
+const HAS_TAG_WRITER = typeof window !== "undefined" && !!(window as unknown as { electronAPI?: { tagWriter?: unknown } }).electronAPI?.tagWriter;
 /** Hick's law: everyday race-day pages up top; setup/admin pages in a "Setup" group
  *  that stays collapsed until opened (and opens itself on one of its pages). */
 const SETUP_OPEN_KEY = "rm-nav-setup-open";
@@ -316,6 +318,20 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
               <ShieldCheck size={18} />
               RM TrackR Registry
             </Link>
+            {HAS_TAG_WRITER && (
+              <Link
+                href="/admin/tag-programmer"
+                onClick={close}
+                className={`flex items-center gap-3 px-3 py-2 rounded-md font-medium text-sm transition-colors ${
+                  location.startsWith("/admin/tag-programmer")
+                    ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                    : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+                }`}
+              >
+                <Usb size={18} />
+                Tag Programmer
+              </Link>
+            )}
           </div>
         )}
         {/* People a super admin gave RM TrackR registry access. */}
@@ -331,6 +347,20 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
           >
             <ShieldCheck size={18} />
             RM TrackR Registry
+          </Link>
+        )}
+        {!isAdmin && ((user as any)?.permissions ?? []).includes("trackr_registry") && HAS_TAG_WRITER && (
+          <Link
+            href="/admin/tag-programmer"
+            onClick={close}
+            className={`flex items-center gap-3 px-3 py-2 rounded-md font-medium text-sm transition-colors ${
+              location.startsWith("/admin/tag-programmer")
+                ? "bg-sidebar-primary text-sidebar-primary-foreground"
+                : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+            }`}
+          >
+            <Usb size={18} />
+            Tag Programmer
           </Link>
         )}
       </nav>

@@ -1,5 +1,6 @@
 import { localDateString } from "@/lib/eventDates";
 import { confirmAction } from "@/components/ConfirmHost";
+import { startPracticeEndingRace } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -197,22 +198,26 @@ export default function StandalonePractice() {
     creatingRef.current = true;
     setCreating(true);
     try {
-      const res = await fetch("/api/practice", {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: newName.trim(),
-          ...(selectedVenue ? { venueName: selectedVenue } : {}),
-          ...(newDurationMin.trim() ? { durationMinutes: Number(newDurationMin) } : {}),
-          ...(isSuperAdmin && selectedClubId ? { clubId: selectedClubId } : {}),
-        }),
+      // A running race is finished first, if the organizer agrees.
+      const session = await startPracticeEndingRace(async (): Promise<PracticeSession> => {
+        const res = await fetch("/api/practice", {
+          method: "POST",
+          credentials: "include",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            name: newName.trim(),
+            ...(selectedVenue ? { venueName: selectedVenue } : {}),
+            ...(newDurationMin.trim() ? { durationMinutes: Number(newDurationMin) } : {}),
+            ...(isSuperAdmin && selectedClubId ? { clubId: selectedClubId } : {}),
+          }),
+        });
+        if (!res.ok) {
+          const body = await res.json().catch(() => null);
+          throw Object.assign(new Error(responseErrorMessage(res.status, body)), { status: res.status, data: body });
+        }
+        return res.json();
       });
-      if (!res.ok) {
-        const body = await res.json().catch(() => null);
-        throw new Error(responseErrorMessage(res.status, body));
-      }
-      const session: PracticeSession = await res.json();
+      if (session === false) return;
       setSessions(prev => [session, ...prev]);
       lastActiveIdRef.current = session.id;
       setSelectedId(session.id);
@@ -244,7 +249,7 @@ export default function StandalonePractice() {
     });
     if (!res.ok) {
       const body = await res.json().catch(() => null);
-      throw new Error(responseErrorMessage(res.status, body));
+      throw Object.assign(new Error(responseErrorMessage(res.status, body)), { status: res.status, data: body });
     }
     const session: PracticeSession = await res.json();
     setSessions(prev => prev.map(s => s.id === id ? session : s));
@@ -253,7 +258,8 @@ export default function StandalonePractice() {
 
   async function startSession(id: number) {
     try {
-      await patchSession(id, { status: "active" });
+      const started = await startPracticeEndingRace(() => patchSession(id, { status: "active" }));
+      if (started === false) return;
       toast({ title: "Practice session started" });
     } catch (err) {
       toast({ title: "Couldn't start session", description: errorText(err), variant: "destructive" });

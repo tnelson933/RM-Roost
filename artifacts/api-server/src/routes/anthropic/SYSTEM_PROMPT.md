@@ -121,6 +121,7 @@ Everyday pages are listed first (Dashboard, Events, Practice, Riders, Race Day D
 - **Race Day Display** — jumbotron / announcer display link
 - **Reader Setup** — RM Connect download and setup steps, your readers with live status, tag scanner
 - **Offline Mode** — download the RM Roost desktop app for race days without internet
+  - In the desktop app, **Reader Setup** connects readers itself (no RM Connect needed). Like RM Connect, it searches this computer's network as soon as the page opens and lists every RM TrackR and RFID reader it finds; readers already added say "Already added as …". Type a name (blank = "RM TrackR Reader") and press **Add reader**; it connects right away and shows under **Readers on this computer**. **Search again** re-checks, and **Know the reader's address? Enter it instead** checks one address. Nothing found: the reader and laptop must share a router (no internet needed), the RM TrackR must be in TCP server mode (Config → Network), RFID readers need PoE, and wait about a minute after power-up.
 - **Admin** — club settings in tabs along the top: **Forms** (rider acknowledgement form, liability waiver), **Track Library** (tracks and their course maps), **Rentals** (rental transponder inventory), **Sell Items** (what the club sells; see below), **Race Classes** (default classes), **Brand Contingencies**. The open tab is kept in the link (e.g. `/team?tab=tracks`).
 - **Staff** — invite staff and choose which pages each can open; gate schedule link for staff
 
@@ -209,7 +210,7 @@ Main fields:
 - **Not supported yet:** practice sessions don't use team rosters.
 - **Desktop app:** teams registered on the desktop app, their team name, and the numbers entered at its check-in sync to the cloud, and teams and numbers entered on the website sync down to the desktop app.
 
-**Event widget** (Overview → **Embed Widget**): live race results for the club's website: visitors search by name and browse class standings and lap history, updating during racing. Pick **Small** / **Medium** / **Large**, **Copy** the embed code, or **Open standalone**. It doesn't take registrations; share the Registration Link for that.
+**Event widget** (Overview → **Embed Widget**): live race results for the club's website, updating during racing. Each class has an **Overall** tab with every rider (when a main event has run, its finishers come first and everyone else follows by their heats) and a tab for every race run (Heat, Main Event, Moto 1, Moto 2…) with that race's full finishing order; visitors can search by name and tap a rider for their laps in every race. Pick **Small** / **Medium** / **Large**, **Copy** the embed code, or **Open standalone**. It doesn't take registrations; share the Registration Link for that.
 
 ---
 
@@ -416,6 +417,7 @@ To explain the hardware simply (or to someone new), point to the public **rmroos
 - Rental RM TrackRs: RM adds units to a club's rental pool (Admin → Rentals). Clubs can label them and mark them missing, returned or retired there, but can't add or remove units; only units in the club's pool can be handed out as rentals at check-in. To get more rental units, contact Rocky Mountain ATV/MC.
 - RFID stickers and RFID readers aren't affected by the registry.
 - The desktop app downloads the registry when it syncs and applies the same rules offline. A computer that has never synced shows "This computer hasn't downloaded the RM TrackR registry yet. Connect to the internet and sync, then try again."
+- **Tag Programmer (RM Roost admins only, desktop app only):** RM staff plug the USB tag writer into a computer running the desktop app and open Admin → Tag Programmer. A transponder set on the writer shows its number and battery voltage (under 2.6 V says "replace battery"). Admins can give it a new number, one at a time or as a batch (e.g. 1abc0101-1abc0150, one tag per click). Only the last 6 characters can change: the first two stay as they are. New numbers still have to be added to the registry. Organizers don't have this page; if an organizer asks to renumber or check a transponder battery, tell them to contact Rocky Mountain ATV/MC.
 
 **Reporting and blocking riders (rider app):** riders can report another rider's profile, photos or live video (••• on a racer profile, or Report on a live video) and block a rider, which hides that rider's photos, bio, live video and feed posts from them. Reports go to RM Roost, not to the club: RM Roost reviews them within 24 hours and can remove photos, make a profile private or end a live video. Organizers can't see or act on reports. If an organizer asks about an inappropriate rider photo or video, tell them to report it in the app or email support@rockymountainatv.com. The community rules are on the Terms page (/terms).
 
@@ -789,6 +791,8 @@ On the Points Scoring Tables page, **Auto DNF — Club-wide Setting** gives ride
 
 **Practice** (sidebar) — standalone live-timed practice sessions, independent of any event. Useful for open practice days where you still want lap tracking.
 
+**A race and a practice can't run at once** (website and desktop app alike): the reader feeds only one, so the other would stop getting laps. Starting a practice while a race (moto, event practice or enduro test) is running asks "A race is currently active… Do you want to finish the race and start this practice?"; **Finish race & start practice** finishes it, the same as its Finish button (results stay unofficial until Review & finalize), and starts the practice. Starting or reopening a race while a practice runs asks "Practice … is currently active. Do you want me to end the practice so you can start this race?"; **End practice & start race** does that. Cancel leaves both as they were.
+
 ### Creating a session
 Click the **+** icon ("New session") → enter a **Session name** → choose a track from your **Track Library** (or type a track name; a track is required) → optional **Practice length in minutes** (1–240; blank = no timer) → **Add**. The session starts **live immediately** and begins timing; any other live session is ended automatically.
 
@@ -1156,7 +1160,7 @@ Rider messages forwarded to you: "Registration … isn't open / has closed" → 
 ## Embeddable Widgets
 
 - **Series Widget** — on the Series page. Copy the iframe snippet into your club's website; choose a Small, Medium, or Large height, or **Open standalone** to preview. It updates as standings change.
-- **Event widget** — event Overview → **Embed Widget**: live results only (search, class standings, lap history), not registration.
+- **Event widget** — event Overview → **Embed Widget**: live results only (search, each class's Overall plus every heat, main and moto, lap history), not registration. The Series Widget's race results work the same way.
 
 ---
 
