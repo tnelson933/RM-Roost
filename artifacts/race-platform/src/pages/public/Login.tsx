@@ -151,6 +151,8 @@ export default function Login() {
               if (result.ok) {
                 // Cloud sync succeeded — warn if data pull had issues but still try local login.
                 if (result.syncWarning) {
+                  // Technical detail stays in the console; the banner says it in plain words.
+                  console.warn("[login] cloud sync warning:", result.syncWarning);
                   setSyncWarning(result.syncWarning);
                 }
                 // Retry local login with freshly synced data.
@@ -164,18 +166,21 @@ export default function Login() {
                       await queryClient.refetchQueries({ queryKey: getGetMeQueryKey() });
                     },
                     onError: (retryErr: any) => {
+                      const retryMsg = retryErr?.data?.error;
                       setAuthError(
-                        retryErr?.message ||
-                          "Sync succeeded but local login still failed. Please try again.",
+                        typeof retryMsg === "string" && /\s/.test(retryMsg) && retryMsg !== "CLUB_INACTIVE"
+                          ? retryMsg
+                          : "Your account downloaded, but signing in on this computer didn't finish. Try signing in again.",
                       );
                     },
                   },
                 );
               } else {
-                setAuthError(result.error ?? "Cloud sync failed. Check your credentials.");
+                setAuthError(result.error ?? "Sign-in didn't work. Check your email and password and try again.");
               }
             } catch (e: any) {
-              setAuthError(e?.message || "Cloud sync failed. Check your connection.");
+              console.warn("[login] cloud sign-in failed:", e);
+              setAuthError("Sign-in didn't finish. Check your internet connection and try again.");
             } finally {
               setCloudSyncing(false);
             }
@@ -225,9 +230,11 @@ export default function Login() {
             <div className="mb-6 rounded-md border border-yellow-400 bg-yellow-400/10 px-4 py-3 flex items-start gap-3">
               <ShieldAlert size={16} className="text-yellow-400 shrink-0 mt-0.5" />
               <div className="text-sm text-yellow-300">
-                <p className="font-semibold mb-1">Cloud sync warning — some data may be missing</p>
-                <p className="text-xs opacity-90 font-mono break-all">{syncWarning}</p>
-                <p className="text-xs opacity-70 mt-1">Check the cloud URL in Sync Settings and retry login.</p>
+                <p className="font-semibold mb-1">Some of your club's data didn't download yet</p>
+                <p className="text-xs opacity-90">
+                  You're signed in. The app keeps trying in the background. If events or riders are missing, check the
+                  internet connection, then sign out and sign in again.
+                </p>
               </div>
             </div>
           )}
