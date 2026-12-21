@@ -14,6 +14,7 @@ import { EmbedWidgetCard } from "@/components/organizer/EmbedWidgetCard";
 import { useGetEvent, useUpdateEvent, useGetRaceDaySummary, useListSeries, useUpdateSeries, getListSeriesQueryKey, useListPointsTables, getGetEventQueryKey, getListEventsQueryKey, useDeleteEvent, useGetClubSettings, usePutClubSettings } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
+import { usesDesktopData } from "@/lib/platformTeam";
 import { RM_TRACKR_OPTION_ID, RM_TRACKR_NAME, RM_TRACKR_PRICE } from "@/lib/rmTrackr";
 import { SellItemQuickAdd, useTrackrPurchaseOption } from "@/components/organizer/SellItems";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,9 +42,6 @@ import { DEFAULT_QUICK_CHECKIN_REQUIREMENTS, QuickCheckinRequirementsDialog, qui
 import { errorText } from "@/lib/friendlyErrors";
 import { DateTimePicker } from "@/components/organizer/DateTimePicker";
 import { PageSkeleton } from "@/components/PageSkeleton";
-
-/** The desktop app (Electron) serves this page from its offline server. */
-const IS_DESKTOP = typeof window !== "undefined" && typeof (window as unknown as { electronAPI?: unknown }).electronAPI !== "undefined";
 
 function toLocalDatetimeString(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, "0");
@@ -129,6 +127,7 @@ export default function EventDetail() {
   const [, navigate] = useLocation();
   const { toast } = useToast();
   const { user, hasPermission } = useAuth();
+  const isDesktop = usesDesktopData(user);
   // Comp codes can be 100% off: staff need the Discount Codes permission (audit S-12).
   const canManageDiscountCodes = hasPermission("discount_codes");
   const isAdmin = user?.role === "super_admin";
@@ -634,7 +633,7 @@ export default function EventDetail() {
         requireAma: data.requireAma,
         noDuplicateBibs: data.noDuplicateBibs,
         // Not sent from the desktop app: its offline server doesn't store it.
-        ...(IS_DESKTOP ? {} : { isTest: data.isTest }),
+        ...(isDesktop ? {} : { isTest: data.isTest }),
         requireClubId: data.requireClubId,
         requireWaiver: data.requireWaiver,
         requireLiabilityWaiver: data.requireLiabilityWaiver,
@@ -943,7 +942,7 @@ export default function EventDetail() {
                     {/* Test event: off every public list and search; a direct link still opens it.
                         Cloud-only: the desktop's offline server and sync don't carry it, so the
                         desktop shows where to change it instead of a switch that wouldn't stick. */}
-                    {IS_DESKTOP ? (
+                    {isDesktop ? (
                       <p className="text-xs text-muted-foreground">
                         To hide this event from the public as a test event, open it on rmroost.com and tick "Test event".
                       </p>

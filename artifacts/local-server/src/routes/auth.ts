@@ -1,6 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { getDb, parseBool } from "../db";
+import { endAdminCloudSession, isFromThisComputer, keepAdminCloudSession, signInAdminToCloud } from "../lib/admin-cloud";
 
 const router = Router();
 
@@ -14,7 +15,8 @@ function formatUser(u: Record<string, unknown>) {
     email: u.email,
     name: fullName,
     role: u.role ?? "club_organizer",
-    clubId: u.club_id,
+    // A super admin's local row has club 0: no club, as on the website.
+    clubId: u.role === "super_admin" ? null : u.club_id,
     tourCompleted: parseBool(u.tour_completed as number | null),
     createdAt: u.created_at,
     permissions: u.permissions
@@ -53,7 +55,26 @@ router.post("/auth/login", async (req, res) => {
     return res.status(401).json({ error: "That password doesn't match this account. Check that Caps Lock is off, or use \"Forgot your password?\" below to reset it." });
   }
 
+  const isAdmin = user.role === "super_admin";
+  let adminCloud: Awaited<ReturnType<typeof signInAdminToCloud>> | null = null;
+  if (isAdmin) {
+    // Their pages show every club, so they open only on the computer itself.
+    if (!isFromThisComputer(req)) {
+      return res.status(403).json({ error: "Super admins can sign in only on the computer running RM Roost. On this device, use rmroost.com." });
+    }
+    adminCloud = await signInAdminToCloud(String(email).trim(), String(password), !!rememberMe);
+    // The password changed or the account was closed since this computer last checked.
+    if (adminCloud.result === "rejected") {
+      return res.status(401).json({ error: "That email and password don't match an organizer account. Check the spelling and that Caps Lock is off, or use \"Forgot your password?\" below." });
+    }
+  }
+
+  // A new session for each sign-in, so nothing from the last account carries over.
+  endAdminCloudSession(req.sessionID);
+  await new Promise<void>((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
   (req.session as any).userId = user.id;
+  if (isAdmin) (req.session as any).desktopAdmin = true;
+  if (adminCloud?.result === "ok") keepAdminCloudSession(req.sessionID, adminCloud.session);
 
   if (rememberMe) {
     req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
@@ -65,6 +86,7 @@ router.post("/auth/login", async (req, res) => {
 });
 
 router.post("/auth/logout", (req, res) => {
+  endAdminCloudSession(req.sessionID);
   req.session.destroy(() => {});
   res.json({ ok: true });
 });

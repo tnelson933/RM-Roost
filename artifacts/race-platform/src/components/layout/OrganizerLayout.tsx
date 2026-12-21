@@ -44,7 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MirrorDialog, SuperAdminRail, MirrorBanner, quitMirror, type MirrorInfo } from "./MirrorControls";
 import { OrganizerInquiriesNavLink } from "./OrganizerInquiriesNavLink";
-import { isDesktopAdminOnly, isPlatformStaff, isPlatformTeam, RACE_RUNNING_PERM_KEYS } from "@/lib/platformTeam";
+import { isPlatformStaff, isPlatformTeam, RACE_RUNNING_PERM_KEYS } from "@/lib/platformTeam";
 
 
 /** The desktop app with the USB tag writer bridge (desktop 1.0.145+). */
@@ -133,10 +133,9 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
   // The RM platform team (super admins, RM staff) doesn't run races: no race-day,
   // practice or setup pages; RM staff get the owner dashboard only.
   const platformTeam = isPlatformTeam(user);
-  // A super admin on the desktop has no club: admin tools only.
-  const adminToolsOnly = isDesktopAdminOnly(user);
+  // A super admin on the desktop sees live rmroost.com data, so there is no sync to report.
+  const liveCloud = !!(user as { liveCloud?: boolean } | null)?.liveCloud;
   const visibleNavItems = NAV_ITEMS.filter((item) => {
-    if (adminToolsOnly) return false;
     if (isPlatformStaff(user)) return item.href === "/dashboard";
     if (platformTeam && RACE_RUNNING_PERM_KEYS.has(item.permKey)) return false;
     if (!isStaff) return true;
@@ -190,7 +189,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
           {user?.role.replace("_", " ")}
         </div>
         <div className="mt-2">
-          <LocalSyncBadge />
+          {!liveCloud && <LocalSyncBadge />}
         </div>
       </div>
 
@@ -228,8 +227,6 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
                 Admin
               </span>
             </div>
-            {!adminToolsOnly && (
-              <>
             <Link
               href="/admin/users"
               onClick={close}
@@ -323,8 +320,6 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
               <ShieldCheck size={18} />
               RM TrackR Registry
             </Link>
-              </>
-            )}
             {HAS_TAG_WRITER && (
               <Link
                 href="/admin/tag-programmer"
@@ -438,7 +433,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
           </button>
           <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-8 w-auto" />
           <div className="ml-auto">
-            <LocalSyncBadge />
+            {!liveCloud && <LocalSyncBadge />}
           </div>
         </div>
 

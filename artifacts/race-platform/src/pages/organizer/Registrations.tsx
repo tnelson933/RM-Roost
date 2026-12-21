@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
+import { usesDesktopData } from "@/lib/platformTeam";
 import { formatMoney } from "@/lib/money";
 import { TableRowsSkeleton } from "@/components/PageSkeleton";
 import { StateSelect } from "@/components/ui/StateSelect";
@@ -157,9 +158,10 @@ export default function Registrations() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
   // Collecting an entry fee takes money: staff need Payments (organizers always can).
-  const canTakePayments = useAuth().hasPermission("payments");
+  const { user, hasPermission } = useAuth();
+  const canTakePayments = hasPermission("payments");
 
-  const isDesktop = typeof (window as any).electronAPI !== "undefined";
+  const isDesktop = usesDesktopData(user);
 
   // ── Table state ─────────────────────────────────────────────────────────────
   const [search, setSearch] = useState("");

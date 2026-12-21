@@ -58,8 +58,8 @@ router.post("/desktop/cloud-credentials", (req, res) => {
  *
  * Called only by the Electron main process after rmroost.com accepted a super
  * admin's email and password. Super admins have no club, so nothing syncs for
- * them: this keeps a local sign-in for the admin tools (Tag Programmer) on
- * this computer. Body: { id, email, name, password }. The row has club 0, so
+ * them: this keeps a local sign-in on this computer. Their pages come live from
+ * rmroost.com (lib/admin-cloud.ts); offline, only the Tag Programmer works. Body: { id, email, name, password }. The row has club 0, so
  * no club's pages or data show for it. An organizer or staff account with the
  * same email is never turned into an admin.
  */

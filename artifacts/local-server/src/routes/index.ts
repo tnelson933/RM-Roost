@@ -30,8 +30,12 @@ import waiversRouter from "./waivers";
 import sellItemsRouter from "./sell-items";
 import rentalTranspondersRouter from "./rental-transponders";
 import { cloudPassThrough } from "../lib/cloud-proxy";
+import { adminCloudPassThrough } from "../lib/admin-cloud";
 
 const router = Router();
+
+// First: a super admin works on rmroost.com live, never on this computer's club data.
+router.use(adminCloudPassThrough);
 
 router.use(healthRouter);
 router.use(statusRouter);

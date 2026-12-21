@@ -21,18 +21,16 @@ import {
   Calendar, Users, CheckCircle, Plus, Tag, AlertTriangle, CreditCard, FileSignature, Radio, ArrowRight,
   Upload, ImageIcon, Loader2, X, Sparkles, Save, Building2, LayoutDashboard, Mail, Copy, ClipboardCheck,
 } from "lucide-react";
-import { Link, Redirect } from "wouter";
+import { Link } from "wouter";
 import { differenceInCalendarDays, format, parseISO } from "date-fns";
 import { PageSkeleton } from "@/components/PageSkeleton";
 import { OwnerDashboard } from "@/components/organizer/OwnerDashboard";
-import { isDesktopAdminOnly, isPlatformTeam } from "@/lib/platformTeam";
+import { isPlatformTeam } from "@/lib/platformTeam";
 import { apiErrorText } from "@/lib/friendlyErrors";
 
 /** Super admins and RM staff get the platform-wide owner view; clubs get their account overview. */
 export default function Dashboard() {
   const { user } = useAuth();
-  // On the desktop a super admin gets the admin tools only, starting with the Tag Programmer.
-  if (isDesktopAdminOnly(user)) return <Redirect to="/admin/tag-programmer" />;
   return isPlatformTeam(user) ? <OwnerDashboard /> : <ClubDashboard />;
 }
 

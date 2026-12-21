@@ -10,10 +10,13 @@ import os from "node:os";
 import path from "node:path";
 import type { AddressInfo } from "node:net";
 import express from "express";
+import session from "express-session";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rm-admin-account-"));
 process.env.SQLITE_FILE = path.join(dir, "test.db");
 process.env.DESKTOP_CONTROL_TOKEN = "control-token-for-tests";
+// Nothing answers here, so these sign-ins are offline ones.
+process.env.CLOUD_URL = "http://127.0.0.1:9";
 
 const { getDb } = await import("../db");
 const { initDb } = await import("../db-init");
@@ -24,7 +27,7 @@ const { default: authRouter } = await import("./auth");
 
 const app = express();
 app.use(express.json());
-app.use((req, _res, next) => { (req as any).session = { cookie: {} }; next(); });
+app.use(session({ secret: "test", resave: false, saveUninitialized: false }));
 app.use(desktopRouter);
 app.use(authRouter);
 const server = app.listen(0);
@@ -56,7 +59,7 @@ test("a super admin can then sign in here, with no club", async () => {
   const login = await post("/auth/login", { email: "admin@local.test", password: "pw-one" });
   assert.equal(login.status, 200);
   assert.equal(login.body.user.role, "super_admin");
-  assert.equal(login.body.user.clubId, 0);
+  assert.equal(login.body.user.clubId, null);
   assert.equal((await post("/auth/login", { email: "admin@local.test", password: "wrong" })).status, 401);
 
   // A new password on rmroost.com replaces the local one on the next sign-in.
