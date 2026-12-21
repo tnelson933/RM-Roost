@@ -27,3 +27,13 @@ export const RACE_RUNNING_PERM_KEYS = new Set([
   "reader_setup",
   "offline_mode",
 ]);
+
+/**
+ * A super admin signed in to the desktop app. Super admins have no club, so
+ * the desktop syncs nothing for them and gives them the admin tools only
+ * (Tag Programmer), with no club pages (owner, 2026-12-21).
+ */
+export function isDesktopAdminOnly(user: { role?: string | null; clubId?: number | null } | null | undefined): boolean {
+  if (!user || user.role !== "super_admin" || user.clubId) return false;
+  return typeof window !== "undefined" && !!(window as unknown as { electronAPI?: unknown }).electronAPI;
+}

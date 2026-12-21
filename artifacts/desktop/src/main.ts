@@ -471,6 +471,36 @@ function deriveSessionSecret(): string {
  * loopback with the per-launch control token; never via environment variables,
  * which would also start the local server's own auto-sync loop.
  */
+/** POST a control request to the offline server and wait for its answer. */
+function postLocalControl(urlPath: string, payload: unknown): Promise<{ status: number; body: string }> {
+  const body = JSON.stringify(payload);
+  return new Promise((resolve) => {
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port: LOCAL_PORT,
+        path: urlPath,
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Content-Length": Buffer.byteLength(body),
+          "X-RM-Desktop-Control": LOCAL_CONTROL_TOKEN,
+        },
+        timeout: 15_000,
+      },
+      (res) => {
+        let text = "";
+        res.setEncoding("utf8");
+        res.on("data", (chunk) => { text += chunk; });
+        res.on("end", () => resolve({ status: res.statusCode ?? 0, body: text.slice(0, 300) }));
+      },
+    );
+    req.on("timeout", () => req.destroy(new Error("timed out")));
+    req.on("error", (err) => resolve({ status: 0, body: err.message }));
+    req.end(body);
+  });
+}
+
 function sendCloudCredentialsToLocalServer(): void {
   const creds = loadCredentials();
   const payload = creds?.email && creds.password
@@ -891,9 +921,28 @@ function registerIpcHandlers(): void {
           return { ok: false, error: cloudLoginErrorMessage(loginRes.status, body) };
         }
 
-        const data = (await loginRes.json()) as { user?: { clubId?: number } };
+        const data = (await loginRes.json()) as {
+          user?: { id?: number; email?: string; name?: string; role?: string; clubId?: number | null };
+        };
         const clubId = data?.user?.clubId;
         if (!clubId) {
+          // Super admins have no club: no club data syncs, but they get a local
+          // sign-in for the admin tools (Tag Programmer). Saved club sign-ins
+          // and the sync engine are left as they are.
+          if (data?.user?.role === "super_admin" && data.user.id) {
+            const local = await postLocalControl("/api/desktop/admin-account", {
+              id: data.user.id,
+              email: data.user.email || email,
+              name: data.user.name ?? "",
+              password,
+            });
+            if (local.status === 200) return { ok: true, adminOnly: true };
+            console.warn(`[cloudLogin] local admin sign-in setup failed: HTTP ${local.status} ${local.body}`);
+            return {
+              ok: false,
+              error: "Your super admin sign-in worked, but this computer couldn't set it up. Close RM Roost, open it again, and sign in once more.",
+            };
+          }
           return {
             ok: false,
             error: "This account isn't linked to a club, so the desktop app has nothing to load. Sign in with your club's organizer account.",
