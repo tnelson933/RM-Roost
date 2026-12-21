@@ -12,6 +12,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { RmCashIcon } from "@/components/RmCashIcon";
 import { useColors } from "@/hooks/useColors";
 
 export default function RmCashScreen() {
@@ -48,7 +49,8 @@ export default function RmCashScreen() {
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
-      backgroundColor: "#dcfce7",
+      backgroundColor: colors.card,
+      borderWidth: 2, borderColor: colors.border,
       alignItems: "center", justifyContent: "center",
       alignSelf: "center", marginTop: 12, marginBottom: 12,
     },
@@ -65,7 +67,7 @@ export default function RmCashScreen() {
       borderRadius: 16,
       backgroundColor: colors.card,
       borderWidth: 2,
-      borderColor: "#bbf7d0",
+      borderColor: colors.border,
       paddingVertical: 28,
       paddingHorizontal: 16,
       alignItems: "center",
@@ -146,7 +148,7 @@ export default function RmCashScreen() {
 
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 16 }}>
         <View style={s.iconCircle}>
-          <Feather name="zap" size={30} color={colors.rmCash} />
+          <RmCashIcon size={26} color={colors.rmCash} />
         </View>
         <Text style={s.title}>RM Cash</Text>
         <Text style={s.subtitle}>Your Rocky Mountain ATV/MC balance</Text>

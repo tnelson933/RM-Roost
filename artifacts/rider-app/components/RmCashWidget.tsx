@@ -1,7 +1,7 @@
-import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useState } from "react";
 import { StyleSheet, Text, View } from "react-native";
 
+import { RmCashIcon } from "@/components/RmCashIcon";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -27,10 +27,10 @@ export function RmCashWidget() {
     <View
       style={[
         styles.pill,
-        { backgroundColor: colors.muted, borderColor: colors.border },
+        { backgroundColor: colors.card, borderColor: colors.border },
       ]}
     >
-      <Feather name="zap" size={10} color={colors.rmCash} />
+      <RmCashIcon size={16} color={colors.rmCash} />
       <View>
         <Text style={[styles.label, { color: colors.mutedForeground }]}>
           RM CASH
@@ -45,8 +45,8 @@ const styles = StyleSheet.create({
   pill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
-    paddingHorizontal: 9,
+    gap: 7,
+    paddingHorizontal: 11,
     paddingVertical: 5,
     borderRadius: 999,
     borderWidth: 2,
@@ -61,8 +61,9 @@ const styles = StyleSheet.create({
   },
   amount: {
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "700",
     fontFamily: "Roboto_700Bold",
+    fontVariant: ["tabular-nums"],
     lineHeight: 15,
   },
 });

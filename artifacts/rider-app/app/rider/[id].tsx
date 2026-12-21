@@ -203,7 +203,7 @@ function StatePickerField({
               </Pressable>
             </View>
             <TextInput
-              style={{ margin: 12, padding: 10, borderRadius: 6, borderWidth: 2, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
+              style={{ margin: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: colors.input, backgroundColor: colors.field, color: colors.fieldInk, fontSize: 14 }}
               placeholder="Search state…"
               placeholderTextColor={colors.fieldHint}
               value={query}

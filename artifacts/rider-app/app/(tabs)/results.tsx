@@ -1602,8 +1602,8 @@ export default function ResultsScreen() {
         {/* Search bar */}
         <View style={{
           flexDirection: "row", alignItems: "center", gap: 8,
-          backgroundColor: colors.field, borderRadius: 0,
-          paddingHorizontal: 12, paddingVertical: 10,
+          backgroundColor: colors.field, borderRadius: 999,
+          paddingHorizontal: 16, paddingVertical: 10,
           borderWidth: 2, borderColor: colors.input,
         }}>
           <Feather name="search" size={16} color={colors.fieldHint} />

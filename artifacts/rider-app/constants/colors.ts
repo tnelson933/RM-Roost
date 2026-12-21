@@ -68,7 +68,7 @@ const dark: typeof light = {
   success: "#3DD68C", // RM Rides success green
   errorFill: "#B30000", // RM Red
   errorText: "#FFFFFF",
-  rmCash: "#3DD68C",
+  rmCash: "#FFFFFF",
   field: "#FFFFFF", // RM Rides: fields stay white on black
   fieldInk: "#000000",
   fieldHint: "#707070", // Muted
