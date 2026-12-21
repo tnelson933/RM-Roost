@@ -61,6 +61,8 @@ const light = {
   onMark: "#FFFFFF",
   onControlMuted: "#D1D1D1",
   chip: "#ECECEC",
+  /** A chip or icon box one step stronger than `chip`, for the lead item in a row. */
+  chipStrong: "#D7D7D7",
   onChip: "#666666",
   cardBorder: "#F2F2F2", // same as the card: boxes have no visible outline
 };
@@ -115,6 +117,7 @@ const dark: typeof light = {
   onMark: "#FFFFFF",
   onControlMuted: "#D1D1D1",
   chip: "#000000", // black, so the label stands out on glass
+  chipStrong: "#000000",
   onChip: "#FFFFFF",
   cardBorder: "#242424", // same as the card: charcoal boxes have no visible outline on black
 };

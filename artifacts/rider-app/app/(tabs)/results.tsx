@@ -1556,7 +1556,7 @@ export default function ResultsScreen() {
         borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 12 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase", marginBottom: 12 }}>
           Race Results
         </Text>
 

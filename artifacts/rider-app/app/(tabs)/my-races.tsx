@@ -559,7 +559,7 @@ export default function MyRacesScreen() {
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
     header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
-    statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
+    statsRow:  { flexDirection: "row", gap: 6, marginTop: 12, marginHorizontal: -10 },
     filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline },
     footer:    { height: insets.bottom + 86 },
   });
@@ -777,7 +777,7 @@ export default function MyRacesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
           My Racing
         </Text>
 

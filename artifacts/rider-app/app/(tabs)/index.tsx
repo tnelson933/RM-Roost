@@ -390,7 +390,7 @@ export default function HomeScreen() {
         }}>
           {/* Greeting */}
           <View style={{ marginTop: 2 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
+            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
               {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome Back!"}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>

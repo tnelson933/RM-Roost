@@ -58,7 +58,7 @@ export default function RmCashScreen() {
     },
     title: {
       fontSize: 22, fontWeight: "800", color: colors.onGround,
-      fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3,
+      fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase",
       textAlign: "center",
     },
     subtitle: {

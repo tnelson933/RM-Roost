@@ -283,7 +283,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
         onPress={() => setExpanded(v => !v)}
         style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}
       >
-        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.tint(phaseColor, "20"), alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.chipStrong, alignItems: "center", justifyContent: "center" }}>
           <Feather name={equipmentIcon(ex.equipment)} size={18} color={phaseColor} />
         </View>
         <View style={{ flex: 1 }}>
@@ -296,22 +296,22 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
       {/* Metrics + MX hint row — always visible */}
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 12, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {metricsStr ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.tint(phaseColor, "20") }}>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chipStrong }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: phaseColor, fontFamily: "Roboto_700Bold" }}>{metricsStr}</Text>
           </View>
         ) : null}
         {restStr ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.muted }}>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{restStr}</Text>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chip }}>
+            <Text style={{ fontSize: 12, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{restStr}</Text>
           </View>
         ) : null}
         {ex.intensity ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.muted }}>
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{ex.intensity}</Text>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chip }}>
+            <Text style={{ fontSize: 11, color: colors.onChip, fontFamily: "Roboto_400Regular" }}>{ex.intensity}</Text>
           </View>
         ) : null}
         {ex.mxBenefit ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(ACCENT, "12") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
             <DirtBikeIcon size={11} color={colors.accentText} />
             <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{ex.mxBenefit}</Text>
           </View>
@@ -337,8 +337,8 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
           {ex.muscleGroups?.length > 0 && (
             <View style={{ marginHorizontal: 14, marginBottom: 10, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {ex.muscleGroups.map((m, i) => (
-                <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.muted, borderWidth: 2, borderColor: colors.outline }}>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{m}</Text>
+                <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.chip, borderWidth: 2, borderColor: colors.outline }}>
+                  <Text style={{ fontSize: 11, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{m}</Text>
                 </View>
               ))}
             </View>
@@ -370,7 +370,7 @@ function DrillCard({ drill, phaseColor, colors }: {
   return (
     <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden" }}><GlassBlur />
       <Pressable accessibilityRole="button" onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
-        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.tint(phaseColor, "20"), alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.chipStrong, alignItems: "center", justifyContent: "center" }}>
           <Feather name="flag" size={18} color={phaseColor} />
         </View>
         <View style={{ flex: 1 }}>
@@ -381,16 +381,16 @@ function DrillCard({ drill, phaseColor, colors }: {
       </Pressable>
 
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 12, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.tint(phaseColor, "20") }}>
+        <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chipStrong }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: phaseColor, fontFamily: "Roboto_700Bold" }}>{drill.durationMinutes} min</Text>
         </View>
         {drill.reps > 0 ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.muted }}>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{drill.reps} reps/set</Text>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chip }}>
+            <Text style={{ fontSize: 12, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{drill.reps} reps/set</Text>
           </View>
         ) : null}
         {drill.mxFocus ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(ACCENT, "12") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
             <DirtBikeIcon size={11} color={colors.accentText} />
             <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }} numberOfLines={1}>{drill.mxFocus}</Text>
           </View>
@@ -1274,7 +1274,7 @@ export default function TrainScreen() {
       {/* ── Shared header ── */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>Train</Text>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>Train</Text>
 
         {/* Segmented control: Track | Coach */}
         <View style={[styles.segControl, { marginTop: 14, marginHorizontal: 0 }]}>
