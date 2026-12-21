@@ -125,7 +125,7 @@ export function SubHeader({
   return (
     <View style={{
       paddingTop: brandBarTop(insets.top),
-      paddingHorizontal: 16, paddingBottom: 12,
+      paddingHorizontal: 20, paddingBottom: 12,
       borderBottomWidth: 2, borderBottomColor: colors.outline,
     }}>
       <BrandBar />

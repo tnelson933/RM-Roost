@@ -105,7 +105,7 @@ export function BrandBar() {
       {/* Black backing for the logo row: bleeds to the screen's top and side edges. */}
       <View pointerEvents="none" style={[styles.backing, { backgroundColor: colors.chrome }]} />
       <View style={styles.left}>
-        <RoostLogo height={52} color={colors.onChrome} />
+        <RoostLogo height={46} color={colors.onChrome} />
       </View>
 
       <View style={styles.right}>
@@ -140,7 +140,10 @@ const styles = StyleSheet.create({
   },
   left: {
     flexDirection: "row",
-    alignItems: "center",
+    // The logo keeps its top edge and is a little shorter than the row, which leaves
+    // clear space between it and the bottom edge of the bar.
+    height: 52,
+    alignItems: "flex-start",
     gap: 8,
   },
   right: {

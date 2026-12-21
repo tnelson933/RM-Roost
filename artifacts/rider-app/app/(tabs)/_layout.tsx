@@ -6,6 +6,7 @@ import { Platform, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import palettes from "@/constants/colors";
+import { CheckerStrip } from "@/components/CheckerStrip";
 import { Spotlight } from "@/components/Spotlight";
 
 // The bar is black in both light and dark mode, with the selected tab's icon and
@@ -30,7 +31,8 @@ function TabItem({
   const color = focused ? "#FFFFFF" : "#A8A8A8";
   return (
     <View style={styles.item}>
-      {focused && <View style={styles.marker} />}
+      {/* Selected tab: a short red checkerboard, two squares high and twelve across. */}
+      {focused && <CheckerStrip color="#B30000" square={3} style={styles.marker} />}
       {Platform.OS === "ios" ? (
         <SymbolView name={sf} tintColor={color} size={22} />
       ) : (
@@ -51,7 +53,7 @@ const styles = StyleSheet.create({
     paddingTop: 8,
     gap: 2,
   },
-  marker: { position: "absolute", top: 0, width: 32, height: 3, borderRadius: 2, backgroundColor: "#B30000" },
+  marker: { position: "absolute", top: 0, width: 36 },
   label: { fontSize: 11, fontFamily: "Roboto_500Medium" },
 });
 

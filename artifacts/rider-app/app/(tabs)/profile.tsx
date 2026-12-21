@@ -354,7 +354,7 @@ function ProfileList() {
   return (
     <View style={{ flex: 1 }}>
     {/* The logo row stays put; the page scrolls beneath it. */}
-    <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 16 }}>
+    <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20 }}>
       <BrandBar />
     </View>
     <KeyboardAwareScrollView
@@ -365,7 +365,7 @@ function ProfileList() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
-      <View style={{ marginTop: -16, paddingBottom: 10 }}>
+      <View style={{ marginTop: -16, paddingBottom: 10, paddingHorizontal: 4 }}>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Text style={s.pageTitle}>My Profiles</Text>
           <MaterialCommunityIcons name="account-circle-outline" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />

@@ -103,11 +103,11 @@ export function RockyHomeWidget() {
             </View>
           )}
           {isTyping ? (
-            <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.outline }]}>
+            <View style={[styles.assistantBubble, { backgroundColor: colors.chip, borderColor: colors.outline }]}>
               <ActivityIndicator size="small" color={colors.accentText} />
             </View>
           ) : lastAssistant ? (
-            <View style={[styles.assistantBubble, { backgroundColor: colors.muted, borderColor: colors.outline }]}>
+            <View style={[styles.assistantBubble, { backgroundColor: colors.chip, borderColor: colors.outline }]}>
               <Text style={[styles.assistantBubbleText, { color: colors.foreground }]} numberOfLines={5}>
                 {lastAssistant.content}
               </Text>
@@ -212,9 +212,9 @@ export function RockyHomeWidget() {
             width: 34,
             height: 34,
             borderRadius: 17,
-            backgroundColor: inputText.trim() && !isTyping ? ACCENT : colors.muted,
+            backgroundColor: ACCENT,
             borderWidth: 2,
-            borderColor: inputText.trim() && !isTyping ? ACCENT : colors.outline,
+            borderColor: ACCENT,
             alignItems: "center",
             justifyContent: "center",
             opacity: pressed ? 0.75 : 1,
@@ -223,7 +223,7 @@ export function RockyHomeWidget() {
           <Feather
             name="send"
             size={14}
-            color={inputText.trim() && !isTyping ? "#fff" : colors.mutedForeground}
+            color="#fff"
           />
         </Pressable>
       </View>
