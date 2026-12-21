@@ -254,7 +254,7 @@ export default function MaintenanceScreen() {
       borderBottomWidth: 2, borderBottomColor: colors.outline,
       backgroundColor: colors.chrome,
     },
-    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
+    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
     headerCenter: { flex: 1 },
     headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onChrome, fontFamily: "Roboto_700Bold" },
     headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
@@ -343,7 +343,7 @@ export default function MaintenanceScreen() {
       <DirtBackground />
       <View style={s.header}>
         <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </PressableScale>
         <View style={s.headerCenter}>
           <Text style={s.headerTitle}>Maintenance</Text>

@@ -126,7 +126,7 @@ export default function NewRiderScreen() {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -274,7 +274,7 @@ export default function NewRiderScreen() {
       <DirtBackground />
       <View style={s.header}>
         <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)} disabled={saving}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </PressableScale>
         <Text style={s.headerTitle}>New Rider Profile</Text>
         <PressableScale accessibilityRole="button" style={s.createBtn} onPress={handleCreate} disabled={saving}>

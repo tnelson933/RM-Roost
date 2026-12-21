@@ -495,7 +495,7 @@ export default function RiderDetailScreen() {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -821,7 +821,7 @@ export default function RiderDetailScreen() {
         <DirtBackground />
         <View style={s.header}>
           <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
-            <Feather name="arrow-left" size={18} color={colors.foreground} />
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableScale>
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
@@ -838,7 +838,7 @@ export default function RiderDetailScreen() {
         <DirtBackground />
         <View style={s.header}>
           <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
-            <Feather name="arrow-left" size={18} color={colors.foreground} />
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableScale>
           <Text style={s.headerTitle}>Rider Profile</Text>
         </View>
@@ -867,7 +867,7 @@ export default function RiderDetailScreen() {
       {/* Header */}
       <View style={s.header}>
         <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </PressableScale>
         <Text style={s.headerTitle} numberOfLines={1}>
           {rider.firstName} {rider.lastName}

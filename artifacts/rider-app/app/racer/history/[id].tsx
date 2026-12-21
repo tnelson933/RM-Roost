@@ -90,7 +90,7 @@ export default function RacerHistoryScreen() {
       <DirtBackground />
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onChrome} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={s.headerTitle} numberOfLines={1}>Results history</Text>
@@ -168,7 +168,7 @@ export default function RacerHistoryScreen() {
 const styles = (colors: ReturnType<typeof useColors>) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 12, backgroundColor: colors.chrome },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   headerTitle: { fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
   filterRow: { flexDirection: "row", alignItems: "center", paddingLeft: 16, marginBottom: 10 },

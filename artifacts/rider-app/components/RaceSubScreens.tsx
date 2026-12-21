@@ -7,6 +7,7 @@ import {
   ActivityIndicator,
   Pressable,
   ScrollView,
+  StyleSheet,
   Text,
   View,
 } from "react-native";
@@ -199,12 +200,12 @@ export function SubHeader({
           accessibilityLabel="Back"
           style={({ pressed }) => ({
             width: 36, height: 36, borderRadius: 18,
-            backgroundColor: colors.muted,
+            backgroundColor: colors.primary,
             alignItems: "center", justifyContent: "center",
             opacity: pressed ? 0.6 : 1,
           })}
         >
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={{ fontSize: 20, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
@@ -321,8 +322,8 @@ export function EventDetailScreen({
               <View style={{
                 flexDirection: "row", alignItems: "center", gap: 10,
                 padding: 12,
-                borderBottomWidth: 2, borderBottomColor: colors.outline,
-                backgroundColor: colors.tint(colors.muted, "50"),
+                borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+                backgroundColor: "transparent",
               }}>
                 <View style={{
                   width: 44, height: 44, borderRadius: 10,
@@ -361,7 +362,7 @@ export function EventDetailScreen({
               {hasTimes ? (
                 <View>
                   {/* Column headers */}
-                  <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.tint(colors.muted, "40"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
+                  <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7, backgroundColor: "transparent", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
                     <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
                     <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
                     <Text style={{ fontVariant: ["tabular-nums"], width: 68, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>{gapMode === "best" ? "vs Best" : gapMode === "leader" ? "Gap to Leader" : "Gap Ahead"}</Text>
@@ -393,8 +394,8 @@ export function EventDetailScreen({
                         key={i}
                         style={{
                           paddingHorizontal: 14, paddingVertical: 10,
-                          borderBottomWidth: i < moto.lapTimes.length - 1 ? 2 : 0,
-                          borderBottomColor: colors.outline,
+                          borderBottomWidth: i < moto.lapTimes.length - 1 ? StyleSheet.hairlineWidth : 0,
+                          borderBottomColor: colors.border,
                           backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                         }}
                       >

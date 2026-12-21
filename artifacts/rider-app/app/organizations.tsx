@@ -133,7 +133,7 @@ export default function OrganizationsScreen() {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -237,7 +237,7 @@ export default function OrganizationsScreen() {
           accessibilityLabel="Back"
           style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
         >
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <Text style={s.headerTitle}>My Race Organizations</Text>
       </View>

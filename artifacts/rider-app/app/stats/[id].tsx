@@ -62,7 +62,7 @@ export default function RiderStatsScreen() {
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
           style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onChrome} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={s.eyebrow}>Career stats</Text>
@@ -173,7 +173,7 @@ export default function RiderStatsScreen() {
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12, gap: 12, backgroundColor: colors.chrome },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   eyebrow: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
   headerTitle: { fontSize: 22, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },

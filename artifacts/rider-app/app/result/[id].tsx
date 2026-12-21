@@ -275,8 +275,8 @@ export default function ResultDetailScreen() {
                   {/* Moto header */}
                   <View style={{
                     flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
-                    borderBottomWidth: 2, borderBottomColor: colors.outline,
-                    backgroundColor: colors.tint(colors.muted, "50"),
+                    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+                    backgroundColor: "transparent",
                   }}>
                     <View style={{ width: 44, height: 44, borderRadius: 10, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
                       <Text style={{ fontVariant: ["tabular-nums"], fontSize: 8, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
@@ -313,8 +313,8 @@ export default function ResultDetailScreen() {
                     <View>
                       <View style={{
                         flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7,
-                        backgroundColor: colors.tint(colors.muted, "40"),
-                        borderBottomWidth: 2, borderBottomColor: colors.outline,
+                        backgroundColor: "transparent",
+                        borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
                       }}>
                         <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
                         <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
@@ -329,8 +329,8 @@ export default function ResultDetailScreen() {
                             style={{
                               flexDirection: "row", alignItems: "center",
                               paddingHorizontal: 14, paddingVertical: 10,
-                              borderBottomWidth: i < moto.lapTimes.length - 1 ? 2 : 0,
-                              borderBottomColor: colors.outline,
+                              borderBottomWidth: i < moto.lapTimes.length - 1 ? StyleSheet.hairlineWidth : 0,
+                              borderBottomColor: colors.border,
                               backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                             }}
                           >

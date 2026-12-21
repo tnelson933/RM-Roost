@@ -356,7 +356,7 @@ export default function MaintenanceHistoryScreen() {
       backgroundColor: colors.chrome,
     },
     backBtn: {
-      width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
+      width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary,
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
@@ -389,7 +389,7 @@ export default function MaintenanceHistoryScreen() {
       <DirtBackground />
       <View style={s.header}>
         <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </PressableScale>
         <View style={s.headerCenter}>
           <Text style={s.headerTitle}>Service History</Text>

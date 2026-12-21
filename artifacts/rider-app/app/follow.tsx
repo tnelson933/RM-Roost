@@ -164,7 +164,7 @@ export default function FollowScreen() {
       <DirtBackground />
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
         <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onChrome} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <Text style={s.headerTitle}>Find riders</Text>
       </View>
@@ -272,7 +272,7 @@ function RiderRow({ title, subtitle, following, onToggle, onOpen, colors, avatar
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 12, backgroundColor: colors.chrome },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
   headerTitle: { flex: 1, fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   content: { padding: 16, paddingBottom: insets.bottom, gap: 10 },
   searchBox: { flexDirection: "row", alignItems: "center", gap: 8, backgroundColor: colors.field, ...colors.groundField, borderRadius: 999, paddingHorizontal: 14 },
