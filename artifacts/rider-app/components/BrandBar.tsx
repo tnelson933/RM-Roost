@@ -160,7 +160,7 @@ const styles = StyleSheet.create({
     // Runs up past the top of the screen. The skew pivots on the box's center, so the
     // extra 200 of height is offset by moving the left edge in by tan(18deg) * 100.
     top: -210,
-    bottom: -10,
+    bottom: -11,
     left: 14,
     right: -260,
     transform: [{ skewX: "-18deg" }],

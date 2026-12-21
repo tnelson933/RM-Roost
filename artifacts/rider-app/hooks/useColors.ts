@@ -14,6 +14,18 @@ export function useColors() {
   const { resolvedScheme } = useTheme();
   const isDark = resolvedScheme === "dark";
   const palette = isDark ? colors.dark : colors.light;
+  // Brand-red tints are not drawn as pink (light) or muddy dark red (dark).
+  // Small marks (icon boxes, chips, badges) are solid RM Red in dark mode and a
+  // neutral gray in light mode; the fainter tints behind whole rows and banners
+  // use the neutral quiet fill in both.
+  const tint = (color: string, alpha: string) => {
+    if (color.toUpperCase() === palette.primary) {
+      if (parseInt(alpha, 16) < 0x15) return palette.muted;
+      return isDark ? palette.primary : palette.border;
+    }
+    return flatten(color, alpha, palette.card);
+  };
+
   return {
     ...palette,
     radius: colors.radius,
@@ -26,23 +38,34 @@ export function useColors() {
      * The same fill as `tint`, as a style to spread into a style object. In
      * dark mode a small brand-red mark is solid RM Red.
      */
-    tintFill: (color: string, alpha: string): ViewStyle => {
-      if (isDark && color.toUpperCase() === palette.primary && parseInt(alpha, 16) >= 0x15) {
-        return { backgroundColor: palette.primary };
-      }
-      if (isDark && color.toUpperCase() === palette.primary) return { backgroundColor: palette.muted };
-      return { backgroundColor: flatten(color, alpha, palette.card) };
-    },
-    tint: (color: string, alpha: string) => {
-      // A red tint on charcoal reads as a muddy dark red. In dark mode the
-      // brand-red tints become solid RM Red for small marks (icon boxes, chips,
-      // badges) and the neutral quiet fill for the fainter tints used behind
-      // whole rows and banners.
-      if (isDark && color.toUpperCase() === palette.primary) {
-        return parseInt(alpha, 16) >= 0x15 ? palette.primary : palette.muted;
-      }
-      return flatten(color, alpha, palette.card);
-    },
+    /**
+     * The edge of a glass box (`cardOverlay`): a faint light rim, the same all the way
+     * around so it follows the rounded corners cleanly. Light mode has no rim: the
+     * box is solid white with a soft drop shadow.
+     */
+    glassEdge: (isDark
+      ? { borderWidth: 1, borderColor: "rgba(255,255,255,0.14)", overflow: "hidden" }
+      : {
+          borderWidth: 0,
+          boxShadow: "0px 2px 8px 0px rgba(0,0,0,0.28)",
+        }) as ViewStyle,
+    /**
+     * A text field that sits directly on the photo instead of inside a card. Light mode
+     * makes it solid white with the card shadow, because the gray field fill disappears
+     * against the over-exposed photo. Dark mode keeps the plain white field.
+     */
+    groundField: (isDark
+      ? { backgroundColor: palette.field }
+      : { backgroundColor: "#FFFFFF", boxShadow: "0px 2px 8px 0px rgba(0,0,0,0.28)" }) as Pick<
+      ViewStyle,
+      "backgroundColor" | "boxShadow"
+    >,
+    tintFill: (color: string, alpha: string): ViewStyle => ({
+      // A small brand-red mark is solid RM Red in both modes; its contents use `onMark`.
+      backgroundColor:
+        color.toUpperCase() === palette.primary && parseInt(alpha, 16) >= 0x15 ? palette.primary : tint(color, alpha),
+    }),
+    tint,
   };
 }
 

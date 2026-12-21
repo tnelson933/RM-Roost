@@ -11,6 +11,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import {
   EventDetailScreen,
@@ -21,6 +22,8 @@ import {
   ViewState,
 } from "@/components/RaceSubScreens";
 import { RockyHomeWidget } from "@/components/RockyHomeWidget";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -67,13 +70,13 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        backgroundColor: colors.card,
+        backgroundColor: colors.cardOverlay,
         borderWidth: isLive ? 2 : 2,
-        borderColor: isLive ? colors.live : colors.outline,
+        ...(isLive ? { borderColor: colors.live } : colors.glassEdge),
         padding: 14,
         opacity: pressed ? 0.82 : 1,
       })}
-    >
+    ><GlassBlur />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
         <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>
           {event.eventName}
@@ -81,7 +84,7 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
           {event.isRegistered && (
             <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(ACCENT, "20") }}>
-              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
+              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>REG'D</Text>
             </View>
           )}
           {isLive ? (
@@ -107,14 +110,14 @@ function UpcomingEventCard({ event, colors, onPress }: { event: UpcomingEvent; c
         <View style={{ flexDirection: "row", gap: 6, marginTop: 8 }}>
           {classes.map(cls => (
             <View key={cls} style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "18") }}>
-              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
+              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
             </View>
           ))}
         </View>
       )}
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "flex-end", gap: 3, marginTop: 8 }}>
-        <Text style={{ fontSize: 11, color: colors.mutedForeground + "90", fontFamily: "Roboto_400Regular" }}>View details</Text>
-        <Feather name="chevron-right" size={11} color={colors.mutedForeground + "90"} />
+        <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>View details</Text>
+        <Feather name="chevron-right" size={11} color={colors.mutedForeground} />
       </View>
     </Pressable>
   );
@@ -128,12 +131,12 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        backgroundColor: colors.card,
-        borderWidth: 2, borderColor: colors.outline,
+        backgroundColor: colors.cardOverlay,
+        borderWidth: 2, ...colors.glassEdge,
         padding: 14, flexDirection: "row", alignItems: "center", gap: 12,
         opacity: pressed ? 0.82 : 1,
       })}
-    >
+    ><GlassBlur />
       {/* Position badge */}
       <View style={{
         width: 44, height: 44, borderRadius: 10,
@@ -191,8 +194,8 @@ function SectionHeader({ icon, title, colors }: { icon: string; title: string; c
 function NoProfileCard({ colors }: { colors: ReturnType<typeof useColors> }) {
   const router = useRouter();
   return (
-    <View style={{ marginHorizontal: 16, marginBottom: 24, borderRadius: 14, backgroundColor: colors.card, padding: 20, alignItems: "center", gap: 8, borderWidth: 2, borderColor: colors.outline }}>
-      <Feather name="user-x" size={32} color={colors.mutedForeground + "70"} />
+    <View style={{ marginHorizontal: 16, marginBottom: 24, borderRadius: 14, backgroundColor: colors.cardOverlay, padding: 20, alignItems: "center", gap: 8, borderWidth: 2, ...colors.glassEdge }}><GlassBlur />
+      <Feather name="user-x" size={32} color={colors.mutedForeground} />
       <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No Rider Profile</Text>
       <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 }}>
         Register for an event with your email address to link a rider profile.
@@ -367,11 +370,13 @@ export default function HomeScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {/* The logo row stays put; the page scrolls beneath it. */}
       <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20 }}>
         <BrandBar />
       </View>
-      <ScrollView
+      <KeyboardAwareScrollView
+        bottomOffset={24}
         showsVerticalScrollIndicator={false}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
       >
@@ -379,7 +384,6 @@ export default function HomeScreen() {
         <View style={{
           paddingHorizontal: 20,
           paddingBottom: 12,
-          backgroundColor: colors.ground,
           borderBottomWidth: 2,
           borderBottomColor: colors.outline,
           marginBottom: 20,
@@ -412,8 +416,8 @@ export default function HomeScreen() {
             ) : upcoming.length > 0 ? (
               upcoming.map(e => <UpcomingEventCard key={e.eventId} event={e} colors={colors} onPress={() => router.push(`/event/${e.eventId}` as any)} />)
             ) : (
-              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline, alignItems: "center", gap: 6 }}>
-                <Feather name="calendar" size={24} color={colors.mutedForeground + "60"} />
+              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, alignItems: "center", gap: 6 }}><GlassBlur />
+                <Feather name="calendar" size={24} color={colors.mutedForeground} />
                 <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>You're not registered for any upcoming events.</Text>
               </View>
             )}
@@ -438,8 +442,8 @@ export default function HomeScreen() {
                 />
               ))
             ) : (
-              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline, alignItems: "center", gap: 6 }}>
-                <Feather name="award" size={24} color={colors.mutedForeground + "60"} />
+              <View style={{ marginHorizontal: 16, marginBottom: 24, padding: 20, borderRadius: 14, backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, alignItems: "center", gap: 6 }}><GlassBlur />
+                <Feather name="award" size={24} color={colors.mutedForeground} />
                 <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>Race results will appear here once events complete.</Text>
               </View>
             )}
@@ -451,7 +455,7 @@ export default function HomeScreen() {
 
         {/* Footer */}
         <View style={{ height: insets.bottom + 40 }} />
-      </ScrollView>
+      </KeyboardAwareScrollView>
     </View>
   );
 }

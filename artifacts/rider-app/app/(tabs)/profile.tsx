@@ -19,6 +19,9 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomTabBarHeightContext } from "@react-navigation/bottom-tabs";
 
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
@@ -278,8 +281,8 @@ function ProfileList() {
     pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
     pageSubtitle: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
     accountCard: {
-      backgroundColor: colors.card, borderRadius: 14, padding: 16,
-      borderWidth: 2, borderColor: colors.outline,
+      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 16,
+      borderWidth: 2, ...colors.glassEdge,
       flexDirection: "row", alignItems: "center", gap: 12,
     },
     accountIcon: { width: 40, height: 40, borderRadius: 20, ...colors.tintFill(colors.primary, "20"), alignItems: "center", justifyContent: "center" },
@@ -291,10 +294,10 @@ function ProfileList() {
     // Active summary banner
     activeBanner: {
       flexDirection: "row", alignItems: "center", gap: 8,
-      ...colors.tintFill(ACCENT, "14"), borderRadius: 10, padding: 10,
+      backgroundColor: colors.control, borderRadius: 10, padding: 10,
       borderWidth: 2, borderColor: colors.outline,
     },
-    activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    activeBannerText: { flex: 1, fontSize: 13, fontWeight: "600", color: colors.onControl, fontFamily: "Roboto_700Bold" },
     activeBannerBtn: {
       paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
       backgroundColor: ACCENT, flexDirection: "row", alignItems: "center", gap: 4,
@@ -302,8 +305,8 @@ function ProfileList() {
     activeBannerBtnText: { fontSize: 11, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" },
     // Profile card
     profileCard: {
-      backgroundColor: colors.card, borderRadius: 14,
-      borderWidth: 2, borderColor: colors.outline, overflow: "hidden",
+      backgroundColor: colors.cardOverlay, borderRadius: 14,
+      borderWidth: 2, ...colors.glassEdge, overflow: "hidden",
     },
     profileCardSelected: { borderWidth: 2, borderColor: ACCENT },
     profileCardInner: { padding: 14 },
@@ -313,36 +316,36 @@ function ProfileList() {
     profileName: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     profileBib: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
     statsRow: { flexDirection: "row", marginTop: 12, gap: 8 },
-    statBox: { flex: 1, backgroundColor: colors.muted, borderRadius: 6, padding: 10, alignItems: "center" },
-    statLabel: { fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginBottom: 2 },
-    statValue: { fontSize: 18, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold" },
+    statBox: { flex: 1, backgroundColor: colors.control, borderRadius: 6, padding: 10, alignItems: "center" },
+    statLabel: { fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_400Regular", marginBottom: 2 },
+    statValue: { fontSize: 18, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold" },
+    statValuePrimary: { fontSize: 18, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold" },
     lastRaced: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 8 },
     // Checkbox
     checkOuter: { width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center" },
     // Other
     addBtn: {
-      backgroundColor: colors.muted, borderRadius: 14, padding: 16,
+      backgroundColor: colors.control, borderRadius: 14, padding: 16,
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
       borderWidth: 2, borderColor: colors.outline, borderStyle: "dashed",
     },
-    addBtnText: { fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_700Bold" },
+    addBtnText: { fontSize: 14, color: colors.onControl, fontFamily: "Roboto_700Bold" },
     signOutBtn: {
-      backgroundColor: colors.muted, borderRadius: 999, padding: 14,
+      backgroundColor: colors.control, borderRadius: 999, padding: 14,
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
       borderWidth: 2, borderColor: colors.outline,
     },
-    signOutText: { fontSize: 14, color: colors.errorText, fontFamily: "Roboto_700Bold" },
+    signOutText: { fontSize: 14, color: colors.onControl, fontFamily: "Roboto_700Bold" },
     emptyBox: {
-      backgroundColor: colors.card, borderRadius: 14, padding: 32,
+      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 32,
       alignItems: "center", gap: 8,
-      borderWidth: 2, borderColor: colors.outline,
+      borderWidth: 2, ...colors.glassEdge,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
     emptyText: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" },
     infoCard: {
-      backgroundColor: colors.card, borderRadius: 14, padding: 14,
-      borderWidth: 2, borderColor: colors.outline, gap: 4,
+      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 14,
+      borderWidth: 2, ...colors.glassEdge, gap: 4,
     },
     infoTitle: { fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 4 },
     infoText: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 18 },
@@ -354,7 +357,8 @@ function ProfileList() {
     <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 16 }}>
       <BrandBar />
     </View>
-    <ScrollView
+    <KeyboardAwareScrollView
+      bottomOffset={24}
       style={s.scroll}
       contentContainerStyle={s.container}
       showsVerticalScrollIndicator={false}
@@ -367,9 +371,9 @@ function ProfileList() {
       </View>
 
       {/* Account email */}
-      <View style={s.accountCard}>
+      <View style={s.accountCard}><GlassBlur />
         <View style={s.accountIcon}>
-          <Feather name="mail" size={18} color={colors.accentText} />
+          <Feather name="mail" size={18} color={colors.onMark} />
         </View>
         <View style={{ flex: 1 }}>
           <Text style={s.accountLabel}>Account Email</Text>
@@ -390,13 +394,13 @@ function ProfileList() {
                 onPress={handleSelectAll}
                 style={({ pressed }) => ({
                   paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999,
-                  backgroundColor: allSelected ? ACCENT : colors.muted,
+                  backgroundColor: allSelected ? ACCENT : colors.control,
                   borderWidth: 2, borderColor: allSelected ? ACCENT : colors.outline,
                   opacity: pressed ? 0.7 : 1, flexDirection: "row", alignItems: "center", gap: 4,
                 })}
               >
-                <Feather name={allSelected ? "minus" : "check-square"} size={12} color={allSelected ? "#fff" : colors.mutedForeground} />
-                <Text style={{ fontSize: 12, fontWeight: "700", color: allSelected ? "#fff" : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+                <Feather name={allSelected ? "minus" : "check-square"} size={12} color={allSelected ? "#fff" : colors.onControlMuted} />
+                <Text style={{ fontSize: 12, fontWeight: "700", color: allSelected ? "#fff" : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
                   {allSelected ? "Solo" : "All"}
                 </Text>
               </Pressable>
@@ -405,7 +409,7 @@ function ProfileList() {
 
           {/* Active summary banner */}
           <View style={s.activeBanner}>
-            <Feather name="check-circle" size={14} color={colors.accentText} />
+            <Feather name="check-circle" size={14} color={colors.onControl} />
             <Text style={s.activeBannerText} numberOfLines={1}>
               Showing: {activeSummary()}
             </Text>
@@ -415,8 +419,8 @@ function ProfileList() {
 
       {/* Profile cards */}
       {profiles.length === 0 ? (
-        <View style={s.emptyBox}>
-          <Feather name="user" size={36} color={colors.mutedForeground + "50"} />
+        <View style={s.emptyBox}><GlassBlur />
+          <Feather name="user" size={36} color={colors.mutedForeground} />
           <Text style={s.emptyTitle}>No Rider Profiles</Text>
           <Text style={s.emptyText}>
             No profiles linked yet. Register for an event with this email or add a profile manually.
@@ -435,7 +439,7 @@ function ProfileList() {
                 isSelected && s.profileCardSelected,
                 { opacity: pressed ? 0.85 : 1 },
               ]}
-            >
+            ><GlassBlur />
 
               <View style={s.profileCardInner}>
                 <View style={s.profileRow}>
@@ -492,7 +496,7 @@ function ProfileList() {
 
                 {/* Can't-deselect hint */}
                 {isOnlyOne && (
-                  <Text style={{ fontSize: 10, color: colors.mutedForeground + "70", fontFamily: "Roboto_400Regular", marginTop: 6 }}>
+                  <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 6 }}>
                     At least one rider must be active
                   </Text>
                 )}
@@ -529,19 +533,19 @@ function ProfileList() {
         <Pressable
           onPress={() => router.push("/organizations" as any)}
           style={({ pressed }) => ({
-            backgroundColor: colors.card,
+            backgroundColor: colors.cardOverlay,
             borderRadius: 14,
             borderWidth: 2,
-            borderColor: colors.outline,
+            ...colors.glassEdge,
             flexDirection: "row",
             alignItems: "center",
             padding: 16,
             gap: 12,
             opacity: pressed ? 0.75 : 1,
           })}
-        >
+        ><GlassBlur />
           <View style={{ width: 40, height: 40, borderRadius: 10, ...colors.tintFill(ACCENT, "15"), alignItems: "center", justifyContent: "center" }}>
-            <Feather name="flag" size={18} color={colors.accentText} />
+            <Feather name="flag" size={18} color={colors.onMark} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -575,9 +579,9 @@ function ProfileList() {
 
             return (
               <View key={`garage-${profile.id}`} style={{
-                backgroundColor: colors.card, borderRadius: 14, marginBottom: 10,
-                borderWidth: 2, borderColor: colors.outline, overflow: "hidden",
-              }}>
+                backgroundColor: colors.cardOverlay, borderRadius: 14, marginBottom: 10,
+                borderWidth: 2, ...colors.glassEdge, overflow: "hidden",
+              }}><GlassBlur />
                 {/* Header row — tap to expand experience picker */}
                 <Pressable
                   onPress={() => {
@@ -594,7 +598,7 @@ function ProfileList() {
                   })}
                 >
                   <View style={{ width: 32, height: 32, borderRadius: 6, ...colors.tintFill(ACCENT, "18"), alignItems: "center", justifyContent: "center" }}>
-                    <DirtBikeIcon size={20} color={colors.accentText} />
+                    <DirtBikeIcon size={20} color={colors.onMark} />
                   </View>
                   <View style={{ flex: 1 }}>
                     <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -885,12 +889,12 @@ function ProfileList() {
 
       {/* Add profile */}
       <Pressable style={s.addBtn} onPress={() => router.push("/rider/new" as any)}>
-        <Feather name="user-plus" size={16} color={colors.mutedForeground} />
+        <Feather name="user-plus" size={16} color={colors.onControl} />
         <Text style={s.addBtnText}>Add Rider Profile</Text>
       </Pressable>
 
       {/* Info */}
-      <View style={s.infoCard}>
+      <View style={s.infoCard}><GlassBlur />
         <Text style={s.infoTitle}>How profiles are linked</Text>
         <Text style={s.infoText}>
           Rider profiles are automatically linked by email address. If you register a family member using this email, their profile will appear here. Select multiple riders to view their combined schedule, history, and stats across the app.
@@ -901,7 +905,7 @@ function ProfileList() {
       <View>
         <Text style={[s.sectionLabel, { marginBottom: 8 }]}>Appearance</Text>
         <View style={{
-          backgroundColor: colors.card, borderRadius: 999,
+          backgroundColor: colors.control, borderRadius: 999,
           padding: 3,
           flexDirection: "row",
         }}>
@@ -930,12 +934,12 @@ function ProfileList() {
                 <Feather
                   name={icon as any}
                   size={16}
-                  color={isActive ? "#fff" : colors.mutedForeground}
+                  color={isActive ? "#fff" : colors.onControlMuted}
                 />
                 <Text style={{
                   fontSize: 12, fontWeight: "700",
                   fontFamily: "Roboto_700Bold",
-                  color: isActive ? "#fff" : colors.mutedForeground,
+                  color: isActive ? "#fff" : colors.onControlMuted,
                 }}>
                   {label}
                 </Text>
@@ -957,9 +961,9 @@ function ProfileList() {
 
         {showSecurity && (
           <View style={{
-            backgroundColor: colors.card, borderRadius: 14,
-            borderWidth: 2, borderColor: colors.outline, padding: 16, gap: 12,
-          }}>
+            backgroundColor: colors.cardOverlay, borderRadius: 14,
+            borderWidth: 2, ...colors.glassEdge, padding: 16, gap: 12,
+          }}><GlassBlur />
             {/* Biometric toggle */}
             {biometricHardware && (
               <Pressable
@@ -1081,15 +1085,15 @@ function ProfileList() {
       {/* Sign out */}
       <Pressable style={s.signOutBtn} onPress={handleSignOut} disabled={loggingOut}>
         {loggingOut ? (
-          <ActivityIndicator color={colors.errorText} size="small" />
+          <ActivityIndicator color={colors.onControl} size="small" />
         ) : (
           <>
-            <Feather name="log-out" size={16} color={colors.errorText} />
+            <Feather name="log-out" size={16} color={colors.onControl} />
             <Text style={s.signOutText}>Sign Out</Text>
           </>
         )}
       </Pressable>
-    </ScrollView>
+    </KeyboardAwareScrollView>
     </View>
   );
 }
@@ -1111,6 +1115,7 @@ export default function ProfileScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground, paddingTop: isAuthenticated ? 0 : insets.top }}>
+      <DirtBackground />
       {isAuthenticated ? <ProfileList /> : <AuthForm />}
     </View>
   );

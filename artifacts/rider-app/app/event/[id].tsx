@@ -16,6 +16,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { RmCashWidget } from "@/components/RmCashWidget";
 
@@ -321,8 +323,8 @@ export default function EventDetailScreen() {
     },
     motoRow: {
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
-      backgroundColor: colors.card, borderWidth: 2,
-      borderColor: colors.outline, padding: 12,
+      backgroundColor: colors.cardOverlay, borderWidth: 2,
+      ...colors.glassEdge, padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
     },
     motoRowMine: { borderColor: colors.primary, borderWidth: 2 },
@@ -338,8 +340,8 @@ export default function EventDetailScreen() {
 
     // Registration
     registerCard: {
-      margin: 16, borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.outline, padding: 16,
+      margin: 16, borderRadius: 14, backgroundColor: colors.cardOverlay,
+      borderWidth: 2, ...colors.glassEdge, padding: 16,
     },
     primaryBtn: { marginTop: 14, backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14, alignItems: "center" },
     mutedBtn:   { marginTop: 14, backgroundColor: colors.muted,   borderRadius: 999, paddingVertical: 14, alignItems: "center" },
@@ -388,9 +390,12 @@ export default function EventDetailScreen() {
 
   return (
     <>
+      <View style={{ position: "absolute", top: 0, right: 0, bottom: 0, left: 0, backgroundColor: colors.ground }}>
+        <DirtBackground />
+      </View>
       <ScrollView
         ref={scrollViewRef}
-        style={s.container}
+        style={[s.container, { backgroundColor: "transparent" }]}
         refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
       >
@@ -546,7 +551,7 @@ export default function EventDetailScreen() {
                   const badgeFg = live ? colors.live : mine ? colors.accentText : colors.mutedForeground;
 
                   return (
-                    <View key={moto.id} style={[s.motoRow, live && s.motoRowLive, !live && mine && s.motoRowMine]}>
+                    <View key={moto.id} style={[s.motoRow, live && s.motoRowLive, !live && mine && s.motoRowMine]}><GlassBlur />
                       {/* Race # badge */}
                       <View style={[s.raceNumBadge, { backgroundColor: badgeBg }]}>
                         <Text style={[s.raceNumText, { color: badgeFg }]}>RACE</Text>
@@ -601,7 +606,7 @@ export default function EventDetailScreen() {
 
         {/* ── REGISTRATION view ── */}
         {isRegOpen && (
-          <View style={s.registerCard}>
+          <View style={s.registerCard}><GlassBlur />
             {event.entryFee != null && (
               <View style={{ flexDirection: "row", alignItems: "baseline", gap: 4, marginBottom: 14 }}>
                 <Text style={{ fontSize: 28, fontWeight: "800", color: colors.accentText, fontFamily: "Barlow_600SemiBold" }}>

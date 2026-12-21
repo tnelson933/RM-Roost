@@ -19,6 +19,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -560,11 +563,11 @@ export default function RiderDetailScreen() {
       gap: 16,
     },
     heroCard: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 16,
       padding: 20,
       borderWidth: 2,
-      borderColor: colors.outline,
+      ...colors.glassEdge,
       alignItems: "center",
       gap: 4,
     },
@@ -595,10 +598,10 @@ export default function RiderDetailScreen() {
       marginTop: 2,
     },
     section: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.outline,
+      ...colors.glassEdge,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -824,6 +827,7 @@ export default function RiderDetailScreen() {
   if (loading) {
     return (
       <View style={s.root}>
+        <DirtBackground />
         <View style={s.header}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -840,6 +844,7 @@ export default function RiderDetailScreen() {
   if (loadError || !rider) {
     return (
       <View style={s.root}>
+        <DirtBackground />
         <View style={s.header}>
           <Pressable style={s.backBtn} onPress={() => router.back()}>
             <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -867,6 +872,7 @@ export default function RiderDetailScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       {/* Header */}
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
@@ -898,10 +904,12 @@ export default function RiderDetailScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // The scroll view below moves the focused field clear of the keyboard itself.
+        behavior={undefined}
         keyboardVerticalOffset={0}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={24}
           style={s.scroll}
           contentContainerStyle={s.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -922,9 +930,9 @@ export default function RiderDetailScreen() {
           )}
 
           {/* Hero card */}
-          <View style={s.heroCard}>
+          <View style={s.heroCard}><GlassBlur />
             <View style={s.heroAvatar}>
-              <Feather name="user" size={28} color={colors.accentText} />
+              <Feather name="user" size={28} color={colors.onMark} />
             </View>
             <Text style={s.heroName}>
               {editing && form
@@ -938,7 +946,7 @@ export default function RiderDetailScreen() {
           </View>
 
           {/* ── Personal Info ─────────────────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="user" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Personal</Text>
@@ -1068,7 +1076,7 @@ export default function RiderDetailScreen() {
           </View>
 
           {/* ── Racing Info ───────────────────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="flag" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Racing Info</Text>
@@ -1288,7 +1296,7 @@ export default function RiderDetailScreen() {
           </View>
 
           {/* ── Emergency Contact ─────────────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="shield" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Emergency Contact</Text>
@@ -1330,7 +1338,7 @@ export default function RiderDetailScreen() {
             Email address cannot be changed here — it links your race history.
             Contact your event organizer to update your email.
           </Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </View>
   );

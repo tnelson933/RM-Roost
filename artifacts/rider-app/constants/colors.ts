@@ -22,7 +22,7 @@ const light = {
   border: "#D1D1D1", // Divider: rule lines between rows
   input: "#999999", // Gray 999 (field borders)
   /** Accent-colored text and icons. */
-  accentText: "#B30000", // RM Red
+  accentText: "#242424", // Charcoal: accent text and icons are dark, not red
   /** Live state: fills, dots and text. */
   live: "#B30000", // RM Red
   liveForeground: "#FFFFFF",
@@ -38,14 +38,25 @@ const light = {
   ground: "#FFFFFF", // White
   onGround: "#333333", // Ink
   onGroundMuted: "#707070", // Muted
-  onGroundAccent: "#B30000", // RM Red
+  onGroundAccent: "#242424", // Charcoal
   /** The logo row, inner-screen header bars and the strip behind the status bar. */
   chrome: "#FFFFFF", // White
   outline: "transparent",
   onChrome: "#242424", // Charcoal: logo and header text
   onChromeMuted: "#707070", // Muted
-  onChromeAccent: "#B30000", // RM Red
+  onChromeAccent: "#242424", // Charcoal
   /** Outline of cards and boxes. */
+  /** Glass boxes, on pages that have the photo behind them. */
+  cardOverlay: "#FFFFFF", // solid white, lifted off the pale photo by a drop shadow
+  /** Small label chips inside a box, such as race classes. */
+  /** Stat boxes and unselected filter buttons that sit directly on the photo. */
+  control: "#333333", // Ink
+  onControl: "#FFFFFF",
+  /** Icons and text on a solid RM Red mark (icon boxes, badges, chips). */
+  onMark: "#FFFFFF",
+  onControlMuted: "#D1D1D1",
+  chip: "#ECECEC",
+  onChip: "#707070",
   cardBorder: "#F2F2F2", // same as the card: boxes have no visible outline
 };
 
@@ -63,7 +74,7 @@ const dark: typeof light = {
   secondary: "#3DD68C", // RM Rides success green
   secondaryForeground: "#242424",
   muted: "#333333", // RM Rides quiet controls and chips
-  mutedForeground: "#999999", // Gray 999
+  mutedForeground: "#D1D1D1", // a shade under white, so secondary text stays readable on glass
   accent: "#333333",
   accentForeground: "#FFFFFF",
   destructive: "#B30000", // RM Red
@@ -82,13 +93,21 @@ const dark: typeof light = {
   fieldHint: "#707070", // Muted
   ground: "#000000", // black screen ground
   onGround: "#FFFFFF",
-  onGroundMuted: "#999999", // Gray 999
+  onGroundMuted: "#D1D1D1", // a shade under white, so secondary text stays readable on glass
   onGroundAccent: "#FFFFFF", // accent text on black is white
   chrome: "#000000", // header bands, status bar band and tab bar stay black
   outline: "transparent",
   onChrome: "#FFFFFF",
-  onChromeMuted: "#999999", // Gray 999
+  onChromeMuted: "#D1D1D1", // a shade under white, so secondary text stays readable on glass
   onChromeAccent: "#FFFFFF",
+  cardOverlay: "rgba(255,255,255,0.10)", // frosted glass: a faint white film the dirt shows through
+  control: "#333333",
+  onControl: "#FFFFFF",
+  /** Icons and text on a solid RM Red mark (icon boxes, badges, chips). */
+  onMark: "#FFFFFF",
+  onControlMuted: "#D1D1D1",
+  chip: "#000000", // black, so the label stands out on glass
+  onChip: "#FFFFFF",
   cardBorder: "#242424", // same as the card: charcoal boxes have no visible outline on black
 };
 

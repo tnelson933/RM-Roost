@@ -12,6 +12,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 
 const ACCENT = "#B30000";
@@ -145,6 +147,7 @@ export default function ResultDetailScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {/* Header */}
       <View style={{
         paddingTop: insets.top + 8,
@@ -178,12 +181,12 @@ export default function ResultDetailScreen() {
           <View key={`${ev.eventId}-${ri}`} style={{ gap: 12 }}>
             {/* Rider + class summary */}
             <View style={{
-              borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-              backgroundColor: colors.card, padding: 14,
+              borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+              backgroundColor: colors.cardOverlay, padding: 14,
               flexDirection: "row", alignItems: "center", gap: 12,
-            }}>
+            }}><GlassBlur />
               <View style={{ width: 48, height: 48, borderRadius: 24, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
-                <Feather name="flag" size={22} color={colors.accentText} />
+                <Feather name="flag" size={22} color={colors.onMark} />
               </View>
               <View style={{ flex: 1 }}>
                 {ev.riderName ? (
@@ -222,9 +225,9 @@ export default function ResultDetailScreen() {
 
               return (
                 <View key={moto.motoId} style={{
-                  borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-                  backgroundColor: colors.card, overflow: "hidden",
-                }}>
+                  borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+                  backgroundColor: colors.cardOverlay, overflow: "hidden",
+                }}><GlassBlur />
                   {/* Moto header */}
                   <View style={{
                     flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
@@ -232,7 +235,7 @@ export default function ResultDetailScreen() {
                     backgroundColor: colors.tint(colors.muted, "50"),
                   }}>
                     <View style={{ width: 44, height: 44, borderRadius: 10, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
-                      <Text style={{ fontSize: 8, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                      <Text style={{ fontSize: 8, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                         {moto.motoType === "practice" ? "PRAC" : "RACE"}
                       </Text>
                       <Text style={{ fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>

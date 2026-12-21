@@ -13,6 +13,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
 import { RmCashIcon } from "@/components/RmCashIcon";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 
 export default function RmCashScreen() {
@@ -49,8 +51,8 @@ export default function RmCashScreen() {
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
-      backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.outline,
+      backgroundColor: colors.cardOverlay,
+      borderWidth: 2, ...colors.glassEdge,
       alignItems: "center", justifyContent: "center",
       alignSelf: "center", marginTop: 12, marginBottom: 12,
     },
@@ -65,9 +67,9 @@ export default function RmCashScreen() {
     },
     balanceCard: {
       borderRadius: 16,
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderWidth: 2,
-      borderColor: colors.outline,
+      ...colors.glassEdge,
       paddingVertical: 28,
       paddingHorizontal: 16,
       alignItems: "center",
@@ -89,8 +91,8 @@ export default function RmCashScreen() {
       fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8,
     },
     emptyCard: {
-      borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.outline,
+      borderRadius: 14, backgroundColor: colors.cardOverlay,
+      borderWidth: 2, ...colors.glassEdge,
       paddingVertical: 40, paddingHorizontal: 24,
       alignItems: "center", gap: 10,
     },
@@ -99,8 +101,8 @@ export default function RmCashScreen() {
       fontFamily: "Roboto_400Regular", textAlign: "center",
     },
     txCard: {
-      borderRadius: 14, backgroundColor: colors.card,
-      borderWidth: 2, borderColor: colors.outline,
+      borderRadius: 14, backgroundColor: colors.cardOverlay,
+      borderWidth: 2, ...colors.glassEdge,
       overflow: "hidden",
     },
     txRow: {
@@ -139,6 +141,7 @@ export default function RmCashScreen() {
 
   return (
     <View style={s.container}>
+      <DirtBackground />
       <View style={s.topBar}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
           <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
@@ -147,13 +150,13 @@ export default function RmCashScreen() {
       </View>
 
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 16 }}>
-        <View style={s.iconCircle}>
+        <View style={s.iconCircle}><GlassBlur />
           <RmCashIcon size={26} color={colors.rmCash} />
         </View>
         <Text style={s.title}>RM Cash</Text>
         <Text style={s.subtitle}>Your Rocky Mountain ATV/MC balance</Text>
 
-        <View style={s.balanceCard}>
+        <View style={s.balanceCard}><GlassBlur />
           <Text style={s.balanceLabel}>Available Balance</Text>
           <Text style={s.balanceAmount}>
             {loading ? "—" : `$${balance.toFixed(2)}`}
@@ -166,7 +169,7 @@ export default function RmCashScreen() {
         </View>
 
         {account?.email === "tnelson933@gmail.com" ? (
-          <View style={s.txCard}>
+          <View style={s.txCard}><GlassBlur />
             {[
               { name: "RM Fantasy Cash", amount: "+$15.47" },
               { name: "Race Gas", amount: "+$15.00" },
@@ -182,7 +185,7 @@ export default function RmCashScreen() {
             ))}
           </View>
         ) : (
-          <View style={s.emptyCard}>
+          <View style={s.emptyCard}><GlassBlur />
             <Feather name="inbox" size={32} color={colors.mutedForeground} style={{ opacity: 0.4 }} />
             <Text style={s.emptyText}>
               Your RM Cash history will appear here once you've earned credits

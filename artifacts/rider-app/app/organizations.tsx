@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -147,10 +149,10 @@ export default function OrganizationsScreen() {
       lineHeight: 18,
     },
     card: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.outline,
+      ...colors.glassEdge,
       overflow: "hidden",
     },
     orgRow: {
@@ -192,13 +194,13 @@ export default function OrganizationsScreen() {
       fontFamily: "Roboto_400Regular",
     },
     emptyBox: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
       padding: 36,
       alignItems: "center",
       gap: 10,
       borderWidth: 2,
-      borderColor: colors.outline,
+      ...colors.glassEdge,
     },
     emptyTitle: {
       fontSize: 16,
@@ -217,6 +219,7 @@ export default function OrganizationsScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       {/* Header */}
       <View style={[s.header, { paddingTop: insets.top + 8 }]}>
         <Pressable
@@ -246,28 +249,28 @@ export default function OrganizationsScreen() {
           </Text>
 
           {error ? (
-            <View style={s.emptyBox}>
-              <Feather name="alert-circle" size={36} color={colors.mutedForeground + "60"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>Couldn't Load</Text>
               <Text style={s.emptyText}>{error}</Text>
             </View>
           ) : organizations.length === 0 ? (
-            <View style={s.emptyBox}>
-              <Feather name="flag" size={36} color={colors.mutedForeground + "50"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="flag" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>No Organizations Yet</Text>
               <Text style={s.emptyText}>
                 Once you register for an event, that club will appear here so you can manage their notifications.
               </Text>
             </View>
           ) : (
-            <View style={s.card}>
+            <View style={s.card}><GlassBlur />
               {organizations.map((org, idx) => (
                 <React.Fragment key={org.clubId}>
                   {idx > 0 && <View style={s.divider} />}
                   <View style={s.orgRow}>
                     {/* Club icon */}
                     <View style={s.iconBox}>
-                      <Feather name="flag" size={18} color={colors.accentText} />
+                      <Feather name="flag" size={18} color={colors.onMark} />
                     </View>
 
                     {/* Club info */}

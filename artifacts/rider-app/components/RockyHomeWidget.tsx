@@ -12,6 +12,7 @@ import {
 } from "react-native";
 
 import { useRockyChat } from "@/context/RockyChatContext";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { resolveFollowUpChips } from "@/utils/rockyFollowUps";
 
@@ -66,15 +67,15 @@ export function RockyHomeWidget() {
       style={[
         styles.card,
         {
-          backgroundColor: colors.card,
-          borderColor: colors.outline,
+          backgroundColor: colors.cardOverlay,
+          ...colors.glassEdge,
         },
       ]}
-    >
+    ><GlassBlur />
       {/* ── Header ── */}
       <View style={styles.header}>
         <View style={styles.iconWrap}>
-          <Feather name="zap" size={14} color={colors.accentText} />
+          <Feather name="zap" size={14} color={colors.onMark} />
         </View>
         <Text style={[styles.headerTitle, { color: colors.foreground }]}>
           Rocky{" "}
@@ -256,7 +257,7 @@ const styles = StyleSheet.create({
     width: 26,
     height: 26,
     borderRadius: 6,
-    backgroundColor: ACCENT + "18",
+    backgroundColor: ACCENT,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -381,6 +382,5 @@ const styles = StyleSheet.create({
     paddingHorizontal: 14,
     paddingBottom: 10,
     lineHeight: 14,
-    opacity: 0.65,
   },
 });

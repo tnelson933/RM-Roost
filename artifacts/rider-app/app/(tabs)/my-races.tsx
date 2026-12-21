@@ -13,6 +13,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
@@ -136,12 +138,12 @@ function ScheduleMotoCard({ moto, colors, isEnduro }: { moto: ScheduleMoto; colo
   return (
     <View style={{
       marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderWidth: live ? 2 : (mine ? 2 : 2),
-      borderColor: live ? colors.live : (mine ? colors.primary : colors.outline),
+      ...(live ? { borderColor: colors.live } : mine ? { borderColor: colors.primary } : colors.glassEdge),
       padding: 12,
       flexDirection: "row", alignItems: "center", gap: 10,
-    }}>
+    }}><GlassBlur />
       <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: badgeBg, alignItems: "center", justifyContent: "center" }}>
         <Text style={{ fontSize: 9, fontWeight: "700", color: badgeFg, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
           {isPrac ? "PRAC" : isEnduro ? "TEST" : "RACE"}
@@ -236,7 +238,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginTop: 10 }}>
             {myRiders.map(name => (
               <View key={name} style={{ flexDirection: "row", alignItems: "center", gap: 4, ...colors.tintFill(colors.primary, "18"), paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-                <Feather name="user" size={10} color={colors.accentText} />
+                <Feather name="user" size={10} color={colors.onMark} />
                 <Text style={{ fontSize: 12, fontWeight: "600", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{name}</Text>
               </View>
             ))}
@@ -321,15 +323,15 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
         borderWidth: isRegistered ? 2 : 2,
-        borderColor: isRegistered ? colors.primary : colors.outline,
-        backgroundColor: colors.card, padding: 14, opacity: pressed ? 0.78 : 1,
+        ...(isRegistered ? { borderColor: colors.primary } : colors.glassEdge),
+        backgroundColor: colors.cardOverlay, padding: 14, opacity: pressed ? 0.78 : 1,
       })}
-    >
+    ><GlassBlur />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
         <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={1}>{event.name}</Text>
         {isRegistered && (
           <View style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, ...colors.tintFill(colors.primary, "20") }}>
-            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.3 }}>REGISTERED</Text>
+            <Text style={{ fontSize: 10, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", letterSpacing: 0.3 }}>REGISTERED</Text>
           </View>
         )}
       </View>
@@ -337,7 +339,7 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
         {fmtDate(event.date)} · {[event.location, event.state].filter(Boolean).join(", ")}
       </Text>
       {event.clubName ? (
-        <Text style={{ fontSize: 12, color: colors.mutedForeground + "99", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
+        <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
       ) : null}
       <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginTop: 8 }}>
         <View style={{ width: 7, height: 7, borderRadius: 4, backgroundColor: colors.success }} />
@@ -350,7 +352,7 @@ function UpcomingCard({ event, colors, isRegistered }: { event: PublicEvent; col
 function EmptyState({ icon, title, text, colors }: { icon: string; title: string; text: string; colors: ReturnType<typeof useColors> }) {
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 10, marginTop: 32 }}>
-      <Feather name={icon as any} size={40} color={colors.onGroundMuted + "60"} />
+      <Feather name={icon as any} size={40} color={colors.onGroundMuted} />
       <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>{title}</Text>
       <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>{text}</Text>
     </View>
@@ -365,10 +367,10 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        borderWidth: 2, borderColor: colors.outline,
-        backgroundColor: colors.card, overflow: "hidden", opacity: pressed ? 0.75 : 1,
+        borderWidth: 2, ...colors.glassEdge,
+        backgroundColor: colors.cardOverlay, overflow: "hidden", opacity: pressed ? 0.75 : 1,
       })}
-    >
+    ><GlassBlur />
       <View style={{ padding: 14, borderBottomWidth: 2, borderBottomColor: colors.outline, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
         <View style={{ flex: 1, gap: 2 }}>
           {event.riderName ? (
@@ -556,9 +558,9 @@ export default function MyRacesScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.outline },
+    header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
-    filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.ground },
+    filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline },
     footer:    { height: insets.bottom + 32 },
   });
 
@@ -626,6 +628,7 @@ export default function MyRacesScreen() {
     if (currentView.type === "events") {
       return (
         <View style={styles.container}>
+          <DirtBackground />
           <EventsListScreen
             events={history}
             onSelectEvent={ev => pushView({ type: "event_detail", event: ev })}
@@ -640,6 +643,7 @@ export default function MyRacesScreen() {
     if (currentView.type === "event_detail") {
       return (
         <View style={styles.container}>
+          <DirtBackground />
           <EventDetailScreen
             event={currentView.event}
             onBack={popView}
@@ -653,6 +657,7 @@ export default function MyRacesScreen() {
     if (currentView.type === "points") {
       return (
         <View style={styles.container}>
+          <DirtBackground />
           <PointsScreen
             events={history}
             totalPoints={combinedTotalPoints}
@@ -670,6 +675,7 @@ export default function MyRacesScreen() {
     if (currentView.type === "series_standings") {
       return (
         <View style={styles.container}>
+          <DirtBackground />
           <SeriesStandingsScreen
             seriesId={currentView.seriesId}
             seriesName={currentView.seriesName}
@@ -767,6 +773,7 @@ export default function MyRacesScreen() {
 
   return (
     <View style={styles.container}>
+      <DirtBackground />
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
@@ -780,54 +787,54 @@ export default function MyRacesScreen() {
           <Pressable
             onPress={handleTapEvents}
             style={({ pressed }) => ({
-              flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12,
+              flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
               alignItems: "center", opacity: pressed ? 0.7 : 1,
               borderWidth: 2, borderColor: colors.outline,
             })}
           >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
               {combinedEventsRaced}
             </Text>
-            <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
+            <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
               Events
             </Text>
-            <Feather name="chevron-right" size={11} color={colors.mutedForeground} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
+            <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
           </Pressable>
 
           {/* Points */}
           <Pressable
             onPress={handleTapPoints}
             style={({ pressed }) => ({
-              flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12,
+              flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
               alignItems: "center", opacity: pressed ? 0.7 : 1,
               borderWidth: 2, borderColor: colors.outline,
             })}
           >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
               {combinedTotalPoints}
             </Text>
-            <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
+            <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
               Points
             </Text>
-            <Feather name="chevron-right" size={11} color={colors.mutedForeground} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
+            <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
           </Pressable>
 
           {/* Best Finish */}
           <Pressable
             onPress={handleTapBestFinish}
             style={({ pressed }) => ({
-              flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12,
+              flex: 1, backgroundColor: colors.control, borderRadius: 10, padding: 12,
               alignItems: "center", opacity: pressed ? 0.7 : 1,
               borderWidth: 2, borderColor: colors.outline,
             })}
           >
-            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+            <Text style={{ fontSize: 20, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
               {combinedBestPosition != null ? `P${combinedBestPosition}` : "—"}
             </Text>
-            <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
+            <Text style={{ fontSize: 10, color: colors.onControlMuted, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 }}>
               Best Finish
             </Text>
-            <Feather name="chevron-right" size={11} color={colors.mutedForeground} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
+            <Feather name="chevron-right" size={11} color={colors.onControlMuted} style={{ position: "absolute", right: 8, top: "50%", marginTop: -6 }} />
           </Pressable>
         </View>
       </View>
@@ -839,11 +846,11 @@ export default function MyRacesScreen() {
           return (
             <Pressable
               key={tab.key}
-              style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.muted, borderColor: active ? colors.primary : colors.outline }}
+              style={{ flex: 1, flexDirection: "column", alignItems: "center", justifyContent: "center", paddingVertical: 7, borderRadius: 6, borderWidth: 2, backgroundColor: active ? colors.primary : colors.control, borderColor: active ? colors.primary : colors.outline }}
               onPress={() => setActiveFilter(tab.key)}
             >
-              <Feather name={tab.icon as any} size={11} color={active ? "#fff" : colors.mutedForeground} />
-              <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: active ? "#fff" : colors.mutedForeground, lineHeight: 14, marginTop: 2, textAlign: "center" }}>
+              <Feather name={tab.icon as any} size={11} color={active ? "#fff" : colors.onControlMuted} />
+              <Text style={{ fontSize: 10, fontWeight: "700", fontFamily: "Roboto_700Bold", color: active ? "#fff" : colors.onControlMuted, lineHeight: 14, marginTop: 2, textAlign: "center" }}>
                 {tab.label}
               </Text>
             </Pressable>

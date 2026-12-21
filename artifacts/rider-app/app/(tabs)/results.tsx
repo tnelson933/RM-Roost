@@ -14,6 +14,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { fmtDateShared as fmtDate, fmtLap } from "@/components/RaceSubScreens";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { onTabReset } from "@/utils/tabEvents";
 
@@ -442,8 +444,8 @@ function LiveAnalyticsView({
         {cards.map(card => (
           <View key={card.label} style={{
             width: "47%", minHeight: 112, borderRadius: 14, borderWidth: 2,
-            borderColor: colors.outline, backgroundColor: colors.card, padding: 12,
-          }}>
+            ...colors.glassEdge, backgroundColor: colors.cardOverlay, padding: 12,
+          }}><GlassBlur />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginBottom: 10 }}>
               <Feather name={card.icon} size={14} color={card.color} />
               <Text style={{ fontSize: 10, fontWeight: "700", color: card.color, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.4 }}>
@@ -773,7 +775,7 @@ function PublicMotoSheet({
                           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{entry.gap}</Text>
                         )}
                         {canTapLaps && (
-                          <Feather name="chevron-right" size={11} color={colors.mutedForeground + "80"} />
+                          <Feather name="chevron-right" size={11} color={colors.mutedForeground} />
                         )}
                       </View>
                     </Pressable>
@@ -839,11 +841,11 @@ function EventScheduleScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {/* Header */}
       <View style={{
         paddingHorizontal: 16, paddingTop: topInset + 14, paddingBottom: 14,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
-        backgroundColor: colors.ground,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
         <Pressable
@@ -875,7 +877,7 @@ function EventScheduleScreen({
             {event.date ? `  ·  ${fmtEventRange(event.date, event.endDate)}` : ""}
           </Text>
           {event.clubName ? (
-            <Text style={{ fontSize: 11, color: colors.onGroundMuted + "88", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
+            <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
           ) : null}
         </View>
       </View>
@@ -896,9 +898,9 @@ function EventScheduleScreen({
             </View>
           )}
           {upcomingCount > 0 && (
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.muted, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
-              <Feather name="clock" size={11} color={colors.mutedForeground} />
-              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{upcomingCount} Upcoming</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.control, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
+              <Feather name="clock" size={11} color={colors.onControlMuted} />
+              <Text style={{ fontSize: 11, fontWeight: "600", color: colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>{upcomingCount} Upcoming</Text>
             </View>
           )}
         </View>
@@ -940,14 +942,14 @@ function EventScheduleScreen({
                   onPress={() => setSelectedMoto(moto)}
                   style={({ pressed }) => ({
                     marginHorizontal: 16, marginBottom: 6, borderRadius: 10,
-                    backgroundColor: colors.card,
+                    backgroundColor: colors.cardOverlay,
                     borderWidth: live ? 2 : 2,
-                    borderColor: live ? colors.live : colors.outline,
+                    ...(live ? { borderColor: colors.live } : colors.glassEdge),
                     padding: 12,
                     flexDirection: "row", alignItems: "center", gap: 10,
                     opacity: pressed ? 0.78 : 1,
                   })}
-                >
+                ><GlassBlur />
                   {/* Badge */}
                   <View style={{
                     width: 44, height: 44, borderRadius: 10,
@@ -1032,12 +1034,12 @@ function EventCard({
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        backgroundColor: colors.card,
+        backgroundColor: colors.cardOverlay,
         borderWidth: isLive ? 2 : 2,
-        borderColor: isLive ? colors.live : colors.outline,
+        ...(isLive ? { borderColor: colors.live } : colors.glassEdge),
         overflow: "hidden", opacity: pressed ? 0.78 : 1,
       })}
-    >
+    ><GlassBlur />
       {isLive && (
         <View style={{ backgroundColor: colors.tint(colors.live, "12"), paddingHorizontal: 14, paddingVertical: 7, flexDirection: "row", alignItems: "center", gap: 6 }}>
           <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live }} />
@@ -1057,7 +1059,7 @@ function EventCard({
               {[event.location || event.trackName, event.state].filter(Boolean).join(", ")}
             </Text>
             {event.clubName ? (
-              <Text style={{ fontSize: 11, color: colors.mutedForeground + "88", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
+              <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
             ) : null}
           </View>
           <Feather name="chevron-right" size={18} color={colors.mutedForeground} style={{ marginTop: 2 }} />
@@ -1083,11 +1085,11 @@ function SeriesCard({
       onPress={onPress}
       style={({ pressed }) => ({
         marginHorizontal: 16, marginBottom: 10, borderRadius: 14,
-        backgroundColor: colors.card,
-        borderWidth: 2, borderColor: colors.outline,
+        backgroundColor: colors.cardOverlay,
+        borderWidth: 2, ...colors.glassEdge,
         overflow: "hidden", opacity: pressed ? 0.78 : 1,
       })}
-    >
+    ><GlassBlur />
       <View style={{ padding: 14 }}>
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
           <View style={{
@@ -1096,7 +1098,7 @@ function SeriesCard({
             alignItems: "center", justifyContent: "center",
             flexShrink: 0,
           }}>
-            <Feather name="award" size={18} color={colors.accentText} />
+            <Feather name="award" size={18} color={colors.onMark} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
@@ -1113,13 +1115,13 @@ function SeriesCard({
             {series.classes && series.classes.length > 0 && (
               <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
                 {series.classes.slice(0, 5).map(cls => (
-                  <View key={cls} style={{ backgroundColor: colors.muted, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                    <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{cls}</Text>
+                  <View key={cls} style={{ backgroundColor: colors.chip, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                    <Text style={{ fontSize: 10, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{cls}</Text>
                   </View>
                 ))}
                 {series.classes.length > 5 && (
-                  <View style={{ backgroundColor: colors.muted, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
-                    <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>+{series.classes.length - 5} more</Text>
+                  <View style={{ backgroundColor: colors.chip, paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                    <Text style={{ fontSize: 10, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>+{series.classes.length - 5} more</Text>
                   </View>
                 )}
               </View>
@@ -1188,12 +1190,12 @@ function SeriesStandingsScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {/* Header */}
       <View style={{
         paddingTop: topInset + 14,
         paddingHorizontal: 16, paddingBottom: 14,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
-        backgroundColor: colors.ground,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
         <Pressable
@@ -1243,7 +1245,7 @@ function SeriesStandingsScreen({
           </View>
         ) : byClass.length === 0 ? (
           <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 10 }}>
-            <Feather name="inbox" size={36} color={colors.onGroundMuted + "60"} />
+            <Feather name="inbox" size={36} color={colors.onGroundMuted} />
             <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>No standings yet</Text>
             <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>
               Results will appear here once motos are scored and events are published.
@@ -1254,7 +1256,7 @@ function SeriesStandingsScreen({
             {byClass.map(([cls, riders]) => {
               const open = expandedClasses.has(cls);
               return (
-                <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 14, backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline, overflow: "hidden" }}>
+                <View key={cls} style={{ marginHorizontal: 16, marginTop: 10, borderRadius: 14, backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, overflow: "hidden" }}><GlassBlur />
                   {/* Class header */}
                   <Pressable
                     onPress={() => toggleClass(cls)}
@@ -1266,7 +1268,7 @@ function SeriesStandingsScreen({
                     })}
                   >
                     <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(colors.primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                      <Feather name="layers" size={13} color={colors.accentText} />
+                      <Feather name="layers" size={13} color={colors.onMark} />
                     </View>
                     <Text style={{ flex: 1, fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{cls}</Text>
                     <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>
@@ -1308,7 +1310,7 @@ function SeriesStandingsScreen({
                             {rider.eventsEntered} event{rider.eventsEntered !== 1 ? "s" : ""}
                           </Text>
                           {rider.bikeBrand && (
-                            <Text style={{ fontSize: 11, color: colors.mutedForeground + "90", fontFamily: "Roboto_400Regular" }}>· {rider.bikeBrand}</Text>
+                            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>· {rider.bikeBrand}</Text>
                           )}
                         </View>
                       </View>
@@ -1322,7 +1324,7 @@ function SeriesStandingsScreen({
                           pts
                         </Text>
                       </View>
-                      <Feather name="chevron-right" size={14} color={colors.mutedForeground + "80"} style={{ marginLeft: 6 }} />
+                      <Feather name="chevron-right" size={14} color={colors.mutedForeground} style={{ marginLeft: 6 }} />
                     </Pressable>
                   ))}
                 </View>
@@ -1547,10 +1549,10 @@ export default function ResultsScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {/* Header */}
       <View style={{
         paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12,
-        backgroundColor: colors.ground,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>
         <BrandBar />
@@ -1560,7 +1562,7 @@ export default function ResultsScreen() {
 
         {/* Tab toggle */}
         <View style={{
-          flexDirection: "row", backgroundColor: colors.muted,
+          flexDirection: "row", backgroundColor: colors.control,
           borderRadius: 999, padding: 3,
           marginBottom: 12,
         }}>
@@ -1584,12 +1586,12 @@ export default function ResultsScreen() {
                   <Feather
                     name={t === "races" ? "flag" : "award"}
                     size={13}
-                    color={active ? colors.accentText : colors.mutedForeground}
+                    color={active ? colors.accentText : colors.onControlMuted}
                   />
                   <Text style={{
                     fontSize: 13, fontWeight: "700",
                     fontFamily: "Roboto_700Bold",
-                    color: active ? colors.accentText : colors.mutedForeground,
+                    color: active ? colors.accentText : colors.onControlMuted,
                   }}>
                     {t === "races" ? "Race Events" : "Series"}
                   </Text>
@@ -1602,7 +1604,7 @@ export default function ResultsScreen() {
         {/* Search bar */}
         <View style={{
           flexDirection: "row", alignItems: "center", gap: 8,
-          backgroundColor: colors.field, borderRadius: 999,
+          ...colors.groundField, borderRadius: 999,
           paddingHorizontal: 16, paddingVertical: 10,
           borderWidth: 2, borderColor: colors.outline,
         }}>
@@ -1657,7 +1659,7 @@ export default function ResultsScreen() {
             </View>
           ) : events.length === 0 ? (
             <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 8 }}>
-              <Feather name="flag" size={36} color={colors.onGroundMuted + "60"} />
+              <Feather name="flag" size={36} color={colors.onGroundMuted} />
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
                 {racesDebouncedQ ? "No matching races" : "No races yet"}
               </Text>
@@ -1720,7 +1722,7 @@ export default function ResultsScreen() {
             </View>
           ) : filteredSeries.length === 0 ? (
             <View style={{ paddingVertical: 80, alignItems: "center", paddingHorizontal: 32, gap: 8 }}>
-              <Feather name="award" size={36} color={colors.onGroundMuted + "60"} />
+              <Feather name="award" size={36} color={colors.onGroundMuted} />
               <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
                 {seriesDebouncedQ ? "No matching series" : "No series yet"}
               </Text>

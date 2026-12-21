@@ -16,6 +16,8 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useRockyChat, type ChatMessage } from "@/context/RockyChatContext";
@@ -79,8 +81,8 @@ function MessageBubble({ msg, colors }: { msg: ChatMessage; colors: ReturnType<t
         styles.bubble,
         isUser
           ? { backgroundColor: ACCENT, maxWidth: "78%" }
-          : { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline, maxWidth: "82%" },
-      ]}>
+          : { backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, maxWidth: "82%" },
+      ]}><GlassBlur />
         <LinkedText
           text={msg.content}
           textStyle={[
@@ -102,7 +104,7 @@ function TypingIndicator({ colors }: { colors: ReturnType<typeof useColors> }) {
       <View style={[styles.avatar, { ...colors.tintFill(ACCENT, "22"), borderColor: colors.tint(ACCENT, "44") }]}>
         <Text style={{ fontSize: 14 }}>🔧</Text>
       </View>
-      <View style={[styles.bubble, { backgroundColor: colors.card, borderWidth: 2, borderColor: colors.outline }]}>
+      <View style={[styles.bubble, { backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge }]}><GlassBlur />
         <ActivityIndicator size="small" color={colors.accentText} />
       </View>
     </View>
@@ -148,7 +150,7 @@ function MemoryPanel({
           </Text>
           {memory.length > 0 && (
             <View style={[styles.memoryBadge, { ...colors.tintFill(ACCENT, "20"), borderColor: colors.tint(ACCENT, "40") }]}>
-              <Text style={{ fontSize: 10, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
+              <Text style={{ fontSize: 10, color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{memory.length}</Text>
             </View>
           )}
         </View>
@@ -258,6 +260,7 @@ export default function MechanicScreen() {
 
   return (
     <View style={[styles.container, { backgroundColor: colors.ground }]}>
+      <DirtBackground />
       {/* Header */}
       <View style={[styles.header, {
         paddingTop: insets.top + 8,
@@ -281,7 +284,7 @@ export default function MechanicScreen() {
           <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
             <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold" }}>Rocky</Text>
             <View style={{ paddingHorizontal: 6, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "22"), borderWidth: 2, borderColor: colors.tint(ACCENT, "44") }}>
-              <Text style={{ fontSize: 9, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
+              <Text style={{ fontSize: 9, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", letterSpacing: 0.8 }}>AI</Text>
             </View>
           </View>
           <Text style={{ fontSize: 11, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>
@@ -385,13 +388,13 @@ export default function MechanicScreen() {
               style={({ pressed }) => [
                 styles.followUpChip,
                 {
-                  ...colors.tintFill(ACCENT, "12"),
+                  backgroundColor: colors.control,
                   borderColor: colors.outline,
                   opacity: pressed ? 0.72 : 1,
                 },
               ]}
             >
-              <Text style={[styles.followUpChipText, { color: colors.accentText }]} numberOfLines={1}>
+              <Text style={[styles.followUpChipText, { color: colors.onControl }]} numberOfLines={1}>
                 {chip.label}
               </Text>
             </Pressable>
@@ -406,7 +409,7 @@ export default function MechanicScreen() {
       >
         <View style={[styles.inputBar, {
           paddingBottom: insets.bottom + 8,
-          backgroundColor: colors.card,
+          backgroundColor: colors.chrome,
           borderTopColor: colors.outline,
         }]}>
           <TextInput

@@ -10,6 +10,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -124,7 +126,6 @@ export function SubHeader({
     <View style={{
       paddingTop: brandBarTop(insets.top),
       paddingHorizontal: 16, paddingBottom: 12,
-      backgroundColor: colors.ground,
       borderBottomWidth: 2, borderBottomColor: colors.outline,
     }}>
       <BrandBar />
@@ -176,6 +177,7 @@ export function EventDetailScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       <SubHeader
         title={event.eventName}
         subtitle={[fmtDateShared(event.eventDate), event.eventLocation ?? event.eventState].filter(Boolean).join("  ·  ")}
@@ -196,15 +198,15 @@ export function EventDetailScreen({
       <ScrollView contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: insets.bottom + 32 }}>
         {/* Class + points summary */}
         <View style={{
-          borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-          backgroundColor: colors.card, padding: 14,
+          borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+          backgroundColor: colors.cardOverlay, padding: 14,
           flexDirection: "row", alignItems: "center", gap: 12,
-        }}>
+        }}><GlassBlur />
           <View style={{
             width: 48, height: 48, borderRadius: 24,
             ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center",
           }}>
-            <Feather name="flag" size={22} color={colors.accentText} />
+            <Feather name="flag" size={22} color={colors.onMark} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -272,9 +274,9 @@ export function EventDetailScreen({
           return (
             <View key={moto.motoId} style={{
               borderRadius: 14,
-              borderWidth: 2, borderColor: colors.outline,
-              backgroundColor: colors.card, overflow: "hidden",
-            }}>
+              borderWidth: 2, ...colors.glassEdge,
+              backgroundColor: colors.cardOverlay, overflow: "hidden",
+            }}><GlassBlur />
               {/* Moto header */}
               <View style={{
                 flexDirection: "row", alignItems: "center", gap: 10,
@@ -287,7 +289,7 @@ export function EventDetailScreen({
                   ...colors.tintFill(primary, "18"),
                   alignItems: "center", justifyContent: "center",
                 }}>
-                  <Text style={{ fontSize: 8, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
+                  <Text style={{ fontSize: 8, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                     {moto.motoType === "practice" ? "PRAC" : "RACE"}
                   </Text>
                   <Text style={{ fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
@@ -423,6 +425,7 @@ export function EventsListScreen({
   const primary = colors.primary;
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       <SubHeader
         title="Events"
         subtitle={`${events.length} event${events.length !== 1 ? "s" : ""} raced`}
@@ -433,7 +436,7 @@ export function EventsListScreen({
       <ScrollView contentContainerStyle={{ padding: 16, gap: 10, paddingBottom: insets.bottom + 32 }}>
         {events.length === 0 ? (
           <View style={{ paddingTop: 48, alignItems: "center", gap: 10 }}>
-            <Feather name="award" size={40} color={colors.onGroundMuted + "60"} />
+            <Feather name="award" size={40} color={colors.onGroundMuted} />
             <Text style={{ fontSize: 16, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
               No race history yet
             </Text>
@@ -447,11 +450,11 @@ export function EventsListScreen({
               key={`${ev.eventId}-${ev.raceClass}`}
               onPress={() => onSelectEvent(ev)}
               style={({ pressed }) => ({
-                borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-                backgroundColor: colors.card, overflow: "hidden",
+                borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+                backgroundColor: colors.cardOverlay, overflow: "hidden",
                 opacity: pressed ? 0.75 : 1,
               })}
-            >
+            ><GlassBlur />
               {/* Header row */}
               <View style={{ padding: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", borderBottomWidth: 2, borderBottomColor: colors.outline }}>
                 <View style={{ flex: 1, gap: 2 }}>
@@ -462,7 +465,7 @@ export function EventsListScreen({
                     {[fmtDateShared(ev.eventDate), ev.eventLocation ?? ev.eventState].filter(Boolean).join("  ·  ")}
                   </Text>
                   <View style={{ alignSelf: "flex-start", marginTop: 4, paddingHorizontal: 8, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(primary, "18") }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{ev.raceClass}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{ev.raceClass}</Text>
                   </View>
                 </View>
                 <View style={{ alignItems: "flex-end", gap: 4 }}>
@@ -480,7 +483,7 @@ export function EventsListScreen({
               {ev.motos.map(m => (
                 <View key={m.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
                   <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
                   </View>
                   <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
                   {m.totalTime ? (
@@ -570,6 +573,7 @@ export function SeriesStandingsScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       <SubHeader
         title={seriesName}
         subtitle={`You are ${ordinal(riderPosition)} in ${riderClass}`}
@@ -600,7 +604,7 @@ export function SeriesStandingsScreen({
           </View>
 
           {/* Leaderboard card */}
-          <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.card, overflow: "hidden" }}>
+          <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden" }}><GlassBlur />
             {/* Column headers */}
             <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "50"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
               <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>#</Text>
@@ -722,6 +726,7 @@ export function PointsScreen({
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       <SubHeader
         title="Points"
         subtitle="Career points breakdown"
@@ -732,12 +737,12 @@ export function PointsScreen({
       <ScrollView contentContainerStyle={{ padding: 16, gap: 14, paddingBottom: insets.bottom + 32 }}>
         {/* Career total card */}
         <View style={{
-          borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-          backgroundColor: colors.card, padding: 20,
+          borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+          backgroundColor: colors.cardOverlay, padding: 20,
           flexDirection: "row", alignItems: "center", gap: 16,
-        }}>
+        }}><GlassBlur />
           <View style={{ width: 56, height: 56, borderRadius: 28, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
-            <Feather name="star" size={24} color={colors.accentText} />
+            <Feather name="star" size={24} color={colors.onMark} />
           </View>
           <View style={{ flex: 1 }}>
             <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -779,11 +784,11 @@ export function PointsScreen({
                   riderIds,
                 })}
                 style={({ pressed }) => ({
-                  borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-                  backgroundColor: colors.card, overflow: "hidden",
+                  borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+                  backgroundColor: colors.cardOverlay, overflow: "hidden",
                   opacity: pressed ? 0.75 : 1,
                 })}
-              >
+              ><GlassBlur />
                 <View style={{ flexDirection: "row", alignItems: "center", padding: 14, gap: 12 }}>
                   {/* Position badge */}
                   <View style={{
@@ -803,7 +808,7 @@ export function PointsScreen({
                     </Text>
                     <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
                       <View style={{ paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6, ...colors.tintFill(ACCENT, "18") }}>
-                        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{s.raceClass}</Text>
+                        <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>{s.raceClass}</Text>
                       </View>
                       <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
                         {s.totalPoints} pts
@@ -835,9 +840,9 @@ export function PointsScreen({
         ) : (
           eventsWithPoints.map(ev => (
             <View key={`${ev.eventId}-${ev.raceClass}`} style={{
-              borderRadius: 14, borderWidth: 2, borderColor: colors.outline,
-              backgroundColor: colors.card, overflow: "hidden",
-            }}>
+              borderRadius: 14, borderWidth: 2, ...colors.glassEdge,
+              backgroundColor: colors.cardOverlay, overflow: "hidden",
+            }}><GlassBlur />
               {/* Event header */}
               <View style={{
                 flexDirection: "row", alignItems: "center", justifyContent: "space-between",
@@ -854,7 +859,7 @@ export function PointsScreen({
                   </Text>
                 </View>
                 <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, ...colors.tintFill(primary, "18") }}>
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>
                     {ev.totalPoints} pts
                   </Text>
                 </View>
@@ -871,7 +876,7 @@ export function PointsScreen({
                     borderBottomColor: colors.outline,
                   }}>
                     <View style={{ width: 28, height: 28, borderRadius: 6, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
-                      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
+                      <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
                     </View>
                     <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{m.motoName}</Text>
                     {m.position != null && (

@@ -20,6 +20,8 @@ import { Swipeable } from "react-native-gesture-handler";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 
 const ACCENT = "#B30000";
@@ -362,8 +364,8 @@ export default function MaintenanceHistoryScreen() {
     scroll: { flex: 1 },
     content: { padding: 16, gap: 10, paddingBottom: insets.bottom + 32 },
     emptyBox: {
-      backgroundColor: colors.card, borderRadius: 14, padding: 40,
-      alignItems: "center", gap: 12, borderWidth: 2, borderColor: colors.outline,
+      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 40,
+      alignItems: "center", gap: 12, borderWidth: 2, ...colors.glassEdge,
       marginTop: 16,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
@@ -379,6 +381,7 @@ export default function MaintenanceHistoryScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -401,8 +404,8 @@ export default function MaintenanceHistoryScreen() {
           refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
         >
           {entries.length === 0 ? (
-            <View style={s.emptyBox}>
-              <Feather name="clock" size={36} color={colors.mutedForeground + "50"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="clock" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>No Service History</Text>
               <Text style={s.emptyText}>
                 Every time you log a service on the maintenance screen, it will appear here.

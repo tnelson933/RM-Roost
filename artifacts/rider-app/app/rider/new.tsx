@@ -16,6 +16,9 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 
@@ -142,10 +145,10 @@ export default function NewRiderScreen() {
       gap: 16,
     },
     section: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
       borderWidth: 2,
-      borderColor: colors.outline,
+      ...colors.glassEdge,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -257,6 +260,7 @@ export default function NewRiderScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       <View style={s.header}>
         <Pressable style={s.backBtn} onPress={() => router.back()} disabled={saving}>
           <Feather name="arrow-left" size={18} color={colors.foreground} />
@@ -273,9 +277,11 @@ export default function NewRiderScreen() {
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // The scroll view below moves the focused field clear of the keyboard itself.
+        behavior={undefined}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={24}
           style={s.scroll}
           contentContainerStyle={s.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -289,7 +295,7 @@ export default function NewRiderScreen() {
           )}
 
           {/* Personal */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="user" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Personal</Text>
@@ -368,7 +374,7 @@ export default function NewRiderScreen() {
           </View>
 
           {/* Racing */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="flag" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Racing Info</Text>
@@ -494,7 +500,7 @@ export default function NewRiderScreen() {
             After creating the profile, you can add your address, emergency contact,
             RFID transponder, and Active Timing transponder number from the profile detail screen.
           </Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </View>
   );
