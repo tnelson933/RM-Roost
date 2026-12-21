@@ -155,7 +155,6 @@ export default function NewRiderScreen() {
       paddingVertical: 12,
       borderBottomWidth: 2,
       borderBottomColor: colors.outline,
-      backgroundColor: colors.tint(colors.muted, "60"),
     },
     sectionTitle: {
       fontSize: 11,
@@ -189,8 +188,8 @@ export default function NewRiderScreen() {
       color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
-      borderColor: colors.primary,
-      borderRadius: 0,
+      borderColor: colors.outline,
+      borderRadius: 10,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.field,
@@ -206,8 +205,8 @@ export default function NewRiderScreen() {
       paddingBottom: 12,
     },
     brandBtn: {
-      borderRadius: 6,
-      paddingHorizontal: 12,
+      borderRadius: 999,
+      paddingHorizontal: 14,
       paddingVertical: 9,
       borderWidth: 2,
       minWidth: 72,
@@ -225,7 +224,7 @@ export default function NewRiderScreen() {
       fontFamily: "Roboto_400Regular",
       borderWidth: 2,
       borderColor: colors.outline,
-      borderRadius: 0,
+      borderRadius: 10,
       paddingHorizontal: 12,
       paddingVertical: 9,
       backgroundColor: colors.field,
@@ -412,8 +411,8 @@ export default function NewRiderScreen() {
                       style={[
                         s.brandBtn,
                         {
-                          backgroundColor: selected ? brand.color : "transparent",
-                          borderColor: selected ? brand.color : brand.color + "80",
+                          backgroundColor: selected ? brand.color : colors.muted,
+                          borderColor: colors.outline,
                         },
                       ]}
                       onPress={() =>
