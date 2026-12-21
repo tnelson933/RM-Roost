@@ -23,6 +23,7 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -248,19 +249,15 @@ export default function MaintenanceScreen() {
 
   const s = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
-    header: {
-      flexDirection: "row", alignItems: "center", gap: 12,
-      paddingHorizontal: 16, paddingVertical: 12, paddingTop: insets.top + 12,
-      borderBottomWidth: 2, borderBottomColor: colors.outline,
-      backgroundColor: colors.chrome,
-    },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
+    header: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
     backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onChrome, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
     headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
     historyBtn: {
-      width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
+      width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control,
       alignItems: "center", justifyContent: "center",
     },
     genBtn: {
@@ -341,51 +338,54 @@ export default function MaintenanceScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
-      <View style={s.header}>
-        <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </PressableScale>
-        <View style={s.headerCenter}>
-          <Text style={s.headerTitle}>Maintenance</Text>
-          {bikeStr ? (
-            <Text style={s.headerSub}>{bikeStr}</Text>
-          ) : (
-            <Text style={s.headerSub}>{profile?.firstName} {profile?.lastName}</Text>
-          )}
-        </View>
-        <View style={s.headerActions}>
-          <PressableScale
-            accessibilityRole="button"
-            accessibilityLabel="Service history"
-            style={s.historyBtn}
-            onPress={() => router.push(`/maintenance/history/${riderId}` as any)}
-          >
-            <Feather name="clock" size={18} color={colors.foreground} />
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableScale>
-          <Pressable
-            style={({ pressed }) => [s.genBtn, { opacity: generating || !bikeStr ? 0.5 : pressed ? 0.85 : 1 }]}
-            onPress={() => {
-              if (items.length === 0) { void handleGenerate(); return; }
-              // Refresh rebuilds the schedule, so ask first (QA APP-PRO-X25).
-              Alert.alert("Refresh schedule?", "Rocky rebuilds the service intervals and tips for your bike. Your service dates are kept.", [
-                { text: "Cancel", style: "cancel" },
-                { text: "Refresh", onPress: () => void handleGenerate() },
-              ]);
-            }}
-            disabled={generating || !bikeStr}
-            accessibilityRole="button"
-            accessibilityLabel={items.length > 0 ? "Refresh maintenance schedule" : "Generate a maintenance schedule"}
-            accessibilityState={{ disabled: generating || !bikeStr, busy: generating }}
-          >
-            {generating ? (
-              <ActivityIndicator color="#fff" size="small" />
+          <View style={s.headerCenter}>
+            <Text style={s.headerTitle}>Maintenance</Text>
+            {bikeStr ? (
+              <Text style={s.headerSub}>{bikeStr}</Text>
             ) : (
-              <>
-                <Feather name="zap" size={13} color="#fff" />
-                <Text style={s.genBtnText}>{items.length > 0 ? "Refresh" : "AI Generate"}</Text>
-              </>
+              <Text style={s.headerSub}>{profile?.firstName} {profile?.lastName}</Text>
             )}
-          </Pressable>
+          </View>
+          <View style={s.headerActions}>
+            <PressableScale
+              accessibilityRole="button"
+              accessibilityLabel="Service history"
+              style={s.historyBtn}
+              onPress={() => router.push(`/maintenance/history/${riderId}` as any)}
+            >
+              <Feather name="clock" size={18} color={colors.onControl} />
+            </PressableScale>
+            <Pressable
+              style={({ pressed }) => [s.genBtn, { opacity: generating || !bikeStr ? 0.5 : pressed ? 0.85 : 1 }]}
+              onPress={() => {
+                if (items.length === 0) { void handleGenerate(); return; }
+                // Refresh rebuilds the schedule, so ask first (QA APP-PRO-X25).
+                Alert.alert("Refresh schedule?", "Rocky rebuilds the service intervals and tips for your bike. Your service dates are kept.", [
+                  { text: "Cancel", style: "cancel" },
+                  { text: "Refresh", onPress: () => void handleGenerate() },
+                ]);
+              }}
+              disabled={generating || !bikeStr}
+              accessibilityRole="button"
+              accessibilityLabel={items.length > 0 ? "Refresh maintenance schedule" : "Generate a maintenance schedule"}
+              accessibilityState={{ disabled: generating || !bikeStr, busy: generating }}
+            >
+              {generating ? (
+                <ActivityIndicator color="#fff" size="small" />
+              ) : (
+                <>
+                  <Feather name="zap" size={13} color="#fff" />
+                  <Text style={s.genBtnText}>{items.length > 0 ? "Refresh" : "AI Generate"}</Text>
+                </>
+              )}
+            </Pressable>
+          </View>
         </View>
       </View>
 

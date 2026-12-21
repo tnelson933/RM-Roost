@@ -24,6 +24,7 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -349,19 +350,15 @@ export default function MaintenanceHistoryScreen() {
 
   const s = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
-    header: {
-      flexDirection: "row", alignItems: "center", gap: 12,
-      paddingHorizontal: 16, paddingVertical: 12, paddingTop: insets.top + 12,
-      borderBottomWidth: 2, borderBottomColor: colors.outline,
-      backgroundColor: colors.chrome,
-    },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
+    header: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
     backBtn: {
       width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary,
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onChrome, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
     hint: {
       fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 2, opacity: 0.7,
@@ -387,13 +384,16 @@ export default function MaintenanceHistoryScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
-      <View style={s.header}>
-        <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </PressableScale>
-        <View style={s.headerCenter}>
-          <Text style={s.headerTitle}>Service History</Text>
-          {nameStr ? <Text style={s.headerSub}>{nameStr}</Text> : null}
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </PressableScale>
+          <View style={s.headerCenter}>
+            <Text style={s.headerTitle}>Service History</Text>
+            {nameStr ? <Text style={s.headerSub}>{nameStr}</Text> : null}
+          </View>
         </View>
       </View>
 

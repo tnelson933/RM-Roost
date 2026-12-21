@@ -16,6 +16,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -119,15 +120,12 @@ export default function OrganizationsScreen() {
 
   const s = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: 2,
-      borderBottomColor: colors.outline,
       gap: 12,
-      backgroundColor: colors.chrome,
+      marginTop: 8,
     },
     backBtn: {
       width: 36,
@@ -141,7 +139,7 @@ export default function OrganizationsScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.onChrome,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
@@ -230,16 +228,19 @@ export default function OrganizationsScreen() {
     <View style={s.root}>
       <DirtBackground />
       {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable
-          onPress={() => goBack(router)}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </Pressable>
-        <Text style={s.headerTitle}>My Race Organizations</Text>
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <Pressable
+            onPress={() => goBack(router)}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <Text style={s.headerTitle}>My Race Organizations</Text>
+        </View>
       </View>
 
       {loading ? (

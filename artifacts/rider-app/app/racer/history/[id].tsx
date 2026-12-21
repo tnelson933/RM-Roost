@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { ResultCard } from "@/components/RaceCards";
 import { useRiderAuth } from "@/context/AuthContext";
@@ -88,13 +89,16 @@ export default function RacerHistoryScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={s.headerTitle} numberOfLines={1}>Results history</Text>
-          {name ? <Text style={s.headerSub} numberOfLines={1}>{name}</Text> : null}
+      <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
+        <BrandBar />
+        <View style={s.headerRow}>
+          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={s.headerTitle} numberOfLines={1}>Results history</Text>
+            {name ? <Text style={s.headerSub} numberOfLines={1}>{name}</Text> : null}
+          </View>
         </View>
       </View>
 
@@ -167,10 +171,12 @@ export default function RacerHistoryScreen() {
 
 const styles = (colors: ReturnType<typeof useColors>) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 12, backgroundColor: colors.chrome },
+  // The same logo header as the tabs, with the back button and title under it on the photo.
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  headerTitle: { fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
-  headerSub: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
+  headerTitle: { fontSize: 17, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
+  headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
   filterRow: { flexDirection: "row", alignItems: "center", paddingLeft: 16, marginBottom: 10 },
   filterLabel: { width: 52, fontSize: 12, letterSpacing: 1, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold" },
   chip: { paddingHorizontal: 14, paddingVertical: 7, borderRadius: 999, backgroundColor: colors.control, maxWidth: 220 },

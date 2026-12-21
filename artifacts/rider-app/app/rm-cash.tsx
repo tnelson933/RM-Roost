@@ -14,6 +14,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
 import { RmCashIcon } from "@/components/RmCashIcon";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -47,15 +48,12 @@ export default function RmCashScreen() {
   const s = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
     topBar: {
-      paddingTop: insets.top + 10,
-      paddingHorizontal: 16,
-      paddingBottom: 8,
-      flexDirection: "row",
-      alignItems: "center",
-      backgroundColor: colors.chrome,
+      paddingTop: brandBarTop(insets.top),
+      paddingHorizontal: 20,
+      paddingBottom: 12,
     },
-    backBtn: { flexDirection: "row", alignItems: "center", gap: 4 },
-    backText: { fontSize: 15, color: colors.onChromeAccent, fontFamily: "Roboto_700Bold" },
+    backBtn: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start" },
+    backText: { fontSize: 15, color: colors.onGround, fontFamily: "Roboto_700Bold" },
     content: { flex: 1, paddingHorizontal: 16, paddingTop: 8 },
     iconCircle: {
       width: 64, height: 64, borderRadius: 32,
@@ -130,8 +128,9 @@ export default function RmCashScreen() {
     <View style={s.container}>
       <DirtBackground />
       <View style={s.topBar}>
+        <BrandBar />
         <PressableScale style={s.backBtn} onPress={() => goBack(router)}>
-          <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
+          <Feather name="chevron-left" size={20} color={colors.onGround} />
           <Text style={s.backText}>Back</Text>
         </PressableScale>
       </View>

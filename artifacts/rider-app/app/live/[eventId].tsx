@@ -7,6 +7,7 @@ import { Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } 
 import { useReducedMotion } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { EmptyState } from "@/components/EmptyState";
 import { GlassBlur } from "@/components/GlassBlur";
@@ -193,13 +194,16 @@ export default function LiveEventScreen() {
 
   // ── Render ──
   const topBar = (
-    <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, flexDirection: "row", alignItems: "center", justifyContent: "space-between", backgroundColor: colors.chrome }}>
-      <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
-        style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
-        <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
-        <Text style={{ fontSize: 15, color: colors.onChromeAccent, fontFamily: fonts.bold }}>Back</Text>
-      </Pressable>
-      {event ? <StatusChip chip={chip} colors={colors} /> : null}
+    <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
+      <BrandBar />
+      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
+          style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
+          <Feather name="chevron-left" size={20} color={colors.onGround} />
+          <Text style={{ fontSize: 15, color: colors.onGround, fontFamily: fonts.bold }}>Back</Text>
+        </Pressable>
+        {event ? <StatusChip chip={chip} colors={colors} /> : null}
+      </View>
     </View>
   );
 

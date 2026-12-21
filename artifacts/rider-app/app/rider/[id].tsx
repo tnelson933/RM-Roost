@@ -27,6 +27,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
 import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -480,16 +481,12 @@ export default function RiderDetailScreen() {
 
   const s = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      paddingTop: insets.top + 12,
-      borderBottomWidth: 2,
-      borderBottomColor: colors.outline,
       gap: 12,
-      backgroundColor: colors.chrome,
+      marginTop: 8,
     },
     backBtn: {
       width: 36,
@@ -503,7 +500,7 @@ export default function RiderDetailScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.onChrome,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     editBtn: {
@@ -819,11 +816,14 @@ export default function RiderDetailScreen() {
     return (
       <View style={s.root}>
         <DirtBackground />
-        <View style={s.header}>
-          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
-            <Feather name="arrow-left" size={18} color={colors.onMark} />
-          </PressableScale>
-          <Text style={s.headerTitle}>Rider Profile</Text>
+        <View style={s.headerWrap}>
+          <BrandBar />
+          <View style={s.header}>
+            <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
+              <Feather name="arrow-left" size={18} color={colors.onMark} />
+            </PressableScale>
+            <Text style={s.headerTitle}>Rider Profile</Text>
+          </View>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
           <ActivityIndicator color={colors.onGround} />
@@ -836,11 +836,14 @@ export default function RiderDetailScreen() {
     return (
       <View style={s.root}>
         <DirtBackground />
-        <View style={s.header}>
-          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
-            <Feather name="arrow-left" size={18} color={colors.onMark} />
-          </PressableScale>
-          <Text style={s.headerTitle}>Rider Profile</Text>
+        <View style={s.headerWrap}>
+          <BrandBar />
+          <View style={s.header}>
+            <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
+              <Feather name="arrow-left" size={18} color={colors.onMark} />
+            </PressableScale>
+            <Text style={s.headerTitle}>Rider Profile</Text>
+          </View>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
           <Text style={{ color: colors.onGroundMuted, textAlign: "center" }}>
@@ -865,32 +868,35 @@ export default function RiderDetailScreen() {
     <View style={s.root}>
       <DirtBackground />
       {/* Header */}
-      <View style={s.header}>
-        <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </PressableScale>
-        <Text style={s.headerTitle} numberOfLines={1}>
-          {rider.firstName} {rider.lastName}
-        </Text>
-        {editing ? (
-          <View style={s.headerBtnRow}>
-            <PressableScale accessibilityRole="button" style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
-              <Text style={s.cancelBtnText}>Cancel</Text>
-            </PressableScale>
-            <PressableScale accessibilityRole="button" style={s.saveBtn} onPress={saveProfile} disabled={saving}>
-              {saving ? (
-                <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
-              ) : (
-                <Text style={s.saveBtnText}>Save</Text>
-              )}
-            </PressableScale>
-          </View>
-        ) : (
-          <PressableScale accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
-            <Feather name="edit-2" size={13} color={colors.foreground} />
-            <Text style={s.editBtnText}>Edit</Text>
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableScale>
-        )}
+          <Text style={s.headerTitle} numberOfLines={1}>
+            {rider.firstName} {rider.lastName}
+          </Text>
+          {editing ? (
+            <View style={s.headerBtnRow}>
+              <PressableScale accessibilityRole="button" style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
+                <Text style={s.cancelBtnText}>Cancel</Text>
+              </PressableScale>
+              <PressableScale accessibilityRole="button" style={s.saveBtn} onPress={saveProfile} disabled={saving}>
+                {saving ? (
+                  <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
+                ) : (
+                  <Text style={s.saveBtnText}>Save</Text>
+                )}
+              </PressableScale>
+            </View>
+          ) : (
+            <PressableScale accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
+              <Feather name="edit-2" size={13} color={colors.foreground} />
+              <Text style={s.editBtnText}>Edit</Text>
+            </PressableScale>
+          )}
+        </View>
       </View>
 
       <KeyboardAvoidingView

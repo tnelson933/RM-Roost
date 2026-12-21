@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { BarList, ChartCard } from "@/components/charts";
 import { StatsShareCard, formatLap, useShareCapture, type CareerStats } from "@/components/ShareCard";
@@ -59,20 +60,23 @@ export default function RiderStatsScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
-          style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={s.eyebrow}>Career stats</Text>
-          <Text style={s.headerTitle} numberOfLines={1}>{name || "Rider"}</Text>
+      <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
+        <BrandBar />
+        <View style={s.headerRow}>
+          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
+            style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={s.eyebrow}>Career stats</Text>
+            <Text style={s.headerTitle} numberOfLines={1}>{name || "Rider"}</Text>
+          </View>
+          <Pressable onPress={() => router.push(`/racer/${id}` as any)} accessibilityRole="link"
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ fontSize: 14, color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Profile</Text>
+            <Feather name="chevron-right" size={16} color={colors.onGround} />
+          </Pressable>
         </View>
-        <Pressable onPress={() => router.push(`/racer/${id}` as any)} accessibilityRole="link"
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ fontSize: 14, color: colors.onChromeAccent, fontFamily: "Roboto_700Bold" }}>Profile</Text>
-          <Feather name="chevron-right" size={16} color={colors.onChromeAccent} />
-        </Pressable>
       </View>
       {loading ? (
         <View style={s.center}><ActivityIndicator color={colors.onGroundAccent} /></View>
@@ -172,10 +176,12 @@ export default function RiderStatsScreen() {
 
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12, gap: 12, backgroundColor: colors.chrome },
+  // The same logo header as the tabs, with the back button and title under it on the photo.
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  eyebrow: { fontSize: 12, color: colors.onChromeMuted, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
-  headerTitle: { fontSize: 22, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
+  eyebrow: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
+  headerTitle: { fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   content: { padding: 16, paddingBottom: insets.bottom, gap: 12 },
   section: { fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", marginTop: 8 },

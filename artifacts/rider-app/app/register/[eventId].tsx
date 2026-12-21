@@ -13,6 +13,7 @@ import { missingContact } from "@workspace/pricing/requiredContact";
 import { haptics } from "@/lib/haptics";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PdfViewer } from "@/components/PdfViewer";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { SignatureImage, WaiverSignModal, type WaiverSigning } from "@/components/WaiverSignModal";
@@ -672,10 +673,10 @@ export default function RegisterScreen() {
   // ── Styles ──
   const s = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
-    header: { paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: colors.chrome, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.outline },
-    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
-    title: { fontSize: 18, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.3 },
-    sub: { fontSize: 13, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular" },
+    header: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
+    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: "center", justifyContent: "center" },
+    title: { fontSize: 18, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.3 },
+    sub: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
     body: { padding: 16, paddingBottom: 40 },
     footer: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: insets.bottom + 12, backgroundColor: colors.chrome, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.outline, gap: 8 },
     primaryBtn: { backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 15, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8 },
@@ -698,9 +699,10 @@ export default function RegisterScreen() {
       <View style={s.root}>
         <DirtBackground />
         <View style={s.header}>
+          <BrandBar homeLink={false} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <PressableScale style={s.backBtn} onPress={() => goBack(router)} hitSlop={8} accessibilityLabel="Close">
-              <Feather name="x" size={18} color={colors.onChrome} />
+              <Feather name="x" size={18} color={colors.onControl} />
             </PressableScale>
             <SkeletonGroup style={{ flex: 1, gap: 6 }}>
               <Skeleton width="70%" height={18} />
@@ -770,9 +772,10 @@ export default function RegisterScreen() {
       <View style={s.root}>
         <DirtBackground />
         <View style={s.header}>
+          <BrandBar homeLink={false} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <PressableScale style={s.backBtn} onPress={() => (f.firstName ? setPicking(false) : goBack(router))} hitSlop={8} accessibilityLabel="Back">
-              <Feather name="x" size={18} color={colors.onChrome} />
+              <Feather name="x" size={18} color={colors.onControl} />
             </PressableScale>
             <View style={{ flex: 1 }}>
               <Text style={s.title} numberOfLines={1}>{info.name}</Text>
@@ -1184,9 +1187,10 @@ export default function RegisterScreen() {
     <View style={s.root}>
       <DirtBackground />
       <View style={s.header}>
+        <BrandBar homeLink={false} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <PressableScale style={s.backBtn} onPress={confirmLeave} hitSlop={8} accessibilityLabel="Back">
-            <Feather name={stepIdx === 0 ? "x" : "arrow-left"} size={18} color={colors.onChrome} />
+            <Feather name={stepIdx === 0 ? "x" : "arrow-left"} size={18} color={colors.onControl} />
           </PressableScale>
           <View style={{ flex: 1 }}>
             <Text style={s.title} numberOfLines={1}>{info.name}</Text>
@@ -1195,7 +1199,7 @@ export default function RegisterScreen() {
         </View>
         <View style={{ flexDirection: "row", gap: 4, marginTop: 12 }}>
           {steps.map((id, i) => (
-            <Pressable key={id} disabled={i >= stepIdx || submitting} onPress={() => goTo(i)} hitSlop={{ top: 14, bottom: 14 }} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < stepIdx ? colors.onChrome : i === stepIdx ? colors.primary : colors.muted }} accessibilityLabel={STEP_LABELS[id]} />
+            <Pressable key={id} disabled={i >= stepIdx || submitting} onPress={() => goTo(i)} hitSlop={{ top: 14, bottom: 14 }} style={{ flex: 1, height: 5, borderRadius: 3, backgroundColor: i < stepIdx ? colors.onGround : i === stepIdx ? colors.primary : colors.control }} accessibilityLabel={STEP_LABELS[id]} />
           ))}
         </View>
       </View>

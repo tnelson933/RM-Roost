@@ -1,6 +1,6 @@
 import React from "react";
 import { View, Text, Image, Pressable, StyleSheet } from "react-native";
-import { useIsFocused, useRouter } from "expo-router";
+import { useIsFocused, usePathname, useRouter } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import { useColors } from "@/hooks/useColors";
 import { photoUri } from "@/components/RiderPhoto";
@@ -131,8 +131,13 @@ export function HeaderAccount({ onCashPress }: { onCashPress?: () => void }) {
   );
 }
 
-export function BrandBar() {
+/**
+ * The logo header. `homeLink={false}` turns off the logo's link to Home and the RM Cash link, for a flow
+ * that should not be left by accident (registration and payment).
+ */
+export function BrandBar({ homeLink = true }: { homeLink?: boolean } = {}) {
   const router = useRouter();
+  const pathname = usePathname();
   const focused = useIsFocused();
   return (
     <View style={styles.row}>
@@ -143,15 +148,16 @@ export function BrandBar() {
       {/* The logo goes back to Home from anywhere. */}
       <Pressable
         style={styles.left}
+        disabled={!homeLink}
         onPress={() => router.navigate("/(tabs)")}
-        accessibilityRole="button"
-        accessibilityLabel="RM Roost, go to Home"
+        accessibilityRole={homeLink ? "button" : "image"}
+        accessibilityLabel={homeLink ? "RM Roost, go to Home" : "RM Roost"}
         hitSlop={6}
       >
         <RoostLogo height={46} color={ON_BAR} />
       </Pressable>
 
-      <HeaderAccount onCashPress={() => router.push("/rm-cash")} />
+      <HeaderAccount onCashPress={!homeLink || pathname === "/rm-cash" ? undefined : () => router.push("/rm-cash")} />
     </View>
   );
 }

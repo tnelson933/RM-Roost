@@ -5,6 +5,7 @@ import React, { useState } from "react";
 import { ActivityIndicator, Image, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -28,12 +29,15 @@ export default function LiveNowScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="chevron-left" size={20} color={colors.onChromeAccent} />
-          <Text style={s.backText}>Back</Text>
-        </Pressable>
-        <Text style={s.headerTitle}>Watch live</Text>
+      <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
+        <BrandBar />
+        <View style={s.headerRow}>
+          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Feather name="chevron-left" size={20} color={colors.onGround} />
+            <Text style={s.backText}>Back</Text>
+          </Pressable>
+          <Text style={s.headerTitle}>Watch live</Text>
+        </View>
       </View>
       <ScrollView
         contentContainerStyle={[s.content, { paddingBottom: bottomSpace + 24 }]}
@@ -95,10 +99,11 @@ function LiveCard({ event, colors, onPress }: { event: LiveStreamEvent; colors: 
 
 const styles = (colors: ReturnType<typeof useColors>) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, backgroundColor: colors.chrome, gap: 12 },
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12 },
   backBtn: { minHeight: 36, flexDirection: "row", alignItems: "center", gap: 4 },
-  backText: { fontSize: 15, color: colors.onChromeAccent, fontFamily: fonts.bold },
-  headerTitle: { flex: 1, fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
+  backText: { fontSize: 15, color: colors.onGround, fontFamily: fonts.bold },
+  headerTitle: { flex: 1, fontSize: 17, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   content: { padding: 16, gap: 14 },
   empty: { alignItems: "center", gap: 10, marginTop: 48, paddingHorizontal: 24 },
   emptyTitle: { fontSize: 17, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "center" },

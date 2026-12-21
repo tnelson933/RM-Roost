@@ -352,10 +352,10 @@ export default function HomeScreen() {
           <BrandBar />
 
           {/* Greeting: time-of-day icon with the weather under it, a divider, then the message. */}
-          <View style={{ marginTop: 2, flexDirection: "row", alignItems: "center", gap: 14 }}>
+          <View style={{ marginTop: 2, flexDirection: "row", alignItems: "center", gap: 12 }}>
             {primaryProfile ? (
               <>
-                <View style={{ alignItems: "center", minWidth: 56 }}>
+                <View style={{ alignItems: "center", justifyContent: "center", width: 80, minHeight: 80 }}>
                   <Feather name={timeOfDayIcon()} size={40} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
                   {weather ? (
                     <View style={{ alignItems: "center", marginTop: 4 }} accessible accessibilityLabel={`${weather.temperature} degrees${weather.conditions ? `, ${weather.conditions}` : ""}`}>
@@ -363,7 +363,7 @@ export default function HomeScreen() {
                         {weather.temperature}°F
                       </Text>
                       {weather.conditions ? (
-                        <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_500Medium", textAlign: "center", maxWidth: 84 }} numberOfLines={2}>
+                        <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_500Medium", textAlign: "center", maxWidth: 80 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
                           {weather.conditions}
                         </Text>
                       ) : null}

@@ -5,6 +5,7 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { setBlocked } from "@/components/ReportBlockSheet";
@@ -52,11 +53,14 @@ export default function BlockedRidersScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onMark} />
-        </Pressable>
-        <Text style={s.headerTitle}>Blocked riders</Text>
+      <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
+        <BrandBar />
+        <View style={s.headerRow}>
+          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <Text style={s.headerTitle}>Blocked riders</Text>
+        </View>
       </View>
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.muted}>
@@ -91,9 +95,11 @@ export default function BlockedRidersScreen() {
 
 const styles = (colors: ReturnType<typeof useColors>, bottom: number) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, gap: 12, backgroundColor: colors.chrome },
+  // The same logo header as the tabs, with the back button and title under it on the photo.
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, fontSize: 17, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
+  headerTitle: { flex: 1, fontSize: 17, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   content: { padding: 16, paddingBottom: bottom, gap: 10 },
   muted: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 18 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 14, padding: 14 },
