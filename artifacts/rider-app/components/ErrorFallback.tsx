@@ -116,7 +116,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
               <View
                 style={[
                   styles.modalHeader,
-                  { borderBottomColor: colors.border },
+                  { borderBottomColor: colors.outline },
                 ]}
               >
                 <Text style={[styles.modalTitle, { color: colors.foreground }]}>

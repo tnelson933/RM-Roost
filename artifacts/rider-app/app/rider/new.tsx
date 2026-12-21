@@ -154,7 +154,7 @@ export default function NewRiderScreen() {
       paddingHorizontal: 16,
       paddingVertical: 12,
       borderBottomWidth: 2,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.outline,
       backgroundColor: colors.tint(colors.muted, "60"),
     },
     sectionTitle: {
@@ -169,7 +169,7 @@ export default function NewRiderScreen() {
       paddingHorizontal: 16,
       paddingVertical: 13,
       borderBottomWidth: 2,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.outline,
     },
     fieldRowLast: {
       paddingHorizontal: 16,
@@ -197,7 +197,7 @@ export default function NewRiderScreen() {
     },
     twoCol: { flexDirection: "row" },
     twoColField: { flex: 1, paddingHorizontal: 16, paddingVertical: 13 },
-    twoColDivider: { width: 2, backgroundColor: colors.border },
+    twoColDivider: { width: 2, backgroundColor: colors.outline },
     brandGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -295,7 +295,7 @@ export default function NewRiderScreen() {
               <Text style={s.sectionTitle}>Personal</Text>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>First Name *</Text>
                 <TextInput
@@ -321,7 +321,7 @@ export default function NewRiderScreen() {
               </View>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Phone</Text>
                 <TextInput
@@ -372,7 +372,7 @@ export default function NewRiderScreen() {
               <Text style={s.sectionTitle}>Racing Info</Text>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bib / Plate #</Text>
                 <TextInput
@@ -399,7 +399,7 @@ export default function NewRiderScreen() {
             </View>
 
             {/* Bike brand */}
-            <View style={{ borderBottomWidth: 2, borderBottomColor: colors.border }}>
+            <View style={{ borderBottomWidth: 2, borderBottomColor: colors.outline }}>
               <View style={{ paddingHorizontal: 16, paddingTop: 13, paddingBottom: 8 }}>
                 <Text style={s.fieldLabel}>Bike Brand</Text>
               </View>
@@ -446,7 +446,7 @@ export default function NewRiderScreen() {
               />
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bike Model</Text>
                 <TextInput

@@ -162,7 +162,7 @@ export default function OrganizationsScreen() {
     },
     divider: {
       height: 2,
-      backgroundColor: colors.border,
+      backgroundColor: colors.outline,
       marginLeft: 16,
     },
     iconBox: {

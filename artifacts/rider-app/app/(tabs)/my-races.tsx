@@ -248,7 +248,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         </View>
         {inProgress && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.live, "18"), borderTopWidth: 2, borderTopColor: colors.tint(colors.live, "33") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.live, "18"), borderTopWidth: 2, borderTopColor: colors.outline }}>
             <Feather name="radio" size={13} color={colors.live} />
             <Text style={{ fontSize: 12, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold", flex: 1 }}>
               NOW: Race #{inProgress.motoNumber} · {inProgress.name}
@@ -256,7 +256,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         )}
         {!isEnduro && nextMyMoto && (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.tint(colors.primary, "33") }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.outline }}>
             <Feather name="alert-circle" size={13} color={colors.accentText} />
             <View style={{ flex: 1 }}>
               <Text style={{ fontSize: 12, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
@@ -272,7 +272,7 @@ function RaceDaySection({ event, colors }: { event: ScheduleEvent; colors: Retur
           </View>
         )}
         {isEnduro && enduroStartTimes.length > 0 && (
-          <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.tint(colors.primary, "33") }}>
+          <View style={{ paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.primary, "14"), borderTopWidth: 2, borderTopColor: colors.outline }}>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginBottom: 6 }}>
               <Feather name="clock" size={13} color={colors.accentText} />
               <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
@@ -369,7 +369,7 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
         backgroundColor: colors.card, overflow: "hidden", opacity: pressed ? 0.75 : 1,
       })}
     >
-      <View style={{ padding: 14, borderBottomWidth: 2, borderBottomColor: colors.border, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
+      <View style={{ padding: 14, borderBottomWidth: 2, borderBottomColor: colors.outline, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between" }}>
         <View style={{ flex: 1, gap: 2 }}>
           {event.riderName ? (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, marginBottom: 2 }}>
@@ -394,7 +394,7 @@ function HistoryCard({ event, colors, onPress }: { event: EventHistory; colors: 
         </View>
       </View>
       {event.motos.map(moto => (
-        <View key={moto.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: colors.border }}>
+        <View key={moto.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 9, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
           <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{moto.motoName}</Text>
           {moto.totalTime && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{moto.totalTime}</Text>}
           {moto.points != null && moto.points > 0 && <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginRight: 8 }}>{moto.points}pts</Text>}
@@ -556,9 +556,9 @@ export default function MyRacesScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 16, backgroundColor: colors.chromeSub, borderBottomWidth: 2, borderBottomColor: colors.outline },
+    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 10, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 12 },
-    filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.border, backgroundColor: colors.ground },
+    filterBar: { flexDirection: "row", paddingHorizontal: 10, paddingVertical: 8, gap: 6, borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.ground },
     footer:    { height: insets.bottom + 32 },
   });
 
@@ -770,7 +770,7 @@ export default function MyRacesScreen() {
       {/* Header */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
           My Racing
         </Text>
 

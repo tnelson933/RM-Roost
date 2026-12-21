@@ -124,7 +124,7 @@ export function SubHeader({
     <View style={{
       paddingTop: insets.top + 4,
       paddingHorizontal: 16, paddingBottom: 12,
-      backgroundColor: colors.chromeSub,
+      backgroundColor: colors.ground,
       borderBottomWidth: 2, borderBottomColor: colors.outline,
     }}>
       <BrandBar />
@@ -142,11 +142,11 @@ export function SubHeader({
           <Feather name="arrow-left" size={18} color={colors.foreground} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3 }}>
+          <Text style={{ fontSize: 20, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.3 }}>
             {title}
           </Text>
           {subtitle ? (
-            <Text style={{ fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{subtitle}</Text>
+            <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{subtitle}</Text>
           ) : null}
         </View>
         {rightEl}
@@ -279,7 +279,7 @@ export function EventDetailScreen({
               <View style={{
                 flexDirection: "row", alignItems: "center", gap: 10,
                 padding: 12,
-                borderBottomWidth: 2, borderBottomColor: colors.border,
+                borderBottomWidth: 2, borderBottomColor: colors.outline,
                 backgroundColor: colors.tint(colors.muted, "50"),
               }}>
                 <View style={{
@@ -330,7 +330,7 @@ export function EventDetailScreen({
               {hasTimes ? (
                 <View>
                   {/* Column headers */}
-                  <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.tint(colors.muted, "40"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
+                  <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.tint(colors.muted, "40"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
                     <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
                     <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
                     <Text style={{ width: 68, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap to Leader</Text>
@@ -364,7 +364,7 @@ export function EventDetailScreen({
                           flexDirection: "row", alignItems: "center",
                           paddingHorizontal: 14, paddingVertical: 10,
                           borderBottomWidth: i < moto.lapTimes.length - 1 ? 2 : 0,
-                          borderBottomColor: colors.border,
+                          borderBottomColor: colors.outline,
                           backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                         }}
                       >
@@ -453,7 +453,7 @@ export function EventsListScreen({
               })}
             >
               {/* Header row */}
-              <View style={{ padding: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", borderBottomWidth: 2, borderBottomColor: colors.border }}>
+              <View style={{ padding: 14, flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", borderBottomWidth: 2, borderBottomColor: colors.outline }}>
                 <View style={{ flex: 1, gap: 2 }}>
                   <Text style={{ fontSize: 15, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
                     {ev.eventName}
@@ -478,7 +478,7 @@ export function EventsListScreen({
               </View>
               {/* Moto summary rows */}
               {ev.motos.map(m => (
-                <View key={m.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: colors.border }}>
+                <View key={m.motoId} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
                   <View style={{ width: 28, height: 28, borderRadius: 6, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
                     <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>
                   </View>
@@ -602,7 +602,7 @@ export function SeriesStandingsScreen({
           {/* Leaderboard card */}
           <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.card, overflow: "hidden" }}>
             {/* Column headers */}
-            <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "50"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
+            <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "50"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
               <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>#</Text>
               <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Rider</Text>
               <Text style={{ width: 52, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Pts</Text>
@@ -622,7 +622,7 @@ export function SeriesStandingsScreen({
                       flexDirection: "row", alignItems: "center",
                       paddingHorizontal: 14, paddingVertical: 13,
                       borderBottomWidth: idx < top10.length - 1 ? 2 : 0,
-                      borderBottomColor: isMe ? ACCENT + "33" : colors.border,
+                      borderBottomColor: colors.outline,
                       backgroundColor: isMe ? colors.tint(ACCENT, "12") : "transparent",
                     }}
                   >
@@ -651,9 +651,9 @@ export function SeriesStandingsScreen({
           {myRowBelow && (
             <>
               <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 10 }}>
-                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.outline }} />
                 <Text style={{ fontSize: 10, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>· · ·</Text>
-                <View style={{ flex: 1, height: 1, backgroundColor: colors.border }} />
+                <View style={{ flex: 1, height: 1, backgroundColor: colors.outline }} />
               </View>
               <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.tint(ACCENT, "44"), backgroundColor: colors.tint(ACCENT, "0c"), overflow: "hidden" }}>
                 <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 13 }}>
@@ -842,7 +842,7 @@ export function PointsScreen({
               <View style={{
                 flexDirection: "row", alignItems: "center", justifyContent: "space-between",
                 padding: 12,
-                borderBottomWidth: 2, borderBottomColor: colors.border,
+                borderBottomWidth: 2, borderBottomColor: colors.outline,
                 backgroundColor: colors.tint(colors.muted, "50"),
               }}>
                 <View style={{ flex: 1 }}>
@@ -868,7 +868,7 @@ export function PointsScreen({
                     flexDirection: "row", alignItems: "center",
                     paddingHorizontal: 14, paddingVertical: 10,
                     borderBottomWidth: i < arr.length - 1 ? 2 : 0,
-                    borderBottomColor: colors.border,
+                    borderBottomColor: colors.outline,
                   }}>
                     <View style={{ width: 28, height: 28, borderRadius: 6, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center", marginRight: 10 }}>
                       <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>#{m.motoNumber}</Text>

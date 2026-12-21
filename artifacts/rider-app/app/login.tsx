@@ -165,7 +165,7 @@ export default function LoginScreen() {
     },
     biometricText: { fontSize: 15, fontWeight: "600", color: colors.onGround, fontFamily: "Roboto_700Bold" },
     orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
-    orLine: { flex: 1, height: 2, backgroundColor: colors.border },
+    orLine: { flex: 1, height: 2, backgroundColor: colors.outline },
     orText: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
     error: {
       backgroundColor: colors.errorFill, borderRadius: 6, padding: 12,
@@ -177,7 +177,7 @@ export default function LoginScreen() {
     },
     footer: {
       marginTop: 24, alignItems: "center", gap: 8,
-      borderTopWidth: 2, borderTopColor: colors.border,
+      borderTopWidth: 2, borderTopColor: colors.outline,
       paddingTop: 24,
     },
     footerText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 },

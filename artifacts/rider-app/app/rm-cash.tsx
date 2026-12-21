@@ -109,7 +109,7 @@ export default function RmCashScreen() {
       paddingVertical: 14, paddingHorizontal: 16,
     },
     txDivider: {
-      height: 1, backgroundColor: colors.border, marginHorizontal: 16,
+      height: 1, backgroundColor: colors.outline, marginHorizontal: 16,
     },
     txName: {
       fontSize: 14, color: colors.foreground,

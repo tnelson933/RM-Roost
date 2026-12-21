@@ -39,14 +39,12 @@ const light = {
   onGround: "#333333", // Ink
   onGroundMuted: "#707070", // Muted
   onGroundAccent: "#B30000", // RM Red
-  /** Header bands and the strip behind the status bar: black in both modes. */
-  chrome: "#000000",
-  /** Outlines are not drawn: boxes, pills and fields are told apart by fill alone. */
+  /** The logo row, inner-screen header bars and the strip behind the status bar. */
+  chrome: "#FFFFFF", // White
   outline: "transparent",
-  chromeSub: "#333333", // Ink: the band behind a page title, under the black logo row
-  onChrome: "#FFFFFF", // text and icons on a header band
-  onChromeMuted: "#999999", // Gray 999
-  onChromeAccent: "#FFFFFF", // accent text on black is white
+  onChrome: "#242424", // Charcoal: logo and header text
+  onChromeMuted: "#707070", // Muted
+  onChromeAccent: "#B30000", // RM Red
   /** Outline of cards and boxes. */
   cardBorder: "#F2F2F2", // same as the card: boxes have no visible outline
 };
@@ -88,7 +86,6 @@ const dark: typeof light = {
   onGroundAccent: "#FFFFFF", // accent text on black is white
   chrome: "#000000", // header bands, status bar band and tab bar stay black
   outline: "transparent",
-  chromeSub: "#333333", // Ink: the band behind a page title, under the black logo row
   onChrome: "#FFFFFF",
   onChromeMuted: "#999999", // Gray 999
   onChromeAccent: "#FFFFFF",

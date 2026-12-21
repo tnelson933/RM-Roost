@@ -228,7 +228,7 @@ export default function ResultDetailScreen() {
                   {/* Moto header */}
                   <View style={{
                     flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
-                    borderBottomWidth: 2, borderBottomColor: colors.border,
+                    borderBottomWidth: 2, borderBottomColor: colors.outline,
                     backgroundColor: colors.tint(colors.muted, "50"),
                   }}>
                     <View style={{ width: 44, height: 44, borderRadius: 10, backgroundColor: colors.tint(primary, "18"), alignItems: "center", justifyContent: "center" }}>
@@ -271,7 +271,7 @@ export default function ResultDetailScreen() {
                       <View style={{
                         flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7,
                         backgroundColor: colors.tint(colors.muted, "40"),
-                        borderBottomWidth: 2, borderBottomColor: colors.border,
+                        borderBottomWidth: 2, borderBottomColor: colors.outline,
                       }}>
                         <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
                         <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
@@ -287,7 +287,7 @@ export default function ResultDetailScreen() {
                               flexDirection: "row", alignItems: "center",
                               paddingHorizontal: 14, paddingVertical: 10,
                               borderBottomWidth: i < moto.lapTimes.length - 1 ? 2 : 0,
-                              borderBottomColor: colors.border,
+                              borderBottomColor: colors.outline,
                               backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                             }}
                           >

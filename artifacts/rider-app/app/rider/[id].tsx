@@ -196,7 +196,7 @@ function StatePickerField({
       <Modal visible={open} animationType="slide" transparent>
         <View style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.5)", justifyContent: "flex-end" }}>
           <View style={{ backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, maxHeight: "75%", paddingBottom: 24 }}>
-            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 2, borderBottomColor: colors.border }}>
+            <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", padding: 16, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
               <Text style={{ fontSize: 16, fontWeight: "600", color: colors.foreground }}>Select State</Text>
               <Pressable onPress={() => setOpen(false)}>
                 <Feather name="x" size={20} color={colors.mutedForeground} />
@@ -216,7 +216,7 @@ function StatePickerField({
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
                 <Pressable
-                  style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.border }}
+                  style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.outline }}
                   onPress={() => {
                     onChangeText?.(item.code);
                     setOpen(false);
@@ -607,7 +607,7 @@ export default function RiderDetailScreen() {
       paddingHorizontal: 16,
       paddingVertical: 12,
       borderBottomWidth: 2,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.outline,
       backgroundColor: colors.tint(colors.muted, "60"),
     },
     sectionTitle: {
@@ -622,7 +622,7 @@ export default function RiderDetailScreen() {
       paddingHorizontal: 16,
       paddingVertical: 13,
       borderBottomWidth: 2,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.outline,
     },
     fieldRowLast: {
       paddingHorizontal: 16,
@@ -681,7 +681,7 @@ export default function RiderDetailScreen() {
     },
     twoColDivider: {
       width: 2,
-      backgroundColor: colors.border,
+      backgroundColor: colors.outline,
     },
     brandGrid: {
       flexDirection: "row",
@@ -1216,7 +1216,7 @@ export default function RiderDetailScreen() {
             </View>
 
             {/* RFID transponder — always separate inline edit */}
-            <View style={[s.rfidRow, { borderBottomWidth: 2, borderBottomColor: colors.border }]}>
+            <View style={[s.rfidRow, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.rfidLeft}>
                 <Text style={s.fieldLabel}>RFID Transponder</Text>
                 {rfidEditing ? (

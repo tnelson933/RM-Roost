@@ -375,8 +375,8 @@ export default function HomeScreen() {
         <View style={{
           paddingTop: insets.top + 16,
           paddingHorizontal: 20,
-          paddingBottom: 24,
-          backgroundColor: colors.chromeSub,
+          paddingBottom: 12,
+          backgroundColor: colors.ground,
           borderBottomWidth: 2,
           borderBottomColor: colors.outline,
           marginBottom: 20,
@@ -385,11 +385,11 @@ export default function HomeScreen() {
 
           {/* Greeting */}
           <View style={{ marginTop: 14 }}>
-            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
+            <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>
               {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome Back!"}
             </Text>
             <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
-              <Text style={{ fontSize: 13, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular" }}>
+              <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>
                 {fmtToday()}{primaryProfile && hasStats ? " · Let's ride" : ""}
               </Text>
             </View>

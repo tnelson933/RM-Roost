@@ -93,7 +93,7 @@ export function RockyHomeWidget() {
 
       {/* ── Last exchange (only when conversation exists) ── */}
       {hasConversation && (
-        <View style={[styles.exchangeArea, { borderTopColor: colors.border }]}>
+        <View style={[styles.exchangeArea, { borderTopColor: colors.outline }]}>
           {lastUser && (
             <View style={[styles.userBubble, { backgroundColor: colors.primary }]}>
               <Text style={styles.userBubbleText} numberOfLines={3}>
@@ -183,7 +183,7 @@ export function RockyHomeWidget() {
       )}
 
       {/* ── Input bar ── */}
-      <View style={[styles.inputBar, { borderTopColor: colors.border }]}>
+      <View style={[styles.inputBar, { borderTopColor: colors.outline }]}>
         <TextInput
           style={[
             styles.input,

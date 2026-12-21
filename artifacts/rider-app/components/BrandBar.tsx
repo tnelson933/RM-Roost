@@ -126,7 +126,8 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingBottom: 12,
+    // The black row ends at the bottom edge of the red stripe.
+    paddingBottom: 4,
     marginBottom: 12,
   },
   backing: {

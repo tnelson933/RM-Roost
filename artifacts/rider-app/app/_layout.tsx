@@ -13,7 +13,7 @@ import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-cont
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { AuthProvider, useRiderAuth } from "@/context/AuthContext";
 import { RockyChatProvider } from "@/context/RockyChatContext";
-import { ThemeProvider } from "@/context/ThemeContext";
+import { ThemeProvider, useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
 
 // Set API base URL for generated hooks (public endpoints like events list)
@@ -53,16 +53,17 @@ function RootLayoutNav() {
 }
 
 /**
- * Black runs behind the status bar on every screen in both modes, so it bleeds
- * off the top of the app whether or not the screen has a header, and the status
- * bar's clock and icons are always white.
+ * The header color runs behind the status bar on every screen (black in dark
+ * mode, white in light), whether or not the screen has a header, and the status
+ * bar's clock and icons contrast with it.
  */
 function StatusBarBand() {
   const colors = useColors();
   const insets = useSafeAreaInsets();
+  const { resolvedScheme } = useTheme();
   return (
     <>
-      <StatusBar style="light" />
+      <StatusBar style={resolvedScheme === "dark" ? "light" : "dark"} />
       <View
         pointerEvents="none"
         style={{ position: "absolute", top: 0, left: 0, right: 0, height: insets.top, backgroundColor: colors.chrome }}

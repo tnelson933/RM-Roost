@@ -135,7 +135,7 @@ function MemoryPanel({
   }
 
   return (
-    <View style={[styles.memoryContainer, { borderBottomColor: colors.border, backgroundColor: colors.card }]}>
+    <View style={[styles.memoryContainer, { borderBottomColor: colors.outline, backgroundColor: colors.card }]}>
       {/* Header row — always visible */}
       <Pressable
         onPress={() => setExpanded((v) => !v)}
@@ -325,7 +325,7 @@ export default function MechanicScreen() {
 
       {/* Bike context banner (if bike info set) */}
       {bikeStr.length > 0 && (
-        <View style={[styles.contextBanner, { backgroundColor: colors.tint(ACCENT, "10"), borderBottomColor: colors.tint(ACCENT, "25") }]}>
+        <View style={[styles.contextBanner, { backgroundColor: colors.tint(ACCENT, "10"), borderBottomColor: colors.outline }]}>
           <Feather name="settings" size={11} color={colors.accentText} />
           <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium" }}>{bikeStr}</Text>
           {storedInfo.rideExperience && (
@@ -338,7 +338,7 @@ export default function MechanicScreen() {
       )}
 
       {/* Disclaimer */}
-      <View style={{ paddingHorizontal: 14, paddingVertical: 7, borderBottomWidth: 2, borderBottomColor: colors.border, backgroundColor: colors.background }}>
+      <View style={{ paddingHorizontal: 14, paddingVertical: 7, borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.background }}>
         <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 14 }}>
           Rocky's advice is for informational purposes only. Always consult your owner's manual, a qualified mechanic for safety-critical repairs, and a certified riding coach before making technique changes.
         </Text>
@@ -375,7 +375,7 @@ export default function MechanicScreen() {
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
-          contentContainerStyle={[styles.followUpChipsRow, { borderTopColor: colors.border }]}
+          contentContainerStyle={[styles.followUpChipsRow, { borderTopColor: colors.outline }]}
           keyboardShouldPersistTaps="handled"
         >
           {followUpChips.map((chip) => (
@@ -407,7 +407,7 @@ export default function MechanicScreen() {
         <View style={[styles.inputBar, {
           paddingBottom: insets.bottom + 8,
           backgroundColor: colors.card,
-          borderTopColor: colors.border,
+          borderTopColor: colors.outline,
         }]}>
           <TextInput
             style={[styles.input, {

@@ -189,7 +189,7 @@ function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeo
   const fastestIdx = validLaps.findIndex(l => l.lapTimeMs === bestMs);
   return (
     <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.outline, overflow: "hidden", backgroundColor: colors.card }}>
-      <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
+      <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
         <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
         <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
         <Text style={{ width: 70, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap</Text>
@@ -198,7 +198,7 @@ function LapTable({ laps, colors }: { laps: LapEntry[]; colors: ReturnType<typeo
         const isBest = i === fastestIdx;
         const delta  = isBest ? "" : lapDelta(lap.lapTimeMs!, bestMs);
         return (
-          <View key={i} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < validLaps.length - 1 ? 2 : 0, borderBottomColor: colors.border, backgroundColor: isBest ? colors.tint(ACCENT, "10") : "transparent" }}>
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < validLaps.length - 1 ? 2 : 0, borderBottomColor: colors.outline, backgroundColor: isBest ? colors.tint(ACCENT, "10") : "transparent" }}>
             <Text style={{ width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{lap.lapNumber}</Text>
             <Text style={{ flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "400", color: isBest ? colors.accentText : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_400Regular" }}>{fmtLap(lap.lapTimeMs)}</Text>
             <View style={{ width: 70, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 4 }}>
@@ -217,13 +217,13 @@ function Leaderboard({ entries, colors }: { entries: LeaderboardEntry[]; colors:
   if (entries.length === 0) return null;
   return (
     <View style={{ borderRadius: 14, borderWidth: 2, borderColor: colors.outline, overflow: "hidden", backgroundColor: colors.card }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
         <Feather name="list" size={12} color={colors.mutedForeground} />
         <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, flex: 1 }}>Gate Pick Order</Text>
         <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Best Lap</Text>
       </View>
       {entries.map((e, i) => (
-        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < entries.length - 1 ? 2 : 0, borderBottomColor: colors.border, backgroundColor: e.isMe ? colors.tint(ACCENT, "0d") : "transparent" }}>
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < entries.length - 1 ? 2 : 0, borderBottomColor: colors.outline, backgroundColor: e.isMe ? colors.tint(ACCENT, "0d") : "transparent" }}>
           <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: e.rank === 1 ? ACCENT : e.isMe ? colors.tint(ACCENT, "30") : colors.muted, alignItems: "center", justifyContent: "center" }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: e.rank === 1 ? "#fff" : e.isMe ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{e.rank}</Text>
           </View>
@@ -509,9 +509,9 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
           )}
         </View>
         {/* Phase overview strip */}
-        <View style={{ flexDirection: "row", borderTopWidth: 2, borderTopColor: colors.border + "80" }}>
+        <View style={{ flexDirection: "row", borderTopWidth: 2, borderTopColor: colors.outline + "80" }}>
           {(plan.phases ?? []).map((phase, i) => (
-            <View key={i} style={{ flex: 1, padding: 8, alignItems: "center", borderRightWidth: i < plan.phases.length - 1 ? 2 : 0, borderRightColor: colors.border + "60" }}>
+            <View key={i} style={{ flex: 1, padding: 8, alignItems: "center", borderRightWidth: i < plan.phases.length - 1 ? 2 : 0, borderRightColor: colors.outline + "60" }}>
               <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: phase.phaseColor, marginBottom: 3 }} />
               <Text style={{ fontSize: 9, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", textAlign: "center" }}>{phase.name}</Text>
               <Text style={{ fontSize: 10, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>{phase.duration}m</Text>
@@ -1193,14 +1193,14 @@ export default function TrainScreen() {
 
   const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: colors.ground },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: colors.chromeSub, borderBottomWidth: 2, borderBottomColor: colors.outline },
+    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 10, backgroundColor: colors.ground, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 14 },
     statBox:   { flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12, alignItems: "center" },
     statValue: { fontSize: 18, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" },
     statLabel: { fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 },
     segControl: { flexDirection: "row", margin: 16, borderRadius: 999, backgroundColor: colors.muted, padding: 3 },
     segBtn:    { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: "center" },
-    pickerRow: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.border },
+    pickerRow: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     pickerLabel: { fontSize: 10, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, paddingHorizontal: 16, marginBottom: 6 },
     footer:    { height: insets.bottom + 32 },
   });
@@ -1237,7 +1237,7 @@ export default function TrainScreen() {
       {/* ── Shared header ── */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>Train</Text>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 }}>Train</Text>
 
         {/* Segmented control: Track | Coach */}
         <View style={[styles.segControl, { marginTop: 14, marginHorizontal: 0 }]}>

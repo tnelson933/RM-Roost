@@ -258,7 +258,7 @@ function PublicRiderLapSheet({
         </View>
         <View style={{
           paddingHorizontal: 20, paddingBottom: 14,
-          borderBottomWidth: 2, borderBottomColor: colors.border,
+          borderBottomWidth: 2, borderBottomColor: colors.outline,
           flexDirection: "row", alignItems: "flex-start", gap: 10,
         }}>
           <View style={{ flex: 1 }}>
@@ -317,7 +317,7 @@ function PublicRiderLapSheet({
                     style={{
                       flexDirection: "row", alignItems: "center",
                       paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 2, borderBottomColor: colors.border + "55",
+                      borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
                       backgroundColor: isBest ? "#f59e0b0a" : "transparent",
                     }}
                   >
@@ -361,7 +361,7 @@ function LiveMotoTabs({
   ];
 
   return (
-    <View style={{ flexDirection: "row", borderBottomWidth: 2, borderBottomColor: colors.border, backgroundColor: colors.tint(colors.muted, "55") }}>
+    <View style={{ flexDirection: "row", borderBottomWidth: 2, borderBottomColor: colors.outline, backgroundColor: colors.tint(colors.muted, "55") }}>
       {tabs.map(tab => {
         const active = activeView === tab.key;
         return (
@@ -487,7 +487,7 @@ function LiveFastestLapsView({
   const fastestLaps = analytics?.fastestLaps ?? [];
   return fastestLaps.length > 0 ? (
     <View>
-      <View style={{ flexDirection: "row", paddingHorizontal: 20, paddingVertical: 9, backgroundColor: colors.tint(colors.muted, "55"), borderBottomWidth: 2, borderBottomColor: colors.border }}>
+      <View style={{ flexDirection: "row", paddingHorizontal: 20, paddingVertical: 9, backgroundColor: colors.tint(colors.muted, "55"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
         <Text style={{ width: 34, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Pos</Text>
         <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase" }}>Rider</Text>
         <Text style={{ width: 80, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", textAlign: "right" }}>Best Lap</Text>
@@ -495,7 +495,7 @@ function LiveFastestLapsView({
       {fastestLaps.map((entry, index) => (
         <View key={entry.riderId} style={{
           flexDirection: "row", alignItems: "center", paddingHorizontal: 20, paddingVertical: 13,
-          borderBottomWidth: 2, borderBottomColor: colors.border + "55",
+          borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
           backgroundColor: index === 0 ? colors.tint(colors.primary, "0e") : "transparent",
         }}>
           <Text style={{ width: 34, fontSize: 15, fontWeight: "800", color: index === 0 ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
@@ -599,7 +599,7 @@ function PublicMotoSheet({
         {/* Header */}
         <View style={{
           paddingHorizontal: 20, paddingBottom: 14,
-          borderBottomWidth: 2, borderBottomColor: colors.border,
+          borderBottomWidth: 2, borderBottomColor: colors.outline,
           flexDirection: "row", alignItems: "flex-start", gap: 10,
         }}>
           <View style={{ flex: 1 }}>
@@ -665,7 +665,7 @@ function PublicMotoSheet({
                     style={{
                       flexDirection: "row", alignItems: "center", gap: 14,
                       paddingHorizontal: 20, paddingVertical: 11,
-                      borderBottomWidth: 2, borderBottomColor: colors.border + "55",
+                      borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
                     }}
                   >
                     <View style={{
@@ -738,7 +738,7 @@ function PublicMotoSheet({
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center", gap: 14,
                         paddingHorizontal: 20, paddingVertical: 11,
-                        borderBottomWidth: 2, borderBottomColor: colors.border + "55",
+                        borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
                         opacity: pressed && canTapLaps ? 0.7 : 1,
                       })}
                     >
@@ -843,7 +843,7 @@ function EventScheduleScreen({
       <View style={{
         paddingHorizontal: 16, paddingTop: topInset + 14, paddingBottom: 14,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
-        backgroundColor: colors.chromeSub,
+        backgroundColor: colors.ground,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
         <Pressable
@@ -851,7 +851,7 @@ function EventScheduleScreen({
           hitSlop={8}
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
         >
-          <Feather name="arrow-left" size={22} color={colors.onChrome} />
+          <Feather name="arrow-left" size={22} color={colors.onGround} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -867,22 +867,22 @@ function EventScheduleScreen({
               </View>
             )}
           </View>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold", marginTop: 4 }} numberOfLines={2}>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold", marginTop: 4 }} numberOfLines={2}>
             {event.name}
           </Text>
-          <Text style={{ fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+          <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
             {[event.location || event.trackName, event.state].filter(Boolean).join(", ")}
             {event.date ? `  ·  ${fmtEventRange(event.date, event.endDate)}` : ""}
           </Text>
           {event.clubName ? (
-            <Text style={{ fontSize: 11, color: colors.onChromeMuted + "88", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
+            <Text style={{ fontSize: 11, color: colors.onGroundMuted + "88", fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
           ) : null}
         </View>
       </View>
 
       {/* Stats row */}
       {!loading && motos.length > 0 && (
-        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.border }}>
+        <View style={{ flexDirection: "row", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
           {liveCount > 0 && (
             <View style={{ flexDirection: "row", alignItems: "center", gap: 4, backgroundColor: colors.tint(colors.live, "18"), paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 }}>
               <View style={{ width: 6, height: 6, borderRadius: 3, backgroundColor: colors.live }} />
@@ -1193,7 +1193,7 @@ function SeriesStandingsScreen({
         paddingTop: topInset + 14,
         paddingHorizontal: 16, paddingBottom: 14,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
-        backgroundColor: colors.chromeSub,
+        backgroundColor: colors.ground,
         flexDirection: "row", alignItems: "flex-start", gap: 10,
       }}>
         <Pressable
@@ -1201,13 +1201,13 @@ function SeriesStandingsScreen({
           hitSlop={8}
           style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
         >
-          <Feather name="arrow-left" size={22} color={colors.onChrome} />
+          <Feather name="arrow-left" size={22} color={colors.onGround} />
         </Pressable>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onChrome, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
+          <Text style={{ fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
             {series.name}
           </Text>
-          <Text style={{ fontSize: 12, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+          <Text style={{ fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
             {[series.season, series.clubName, series.state].filter(Boolean).join(" · ")}
           </Text>
         </View>
@@ -1215,7 +1215,7 @@ function SeriesStandingsScreen({
 
       {/* Class count strip */}
       {!loading && byClass.length > 0 && (
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.border }}>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8, paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
           <Feather name="layers" size={12} color={colors.onGroundAccent} />
           <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
             {byClass.length} class{byClass.length !== 1 ? "es" : ""}
@@ -1283,7 +1283,7 @@ function SeriesStandingsScreen({
                       style={({ pressed }) => ({
                         flexDirection: "row", alignItems: "center",
                         paddingHorizontal: 14, paddingVertical: 11,
-                        borderTopWidth: 2, borderTopColor: colors.border + "88",
+                        borderTopWidth: 2, borderTopColor: colors.outline + "88",
                         backgroundColor: pressed ? colors.tint(colors.muted, "60") : (idx % 2 === 0 ? "transparent" : colors.tint(colors.muted, "30")),
                       })}
                     >
@@ -1358,7 +1358,7 @@ function SeriesStandingsScreen({
               <View style={{
                 flexDirection: "row", alignItems: "flex-start",
                 paddingHorizontal: 20, paddingTop: 10, paddingBottom: 14,
-                borderBottomWidth: 2, borderBottomColor: colors.border,
+                borderBottomWidth: 2, borderBottomColor: colors.outline,
               }}>
                 <View style={{ flex: 1 }}>
                   <Text style={{ fontSize: 17, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
@@ -1392,7 +1392,7 @@ function SeriesStandingsScreen({
                       style={{
                         flexDirection: "row", alignItems: "center",
                         paddingHorizontal: 20, paddingVertical: 13,
-                        borderBottomWidth: 2, borderBottomColor: colors.border + "55",
+                        borderBottomWidth: 2, borderBottomColor: colors.outline + "55",
                         backgroundColor: i % 2 === 0 ? "transparent" : colors.tint(colors.muted, "20"),
                       }}
                     >
@@ -1550,11 +1550,11 @@ export default function ResultsScreen() {
       {/* Header */}
       <View style={{
         paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12,
-        backgroundColor: colors.chromeSub,
+        backgroundColor: colors.ground,
         borderBottomWidth: 2, borderBottomColor: colors.outline,
       }}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 12 }}>
+        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, marginBottom: 12 }}>
           Race Results
         </Text>
 

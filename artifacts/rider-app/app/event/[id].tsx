@@ -249,7 +249,7 @@ export default function EventDetailScreen() {
       paddingTop: 4,
       paddingBottom: 14,
       borderBottomWidth: 2,
-      borderBottomColor: colors.border,
+      borderBottomColor: colors.outline,
     },
     liveBadge: {
       flexDirection: "row", alignItems: "center", gap: 4,
@@ -307,7 +307,7 @@ export default function EventDetailScreen() {
     },
     countRow: {
       marginTop: 10, flexDirection: "row", alignItems: "center", gap: 6,
-      paddingTop: 10, borderTopWidth: 2, borderTopColor: colors.border,
+      paddingTop: 10, borderTopWidth: 2, borderTopColor: colors.outline,
     },
 
     // Schedule
@@ -478,7 +478,7 @@ export default function EventDetailScreen() {
                 </View>
                 <View style={s.cardBody}>
                   {Object.entries(event.classStartTimes ?? {}).map(([cls, time]) => (
-                    <View key={cls} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 5, borderBottomWidth: 2, borderBottomColor: colors.border }}>
+                    <View key={cls} style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", paddingVertical: 5, borderBottomWidth: 2, borderBottomColor: colors.outline }}>
                       <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium", flex: 1 }}>{cls}</Text>
                       <Text style={{ fontSize: 15, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>
                         {fmtStartTime(time)}

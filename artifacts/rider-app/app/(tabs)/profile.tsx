@@ -275,8 +275,8 @@ function ProfileList() {
   const s = StyleSheet.create({
     scroll: { flex: 1 },
     container: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: (tabBarHeight > 0 ? tabBarHeight : 49 + insets.bottom) + 16, gap: 14 },
-    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onChrome, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
-    pageSubtitle: { fontSize: 13, color: colors.onChromeMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
+    pageTitle: { fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5 },
+    pageSubtitle: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 2 },
     accountCard: {
       backgroundColor: colors.card, borderRadius: 14, padding: 16,
       borderWidth: 2, borderColor: colors.outline,
@@ -356,7 +356,7 @@ function ProfileList() {
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
     >
       {/* Account section */}
-      <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 16, backgroundColor: colors.chromeSub }}>
+      <View style={{ marginHorizontal: -16, marginTop: -16, paddingTop: insets.top + 16, paddingHorizontal: 16, paddingBottom: 10, backgroundColor: colors.ground }}>
         <BrandBar />
         <Text style={s.pageTitle}>My Profiles</Text>
         <Text style={s.pageSubtitle}>Select which riders drive the app data</Text>
@@ -504,7 +504,7 @@ function ProfileList() {
                     marginTop: 10,
                     paddingTop: 10,
                     borderTopWidth: 2,
-                    borderTopColor: colors.border + "80",
+                    borderTopColor: colors.outline + "80",
                     flexDirection: "row",
                     alignItems: "center",
                     justifyContent: "center",
@@ -623,7 +623,7 @@ function ProfileList() {
 
                 {/* Expanded: experience picker + link to full edit */}
                 {isExpanded && (
-                  <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 12, borderTopWidth: 2, borderTopColor: colors.border }}>
+                  <View style={{ paddingHorizontal: 14, paddingBottom: 14, gap: 12, borderTopWidth: 2, borderTopColor: colors.outline }}>
                     <View style={{ height: 6 }} />
 
                     {/* Bike garage list */}
@@ -868,7 +868,7 @@ function ProfileList() {
                     flexDirection: "row", alignItems: "center", gap: 8,
                     paddingHorizontal: 14, paddingVertical: 11,
                     opacity: pressed ? 0.7 : 1,
-                    borderTopWidth: 2, borderTopColor: colors.border,
+                    borderTopWidth: 2, borderTopColor: colors.outline,
                   })}
                 >
                   <Feather name="tool" size={14} color={colors.accentText} />
@@ -924,7 +924,7 @@ function ProfileList() {
                   gap: 4,
                   backgroundColor: isActive ? ACCENT : "transparent",
                   borderLeftWidth: idx > 0 ? 2 : 0,
-                  borderLeftColor: colors.border,
+                  borderLeftColor: colors.outline,
                   opacity: pressed ? 0.75 : 1,
                 })}
               >
@@ -995,7 +995,7 @@ function ProfileList() {
             )}
 
             {biometricHardware && (
-              <View style={{ height: 2, backgroundColor: colors.border }} />
+              <View style={{ height: 2, backgroundColor: colors.outline }} />
             )}
 
             {/* Change password */}
