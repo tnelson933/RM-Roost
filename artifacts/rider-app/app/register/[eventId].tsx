@@ -674,7 +674,7 @@ export default function RegisterScreen() {
   const s = StyleSheet.create({
     root: { flex: 1, backgroundColor: colors.ground },
     header: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
-    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: "center", justifyContent: "center" },
+    backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
     title: { fontSize: 18, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.3 },
     sub: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
     body: { padding: 16, paddingBottom: 40 },
@@ -702,7 +702,7 @@ export default function RegisterScreen() {
           <BrandBar homeLink={false} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <PressableScale style={s.backBtn} onPress={() => goBack(router)} hitSlop={8} accessibilityLabel="Close">
-              <Feather name="x" size={18} color={colors.onControl} />
+              <Feather name="x" size={18} color={colors.onMark} />
             </PressableScale>
             <SkeletonGroup style={{ flex: 1, gap: 6 }}>
               <Skeleton width="70%" height={18} />
@@ -719,13 +719,18 @@ export default function RegisterScreen() {
     );
   }
   const centered = (icon: keyof typeof Feather.glyphMap, title: string, message: string, extra?: React.ReactNode) => (
-    <View style={[s.root, { alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }]}>
+    <View style={s.root}>
       <DirtBackground />
+      <View style={s.header}>
+        <BrandBar />
+      </View>
+      <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }}>
       <Feather name={icon} size={40} color={colors.onGroundMuted} />
       <Text style={{ fontSize: 20, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", textAlign: "center" }}>{title}</Text>
       <Text style={[s.groundNote, { textAlign: "center" }]}>{message}</Text>
       {extra}
       <PressableDim onPress={() => goBack(router)} style={{ marginTop: 10 }}><Text style={s.groundLink}>Go back</Text></PressableDim>
+      </View>
     </View>
   );
   if (!isAuthenticated) return centered("user", "Sign in to register", "Sign in or create a free rider account first.", <PressableDim onPress={() => router.push("/login" as any)}><Text style={s.groundLink}>Sign in</Text></PressableDim>);
@@ -735,8 +740,11 @@ export default function RegisterScreen() {
 
   if (done) {
     return (
-      <View style={[s.root, { paddingTop: insets.top + 40, paddingHorizontal: 20 }]}>
+      <View style={[s.root, { paddingHorizontal: 20 }]}>
         <DirtBackground />
+        <View style={{ paddingTop: brandBarTop(insets.top), marginBottom: 28 }}>
+          <BrandBar />
+        </View>
         <View style={{ alignItems: "center", gap: 10, marginBottom: 24 }}>
           {/* Success moment: the check springs in, the title follows (static with reduced motion). */}
           <Animated.View entering={ZoomIn.springify().damping(12).reduceMotion(ReduceMotion.System)}
@@ -775,7 +783,7 @@ export default function RegisterScreen() {
           <BrandBar homeLink={false} />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             <PressableScale style={s.backBtn} onPress={() => (f.firstName ? setPicking(false) : goBack(router))} hitSlop={8} accessibilityLabel="Back">
-              <Feather name="x" size={18} color={colors.onControl} />
+              <Feather name="x" size={18} color={colors.onMark} />
             </PressableScale>
             <View style={{ flex: 1 }}>
               <Text style={s.title} numberOfLines={1}>{info.name}</Text>
@@ -1190,7 +1198,7 @@ export default function RegisterScreen() {
         <BrandBar homeLink={false} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
           <PressableScale style={s.backBtn} onPress={confirmLeave} hitSlop={8} accessibilityLabel="Back">
-            <Feather name={stepIdx === 0 ? "x" : "arrow-left"} size={18} color={colors.onControl} />
+            <Feather name={stepIdx === 0 ? "x" : "arrow-left"} size={18} color={colors.onMark} />
           </PressableScale>
           <View style={{ flex: 1 }}>
             <Text style={s.title} numberOfLines={1}>{info.name}</Text>

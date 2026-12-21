@@ -141,8 +141,8 @@ function SignBody({ text, pdfUrl, riderName, minor, onClose, onSave }: Props) {
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight ?? 24 : 0) }}>
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.chrome }}>
         {stage === "sign" ? (
-          <PressableDim disabled={saving} onPress={() => { setStage("read"); setError(null); }} hitSlop={10} accessibilityLabel="Back to the waiver" style={round}>
-            <Feather name="arrow-left" size={18} color={colors.onControl} />
+          <PressableDim disabled={saving} onPress={() => { setStage("read"); setError(null); }} hitSlop={10} accessibilityLabel="Back to the waiver" style={[round, { backgroundColor: colors.primary }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableDim>
         ) : null}
         <Text style={{ flex: 1, fontSize: 16, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }} numberOfLines={1}>{stage === "read" ? "Liability waiver" : "Sign the waiver"}</Text>

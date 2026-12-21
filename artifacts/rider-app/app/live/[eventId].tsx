@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
 import { useQuery } from "@tanstack/react-query";
@@ -197,11 +198,7 @@ export default function LiveEventScreen() {
     <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
       <BrandBar />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
-          style={({ pressed }) => ({ minHeight: 40, flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
-          <Feather name="chevron-left" size={20} color={colors.onGround} />
-          <Text style={{ fontSize: 15, color: colors.onGround, fontFamily: fonts.bold }}>Back</Text>
-        </Pressable>
+        <BackButton onPress={() => goBack(router)} style={{ alignSelf: "center" }} />
         {event ? <StatusChip chip={chip} colors={colors} /> : null}
       </View>
     </View>

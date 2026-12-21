@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { TeamLaps, type TeamBreakdown } from "@/components/TeamLaps";
 import { PressableDim } from "@/components/PressableDim";
 import { Skeleton, SkeletonGroup } from "@/components/Skeleton";
@@ -150,11 +151,7 @@ export default function ResultDetailScreen() {
         <DirtBackground />
         <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
           <BrandBar />
-          <PressableDim onPress={() => goBack(router)} hitSlop={12} accessibilityLabel="Back"
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", marginBottom: 10 }}>
-            <Feather name="arrow-left" size={18} color={colors.onGround} />
-            <Text style={{ fontSize: 15, color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Back</Text>
-          </PressableDim>
+          <BackButton onPress={() => goBack(router)} style={{ marginBottom: 10 }} />
           <Text style={{ fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
             Race Report
           </Text>
@@ -177,11 +174,7 @@ export default function ResultDetailScreen() {
         {/* Same header as the loading and loaded screens, so it doesn't jump between states. */}
         <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
           <BrandBar />
-          <PressableDim onPress={() => goBack(router)} hitSlop={12} accessibilityLabel="Back"
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", marginBottom: 10 }}>
-            <Feather name="arrow-left" size={18} color={colors.onGround} />
-            <Text style={{ fontSize: 15, color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Back</Text>
-          </PressableDim>
+          <BackButton onPress={() => goBack(router)} style={{ marginBottom: 10 }} />
           <Text style={{ fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
             Race Report
           </Text>
@@ -224,17 +217,7 @@ export default function ResultDetailScreen() {
       {/* The same logo header as the tabs, with the Back link and title under it on the photo. */}
       <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
         <BrandBar />
-        <Pressable accessibilityRole="button"
-          onPress={() => goBack(router)}
-          hitSlop={12}
-          style={({ pressed }) => ({
-            flexDirection: "row", alignItems: "center", gap: 6,
-            alignSelf: "flex-start", marginBottom: 10, opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <Feather name="arrow-left" size={18} color={colors.onGround} />
-          <Text style={{ fontSize: 15, color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Back</Text>
-        </Pressable>
+        <BackButton onPress={() => goBack(router)} style={{ marginBottom: 10 }} />
         {/* The event name and date are on the Race Report hero below. */}
         <Text style={{ fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
           Race Report

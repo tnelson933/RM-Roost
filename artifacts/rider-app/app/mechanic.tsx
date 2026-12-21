@@ -1,3 +1,4 @@
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -287,9 +288,12 @@ export default function MechanicScreen() {
   return (
     <View style={[styles.container, { backgroundColor: colors.ground }]}>
       <DirtBackground />
-      {/* Header */}
+      {/* Logo header, then Rocky's own bar flush under it. */}
+      <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, marginBottom: -12, zIndex: 1 }}>
+        <BrandBar />
+      </View>
       <View style={[styles.header, {
-        paddingTop: insets.top + 8,
+        paddingTop: 12,
         backgroundColor: colors.chrome,
         borderBottomColor: colors.outline,
       }]}>

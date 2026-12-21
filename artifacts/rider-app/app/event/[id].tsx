@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { API_BASE_URL } from "@/lib/apiBase";
 import { PressableDim } from "@/components/PressableDim";
 import { BrandButton, BrandSheet, SheetActions } from "@/components/BrandSheet";
@@ -394,10 +395,7 @@ export default function EventDetailScreen() {
         <DirtBackground />
         <View style={s.topBar}>
           <BrandBar />
-          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back to events" hitSlop={8}>
-            <Feather name="chevron-left" size={20} color={colors.onGround} />
-            <Text style={s.backText}>Events</Text>
-          </PressableScale>
+          <BackButton onPress={() => goBack(router)} label="Back to events" />
         </View>
         <EventPageSkeleton />
       </View>
@@ -458,10 +456,7 @@ export default function EventDetailScreen() {
         {/* Top bar */}
         <View style={s.topBar}>
           <BrandBar />
-          <PressableScale accessibilityRole="button" style={s.backBtn} onPress={() => goBack(router)} hitSlop={8}>
-            <Feather name="chevron-left" size={20} color={colors.onGround} />
-            <Text style={s.backText}>Events</Text>
-          </PressableScale>
+          <BackButton onPress={() => goBack(router)} label="Back to events" />
         </View>
 
         {/* This event is streaming right now */}

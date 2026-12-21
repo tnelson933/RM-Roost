@@ -1,3 +1,5 @@
+import { BackButton } from "@/components/BackButton";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { Feather } from "@expo/vector-icons";
 import { StatusBarBackdrop } from "@/components/StatusBarBackdrop";
 import { useBottomSpace } from "@/hooks/useBottomSpace";
@@ -160,28 +162,31 @@ export default function RacerScreen() {
   const s = styles(colors, insets);
 
   const backButton = (
-    <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
-      style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1, top: insets.top + 8 }]}>
-      <Feather name="arrow-left" size={18} color="#FFFFFF" />
-    </Pressable>
+    <BackButton onPress={() => goBack(router)} style={{ position: "absolute", left: 16, top: 12 }} />
+  );
+  // The logo header; the cover photo sits flush under it.
+  const logoHeader = (
+    <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, marginBottom: -12, zIndex: 1 }}>
+      <BrandBar />
+    </View>
   );
 
   if (!data || error) {
     return (
       <View style={s.root}>
       <DirtBackground />
+        {logoHeader}
+        <View style={{ flex: 1 }}>
         {error ? (
-          <View style={[s.center, { paddingTop: insets.top }]}>
+          <View style={s.center}>
             <Text style={[s.gMuted, { textAlign: "center" }]}>{error}</Text>
             <Pressable onPress={() => { void load(); }} style={({ pressed }) => ({ marginTop: 12, opacity: pressed ? 0.6 : 1 })}>
               <Text style={{ color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Try again</Text>
             </Pressable>
           </View>
-        ) : <ProfileHeaderSkeleton topInset={insets.top} />}
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
-          style={({ pressed }) => [s.backBtn, { backgroundColor: colors.control, opacity: pressed ? 0.6 : 1, top: insets.top + 8 }]}>
-          <Feather name="arrow-left" size={18} color={colors.onControl} />
-        </Pressable>
+        ) : <ProfileHeaderSkeleton />}
+        {backButton}
+        </View>
       </View>
     );
   }
@@ -214,9 +219,10 @@ export default function RacerScreen() {
   return (
     <View style={s.root}>
       <DirtBackground />
+      {logoHeader}
       <ScrollView contentContainerStyle={{ paddingBottom: bottomSpace }}>
         {/* Photo header: the rider's background photo, or a stock riding photo. */}
-        <View style={{ height: 250 + insets.top, justifyContent: "flex-end", backgroundColor: "#161616", overflow: "hidden" }}>
+        <View style={{ height: 250, justifyContent: "flex-end", backgroundColor: "#161616", overflow: "hidden" }}>
           <CoverBackdrop url={profile?.coverUrl} />
           <PhotoFade from={0.2} strength={0.92} />
           {/* Back button scrolls with the photo, so it never sits over content. */}
@@ -528,7 +534,6 @@ export default function RacerScreen() {
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.ground },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  backBtn: { position: "absolute", left: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
   avatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: "#3A3A3A", alignItems: "center", justifyContent: "center" },
   avatarText: { color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", fontSize: 22 },
   name: { color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", fontSize: 30, lineHeight: 32, textTransform: "uppercase" },

@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { PressableScale } from "@/components/PressableScale";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -32,10 +33,7 @@ export default function LiveNowScreen() {
       <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
         <BrandBar />
         <View style={s.headerRow}>
-          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-            <Feather name="chevron-left" size={20} color={colors.onGround} />
-            <Text style={s.backText}>Back</Text>
-          </Pressable>
+          <BackButton onPress={() => goBack(router)} style={{ alignSelf: "center" }} />
           <Text style={s.headerTitle}>Watch live</Text>
         </View>
       </View>

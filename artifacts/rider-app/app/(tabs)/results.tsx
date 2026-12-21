@@ -675,19 +675,20 @@ function EventScheduleScreen({
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <DirtBackground />
       {/* Header */}
-      <View style={{
-        paddingHorizontal: 16, paddingTop: topInset + 14, paddingBottom: 14,
-        borderBottomWidth: 2, borderBottomColor: colors.outline,
-        flexDirection: "row", alignItems: "flex-start", gap: 10,
-      }}>
+      <View style={{ paddingTop: brandBarTop(topInset), paddingHorizontal: 20, paddingBottom: 12 }}>
+      <BrandBar />
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 8 }}>
         <Pressable
           onPress={onBack}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Back"
-          style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
+          style={({ pressed }) => ({
+            width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary,
+            alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1,
+          })}
         >
-          <Feather name="arrow-left" size={22} color={colors.onGround} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
@@ -714,6 +715,7 @@ function EventScheduleScreen({
             <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{event.clubName}</Text>
           ) : null}
         </View>
+      </View>
       </View>
 
       {/* Stats row */}
@@ -1010,20 +1012,20 @@ function SeriesStandingsScreen({
     <View style={{ flex: 1, backgroundColor: colors.ground }}>
       <DirtBackground />
       {/* Header */}
-      <View style={{
-        paddingTop: topInset + 14,
-        paddingHorizontal: 16, paddingBottom: 14,
-        borderBottomWidth: 2, borderBottomColor: colors.outline,
-        flexDirection: "row", alignItems: "flex-start", gap: 10,
-      }}>
+      <View style={{ paddingTop: brandBarTop(topInset), paddingHorizontal: 20, paddingBottom: 12 }}>
+      <BrandBar />
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, marginTop: 8 }}>
         <Pressable
           onPress={onBack}
           hitSlop={8}
           accessibilityRole="button"
           accessibilityLabel="Back"
-          style={({ pressed }) => ({ padding: 4, opacity: pressed ? 0.6 : 1, marginTop: 2 })}
+          style={({ pressed }) => ({
+            width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary,
+            alignItems: "center", justifyContent: "center", opacity: pressed ? 0.6 : 1,
+          })}
         >
-          <Feather name="arrow-left" size={22} color={colors.onGround} />
+          <Feather name="arrow-left" size={18} color={colors.onMark} />
         </Pressable>
         <View style={{ flex: 1 }}>
           <Text style={{ fontVariant: ["tabular-nums"], fontSize: 17, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold" }} numberOfLines={2}>
@@ -1033,6 +1035,7 @@ function SeriesStandingsScreen({
             {[series.season, series.clubName, series.state].filter(Boolean).join(" · ")}
           </Text>
         </View>
+      </View>
       </View>
 
       {/* Class count strip */}

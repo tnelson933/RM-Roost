@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -44,10 +45,7 @@ export default function LivePlayerScreen() {
     <View style={s.root}>
       <StatusBar barStyle="light-content" />
       <View style={[s.header, { paddingTop: insets.top + 6 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
-          style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color="#fff" />
-        </Pressable>
+        <BackButton onPress={() => goBack(router)} style={{ alignSelf: "center" }} />
         <View style={{ flex: 1 }}>
           <Text style={s.title} numberOfLines={1}>{event?.name ?? "Live stream"}</Text>
           {!!event && <Text style={s.subtitle} numberOfLines={1}>{event.clubName}</Text>}

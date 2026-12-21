@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { Feather } from "@expo/vector-icons";
 import { PressableScale } from "@/components/PressableScale";
 import { PressableDim } from "@/components/PressableDim";
@@ -129,10 +130,7 @@ export default function RmCashScreen() {
       <DirtBackground />
       <View style={s.topBar}>
         <BrandBar />
-        <PressableScale style={s.backBtn} onPress={() => goBack(router)}>
-          <Feather name="chevron-left" size={20} color={colors.onGround} />
-          <Text style={s.backText}>Back</Text>
-        </PressableScale>
+        <BackButton onPress={() => goBack(router)} />
       </View>
 
       <ScrollView style={s.content} contentContainerStyle={{ paddingBottom: 16 }}>
