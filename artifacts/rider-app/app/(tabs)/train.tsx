@@ -560,13 +560,14 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
       {(plan.phases ?? []).map((phase, pi) => (
         <View key={pi} style={{ gap: 10, marginTop: 4 }}>
           {/* Phase header */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 2 }}>
-            <View style={{ width: 4, height: 16, borderRadius: 2, backgroundColor: ACCENT }} />
-            <Text style={{ fontSize: 13, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1, flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.control, borderRadius: 10, paddingVertical: 10, paddingLeft: 14, paddingRight: 10 }}>
+            <Text style={{ fontSize: 13, fontWeight: "800", color: colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>{pi + 1}</Text>
+            <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: ACCENT }} />
+            <Text style={{ fontSize: 13, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1, flex: 1 }}>
               {phase.name}
             </Text>
-            <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.control }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>{phase.duration} min</Text>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: ACCENT }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{phase.duration} min</Text>
             </View>
           </View>
           {/* Exercise cards or drill blocks */}
