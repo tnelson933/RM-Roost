@@ -84,6 +84,7 @@ const AdminNotifications = lazyPage(() => import("@/pages/organizer/AdminNotific
 const SupportTickets = lazyPage(() => import("@/pages/organizer/SupportTickets"));
 const RaceGasAdmin = lazyPage(() => import("@/pages/organizer/RaceGasAdmin"));
 const TrackrRegistryAdmin = lazyPage(() => import("@/pages/organizer/TrackrRegistryAdmin"));
+const TagProgrammer = lazyPage(() => import("@/pages/organizer/TagProgrammer"));
 const ContentReportsAdmin = lazyPage(() => import("@/pages/organizer/ContentReportsAdmin"));
 const OrganizerInquiriesAdmin = lazyPage(() => import("@/pages/organizer/OrganizerInquiriesAdmin"));
 const StripeConnect = lazyPage(() => import("@/pages/organizer/StripeConnect"));
@@ -521,6 +522,9 @@ function Router() {
       </Route>
       <Route path="/admin/trackr-registry">
         <RegistryRoute><TrackrRegistryAdmin /></RegistryRoute>
+      </Route>
+      <Route path="/admin/tag-programmer">
+        <RegistryRoute><TagProgrammer /></RegistryRoute>
       </Route>
       <Route path="/admin/content-reports">
         <SuperAdminRoute><ContentReportsAdmin /></SuperAdminRoute>
