@@ -58,7 +58,7 @@ const ResetRiderPassword = lazyPage(() => import("@/pages/rider/ResetRiderPasswo
 const RiderPortal = lazyPage(() => import("@/pages/rider/RiderPortal"));
 const RiderHistory = lazyPage(() => import("@/pages/rider/RiderHistory"));
 const RiderCreateProfile = lazyPage(() => import("@/pages/rider/RiderCreateProfile"));
-const RmCash = lazyPage(() => import("@/pages/rider/RmCash"));
+const StoreCredit = lazyPage(() => import("@/pages/rider/StoreCredit"));
 const RacerProfile = lazyPage(() => import("@/pages/rider/RacerProfile"));
 const RiderFollowing = lazyPage(() => import("@/pages/rider/RiderFollowing"));
 const RiderHome = lazyPage(() => import("@/pages/rider/RiderHome"));
@@ -431,9 +431,11 @@ function Router() {
       <Route path="/rider/portal">
         <RiderProtectedRoute><RiderPortal /></RiderProtectedRoute>
       </Route>
-      <Route path="/rider/rm-cash">
-        <RiderProtectedRoute><RmCash /></RiderProtectedRoute>
+      <Route path="/rider/store-credit">
+        <RiderProtectedRoute><StoreCredit /></RiderProtectedRoute>
       </Route>
+      {/* The old, always-empty RM Cash page. */}
+      <Route path="/rider/rm-cash"><Redirect to="/rider/store-credit" /></Route>
 
       {/* ── Gate Schedule — public shareable link, no login required ── */}
       <Route path="/gate">

@@ -2,7 +2,8 @@ import { Router } from "express";
 import { createHmac } from "node:crypto";
 import { db, clubsTable, eventsTable, raceGasCreditsTable, raceGasSettingsTable, usersTable } from "@workspace/db";
 import { desc, eq, sql } from "drizzle-orm";
-import { gatherRaceGasCredits, raceGasCreditId, raceGasFileName, raceGasSettings, resolveUnconfirmedRaceGas, sendRaceGasCredits } from "../lib/raceGasCredits";
+import { gatherRaceGasCredits, markAlreadyCredited, raceGasCreditId, raceGasFileName, raceGasSettings, resolveRaceGasFile, resolveUnconfirmedRaceGas, sendRaceGasCredits, takeRaceGasFile } from "../lib/raceGasCredits";
+import { recentStoreVisits } from "../lib/storeVisits";
 
 // RM Roost admin only: Race Gas credits (Rocky Mountain ATV website credit for
 // every rider who races) and where they're sent.
@@ -28,25 +29,25 @@ router.get("/admin/race-gas/settings", async (req, res) => {
   if (!await requireSuperAdmin(req, res)) return;
   const s = await raceGasSettings();
   // The key is never sent back, only whether one is saved.
-  return res.json({ enabled: s.enabled, endpointUrl: s.endpointUrl, hasApiKey: !!s.apiKey, amount: Number(s.amount), updatedAt: s.updatedAt });
+  return res.json({ enabled: s.enabled, showToRiders: s.showToRiders, endpointUrl: s.endpointUrl, hasApiKey: !!s.apiKey, amount: Number(s.amount), updatedAt: s.updatedAt });
 });
 
 router.put("/admin/race-gas/settings", async (req, res) => {
   if (!await requireSuperAdmin(req, res)) return;
-  const { enabled, endpointUrl, apiKey, amount } = req.body ?? {};
+  const { enabled, showToRiders, endpointUrl, apiKey, amount } = req.body ?? {};
   const url = typeof endpointUrl === "string" ? endpointUrl.trim() : "";
   if (url && !validEndpoint(url)) return res.status(400).json({ error: "Enter the full https:// address the CRM gave you." });
   if (enabled === true && !url) return res.status(400).json({ error: "Add the CRM's address before turning sending on." });
   const value = amount != null ? Number(amount) : 15;
   if (!Number.isFinite(value) || value <= 0 || value > 1000) return res.status(400).json({ error: "Enter a credit amount between $1 and $1,000." });
-  const set: Record<string, unknown> = { enabled: enabled === true, endpointUrl: url || null, amount: String(value), updatedAt: new Date() };
+  const set: Record<string, unknown> = { enabled: enabled === true, ...(typeof showToRiders === "boolean" ? { showToRiders } : {}), endpointUrl: url || null, amount: String(value), updatedAt: new Date() };
   // Blank keeps the saved key; null removes it.
   if (typeof apiKey === "string" && apiKey.trim()) set.apiKey = apiKey.trim();
   if (apiKey === null) set.apiKey = null;
   await db.insert(raceGasSettingsTable).values({ id: 1, ...(set as any) })
     .onConflictDoUpdate({ target: raceGasSettingsTable.id, set: set as any });
   const s = await raceGasSettings();
-  return res.json({ enabled: s.enabled, endpointUrl: s.endpointUrl, hasApiKey: !!s.apiKey, amount: Number(s.amount), updatedAt: s.updatedAt });
+  return res.json({ enabled: s.enabled, showToRiders: s.showToRiders, endpointUrl: s.endpointUrl, hasApiKey: !!s.apiKey, amount: Number(s.amount), updatedAt: s.updatedAt });
 });
 
 // A sample request (marked test, no real credits) so the CRM side can be checked.
@@ -85,6 +86,8 @@ router.get("/admin/race-gas/events", async (req, res) => {
     total: sql<number>`count(*)::int`,
     ready: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} = 'ready')::int`,
     missing: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} = 'missing_info')::int`,
+    needsConsent: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} = 'needs_consent')::int`,
+    inFile: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} = 'in_file')::int`,
     sent: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} = 'sent')::int`,
     failed: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} = 'failed')::int`,
     unconfirmed: sql<number>`count(*) filter (where ${raceGasCreditsTable.status} in ('unconfirmed', 'sending'))::int`,
@@ -119,6 +122,31 @@ router.post("/admin/race-gas/events/:eventId/send", async (req, res) => {
   const gathered = await gatherRaceGasCredits(eventId);
   const result = await sendRaceGasCredits(eventId);
   return res.json({ gathered, ...result });
+});
+
+// The Excel file's rows. New credits are claimed, so they're never also sent automatically.
+router.post("/admin/race-gas/events/:eventId/file", async (req, res) => {
+  if (!await requireSuperAdmin(req, res)) return;
+  const eventId = Number(req.params.eventId);
+  const again = req.body?.again === true;
+  if (!again) await gatherRaceGasCredits(eventId);
+  return res.json({ credits: await takeRaceGasFile(eventId, again) });
+});
+
+// After the file: the store added them ("sent"), or it wasn't used ("back").
+// "credited" is for older events credited outside RM Roost.
+router.post("/admin/race-gas/events/:eventId/file-result", async (req, res) => {
+  if (!await requireSuperAdmin(req, res)) return;
+  const eventId = Number(req.params.eventId);
+  const action = req.body?.action;
+  if (action === "credited") return res.json({ count: await markAlreadyCredited(eventId) });
+  if (action !== "sent" && action !== "back") return res.status(400).json({ error: "Choose whether the store added the credits." });
+  return res.json({ count: await resolveRaceGasFile(eventId, action) });
+});
+
+router.get("/admin/race-gas/store-visits", async (req, res) => {
+  if (!await requireSuperAdmin(req, res)) return;
+  return res.json(await recentStoreVisits());
 });
 
 // After checking the CRM: unconfirmed credits are "sent" (it has them) or "resend" (it doesn't).

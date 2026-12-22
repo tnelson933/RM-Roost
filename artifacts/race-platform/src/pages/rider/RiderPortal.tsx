@@ -4,8 +4,9 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link, useLocation } from "wouter";
 import {
   User, UserPlus, TrendingUp, Check, ChevronRight, ChevronDown, ChevronUp, Bike, Trash2, Plus, Loader2,
-  Users, Zap, Smartphone, Link2, Shield, LogOut, AlertCircle, Radio,
+  Users, Gift, Smartphone, Link2, Shield, LogOut, AlertCircle, Radio,
 } from "lucide-react";
+import { useStoreOffer } from "@/hooks/use-store-offer";
 import { cardSummary, nextMaintenance, recentFinishes } from "@workspace/rider-insights/profileCard";
 import { FollowingFeed } from "@/pages/rider/RiderFollowing";
 import { NumberPlate } from "@/components/rider/ProfileSettings";
@@ -287,6 +288,7 @@ export default function RiderPortal() {
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
   const { profiles, isLoading, isError, isActive, toggleActive } = useActiveRiders();
+  const storeOffer = useStoreOffer();
   const [garageOpen, setGarageOpen] = useState<number | null>(null);
   const [showLinkHelp, setShowLinkHelp] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
@@ -379,7 +381,7 @@ export default function RiderPortal() {
           <h2 className={sectionLabel}>Settings</h2>
           <div className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424]">
             <SettingRow href="/rider/following" icon={<Users size={16} />} label="Following" sub="Find riders and follow their results" />
-            <SettingRow href="/rider/rm-cash" icon={<Zap size={16} />} label="RM Cash" sub="Your Rocky Mountain ATV/MC balance" />
+            {storeOffer?.enabled && <SettingRow href="/rider/store-credit" icon={<Gift size={16} />} label="Store credit" sub="What you've earned at Rocky Mountain ATV/MC" />}
             <div>
               <button type="button" onClick={() => setShowLinkHelp(v => !v)} aria-expanded={showLinkHelp}
                 className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#2E2E2E]">

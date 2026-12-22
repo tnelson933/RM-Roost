@@ -4,7 +4,6 @@ import { View, Text, Image, StyleSheet } from "react-native";
 import { useRouter } from "expo-router";
 import { useColors } from "@/hooks/useColors";
 import { useTheme } from "@/context/ThemeContext";
-import { RmCashWidget } from "@/components/RmCashWidget";
 import { useRiderAuth } from "@/context/AuthContext";
 
 // ─── Profile Avatars ──────────────────────────────────────────────────────────
@@ -120,8 +119,6 @@ export function BrandBar() {
 
       <View style={styles.right}>
         <ProfileAvatars />
-        {/* Renders nothing until the rider has RM Cash */}
-        <RmCashWidget onPress={() => router.push("/rm-cash")} />
       </View>
     </View>
   );

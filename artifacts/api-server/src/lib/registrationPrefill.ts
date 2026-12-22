@@ -34,6 +34,7 @@ export interface PrefillRider {
   mylapsTransponderId: string | null;
   rfidNumber: string | null;
   avatarUrl?: string | null;
+  storeCreditConsent?: string | null;
   /** Every RM TrackR the rider owns (rider_transponders, oldest first), lower-case. */
   trackrNumbers?: string[];
 }
@@ -97,6 +98,8 @@ export interface RegistrationPrefill {
   /** Classes already held at this event (paid or confirmed). */
   registeredClasses: string[];
   /** True when the rider has entered any race before (the form can start on Review). */
+  /** Already agreed to share details for store credits: the form doesn't ask again. */
+  storeCreditConsent: boolean;
   hasRaced: boolean;
 }
 
@@ -181,6 +184,7 @@ export function buildRegistrationPrefill(
     avatarUrl: rider.avatarUrl ?? null,
     usualClasses,
     registeredClasses,
+    storeCreditConsent: rider.storeCreditConsent === "yes",
     hasRaced: live.length > 0,
   };
 }

@@ -36,6 +36,8 @@ export const ridersTable = pgTable("riders", {
   // Racer profile photos (deploy/migrations/0031-rider-photos.sql): /api/storage/uploads/... paths.
   avatarUrl: text("avatar_url"),
   coverUrl: text("cover_url"),
+  /** Share details with the store for race credits: "yes" | "no"; null = never asked (deploy/migrations/0062). */
+  storeCreditConsent: text("store_credit_consent"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

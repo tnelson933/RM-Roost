@@ -32,6 +32,8 @@ import { entryPriceOn, quoteRegistration, toCents } from "@workspace/pricing/quo
 import { getStaffClubId } from "../middleware/staffClub";
 import { staffMayTakePayments, PAYMENTS_PERMISSION_ERROR } from "../middleware/staffPermissions";
 import { getAppUrl } from "../lib/appUrl";
+import { raceGasSettings } from "../lib/raceGasCredits";
+import { recordConsent } from "../lib/storeCredit";
 import { confirmRegistrationSession } from "../services/registrations/payments";
 import { RiderRow, resolveRegistrationRider, submittedRiderProfile, requestRiderAccount, fillOnlyEmptyProfileFields, keepSavedTimingNumbers } from "../services/registrations/riders";
 import { releaseCompCodeIfCheckoutInactive } from "../services/registrations/entries";
@@ -1396,6 +1398,12 @@ router.post("/public/events/:eventId/register", publicRegistrationLimit, async (
     // making another. Nobody else is told the profile's id.
     const replyAccount = await requestRiderAccount(req);
     const replyRiderId = replyAccount && (await canManageRider(replyAccount, rider)) ? rider.id : undefined;
+    // "Give me my store credit", ticked on the form. Only from the rider's own
+    // account or for a rider made by this entry: anyone can type another's email.
+    if (req.body?.storeCreditConsent === true && (replyRiderId || !resolvedExistingRider) && (await raceGasSettings()).showToRiders) {
+      await recordConsent(rider, "yes", { asGuardian: req.body.storeCreditGuardian === true, source: "registration", riderAccountId: replyAccount?.id ?? null })
+        .catch((err) => req.log.warn({ err: err?.message }, "store credit answer not saved"));
+    }
 
     if (price.needsPayment) {
       const out = await startCheckout(r, req, rider, replyRiderId, insertedRegs, code, price);

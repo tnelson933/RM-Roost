@@ -16,7 +16,7 @@ export const ROCKY_INTRO_SEEN_KEY = "rocky_intro_seen";
 export const ROCKY_HINT_PENDING_KEY = "rocky_hint_pending";
 
 // Screens with their own button where the launcher would sit.
-const HIDDEN_ROUTES = new Set(["/login", "/mechanic", "/rm-cash"]);
+const HIDDEN_ROUTES = new Set(["/login", "/mechanic", "/store-credit"]);
 
 /**
  * Rocky, minimized: a floating button on every signed-in screen that expands
