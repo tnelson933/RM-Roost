@@ -55,6 +55,11 @@ import {
 import { responseErrorMessage, errorText } from "@/lib/friendlyErrors";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
+/** Throws the server's own reason (say, that another computer is running this race), not a general failure. */
+async function orExplain(res: Response): Promise<void> {
+  if (!res.ok) throw new Error(responseErrorMessage(res.status, await res.json().catch(() => null)));
+}
+
 type RawCrossing = {
   id: number;
   rfidNumber: string;
@@ -2188,8 +2193,8 @@ export default function Motos() {
 
     try {
       await Promise.all([
-        fetch(`/api/motos/${motoId}/restart`, { method: "POST" }).then(r => { if (!r.ok) throw new Error("Failed"); }),
-        ...partnerIds.map(pid => fetch(`/api/motos/${pid}/restart`, { method: "POST" }).then(r => { if (!r.ok) throw new Error("Failed"); })),
+        fetch(`/api/motos/${motoId}/restart`, { method: "POST" }).then(orExplain),
+        ...partnerIds.map(pid => fetch(`/api/motos/${pid}/restart`, { method: "POST" }).then(orExplain)),
       ]);
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: partnerIds.length > 0 ? `Group restarted — ${groupMembers.length} motos` : `Moto restarted: ${motoName}` });
@@ -2206,7 +2211,7 @@ export default function Motos() {
   const doPauseMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     try {
       const results = await Promise.all(groupOf(motoId).map(id => fetch(`/api/motos/${id}/pause`, { method: "POST" })));
-      if (results.some(r => !r.ok)) throw new Error("Failed");
+      await Promise.all(results.map(orExplain));
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       await queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: "⏸ Moto paused" });
@@ -2218,7 +2223,7 @@ export default function Motos() {
   const doResumeMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     try {
       const results = await Promise.all(groupOf(motoId).map(id => fetch(`/api/motos/${id}/resume`, { method: "POST" })));
-      if (results.some(r => !r.ok)) throw new Error("Failed");
+      await Promise.all(results.map(orExplain));
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       await queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: "▶ Moto resumed" });
