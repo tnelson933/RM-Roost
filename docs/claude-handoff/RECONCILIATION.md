@@ -1,5 +1,9 @@
 # GitHub and ZIP reconciliation
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 The user confirmed that no changes had been made in Claude after downloading
 the original handoff ZIP. The current local project is therefore the source
 for a regenerated ZIP, reconciled with the last fetched GitHub main.

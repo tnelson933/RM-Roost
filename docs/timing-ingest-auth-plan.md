@@ -1,7 +1,7 @@
 # Timing ingest auth: migration plan (draft for owner approval)
 
 Status: **direction approved by the owner on 2026-10-15** (decisions 1-3 in
-section 7). Production (Replit) is untouched until the owner deploys.
+section 7). Production is untouched until the owner deploys.
 
 Progress:
 - Done (branch `claude/timing-token-hardening`): reader tokens are redacted
@@ -136,7 +136,7 @@ token route then share one implementation, with no copy to drift.
 
 ## 4. Phases
 
-Each phase is a separate change for owner review. Nothing ships to Replit until
+Each phase is a separate change for owner review. Nothing ships until
 the owner deploys it.
 
 ### Phase 0: Observe (no behavior change)

@@ -1,5 +1,9 @@
 # Rocky Mountain ATV/MC Race Platform
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 A full-stack SaaS race operations platform for motorcycle and ATV clubs — live RFID timing, race scoring, series points, and public results.
 
 ## Run & Operate

@@ -1,5 +1,9 @@
 # Verification and release operations
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 ## Typechecks and generation
 
 ```bash
