@@ -425,7 +425,7 @@ export default function ClubsAdmin() {
                             <CheckCircle size={10} /> Active
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-yellow-500/10 text-yellow-600 border border-yellow-500/20">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-green-600 text-white">
                             <Clock size={10} /> Invite Pending
                           </span>
                         )}
