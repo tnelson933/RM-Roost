@@ -26,6 +26,7 @@ import { riderIdForTransponder, TRANSPONDER_TAKEN_FOR_RIDER } from "../../lib/ri
 import { quoteRegistration, toCents } from "@workspace/pricing/quote";
 import { missingContact } from "@workspace/pricing/requiredContact";
 import { getAppUrl } from "../../lib/appUrl";
+import { waiverSignerProblem } from "@workspace/race-day-engine/waiver-signer";
 import { confirmRegistrationSession } from "./payments";
 import { type RiderRow, type RiderResolution, resolveRegistrationRider, submittedRiderProfile, requestRiderAccount, fillOnlyEmptyProfileFields, keepSavedTimingNumbers } from "./riders";
 import { autoLinkTransponder, releaseCompCodeIfCheckoutInactive } from "./entries";
@@ -101,6 +102,7 @@ export async function validatePublicRegistration(req: Request) {
   }
 
   const liabilityWaiverSignatureId = req.body.liabilityWaiverSignatureId ? Number(req.body.liabilityWaiverSignatureId) : null;
+  let waiverSignerType: string | null = null;
   if (event.requireLiabilityWaiver) {
     if (!liabilityWaiverSignatureId) {
       return refuse(400, { error: "You must sign the liability waiver to complete registration" });
@@ -110,12 +112,14 @@ export async function validatePublicRegistration(req: Request) {
       eventId: liabilityWaiverSignaturesTable.eventId,
       registrationId: liabilityWaiverSignaturesTable.registrationId,
       signerEmail: liabilityWaiverSignaturesTable.signerEmail,
+      signerType: liabilityWaiverSignaturesTable.signerType,
     })
       .from(liabilityWaiverSignaturesTable)
       .where(eq(liabilityWaiverSignaturesTable.id, liabilityWaiverSignatureId));
     if (!sig || sig.eventId !== eventId) {
       return refuse(400, { error: "The waiver signature couldn't be confirmed. Sign the waiver again." });
     }
+    waiverSignerType = sig.signerType;
     // A signature belongs to one registration and to the person registering: it must be
     // unused and signed with the registration email (or the signed-in rider account's email).
     if (sig.registrationId != null) {
@@ -186,7 +190,7 @@ export async function validatePublicRegistration(req: Request) {
     if (conflict) return refuse(409, { error: conflict });
   }
   const gearCounts = teamGear ? teamGearCounts(teamGear) : null;
-  return { amaNumber, bibNumber, clubIdNumber, compCode, email, event, eventId, firstName, gearCounts, hintedRiderId, lastName, liabilityWaiverSignatureId, normalizedTransponderNumber, purchaseRfidSticker, raceClassList, rentTransponder, selectedPurchaseOptions, serverWaiverSnapshot, sponsors, statsEmailOptIn, team, teamGear, teamTrackrPrice, waiverAcknowledgedAt };
+  return { amaNumber, bibNumber, clubIdNumber, compCode, email, event, eventId, firstName, gearCounts, hintedRiderId, lastName, liabilityWaiverSignatureId, normalizedTransponderNumber, purchaseRfidSticker, raceClassList, rentTransponder, selectedPurchaseOptions, serverWaiverSnapshot, sponsors, statsEmailOptIn, team, teamGear, teamTrackrPrice, waiverAcknowledgedAt, waiverSignerType };
 }
 
 /** Who the entry is for, and clearing this rider's own unfinished checkouts for these classes (paid ones are recorded). */
@@ -203,6 +207,16 @@ export async function resolveRegisteringRider(r: PublicRegistration, req: Reques
     return refuse(riderResolution.status, { error: riderResolution.error });
   }
   const resolvedExistingRider = riderResolution.rider;
+
+  // A rider under 18, by the date typed or the one on file, needs a parent's or
+  // guardian's signature. Both dates have to say adult.
+  if (r.event.requireLiabilityWaiver) {
+    const today = new Date().toISOString().slice(0, 10);
+    const typed = waiverSignerProblem([req.body.dateOfBirth], r.waiverSignerType, today);
+    if (typed) return refuse(409, { error: `${typed} Sign it again as the parent or guardian.` });
+    const saved = waiverSignerProblem([resolvedExistingRider?.dateOfBirth], r.waiverSignerType, today);
+    if (saved) return refuse(409, { error: `${saved} If the birth date on their profile is wrong, correct it there or ask the organizer to.` });
+  }
 
   // A transponder is assigned to one rider at a time: a rider registering with
   // their own number can't use one that's on someone else's profile.
