@@ -62,8 +62,8 @@ const cleanup = async () => {
   await pg.query("DELETE FROM riders WHERE id BETWEEN $1 AND $2", [RIDER, RIDER + 5_000]);
   await pg.query("DELETE FROM trackr_transponders WHERE transponder_number LIKE '9abc%'");
   await pg.query("DELETE FROM trackr_readers WHERE machine_id = 'CI-986'");
-  await pg.query("DELETE FROM users WHERE club_id = $1", [CLUB]);
-  await pg.query("DELETE FROM clubs WHERE id = $1", [CLUB]);
+  await pg.query("DELETE FROM users WHERE club_id IN ($1, $1 + 1)", [CLUB]);
+  await pg.query("DELETE FROM clubs WHERE id IN ($1, $1 + 1)", [CLUB]);
 };
 
 const realLog = console.log;
@@ -73,6 +73,8 @@ try {
   const start = Date.now() - 6 * 60_000;
   await pg.query("INSERT INTO clubs (id, name, state) VALUES ($1, 'CI Laps Club', 'UT')", [CLUB]);
   await pg.query("INSERT INTO users (email, name, role, club_id, password_hash) VALUES ('ci-laps@example.test', 'CI', 'club_organizer', $1, $2)", [CLUB, bcrypt.hashSync(password, 4)]);
+  await pg.query("INSERT INTO clubs (id, name, state) VALUES ($1, 'CI Other Club', 'UT')", [CLUB + 1]);
+  await pg.query("INSERT INTO users (email, name, role, club_id, password_hash) VALUES ('ci-other@example.test', 'CI', 'club_organizer', $1, $2)", [CLUB + 1, bcrypt.hashSync(password, 4)]);
   await pg.query("INSERT INTO riders (id, first_name, last_name) SELECT $1::int + g, 'R' || g, 'T' FROM generate_series(1, 600) g", [RIDER]);
   // A season of history: 8 races, 300 entries each, two motos of 8 laps per rider.
   await pg.query("INSERT INTO events (id, club_id, name, date, state, status) SELECT $1::int + g, $2, 'Race ' || g, '2026-0' || g || '-10', 'UT', 'completed' FROM generate_series(1, $3::int) g", [EVENT, CLUB, SEASON_EVENTS]);
@@ -179,6 +181,61 @@ try {
   realLog(`   longest pause: first sync ${first} ms, website change mid-race ${midRace} ms`);
   assert.ok(midRace < 1_500, `a website change paused the app for ${midRace} ms`);
   realLog("ok - a website change mid-race doesn't freeze the app");
+
+  // 6. The app is killed while reads are on their way: sent again at the next start.
+  const logDir = path.join(dir, "race-reads"), child = path.join(dir, "crash.mts");
+  const file = (f: string) => JSON.stringify(pathToFileURL(path.join(root, "artifacts/desktop/src", f)).href);
+  fs.writeFileSync(child, `
+    import { postCrossingToLocalServer, useReadLog } from ${file("crossing-post.ts")};
+    import { ReadLog } from ${file("read-log.ts")};
+    useReadLog(new ReadLog(${JSON.stringify(logDir)}));
+    for (const [n, at] of ${JSON.stringify([10, 11, 12].map((n) => [n, at(10 + n).toISOString()]))}) {
+      postCrossingToLocalServer({ port: 9 }, { tag: "9abc" + String(n).padStart(4, "0"), fieldName: "transponder", crossingTime: new Date(at), receivedAtUtc: at, source: "active_transponder", machineId: "CI-986" });
+    }
+    process.kill(process.pid, "SIGKILL");
+  `);
+  await new Promise((resolve) => spawn(process.execPath, [...process.execArgv, child], { stdio: "ignore", env: process.env }).once("exit", resolve));
+  const { resendUnansweredReads, useReadLog } = await import(pathToFileURL(path.join(root, "artifacts/desktop/src/crossing-post.ts")).href);
+  const { ReadLog } = await import(pathToFileURL(path.join(root, "artifacts/desktop/src/read-log.ts")).href);
+  const log = new ReadLog(logDir);
+  useReadLog(log);
+  assert.equal(resendUnansweredReads({ port: localPort }), 3);
+  while (pendingCrossingCount() > 0) await sleep(50);
+  await sync();
+  for (const n of [10, 11, 12]) assert.deepEqual(await both(n), { desktop: [[1, 10 + n]], website: [[1, 10 + n]] });
+  assert.equal(resendUnansweredReads({ port: localPort }), 0);
+  log.close();
+  useReadLog(null);
+  realLog("ok - reads on their way when the app is killed are saved at the next start, at their own times");
+
+  // 7. A read that reaches the website after the race ended is kept, and added by the organizer.
+  await pg.query("UPDATE motos SET status = 'completed', completed_at = now() WHERE id = $1", [MOTO]);
+  const signIn = async (email: string) => {
+    const res = await fetch(`${api}/api/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }) });
+    assert.equal(res.status, 200);
+    return (res.headers.getSetCookie() ?? []).map((c) => c.split(";")[0]).join("; ");
+  };
+  const ask = async (cookie: string, method: string, p: string) => {
+    const res = await fetch(`${api}/api/motos/${MOTO}/refused-reads${p}`, { method, headers: { cookie, origin: api } });
+    return { status: res.status, body: (await res.json()) as any };
+  };
+  const organizer = await signIn("ci-laps@example.test"), stranger = await signIn("ci-other@example.test");
+  const late = await fetch(`${api}/api/timing/active/crossing?clubId=${CLUB}`, { method: "POST", headers: { "content-type": "application/json", cookie: organizer, origin: api }, body: JSON.stringify({ transponder: tag(10), crossingTime: at(140).toISOString(), receivedAtUtc: at(140).toISOString(), source: "active_transponder", machineId: "CI-986" }) });
+  assert.equal(late.status, 409, await late.text());
+  await sleep(300);
+  const listed = await ask(organizer, "GET", "");
+  assert.equal(listed.body.missed, 1, JSON.stringify(listed.body));
+  const readId = listed.body.reads[0].id;
+  assert.equal((await ask("", "GET", "")).status, 401);
+  assert.equal((await ask(stranger, "GET", "")).status, 404);
+  assert.equal((await ask(stranger, "POST", `/${readId}/add`)).status, 404);
+  // Two people press Add at once: one lap.
+  const presses = await Promise.all([ask(organizer, "POST", `/${readId}/add`), ask(organizer, "POST", `/${readId}/add`)]);
+  assert.deepEqual(presses.map((p) => p.status).sort(), [200, 409], JSON.stringify(presses));
+  await sync(); await sync();
+  assert.deepEqual(await both(10), { desktop: [[1, 20], [2, 140]], website: [[1, 20], [2, 140]] });
+  assert.equal((await ask(organizer, "GET", "")).body.missed, 0);
+  realLog("ok - a read refused by the website can be added as a lap, once, by its own club");
 } catch (err) {
   failed = true;
   console.error("not ok -", err);

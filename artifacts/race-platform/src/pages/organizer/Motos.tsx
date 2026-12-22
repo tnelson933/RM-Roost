@@ -4,6 +4,7 @@ import { startRaceEndingPractice } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { plural } from "@/lib/plural";
 import { confirmAction } from "@/components/ConfirmHost";
+import { MissedLapsNotice, RefusedReads } from "@/components/organizer/RefusedReads";
 import { ListSkeleton } from "@/components/PageSkeleton";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { isQualifyingRace } from "@workspace/race-day-engine/lineups";
@@ -3682,6 +3683,12 @@ export default function Motos() {
                   <FirstPlaceCountdown motoId={moto.id} lapCount={(moto as any).lapCount} />
                 )}
 
+                {/* Kept to the last day: old races don't poll. Reads are kept 7 days. */}
+                {moto.type !== "practice" && expandedMotoId !== moto.id && (moto.status === "in_progress"
+                  || (moto.status === "completed" && !!moto.completedAt && Date.now() - new Date(moto.completedAt).getTime() < 24 * 60 * 60_000)) && (
+                  <MissedLapsNotice motoId={moto.id} running={moto.status === "in_progress"} onOpen={() => setExpandedMotoId(moto.id)} />
+                )}
+
                 {/* Live leaderboard + crossings — hidden when expanded dialog is open to prevent double pings */}
                 {expandedMotoId !== moto.id && (() => {
                   const groupMemberIds: number[] = (moto as any).staggeredGroupMembers ?? [];
@@ -4149,6 +4156,9 @@ export default function Motos() {
                             </>
                           ) : (
                             <LiveLeaderboard motoId={moto.id} isElapsedTimeSport={isElapsedTimeSport} isEnduro={moto.type === "enduro_test"} lapCount={(moto as any).lapCount ?? null} penaltyMap={isEnduro ? penaltyMap : undefined} />
+                          )}
+                          {moto.type !== "practice" && (
+                            <RefusedReads motoId={moto.id} running={isActive} onAdded={() => { void queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
                           )}
                         </div>
                       )}

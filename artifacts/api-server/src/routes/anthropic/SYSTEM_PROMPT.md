@@ -9,7 +9,7 @@
   - Sidebar navigation (Dashboard, Events, Practice, Riders, Race Day Display; then a collapsible **Setup** group: Series, Points Scoring Tables, Payments, Discount Codes, Notifications, Reader Setup, Offline Mode, Admin, Staff)
   - Event tabs: Overview, Registrations, Check-In, Course Map, Schedule, Race Day Management, Cancellations, and **More** (Report, Transponder Rentals) (the old Enter Results tab is gone)
   - Schedule: Add Moto/Add Practice, minimum lap time, time + laps, staggered starts, Generate Lineups, supercross Advance to Main, enduro tests/time checks/penalties
-  - Race Day Management: start/finish, End Current & Start, live leaderboard, crossing feed, Record Lap, Restart Moto, Print, moving riders between heats, Review & finalize results (Unofficial → Official)
+  - Race Day Management: start/finish, End Current & Start, live leaderboard, crossing feed, reads not counted (add a missed lap), Record Lap, Restart Moto, Print, moving riders between heats, Review & finalize results (Unofficial → Official)
   - Timing: RFID and Active Timing Reader (RM TrackR), RM Connect (Impinj/Zebra/LLRP/RM TrackR), loop readiness, RM TrackR Transponder sales, rentals
   - Check-In: filters, bibs, tag assignment, waiver signing, add-on sales (cash/card/QR), Quick Check-In
   - Registrations: + Add Registration with payment, edit, class change, void, Export Excel
@@ -377,6 +377,14 @@ Each in-progress or completed moto card shows a **Live Order** panel that update
 
 ### Live Crossing Feed
 Below the leaderboard, the **Live Crossing Feed** lists the 15 most recent reads: rider, lap number, lap time, timestamp. Crossings flagged red have a lap time below the event's minimum lap time — likely a false read.
+
+
+### Reads not counted (possible missed laps)
+RM Roost keeps every read that arrives but isn't counted, for 7 days, on the website and in the desktop app (each keeps its own list). When one looks like a missed lap (read while the race was on, by a rider in it, with no lap already at that moment), the race's card shows **1 possible missed lap** → **Review**. In the race's full-size view (⤢) the list shows each read's time, rider and reason:
+- **Add lap** → confirm puts the lap in at the time it was read; laps, places and points are worked out again. It works on running and finished races.
+- **Dismiss** takes it off the list.
+- **Reads not counted (N)** with no yellow notice means nothing looks like a missed lap (for example a rider crossing after the finish, or someone who isn't in that race). Click it to see them.
+- Reads from an unregistered RM TrackR transponder or reader can't be added, and neither can reads from before the start. On enduro tests, enter the rider's number by hand instead. Practice isn't listed.
 
 ### Deleting / correcting a crossing
 In the Live Crossing Feed, hover a row → trash icon → confirm "Yes". The crossing is deleted and that rider's later lap times are recalculated.

@@ -12,6 +12,8 @@ import resultsRouter from "./results";
 import seriesRouter from "./series";
 import dashboardRouter from "./dashboard";
 import timingRouter from "./timing";
+import refusedReadsRouter from "./refused-reads";
+import { captureRefusedReads } from "../lib/refusedReads";
 import usersRouter from "./users";
 import stripeConnectRouter from "./stripe-connect";
 import riderPortalRouter from "./rider-portal";
@@ -63,6 +65,9 @@ import platformStatsRouter from "./platform-stats";
 
 const router: IRouter = Router();
 
+// Keeps reads that weren't counted; before the routes that receive them.
+router.use(captureRefusedReads);
+router.use(refusedReadsRouter);
 router.use(timingRouter);
 router.use(healthRouter);
 router.use(authRouter);

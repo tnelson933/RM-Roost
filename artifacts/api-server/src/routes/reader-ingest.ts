@@ -18,6 +18,7 @@
  */
 import { ingestErrorStatus } from "@workspace/race-day-engine/ingest-errors";
 import { teamTagRider } from "../lib/teams";
+import { tagsFromPayload } from "../lib/readerPayload";
 import { gateTrackrRead } from "../lib/trackrRegistry";
 import { riderIdForTransponder } from "../lib/riderTransponders";
 import express, { Router } from "express";
@@ -161,31 +162,6 @@ async function isSplitReader(readerId: number): Promise<boolean> {
   return !!row;
 }
 
-/** Tag reads in any payload format the facility URL accepts. */
-function tagsFromPayload(body: any): Array<{ rfidNumber: string; time: unknown }> {
-  if (Array.isArray(body?.events)) {
-    return body.events
-      .filter((e: any) => e?.type === "tagInventoryEvent" && e?.tagInventoryEvent?.epcHex)
-      .map((e: any) => ({ rfidNumber: String(e.tagInventoryEvent.epcHex).toUpperCase(), time: e.tagInventoryEvent.firstSeenTime }));
-  }
-  if (Array.isArray(body)) {
-    return body
-      .filter((e: any) => e?.eventType === "tagInventory" && e?.tagInventoryEvent?.epc)
-      .map((e: any) => ({
-        rfidNumber: Buffer.from(String(e.tagInventoryEvent.epc).replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("hex").toUpperCase(),
-        time: e.tagInventoryEvent.lastSeenTime ?? e.timestamp,
-      }));
-  }
-  const zebra: any[] = Array.isArray(body?.data?.tags) ? body.data.tags : Array.isArray(body?.tags) ? body.tags : [];
-  if (zebra.length) {
-    return zebra
-      .map(t => ({ rfidNumber: String(t.idHex || t.epc || "").toUpperCase(), time: t.firstSeenTimestamp }))
-      .filter(t => t.rfidNumber);
-  }
-  const id = body?.rfidNumber ?? body?.transponder ?? body?.transponderId ?? body?.id;
-  return id ? [{ rfidNumber: String(id), time: body?.crossingTime ?? body?.passingTime ?? body?.timestamp ?? body?.passTime }] : [];
-}
-
 function markReaderSeen(readerId: number) {
   db.update(readersTable)
     .set({ lastSeenAt: new Date() })
@@ -205,6 +181,7 @@ router.post("/timing/readers/:token/active/crossing", async (req, res) => {
   const reader = await findReaderByToken(req.params.token);
   if (!reader) return res.status(404).json({ ok: false, message: "Unknown reader token" });
   markReaderSeen(reader.id);
+  res.locals.ingestClubId = reader.clubId;
   const moto = await liveMotoForClub(reader.clubId);
   const split = moto && moto.type !== "enduro_test" ? await splitForReader(moto.eventId, reader.id) : null;
   if (!moto) {
@@ -245,6 +222,7 @@ router.post("/timing/readers/:token/ping", async (req, res) => {
   const reader = await findReaderByToken(req.params.token);
   if (!reader) return res.status(404).json({ ok: false, message: "Unknown reader token" });
   markReaderSeen(reader.id);
+  res.locals.ingestClubId = reader.clubId;
   return handlePing(req, res, reader.clubId);
 });
 
@@ -306,6 +284,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
 
   // 2. Update last-seen (fire-and-forget)
   markReaderSeen(reader.id);
+  res.locals.ingestClubId = reader.clubId;
 
   // RM TrackR registry, before any routing or rider lookup.
   const gate = await gateTrackrRead(reader.clubId, { tag: String(body.rfidNumber), source: body.source ?? body.timeSource, machineId: (body as any).machineId, readerType: reader.type, where: reader.name }, { paired: true });

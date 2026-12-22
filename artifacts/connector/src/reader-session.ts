@@ -4,6 +4,7 @@
  * queue and its test/identify state. RM Connect runs one session per reader,
  * so a single laptop can time a finish line and its split readers together.
  */
+import { ReadLog } from "./read-log";
 import { EventEmitter } from "events";
 import { LlrpClient, impinjHostFromMac } from "./llrp";
 import { ActiveTransponderClient, type ActiveTimingReceiptMetadata } from "./active-transponder-client";
@@ -73,6 +74,8 @@ export interface ReaderSessionOptions {
   clubId: number | null;
   connectorVersion: string;
   queueFile: string | null;
+  /** Folder for this reader's on-disk read log; null keeps none. */
+  readLogDir?: string | null;
   /** Looks for the reader at a new address after repeated connection failures. */
   rediscover?: (session: ReaderSession) => Promise<string | null>;
 }
@@ -113,6 +116,8 @@ export class ReaderSession extends EventEmitter {
   private readonly active = new ActiveTransponderClient();
   private readonly deduper = new RecentReadDeduper(LOCAL_DEDUPE_MS);
   private readonly queue: CrossingRetryQueue;
+  private readLog: ReadLog<QueuedCrossing> | null = null;
+  private readonly idleDeduper = new RecentReadDeduper(LOCAL_DEDUPE_MS);
   private cloudUrl: string;
   private clubId: number | null;
   private readonly connectorVersion: string;
@@ -147,6 +152,17 @@ export class ReaderSession extends EventEmitter {
       onChange: () => this.emit("change"),
     });
     this.queue.load();
+    if (opts.readLogDir) {
+      this.readLog = new ReadLog<QueuedCrossing>(opts.readLogDir);
+      this.active.resumeFrom = this.readLog.lastHeardFrom("reader");
+      this.active.on("contact", (at: number) => this.readLog?.heardFrom("reader", at));
+      // Reads being sent when RM Connect stopped (crash, dead battery). One that
+      // did get through is recognised by its time and ignored.
+      for (const { id, read } of this.readLog.unanswered(6 * 60 * 60 * 1000)) {
+        this.queue.enqueue(read, 0);
+        this.readLog.done(id, "queued after a restart");
+      }
+    }
     this.wireEvents();
   }
 
@@ -192,6 +208,7 @@ export class ReaderSession extends EventEmitter {
     this.disposed = true;
     this.stop();
     this.queue.dispose();
+    this.readLog?.close();
     this.removeAllListeners();
   }
 
@@ -372,7 +389,11 @@ export class ReaderSession extends EventEmitter {
     antennaId?: number | null,
     receipt?: ActiveTimingReceiptMetadata,
   ): Promise<void> {
-    if (!shouldForwardCrossing(source, this.activeMoto !== null, this.testMode)) return;
+    if (!shouldForwardCrossing(source, this.activeMoto !== null, this.testMode)) {
+      // Not sent (no race running), but kept on this laptop.
+      if (this.idleDeduper.accept(rfidNumber)) this.readLog?.note({ rfidNumber, crossingTime: crossingTime.toISOString(), antennaId, clubId: this.clubId, eventId: null });
+      return;
+    }
     // Reads the RM TrackR resent after a dropout arrive together (several laps of
     // one rider at once): RM Roost dedupes them by crossing time instead.
     if (!receipt?.replayed && !this.deduper.accept(rfidNumber)) return;
@@ -396,8 +417,17 @@ export class ReaderSession extends EventEmitter {
     // A test read is only a test when no moto is running: race crossings always
     // take the ordered, retried path.
     const testing = this.testMode && !this.activeMoto;
+    // On disk before it goes anywhere. The queue keeps its own file, so a read
+    // handed to it is closed here.
+    const logId = testing ? null : this.readLog?.add(crossing) ?? null;
+    const queueIt = (attempts: number) => {
+      // Removed or restarted while sending: its open line in the log is sent at the next start.
+      if (this.disposed && logId) return;
+      this.queue.enqueue(crossing, attempts);
+      if (logId) this.readLog?.done(logId, "queued");
+    };
     if (!testing && this.queue.size > 0) {
-      this.queue.enqueue(crossing, 0);
+      queueIt(0);
       return;
     }
 
@@ -408,7 +438,8 @@ export class ReaderSession extends EventEmitter {
         this.emit("change");
       }
       const result = await this.send(crossing);
-      if (!testing && isRetryableCrossingResult(result)) this.queue.enqueue(crossing, 1);
+      if (!testing && isRetryableCrossingResult(result)) queueIt(1);
+      else if (logId && !this.disposed) this.readLog?.done(logId, result.ok ? "received" : `not counted (${result.status ?? "?"}): ${(result.message ?? "").slice(0, 200)}`);
       if (testing) {
         // RM Roost answering at all (even "no moto running, nothing timed")
         // proves the path works. Only a rejected reader or a server/network
@@ -433,7 +464,7 @@ export class ReaderSession extends EventEmitter {
         return;
       }
       // Network error — queue it for retry with backoff instead of dropping the lap.
-      this.queue.enqueue(crossing, 1);
+      queueIt(1);
     }
   }
 

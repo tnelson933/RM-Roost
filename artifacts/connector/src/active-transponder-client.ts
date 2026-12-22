@@ -236,6 +236,8 @@ export class ActiveTransponderClient extends EventEmitter {
   // Replay after a dropout. The RM TrackR keeps reading and storing while the
   // network is down; on reconnect RM Connect asks it to resend that window.
   private lastContactAt: number | null = null;
+  /** Last contact before RM Connect started: the first connection asks the reader for what it read since. */
+  resumeFrom: number | null = null;
   /** RM TrackR clock minus this laptop's, from the last live read. */
   private deviceOffsetMs = 0;
   /** Laptop time the current gap started (earliest, across failed retries). */
@@ -334,6 +336,8 @@ export class ActiveTransponderClient extends EventEmitter {
     // A different address is a different reader: nothing of the old gap applies.
     if (host === this.host && port === this.port) this.gapStartedAt = pendingGap;
     else this.lastContactAt = null;
+    if (this.gapStartedAt === null) this.gapStartedAt = this.resumeFrom;
+    this.resumeFrom = null;
     this.intentionalClose = false;
     this.lastError = null;
     this.host = host;
@@ -447,6 +451,7 @@ export class ActiveTransponderClient extends EventEmitter {
     const parameters = parameterParts.join("@");
     if (!machineId || !command) return;
     this.lastContactAt = receivedAt.getTime();
+    this.emit("contact", this.lastContactAt);
     const requiresInitialization = this.machineId !== machineId;
     this.machineId = machineId;
     this.lastError = null;
