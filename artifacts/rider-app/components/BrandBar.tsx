@@ -73,7 +73,8 @@ const pa = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    marginRight: 6,
+    // Clear of the red stripe, which leans left at the bottom.
+    marginRight: 20,
   },
   circle: {
     width: CIRCLE,
