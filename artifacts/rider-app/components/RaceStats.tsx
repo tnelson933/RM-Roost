@@ -6,14 +6,18 @@ import { useColors } from "@/hooks/useColors";
 
 /** Gold for every podium finish (P1–P3); null off the podium. P1 is told apart by its trophy. */
 export function podiumColor(position: number | null | undefined): string | null {
-  if (position != null && position >= 1 && position <= 3) return "#F5B700";
+  if (position === 1) return "#F5B700"; // gold
+  if (position === 2) return "#C9D1DB"; // silver
+  if (position === 3) return "#CD7F32"; // bronze
   return null;
 }
 
 /** Deeper podium shades for text on a light background, where pale silver/gold wash out. */
 export function podiumTextColor(position: number | null | undefined, dark: boolean): string | null {
   if (dark) return podiumColor(position);
-  if (position != null && position >= 1 && position <= 3) return "#B8860B";
+  if (position === 1) return "#B8860B";
+  if (position === 2) return "#6B7280";
+  if (position === 3) return "#9A5B1E";
   return null;
 }
 
