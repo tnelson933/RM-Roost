@@ -1,3 +1,4 @@
+import { raceRunners, websiteTakesCharge } from "../lib/raceCharge";
 import { eventToday, practiceInsertNumber } from "@workspace/api-zod";
 import { scoreMotoPoints } from "../services/scoring/points";
 import { syncEventPublication } from "../lib/resultsVisibility";
@@ -132,8 +133,12 @@ router.get("/events/:eventId/motos", async (req, res) => {
     groupIdToMembers.set(gid, sorted);
   }
 
-  return res.json(motos.map(m => ({
+  // Where each race is being run, for its own club only.
+  const eventClub = ownsClub ? await getEventClubId(eventId) : null;
+  const runners = eventClub !== null ? await raceRunners(motos, eventClub) : new Map();
+  return res.json(motos.map(({ runBy: _runBy, runEpoch: _runEpoch, ...m }) => ({
     ...m,
+    ...(ownsClub ? { runElsewhere: m.resultsFinalizedAt ? null : runners.get(m.id) ?? null } : {}),
     // Transponder/RFID numbers are private: only the owning club's staff see them.
     lineup: (Array.isArray(m.lineup) ? m.lineup : []).map((l: Record<string, unknown>) => (ownsClub ? l : { ...l, rfidNumber: null })),
     createdAt: m.createdAt.toISOString(),
@@ -269,6 +274,7 @@ router.patch("/motos/:motoId", async (req, res) => {
         .from(motosTable)
         .where(eq(motosTable.id, id));
       if (!existing?.startedAt) updates.startedAt = new Date();
+      if (existingFormat.status !== "in_progress") Object.assign(updates, websiteTakesCharge());
       // A countdown practice started without a time limit: the server's race clock
       // ends it at the countdown, not an organizer's open browser tab.
       if (existingFormat.type === "practice" && existingFormat.practiceMode === "countdown" && resultingTimeLimitMs == null && (existingFormat.countdownSeconds ?? 0) > 0) {
@@ -368,7 +374,7 @@ router.post("/motos/:motoId/reopen", async (req, res) => {
     return res.status(409).json({ error: "A timed race can't be reopened: its clock has run out and would finish it again. Fix its results in Review & finalize instead." });
   }
   const [updated] = await db.update(motosTable)
-    .set({ status: "in_progress", completedAt: null, resultsFinalizedAt: null })
+    .set({ status: "in_progress", completedAt: null, resultsFinalizedAt: null, ...websiteTakesCharge() })
     .where(and(eq(motosTable.id, id), eq(motosTable.status, "completed")))
     .returning();
   if (!updated) return res.status(409).json({ error: "Only a finished moto can be reopened." });
@@ -376,6 +382,22 @@ router.post("/motos/:motoId/reopen", async (req, res) => {
   notifyConnectors(updated, "start_moto").catch(() => {});
   buildLeaderboard(id).then(snapshot => { if (snapshot) publishTimingSnapshot(snapshot); }).catch(() => {});
   return res.json({ ok: true, motoId: id, status: updated.status });
+});
+
+// POST /motos/:motoId/take-over — the website runs this race from here, instead of
+// the desktop that was. Laps that desktop hasn't sent yet are listed as not counted.
+router.post("/motos/:motoId/take-over", async (req, res) => {
+  const id = Number(req.params.motoId);
+  const [moto] = await db.select().from(motosTable).where(eq(motosTable.id, id));
+  if (!moto) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  const staffCId = getStaffClubId(res);
+  if (staffCId !== null && (await getEventClubId(moto.eventId)) !== staffCId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  if (moto.runBy !== null) {
+    await db.update(motosTable).set(websiteTakesCharge()).where(eq(motosTable.id, id));
+    req.log.info({ motoId: id, from: moto.runBy }, "race taken over by the website");
+    if (moto.status === "in_progress") notifyConnectors(moto, "start_moto").catch(() => {});
+  }
+  return res.json({ ok: true });
 });
 
 // POST /motos/:motoId/restart — wipe all crossings and restart the clock
@@ -403,6 +425,7 @@ router.post("/motos/:motoId/restart", async (req, res) => {
     const [row] = await db
       .update(motosTable)
       .set({
+        ...websiteTakesCharge(),
         status: "scheduled",
         startedAt: null,
         completedAt: null,

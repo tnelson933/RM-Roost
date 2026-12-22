@@ -1,3 +1,4 @@
+import { assertRunHere, raceRunner } from "../lib/race-charge";
 import { teamTagRider } from "../lib/group-teams";
 import { clearRegistryAlerts, gateTrackrRead, registryAlerts, verifyReader } from "../lib/trackr-registry";
 import { recordTagsInPayload, scannerOpen } from "../lib/recentTags";
@@ -463,9 +464,11 @@ export function tickRaceClock(nowMs = Date.now()): void {
     console.warn("[race-clock] practice countdown:", err instanceof Error ? err.message : err);
   }
   const db = getDb();
+  scoreArrivedLaps();
   const motos = db.prepare("SELECT * FROM motos WHERE status = 'in_progress' AND time_limit_ms IS NOT NULL AND started_at IS NOT NULL").all() as any[];
   for (const moto of motos) {
-    if (moto.type === "enduro_test") continue;
+    // A race someone else is running is on their clock.
+    if (moto.type === "enduro_test" || raceRunner(moto)) continue;
     try {
       if (!moto.time_expired_at) {
         const flag = flagTimeFor({
@@ -489,6 +492,37 @@ export function tickRaceClock(nowMs = Date.now()): void {
       completeTimedMotoIfFinished(moto.id, nowMs);
     } catch (err) {
       console.warn(`[race-clock] moto ${moto.id}:`, err instanceof Error ? err.message : err);
+    }
+  }
+}
+
+/**
+ * Races to work out again after a sync: one just taken over, whose earlier laps
+ * arrived from the website, or one with laps from a tag that was linked to a rider there.
+ */
+function scoreArrivedLaps(): void {
+  const db = getDb();
+  for (const { moto_id: motoId } of db.prepare("SELECT moto_id FROM _rescore_motos").all() as Array<{ moto_id: number }>) {
+    try {
+      db.transaction(() => {
+        db.prepare("DELETE FROM _rescore_motos WHERE moto_id = ?").run(motoId);
+        const moto = db.prepare("SELECT * FROM motos WHERE id = ?").get(motoId) as any;
+        if (!moto) return;
+        for (const { tag } of db.prepare("SELECT DISTINCT rfid_number AS tag FROM lap_crossings WHERE moto_id = ? AND rider_id IS NULL").all(motoId) as Array<{ tag: string }>) {
+          const riderId = resolveRider(tag, moto.event_id, moto.type);
+          if (riderId) db.prepare("UPDATE lap_crossings SET rider_id = ? WHERE moto_id = ? AND rider_id IS NULL AND rfid_number = ?").run(riderId, motoId, tag);
+        }
+        const riders = db.prepare("SELECT rider_id, MIN(rfid_number) AS tag FROM lap_crossings WHERE moto_id = ? GROUP BY rider_id, CASE WHEN rider_id IS NULL THEN rfid_number END").all(motoId) as Array<{ rider_id: number | null; tag: string }>;
+        for (const r of riders) {
+          if (moto.type !== "enduro_test") rescoreRider(moto, r.rider_id, r.tag);
+          else if (r.rider_id) rescoreEnduroRider(moto, r.rider_id);
+        }
+        if (moto.type === "enduro_test") rerankEnduroTest(motoId);
+      }).immediate();
+      const snapshot = buildLeaderboard(motoId);
+      if (snapshot) sseBroadcast(motoId, snapshot);
+    } catch (err) {
+      console.warn(`[race-clock] scoring moto ${motoId}:`, err instanceof Error ? err.message : err);
     }
   }
 }
@@ -527,6 +561,10 @@ export function processCrossing(opts: {
     | { debounced: true; crossing: null; lapNumber: null; lapTimeMs: null }
     | { debounced: false; crossing: { id: number }; lapNumber: number; lapTimeMs: number; enduroAction?: "started" | "finished"; elapsedMs?: number };
 
+  {
+    const target = db.prepare("SELECT * FROM motos WHERE id = ?").get(motoId) as any;
+    if (target) assertRunHere(target);
+  }
   // Enduro tests have no Start button: riders start individually. The first
   // crossing aimed at a scheduled test activates it and anchors its start time.
   // As on the cloud, the test stays active even if this crossing is then
@@ -667,6 +705,7 @@ export function addPastCrossing(opts: { motoId: number; rfidNumber: string; ride
   const tag = normalizeTag(opts.rfidNumber);
   const lap = db.transaction(() => {
     const moto = db.prepare("SELECT * FROM motos WHERE id = ?").get(opts.motoId) as any;
+    assertRunHere(moto);
     const mine = (opts.riderId
       ? db.prepare("SELECT * FROM lap_crossings WHERE moto_id = ? AND rider_id = ?").all(moto.id, opts.riderId)
       : db.prepare("SELECT * FROM lap_crossings WHERE moto_id = ? AND rider_id IS NULL AND rfid_number = ? COLLATE NOCASE").all(moto.id, tag)) as any[];
@@ -685,11 +724,11 @@ export function addPastCrossing(opts: { motoId: number; rfidNumber: string; ride
   return { lapNumber: lap.lapNumber, lapTimeMs: lap.lapTimeMs };
 }
 
-// ── Helpers: find active moto ─────────────────────────────────────────────────
+// ── Helpers: find active moto (one this computer is running comes first) ─────────────────────────────────────────────────
 function getActiveMotoForEvent(eventId: number): any {
   return (
     getDb()
-      .prepare("SELECT * FROM motos WHERE event_id = ? AND status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
+      .prepare("SELECT * FROM motos WHERE event_id = ? AND status = 'in_progress' ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, started_at DESC LIMIT 1")
       .get(eventId) ?? null
   );
 }
@@ -699,7 +738,7 @@ function getActiveMotoForEvent(eventId: number): any {
 // within the live window and no practice was started after it.
 function getActiveMotoForAnyEvent(): any {
   const moto = getDb()
-    .prepare("SELECT * FROM motos WHERE status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
+    .prepare("SELECT * FROM motos WHERE status = 'in_progress' ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, started_at DESC LIMIT 1")
     .get() as any;
   if (!moto?.started_at) return null;
   const started = new Date(moto.started_at).getTime();

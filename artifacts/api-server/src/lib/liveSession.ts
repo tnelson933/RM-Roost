@@ -1,6 +1,6 @@
 import { db } from "@workspace/db";
 import { eventsTable, motosTable, practiceSessionsTable } from "@workspace/db/schema";
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 
 /**
  * Which session a club's reader crossings belong to right now.
@@ -53,7 +53,8 @@ export async function liveMotoForClub(clubId: number): Promise<Moto | null> {
     .from(motosTable)
     .innerJoin(eventsTable, eq(motosTable.eventId, eventsTable.id))
     .where(and(eq(eventsTable.clubId, clubId), eq(motosTable.status, "in_progress")))
-    .orderBy(desc(motosTable.startedAt))
+    // One the website is running comes before one a desktop is timing.
+    .orderBy(sql`(${motosTable.runBy} is null) desc`, desc(motosTable.startedAt))
     .limit(1);
   if (!row) return null;
   return motoIsLive(row.moto, await activePracticeForClub(clubId)) ? row.moto : null;

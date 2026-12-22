@@ -805,6 +805,9 @@ export class SyncEngine {
         .run(errMsg, ...rows.map((r) => r.id));
     };
 
+    const charge = this.buildCharge(payload);
+    if (charge) payload["_charge"] = charge;
+
     let res: Response;
     try {
       res = await this.authedFetch(`/api/clubs/${this.clubId}/desktop-push`, {
@@ -838,6 +841,8 @@ export class SyncEngine {
       // Rows the cloud did not apply, keyed by table (deletes use
       // "<table>_deleted"), identified by the desktop id that was sent.
       skipped?: Record<string, Array<{ id: number | null; reason: string }>>;
+      /** Races someone else is running: what was sent for them wasn't taken. */
+      refusedRaces?: Array<{ id: number; runBy: string | null; runEpoch: number }>;
     };
     let pushResponse: PushResponse | null = null;
     try { pushResponse = JSON.parse(body) as PushResponse; } catch { /* ignore */ }
@@ -902,6 +907,10 @@ export class SyncEngine {
         `[sync] Cloud skipped ${skippedReasonByQueueId.size} pushed row(s); ` +
         `they stay queued for retry (max ${MAX_ATTEMPTS} attempts)`,
       );
+    }
+
+    if (Array.isArray(pushResponse?.refusedRaces) && pushResponse.refusedRaces.length > 0) {
+      this.giveUpRaces(pushResponse.refusedRaces);
     }
 
     // Apply any id remaps returned by the cloud (event/moto id collisions).
@@ -1517,6 +1526,7 @@ export class SyncEngine {
       addonPayments?: Record<string, unknown>[];
       tracks?: Record<string, unknown>[];
       eventPublication?: Record<string, unknown>[];
+      computers?: Record<string, unknown>[];
     };
 
     const now = new Date().toISOString();
@@ -1535,6 +1545,8 @@ export class SyncEngine {
       }
     }).immediate();
     this.pullSkippedPending = 0;
+
+    const { mirror, arrived } = this.splitByCharge(data);
 
     // The big tables, in small batches: only rows that changed since they were
     // last applied, with a pause between batches so tag reads and the race server
@@ -1571,8 +1583,10 @@ export class SyncEngine {
           ["tracks",              data.tracks              ?? []],
         ];
 
+        let linksChanged = false;
         for (const [table, rows] of tableMap) {
           const fresh = this.unappliedRows(table, rows);
+          if (fresh.length > 0 && (table === "rfid_assignments" || table === "registrations" || table === "riders")) linksChanged = true;
           for (let i = 0; i < fresh.length; i += PULL_BATCH_ROWS) {
             const batch = fresh.slice(i, i + PULL_BATCH_ROWS);
             const skipped = new Set<unknown>();
@@ -1601,6 +1615,19 @@ export class SyncEngine {
           totalChanged += this.applyPulledTransponders(data.riders ?? [], data.riderTransponders);
         }
         this.pruneEnduroRows(data);
+        // Laps of a race just taken over are in: the offline server works it out again.
+        for (const motoId of arrived) this.db.prepare("INSERT OR IGNORE INTO _rescore_motos (moto_id) VALUES (?)").run(motoId);
+        // A tag linked on the website: laps this computer read before that find their rider.
+        if (linksChanged && this.tracksCharge()) {
+          this.db.prepare(`INSERT OR IGNORE INTO _rescore_motos (moto_id)
+            SELECT DISTINCT m.id FROM motos m JOIN lap_crossings c ON c.moto_id = m.id
+            WHERE c.rider_id IS NULL AND m.results_finalized_at IS NULL AND m.run_by = (SELECT id FROM _computers WHERE is_self = 1)`).run();
+        }
+        totalChanged += this.pruneMirroredRaces(mirror, data.lapCrossings ?? [], data.raceResults ?? []);
+        if (Array.isArray(data.computers)) {
+          const save = this.db.prepare("INSERT INTO _computers (id, name) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET name = excluded.name WHERE is_self = 0");
+          if (this.tracksCharge()) for (const c of data.computers) save.run(String(c["id"]), String(c["name"]));
+        }
         // Club setup removed on the website (a cloud that sends the rental inventory sends all of it).
         if (Array.isArray(data.rentalTransponders)) totalChanged += this.pruneOrgTables(data);
         if (Array.isArray(data.readers)) {
@@ -2047,6 +2074,106 @@ export class SyncEngine {
   private appliedRows = new Map<string, Map<unknown, string>>();
 
   /** The rows that differ from what was last applied. */
+  // ── One computer is in charge of each race (race-day-engine raceCharge.ts) ──────
+
+  private tracksCharge(): boolean {
+    return this.localColumns("motos").has("run_epoch") && this.localColumns("_computers").has("id");
+  }
+
+  /** Who this computer is, and what it knows about every race in this push. */
+  private buildCharge(payload: Record<string, unknown>): Record<string, unknown> | null {
+    if (!this.tracksCharge()) return null;
+    const computer = this.db.prepare("SELECT id, name FROM _computers WHERE is_self = 1").get() as { id: string; name: string } | undefined;
+    if (!computer) return null;
+    const ids = new Set<number>();
+    for (const [table, key] of [["motos", "id"], ["lap_crossings", "moto_id"], ["race_results", "moto_id"], ["split_crossings", "moto_id"], [SyncEngine.MOTO_SNAPSHOT_QUEUE, "moto_id"]] as const) {
+      for (const row of (payload[table] as Record<string, unknown>[] | undefined) ?? []) if (row[key] != null) ids.add(Number(row[key]));
+    }
+    const race = this.db.prepare("SELECT id, run_by AS runBy, COALESCE(run_epoch, 0) AS runEpoch FROM motos WHERE id = ?");
+    return { computer, races: [...ids].map((id) => race.get(id)).filter(Boolean) };
+  }
+
+  /** The website says someone else runs these: this computer's version goes, and the next download brings theirs. */
+  private giveUpRaces(races: Array<{ id: number; runBy: string | null; runEpoch: number }>): void {
+    if (!this.tracksCharge()) return;
+    this.db.transaction(() => {
+      this.db.prepare("INSERT OR IGNORE INTO _cloud_pull_guard VALUES(1)").run();
+      try {
+        const set = this.db.prepare("UPDATE motos SET run_by = ?, run_epoch = ? WHERE id = ?");
+        for (const r of races) set.run(r.runBy ?? null, Number(r.runEpoch) || 0, Number(r.id));
+      } finally {
+        this.db.prepare("DELETE FROM _cloud_pull_guard").run();
+      }
+    })();
+    this.appliedRows.clear();
+    this.lastPullHash = null;
+    this.lastPullEtag = null;
+    console.warn(`[sync] ${races.length} race(s) are being run somewhere else; taking that version`);
+  }
+
+  /**
+   * Sorts out the downloaded races. For one this computer runs, only laps it has
+   * never seen are taken (it just took over and the website had more): never the
+   * race's clock or results. Every other tracked race is made to match the website
+   * exactly, including laps and results removed there.
+   */
+  private splitByCharge(data: { motos?: Record<string, unknown>[]; lapCrossings?: Record<string, unknown>[]; raceResults?: Record<string, unknown>[] }): { mirror: number[]; arrived: Set<number> } {
+    if (!this.tracksCharge() || !(data.motos ?? []).some((m) => m["runEpoch"] != null)) return { mirror: [], arrived: new Set() };
+    const self = (this.db.prepare("SELECT id FROM _computers WHERE is_self = 1").get() as { id: string } | undefined)?.id;
+    const local = this.db.prepare("SELECT run_by, COALESCE(run_epoch, 0) AS run_epoch FROM motos WHERE id = ?");
+    const mine = new Set<number>();
+    const mirror: number[] = [];
+    const arrived = new Set<number>();
+    for (const m of data.motos ?? []) {
+      const here = local.get(Number(m["id"])) as { run_by: string | null; run_epoch: number } | undefined;
+      const epoch = Number(m["runEpoch"]) || 0;
+      if (here && self && here.run_by === self && here.run_epoch >= epoch) mine.add(Number(m["id"]));
+      else if (epoch > 0 && !(here && here.run_epoch > epoch)) mirror.push(Number(m["id"]));
+    }
+    if (mine.size > 0) {
+      const waiting = new Set((this.db.prepare("SELECT record_id FROM _write_queue WHERE table_name = ? AND synced_at IS NULL").all(SyncEngine.MOTO_SNAPSHOT_QUEUE) as Array<{ record_id: number }>).map((r) => r.record_id));
+      const known = this.db.prepare("SELECT 1 FROM lap_crossings WHERE moto_id = ? AND (sync_uid = ? OR (rfid_number = ? COLLATE NOCASE AND crossing_time = ?)) LIMIT 1");
+      data.motos = (data.motos ?? []).filter((m) => !mine.has(Number(m["id"])));
+      data.raceResults = (data.raceResults ?? []).filter((r) => !mine.has(Number(r["motoId"])));
+      data.lapCrossings = (data.lapCrossings ?? []).filter((c) => {
+        const motoId = Number(c["motoId"]);
+        if (!mine.has(motoId)) return true;
+        // A lap removed here and not sent yet isn't new.
+        if (waiting.has(motoId) || known.get(motoId, c["syncUid"] ?? null, c["rfidNumber"], c["crossingTime"])) return false;
+        arrived.add(motoId);
+        return true;
+      });
+    }
+    return { mirror, arrived };
+  }
+
+  /** Removes laps and results the website no longer has, for races it or another computer runs. */
+  private pruneMirroredRaces(mirror: number[], laps: Record<string, unknown>[], results: Record<string, unknown>[]): number {
+    let removed = 0;
+    if (mirror.length === 0) return 0;
+    const uids = new Map<number, Set<string>>(), moments = new Map<number, Set<string>>(), riders = new Map<number, Set<number>>();
+    const add = <T,>(map: Map<number, Set<T>>, key: number, value: T) => { const set = map.get(key) ?? new Set<T>(); set.add(value); map.set(key, set); };
+    for (const c of laps) {
+      if (c["syncUid"]) add(uids, Number(c["motoId"]), String(c["syncUid"]));
+      add(moments, Number(c["motoId"]), `${String(c["rfidNumber"]).toLowerCase()}@${new Date(String(c["crossingTime"])).getTime()}`);
+    }
+    for (const r of results) add(riders, Number(r["motoId"]), Number(r["riderId"]));
+    const pendingLaps = this.pendingIds("lap_crossings"), pendingResults = this.pendingIds("race_results");
+    const cloudRider = this.db.prepare("SELECT cloud_rider_id FROM _rider_cloud_map WHERE local_rider_id = ?");
+    for (const motoId of mirror) {
+      for (const c of this.db.prepare("SELECT id, sync_uid, rfid_number, crossing_time FROM lap_crossings WHERE moto_id = ?").all(motoId) as Array<{ id: number; sync_uid: string | null; rfid_number: string; crossing_time: string }>) {
+        if (pendingLaps.has(c.id) || (c.sync_uid && uids.get(motoId)?.has(c.sync_uid)) || moments.get(motoId)?.has(`${c.rfid_number.toLowerCase()}@${new Date(c.crossing_time).getTime()}`)) continue;
+        removed += this.db.prepare("DELETE FROM lap_crossings WHERE id = ?").run(c.id).changes;
+      }
+      for (const r of this.db.prepare("SELECT id, rider_id FROM race_results WHERE moto_id = ?").all(motoId) as Array<{ id: number; rider_id: number }>) {
+        const mapped = (cloudRider.get(r.rider_id) as { cloud_rider_id: number | null } | undefined)?.cloud_rider_id ?? r.rider_id;
+        if (pendingResults.has(r.id) || riders.get(motoId)?.has(mapped) || riders.get(motoId)?.has(r.rider_id)) continue;
+        removed += this.db.prepare("DELETE FROM race_results WHERE id = ?").run(r.id).changes;
+      }
+    }
+    return removed;
+  }
+
   private unappliedRows(table: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
     const seen = this.appliedRows.get(table);
     return seen ? rows.filter((r) => seen.get(r["id"]) !== JSON.stringify(r)) : rows;

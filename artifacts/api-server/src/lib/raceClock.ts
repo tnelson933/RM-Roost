@@ -37,6 +37,8 @@ export async function tickRaceClock(nowMs = Date.now()): Promise<void> {
     eq(motosTable.status, "in_progress"),
     isNotNull(motosTable.timeLimitMs),
     isNotNull(motosTable.startedAt),
+    // A race a desktop is running is on that desktop's clock.
+    isNull(motosTable.runBy),
   ));
   for (const moto of motos) {
     if (moto.type === "enduro_test") continue;

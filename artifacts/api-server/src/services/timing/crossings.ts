@@ -4,6 +4,7 @@
 import { teamTagRider } from "../../lib/teams";
 import { afterMotoCompleted } from "../motos/lifecycle";
 import { withMotoLock } from "./motoLock";
+import { assertRunHere, websiteTakesCharge } from "../../lib/raceCharge";
 import { riderIdForTransponder } from "../../lib/riderTransponders";
 import { db } from "@workspace/db";
 import {
@@ -362,6 +363,7 @@ export async function _processCrossing(opts: {
   // 1. Load moto
   const [moto] = await db.select().from(motosTable).where(eq(motosTable.id, motoId));
   if (!moto) throw new Error("Moto not found");
+  assertRunHere(moto);
   // Enduro tests have no Start button — riders start individually. The first
   // crossing aimed at a scheduled test activates it (and anchors startedAt) here,
   // inside the per-moto lock, so manual bib entry and RFID start both work and
@@ -370,7 +372,7 @@ export async function _processCrossing(opts: {
     const startedAt = moto.startedAt ?? crossingTime;
     await db
       .update(motosTable)
-      .set({ status: "in_progress", startedAt })
+      .set({ status: "in_progress", startedAt, ...websiteTakesCharge() })
       .where(eq(motosTable.id, motoId));
     moto.status = "in_progress";
     moto.startedAt = startedAt;
@@ -572,6 +574,7 @@ export async function addPastCrossing(opts: { motoId: number; rfidNumber: string
   return withMotoLock(opts.motoId, () => retryOnCrossingIdCollision(() => db.transaction(async (tx) => {
     const [moto] = await tx.select().from(motosTable).where(eq(motosTable.id, opts.motoId));
     if (!moto) throw new Error("This race couldn't be found.");
+    assertRunHere(moto);
     const mine = await tx.select().from(lapCrossingsTable).where(and(
       eq(lapCrossingsTable.motoId, moto.id),
       opts.riderId ? eq(lapCrossingsTable.riderId, opts.riderId) : and(isNull(lapCrossingsTable.riderId), tagEquals(lapCrossingsTable.rfidNumber, tag)),

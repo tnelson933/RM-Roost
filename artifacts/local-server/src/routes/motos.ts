@@ -1,3 +1,4 @@
+import { raceRunner, takeOverRace } from "../lib/race-charge";
 import { combineProblem, planCombinedStarts, type CombineCandidate } from "@workspace/api-zod";
 import { Router } from "express";
 import { practiceInsertNumber } from "@workspace/api-zod";
@@ -83,6 +84,7 @@ function serializeMoto(m: any, groupMembersMap?: Map<number, number[]>) {
     announcerSequence: m.announcer_sequence ?? 0,
     announcerFinishedAt: m.announcer_finished_at ?? null,
     createdAt: isoTime(m.created_at),
+    runElsewhere: raceRunner(m),
   };
 }
 
@@ -425,6 +427,13 @@ router.delete("/events/:eventId/motos", (req, res) => {
   db.prepare(`DELETE FROM motos WHERE id IN (${placeholders})`).run(...ids);
 
   return res.status(204).send();
+});
+
+// POST /motos/:motoId/take-over — this computer runs the race from here.
+router.post("/motos/:motoId/take-over", (req, res) => {
+  if (!(req.session as any)?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  if (!takeOverRace(Number(req.params.motoId))) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  return res.json({ ok: true });
 });
 
 // POST /motos/:motoId/restart — wipe crossings and reset status to scheduled

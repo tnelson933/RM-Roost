@@ -12,6 +12,7 @@ export * from "./results";
 export * from "./lap_crossings";
 export * from "./refused_reads";
 export * from "./store_credit";
+export * from "./club_computers";
 export * from "./series";
 export * from "./setup_tokens";
 export * from "./rider_accounts";
