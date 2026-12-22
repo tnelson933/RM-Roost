@@ -2221,7 +2221,7 @@ export default function EventsList() {
           </div>
         )}
 
-        <TabsContent value={filter} className="mt-6 space-y-4">
+        <TabsContent value={filter} className="mt-6 flex flex-col gap-4">
           {isLoading ? (
             <div className="space-y-4">
               {[...Array(3)].map((_, i) => <Card key={i} className="h-24 animate-pulse"></Card>)}
@@ -2231,7 +2231,7 @@ export default function EventsList() {
               <Link key={event.id} href={`/events/${event.id}`}>
                 <Card className="press-card cursor-pointer">
                   <CardContent className="p-0 flex items-center">
-                    <div className="bg-sidebar p-4 flex flex-col justify-center items-center text-sidebar-foreground w-24 shrink-0 rounded-l-md border-r">
+                    <div className="bg-sidebar p-4 flex flex-col justify-center items-center text-sidebar-foreground w-24 shrink-0 rounded-l-[14px]">
                       <span className="text-xs font-bold uppercase tracking-widest mb-1">{format(parseISO(event.date.substring(0, 10)), 'MMM')}</span>
                       {(event as any).endDate && String((event as any).endDate).substring(0, 10) !== event.date.substring(0, 10) ? (
                         <span className="text-2xl font-heading font-bold leading-none">
