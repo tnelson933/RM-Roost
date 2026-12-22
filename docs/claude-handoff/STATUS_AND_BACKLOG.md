@@ -1,5 +1,9 @@
 # Current state, known gaps, and historical work
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 ## Current code state
 
 The package is a snapshot of the working tree, not necessarily the same version

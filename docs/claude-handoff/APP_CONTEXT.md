@@ -43,7 +43,7 @@ part of the application, not incidental editor files.
 | Email | Resend via server-side API key |
 | Payments | Stripe Checkout and club-scoped Stripe Connect Express |
 | AI | Rocky organizer assistant and rider AI capabilities; Anthropic/OpenAI integration code |
-| Files | Replit App Storage using Google Cloud Storage client and Replit sidecar credentials |
+| Files | On the Railway service's volume (`/data/uploads`) |
 | Realtime | Server-Sent Events for timing, WebSockets for video and connector communication |
 
 Repository responsibilities:
@@ -227,11 +227,9 @@ fits all readers. Hardware functionality cannot be proved by software builds alo
 
 ## 6. Cloud, local and realtime architecture
 
-The public web app and API are separate services, exposed under one origin:
-web at `/`, API under `/api`, rider web export under `/rider-app/`.
-Replit's artifact proxy currently supplies that routing. Vite is not configured
-with a general API development proxy, so running the frontend alone outside
-Replit will not make `/api` work.
+In production one service answers for both: the API serves the built website
+(`WEB_DIST_DIR`), with the API under `/api`. Locally, `pnpm run dev:web` proxies `/api`
+to the API (`DEV_API_PROXY`).
 
 The cloud API attaches the video and connector WebSocket relays to the same
 HTTP server that serves Express. A reverse proxy must forward the whole `/api`
@@ -285,9 +283,8 @@ published deployment must be distinguished when debugging old UI.
 
 ## 8. Integrations and ownership
 
-- Production URL verified during handoff preparation:
-  `https://rmmx-tracker.replit.app`.
-  This is a point-in-time observation, not a promise of future availability.
+- Production is `https://www.rmroost.com` on Railway (`deploy/RAILWAY.md`). The old
+  `rmmx-tracker.replit.app` address isn't production.
 - GitHub release configuration points to the existing RMMX Tracker repository;
   inspect workflow/build config and the owner's repository access before changing it.
 - Resend sends account/setup/reset and registration-related emails; sender domain
@@ -296,8 +293,6 @@ published deployment must be distinguished when debugging old UI.
   account IDs must survive migration. Never use live charges for a setup smoke test.
 - Expo/EAS, Apple and Google store access, signing and push credentials live
   outside this source archive. Preserve existing store identities.
-- Replit AI proxy credentials and object-storage sidecar credentials are not
-  portable API credentials for another host.
 
 ## 9. Documentation precedence and limits
 

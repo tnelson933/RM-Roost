@@ -1,5 +1,9 @@
 # Setup and migration guide
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 ## 1. Choose the first goal
 
 The least risky transition is to move programming to Claude first, get a local

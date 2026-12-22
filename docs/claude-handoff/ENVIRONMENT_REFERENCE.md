@@ -1,5 +1,9 @@
 # Environment and external-service reference
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 This file contains **names and purposes only**, not exported values.
 Some variables are optional or feature-specific. A name appearing in source
 does not mean it is set in every deployment.
