@@ -871,6 +871,8 @@ export function initDb() {
     ["registrations", "rental_reminder_at     TEXT"],
     // Track Library: the track's course map (JSON list of { readerId, role, sequence, label }).
     ["tracks", "course TEXT"],
+    // The crossing's permanent ID (cloud migration 0060): matches it to the website's copy.
+    ["lap_crossings", "sync_uid TEXT"],
   ];
 
   for (const [table, colDef] of migrations) {
@@ -880,6 +882,28 @@ export function initDb() {
       // Column already exists — ignore
     }
   }
+
+  // ── Crossings: permanent IDs, and later changes reach the cloud ──────────
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_lap_crossings_moto_uid
+      ON lap_crossings (moto_id, sync_uid);
+    CREATE TRIGGER IF NOT EXISTS _lap_crossings_uid
+    AFTER INSERT ON lap_crossings
+    WHEN NEW.sync_uid IS NULL AND NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+    BEGIN
+      UPDATE lap_crossings SET sync_uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    -- A delayed read renumbers the rider's later laps, and linking a tag gives
+    -- its laps a rider: the cloud needs those changes too.
+    CREATE TRIGGER IF NOT EXISTS _wq_lap_crossings_update
+    AFTER UPDATE OF rider_id, crossing_time, lap_number, lap_time_ms ON lap_crossings
+    WHEN NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+     AND (OLD.rider_id IS NOT NEW.rider_id OR OLD.crossing_time IS NOT NEW.crossing_time
+       OR OLD.lap_number IS NOT NEW.lap_number OR OLD.lap_time_ms IS NOT NEW.lap_time_ms)
+    BEGIN
+      INSERT INTO _write_queue (table_name, record_id, operation) VALUES ('lap_crossings', NEW.id, 'upsert');
+    END;
+  `);
 
   // ── Race-day tables mirrored from the cloud ──────────────────────────────
   // Pulled by the desktop sync engine and pushed back through the write queue.

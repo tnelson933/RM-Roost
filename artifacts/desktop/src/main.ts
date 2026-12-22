@@ -96,6 +96,8 @@ function validateCloudUrl(raw: string): string {
 
 let mainWindow: BrowserWindow | null = null;
 let localServerProcess: ChildProcess | null = null;
+/** Set when the app is closing: the server's exit is expected. */
+let localServerStopping = false;
 // Per-launch secret that lets only this process hand the signed-in cloud
 // account to the local server (for its cloud pass-through).
 const LOCAL_CONTROL_TOKEN = crypto.randomBytes(32).toString("base64url");
@@ -312,8 +314,13 @@ function startLocalServer(): Promise<void> {
     }
 
     // Fail fast if the process exits before the healthcheck passes.
-    localServerProcess!.on("exit", (code) => {
-      localServerProcess = null;
+    const child = localServerProcess!;
+    child.on("exit", (code) => {
+      if (localServerProcess === child) localServerProcess = null;
+      if (settled && !localServerStopping) {
+        console.error(`[main] Local server stopped unexpectedly (code ${code ?? "null"}); restarting it`);
+        void restartLocalServer();
+      }
       if (!settled) {
         const detail = stderrLines.slice(-20).join("\n") || "(no output)";
         fail(
@@ -364,6 +371,36 @@ function startLocalServer(): Promise<void> {
   });
 }
 
+let restartingLocalServer = false;
+
+/**
+ * Brings the race server back after a crash. Reads made meanwhile wait in the
+ * retry queue (crossing-post.ts) with their original times, so nobody has to
+ * restart the app, which would lose them.
+ */
+async function restartLocalServer(): Promise<void> {
+  if (restartingLocalServer) return;
+  restartingLocalServer = true;
+  try {
+    for (let attempt = 0; !localServerStopping; attempt++) {
+      await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** attempt)));
+      if (localServerStopping) return;
+      try {
+        await startLocalServer();
+        console.log("[main] Local server is back");
+        sendCloudCredentialsToLocalServer();
+        return;
+      } catch (err) {
+        console.error("[main] Local server didn't restart:", err instanceof Error ? err.message : err);
+        // One that started but never answered would hold the port.
+        localServerProcess?.kill("SIGKILL");
+      }
+    }
+  } finally {
+    restartingLocalServer = false;
+  }
+}
+
 /**
  * Earlier builds ran the local server from the app's working directory, so
  * uploaded images landed in "<cwd>/.uploads". Copy them into the data folder
@@ -391,6 +428,7 @@ function migrateLocalUploads(dataDir: string): void {
 }
 
 function stopLocalServer(): Promise<void> {
+  localServerStopping = true;
   return new Promise((resolve) => {
     if (!localServerProcess) {
       resolve();

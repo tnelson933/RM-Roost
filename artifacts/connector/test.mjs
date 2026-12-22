@@ -655,6 +655,27 @@ test("retry queue delivers in order with original timestamps and never resends a
   assert.equal(sent[2].crossingTime, "2025-01-02T03:04:05.000Z");
 });
 
+test("a long server outage never drops a read, and one bad read doesn't hold up the rest", async () => {
+  let down = true;
+  const delivered = [];
+  const queue = new CrossingRetryQueue({
+    filePath: null, baseDelayMs: 1, maxDelayMs: 1, maxServerErrors: 3, log: () => {},
+    send: async (c) => {
+      if (down || (c.rfidNumber === "bad" && delivered.length < 2)) return { ok: false, status: 502 };
+      delivered.push(c.rfidNumber);
+      return { ok: true, status: 200 };
+    },
+  });
+  for (const tag of ["bad", "one", "two"]) queue.enqueue({ rfidNumber: tag, crossingTime: "2026-12-22T18:00:00.000Z" });
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(queue.size, 3);
+  down = false;
+  for (let i = 0; i < 100 && queue.size > 0; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(queue.size, 0);
+  assert.deepEqual([...delivered].sort(), ["bad", "one", "two"]);
+  assert.equal(delivered[2], "bad");
+});
+
 test("retry queue persists undelivered crossings across restarts", async () => {
   const file = path.join(os.tmpdir(), `rm-connect-pending-${process.pid}.json`);
   const first = new CrossingRetryQueue({ filePath: file, baseDelayMs: 60_000, log: () => {}, send: async () => ({ ok: false, status: 502 }) });

@@ -16,6 +16,7 @@
  *                    (expecting a finish toggle)
  *   time_check     → records an arrival note (split time) against the check
  */
+import { ingestErrorStatus } from "@workspace/race-day-engine/ingest-errors";
 import { teamTagRider } from "../lib/teams";
 import { gateTrackrRead } from "../lib/trackrRegistry";
 import { riderIdForTransponder } from "../lib/riderTransponders";
@@ -33,7 +34,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, count, ilike, or, desc, isNotNull, inArray } from "drizzle-orm";
 import { pickEnduroGate } from "@workspace/api-zod";
-import { processCrossing, handleFacilityCrossing, handlePing, buildLeaderboard, sseBroadcast, motoForRider, RiderMotoFinishedError, EnduroCrossingRejected } from "./timing";
+import { processCrossing, handleFacilityCrossing, handlePing, buildLeaderboard, sseBroadcast, motoForRider, publicIngestError, RiderMotoFinishedError, EnduroCrossingRejected } from "./timing";
 import { withMotoLock } from "../services/timing/motoLock";
 import { recordSplitCrossing, splitForReader } from "../lib/sectors";
 import { processPracticeCrossing } from "./practice";
@@ -471,7 +472,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
         if (result.debounced) return res.json({ ok: true, message: "Duplicate read ignored" });
         return res.json({ ok: true, message: `Lap ${result.lapNumber} recorded` });
       } catch (err: any) {
-        return res.status(409).json({ ok: false, message: err?.message ?? "Processing error" });
+        return res.status(ingestErrorStatus(err)).json({ ok: false, message: publicIngestError(err) });
       }
     }
     if (courseAssignment.role === "split" && !hasTestGate) {
