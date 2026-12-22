@@ -22,6 +22,7 @@ export const CHART = {
 
 /** Stock riding photo used until riders upload their own. */
 import { STOCK_PHOTO } from "./stockPhoto";
+import { ROOST_POSTER, RoostClip } from "./RoostClip";
 export { STOCK_PHOTO };
 
 /** Event images are stored as "/api/storage/..." paths, served same-origin. */
@@ -162,15 +163,17 @@ export function HBars({ rows, max, ariaLabel }: {
 }
 
 /** A photo header with a dark fade so white text reads on any image. */
-export function PhotoHero({ src, children, className = "" }: { src?: string | null; children: ReactNode; className?: string }) {
+export function PhotoHero({ src, children, className = "", clip = false }: { src?: string | null; children: ReactNode; className?: string; /** Play the roost clip when there is no photo of its own. */ clip?: boolean }) {
+  const showClip = clip && !src;
   return (
     <div className={`relative overflow-hidden rounded-2xl bg-[#161616] ${className}`}>
       <img
-        src={src || STOCK_PHOTO}
+        src={showClip ? ROOST_POSTER : src || STOCK_PHOTO}
         onError={e => { const img = e.currentTarget; if (!img.src.endsWith(STOCK_PHOTO)) img.src = STOCK_PHOTO; }}
         alt="" aria-hidden
         className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
       />
+      {showClip && <RoostClip />}
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/0 via-black/35 to-black/90" />
       <div className="relative h-full">{children}</div>
     </div>

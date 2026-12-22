@@ -15,6 +15,7 @@ import type { EventHistory } from "@/lib/rider-api";
 import { ChartCard, DARK, LineChart } from "./charts";
 import { displayDate, longDate, placeLabel, shortDate } from "./format";
 
+import { ROOST_POSTER, RoostClip } from "@/components/rider/RoostClip";
 export const STOCK_PHOTO = "/brand/stock/rider-sand.jpg";
 
 // ─── Badges and chips ─────────────────────────────────────────────────────────
@@ -109,7 +110,8 @@ export function NextRaceHero({ race, todayYmd, href, findHref }: {
     ? displayDate(race.eventDate).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" })
     : null;
   const place = race ? placeLabel(race.eventLocation, race.eventState) : null;
-  const src = race?.eventImageUrl && !photoFailed ? race.eventImageUrl : STOCK_PHOTO;
+  const ownPhoto = !!race?.eventImageUrl && !photoFailed;
+  const src = ownPhoto ? race!.eventImageUrl! : ROOST_POSTER;
   return (
     <Link
       href={race ? href : findHref}
@@ -121,15 +123,16 @@ export function NextRaceHero({ race, todayYmd, href, findHref }: {
         alt=""
         aria-hidden
         onError={() => setPhotoFailed(true)}
-        className="absolute inset-0 h-full w-full object-cover object-[50%_25%]"
+        className={`absolute inset-0 h-full w-full object-cover ${ownPhoto ? "object-[50%_25%]" : ""}`}
       />
+      {!ownPhoto && <RoostClip />}
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/[0.15] via-black/45 to-black/[0.92]" />
       <div className="relative flex min-h-[230px] md:min-h-[300px] flex-col justify-end gap-1 p-4 md:p-6 text-white">
         <div className="flex items-center gap-1.5 font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-[#E6E6E6]">
           {live && <span className="inline-block h-2 w-2 rounded-full bg-[#22c55e]" />}
           <span className="whitespace-pre">{race ? `Next gate drop  ·  ${label}` : "No race booked"}</span>
         </div>
-        <div className="line-clamp-2 font-heading font-extrabold italic uppercase text-[30px] md:text-[40px] leading-[1.05]">
+        <div className="line-clamp-2 font-heading !font-bold uppercase text-[30px] md:text-[40px] leading-[1.05]">
           {race ? race.eventName : "Find your next race"}
         </div>
         <div className="truncate whitespace-pre text-[14px] md:text-[15px] font-medium text-[#E6E6E6]">

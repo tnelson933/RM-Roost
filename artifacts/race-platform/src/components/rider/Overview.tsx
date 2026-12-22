@@ -31,13 +31,13 @@ export function NextRaceHero({ events, onOpen, onFind }: {
   const place = next ? [next.eventLocation, next.eventState].filter(Boolean).join(", ") : null;
   return (
     <button type="button" onClick={() => (next ? onOpen(next) : onFind())} className="block h-full w-full text-left">
-      <PhotoHero src={eventImage(next?.eventImageUrl)} className="h-full min-h-[220px]">
+      <PhotoHero src={eventImage(next?.eventImageUrl)} clip className="h-full min-h-[220px]">
         <div className="flex h-full min-h-[220px] flex-col justify-end gap-1 p-5 text-white">
           <div className="flex items-center gap-2 font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-white/85">
             {live && <span className="inline-block h-2 w-2 rounded-full bg-[#22c55e]" />}
             {next ? `Next gate drop  ·  ${label}` : "No race booked"}
           </div>
-          <div className="font-heading font-extrabold italic uppercase text-[30px] leading-[1.05]">{next ? next.eventName : "Find your next race"}</div>
+          <div className="font-heading !font-bold uppercase text-[30px] leading-[1.05]">{next ? next.eventName : "Find your next race"}</div>
           <div className="text-[14px] text-white/85">{next ? [date, place].filter(Boolean).join("  ·  ") : "Open races near you are one click away."}</div>
           <div className="mt-2 flex items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
