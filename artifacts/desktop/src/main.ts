@@ -41,7 +41,7 @@ import { ReaderManager, type ReaderInput, type ReaderStatus, type SavedReader } 
 import { postCrossingToLocalServer, resendUnansweredReads, useReadLog, type LocalCrossing } from "./crossing-post";
 import { ReadLog } from "./read-log";
 import { TagWriter } from "./tag-writer";
-import { cloudLoginErrorMessage, cloudLoginExceptionMessage } from "./cloud-login-errors";
+import { cloudLoginErrorMessage, cloudLoginExceptionMessage, needsSignInCode } from "./cloud-login-errors";
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -943,7 +943,7 @@ function registerIpcHandlers(): void {
 
   ipcMain.handle(
     "auth:cloudLogin",
-    async (_event, email: string, password: string, fallbackCloudUrl: string) => {
+    async (_event, email: string, password: string, fallbackCloudUrl: string, step?: { signInCode?: string; resendCode?: boolean }) => {
       const saved = loadCredentials();
       // A saved URL wins; otherwise the renderer's built-in URL; otherwise the
       // production default. Retired Replit URLs resolve to the default.
@@ -963,17 +963,23 @@ function registerIpcHandlers(): void {
         const loginRes = await fetch(`${cloudUrl}/api/auth/login`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ email, password }),
+          // desktop: a super admin's reply carries the token that lets this computer
+          // skip the emailed code next time.
+          body: JSON.stringify({ email, password, desktop: true, signInCode: step?.signInCode, resendCode: step?.resendCode }),
         });
 
         if (!loginRes.ok) {
           const body = await loginRes.text().catch(() => "");
+          if (needsSignInCode(loginRes.status, body)) {
+            return { ok: false, codeRequired: true, error: cloudLoginErrorMessage(loginRes.status, body) };
+          }
           // Shown on the login screen as is: plain words only, never the raw reply.
           return { ok: false, error: cloudLoginErrorMessage(loginRes.status, body) };
         }
 
         const data = (await loginRes.json()) as {
           user?: { id?: number; email?: string; name?: string; role?: string; clubId?: number | null };
+          deviceToken?: string;
         };
         const clubId = data?.user?.clubId;
         if (!clubId) {
@@ -987,6 +993,7 @@ function registerIpcHandlers(): void {
               email: data.user.email || email,
               name: data.user.name ?? "",
               password,
+              deviceToken: data.deviceToken,
             });
             if (local.status === 200) return { ok: true, adminOnly: true };
             console.warn(`[cloudLogin] local admin sign-in setup failed: HTTP ${local.status} ${local.body}`);

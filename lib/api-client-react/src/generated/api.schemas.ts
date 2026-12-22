@@ -114,6 +114,10 @@ export interface LoginInput {
   email: string;
   password: string;
   rememberMe?: boolean;
+  /** The emailed code, when a super admin is asked for one (401 with code SIGN_IN_CODE_REQUIRED) */
+  signInCode?: string;
+  resendCode?: boolean;
+  trustDevice?: boolean;
 }
 
 export type UserRole = typeof UserRole[keyof typeof UserRole];
