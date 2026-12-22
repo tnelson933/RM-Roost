@@ -2,7 +2,7 @@ import { Feather } from "@expo/vector-icons";
 import { PressableScale } from "@/components/PressableScale";
 import { PressableDim } from "@/components/PressableDim";
 import React, { useRef, useState } from "react";
-import { ActivityIndicator, Modal, Platform, StatusBar, Text, View } from "react-native";
+import { ActivityIndicator, Modal, Platform, StatusBar, StyleSheet, Text, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView } from "react-native-webview";
 import { useColors } from "@/hooks/useColors";
@@ -52,10 +52,10 @@ function ViewerBody({ url, title, onClose }: { url: string; title: string; onClo
   const insets = useSafeAreaInsets();
   return (
       <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight ?? 24 : 0) }}>
-        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.card }}>
-          <Text style={{ flex: 1, fontSize: 16, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase" }} numberOfLines={1}>{title}</Text>
-          <PressableDim onPress={onClose} hitSlop={10} accessibilityLabel="Close" style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" }}>
-            <Feather name="x" size={18} color={colors.foreground} />
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.chrome }}>
+          <Text style={{ flex: 1, fontSize: 16, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }} numberOfLines={1}>{title}</Text>
+          <PressableDim onPress={onClose} hitSlop={10} accessibilityLabel="Close" style={{ width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: "center", justifyContent: "center" }}>
+            <Feather name="x" size={18} color={colors.onControl} />
           </PressableDim>
         </View>
         <PdfPage url={url} onOpenOutside={onClose} />
@@ -74,7 +74,7 @@ export function PdfPage({ url, onShown, onOpenOutside }: { url: string; onShown?
   const fail = () => { failedRef.current = true; setFailed(true); setLoading(false); };
   const button = (label: string, onPress: () => void) => (
     <PressableScale onPress={onPress} style={{ marginTop: 8, paddingHorizontal: 18, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primary }}>
-      <Text style={{ color: "#fff", fontFamily: "Roboto_700Bold" }}>{label}</Text>
+      <Text style={{ color: colors.primaryForeground, fontFamily: "Roboto_700Bold" }}>{label}</Text>
     </PressableScale>
   );
 
@@ -93,14 +93,14 @@ export function PdfPage({ url, onShown, onOpenOutside }: { url: string; onShown?
       />
       {loading ? (
         <View style={{ position: "absolute", top: 0, left: 0, right: 0, bottom: 0, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primaryText} size="large" />
+          <ActivityIndicator color={colors.accentText} size="large" />
         </View>
       ) : null}
     </View>
   ) : (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 }}>
       <Feather name="file-text" size={36} color={colors.mutedForeground} />
-      <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_600SemiBold", textAlign: "center" }}>Couldn't open this document</Text>
+      <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Couldn't open this document</Text>
       <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>Check your connection and try again, or ask for a copy at the gate.</Text>
       {page ? button("Try again", () => { failedRef.current = false; setFailed(false); setLoading(true); }) : null}
       {/* A form stored somewhere other than RM Roost's uploads: show it in the browser sheet. */}

@@ -2,12 +2,14 @@
  * Small chart kit on react-native-svg (already in the app binary, so no new
  * native code). Colours come from the theme's chart tokens: the rider in
  * `chartYou`, the field in `chartField`, their best in `chartBest`. The brand
- * red is only used as a fill, never as a thin line or text on dark.
+ * red is only used as a fill, never as a thin line or text on dark. ChartCard
+ * is a frosted glass card that sits on the screen photo.
  */
 import React, { useState } from "react";
 import { Text, View } from "react-native";
 import Svg, { Circle, Line, Path, Rect, Text as SvgText } from "react-native-svg";
 
+import { GlassBlur } from "@/components/GlassBlur";
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
 
@@ -174,7 +176,7 @@ export function BarList({
       {rows.map(r => (
         <View key={r.key} style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
           <Text numberOfLines={1} style={{ width: 96, fontSize: 12, color: colors.foreground, fontFamily: fonts.medium }}>{r.label}</Text>
-          <View style={{ flex: 1, height: 12, borderRadius: 3, backgroundColor: colors.muted, overflow: "hidden" }}>
+          <View style={{ flex: 1, height: 12, borderRadius: 3, backgroundColor: colors.chip, overflow: "hidden" }}>
             <View style={{ width: `${Math.max(2, Math.min(100, (r.value / (max || 1)) * 100))}%`, height: "100%", borderRadius: 3, backgroundColor: r.color }} />
           </View>
           <Text style={{ width: 52, textAlign: "right", fontSize: 12, color: colors.foreground, fontFamily: fonts.bold, fontVariant: ["tabular-nums"] }}>{r.valueLabel}</Text>
@@ -204,15 +206,16 @@ export function ChartCard({
 }: { title: string; right?: React.ReactNode; takeaway?: string | null; children: React.ReactNode }) {
   const colors = useColors();
   return (
-    <View style={{ backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 12, gap: 8 }}>
+    <View style={{ backgroundColor: colors.cardOverlay, borderRadius: 14, ...colors.glassEdge, padding: 12, gap: 8 }}>
+      <GlassBlur />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-        <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1.2 }}>{title}</Text>
+        <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 }}>{title}</Text>
         {right}
       </View>
       {children}
       {takeaway ? (
         <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 8 }}>
-          <View style={{ width: 4, height: 16, marginTop: 1, backgroundColor: colors.primary, transform: [{ skewX: "-18deg" }] }} />
+          <View style={{ width: 4, height: 16, marginTop: 1, backgroundColor: colors.primary }} />
           <Text style={{ flex: 1, fontSize: 14, lineHeight: 18, color: colors.foreground, fontFamily: fonts.medium }}>{takeaway}</Text>
         </View>
       ) : null}

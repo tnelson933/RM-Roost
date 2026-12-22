@@ -7,7 +7,7 @@
     "icon": "./assets/images/icon.png",
     "scheme": "rider-app",
     "userInterfaceStyle": "automatic",
-    "backgroundColor": "#161616",
+    "backgroundColor": "#000000",
     "ios": {
       "supportsTablet": false,
       "bundleIdentifier": "com.rockymountain.riderapp",
@@ -45,9 +45,9 @@
       [
         "expo-splash-screen",
         {
-          "image": "./assets/images/splash.png",
-          "resizeMode": "contain",
-          "backgroundColor": "#161616",
+          "image": "./assets/images/splash-full.png",
+          "resizeMode": "cover",
+          "backgroundColor": "#000000",
           "ios": {
             "enableFullScreenImage_legacy": true
           }

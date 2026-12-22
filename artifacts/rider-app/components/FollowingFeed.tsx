@@ -34,10 +34,10 @@ export function FollowingFeed({ refreshKey }: { refreshKey: number }) {
   return (
     <View style={{ marginBottom: 24 }}>
       <View style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, marginBottom: 10, gap: 8 }}>
-        <Feather name="users" size={14} color={colors.mutedForeground} />
-        <Text style={{ flex: 1, fontSize: 14, letterSpacing: 1.2, textTransform: "uppercase", color: colors.mutedForeground, fontFamily: "Barlow_700Bold" }}>Following</Text>
+        <Feather name="users" size={14} color={colors.onGroundMuted} />
+        <Text style={{ flex: 1, fontSize: 14, letterSpacing: 1.2, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold" }}>Following</Text>
         <PressableDim onPress={() => router.push("/follow" as any)} hitSlop={8}>
-          <Text style={{ fontSize: 13, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Find riders</Text>
+          <Text style={{ fontSize: 13, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Find riders</Text>
         </PressableDim>
       </View>
       {items === null ? (

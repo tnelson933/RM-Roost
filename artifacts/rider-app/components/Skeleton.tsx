@@ -16,6 +16,7 @@ import Animated, {
   cancelAnimation, Easing, type SharedValue, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withTiming,
 } from "react-native-reanimated";
 
+import { GlassBlur } from "@/components/GlassBlur";
 import { useTheme } from "@/context/ThemeContext";
 import { useColors } from "@/hooks/useColors";
 
@@ -90,7 +91,8 @@ export function Skeleton({
 function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
   const colors = useColors();
   return (
-    <View style={[{ marginHorizontal: 16, borderRadius: 16, backgroundColor: colors.card, borderWidth: 1, borderColor: colors.border }, style]}>
+    <View style={[{ marginHorizontal: 16, borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge }, style]}>
+      <GlassBlur />
       {children}
     </View>
   );
@@ -118,7 +120,7 @@ export function ResultCardSkeleton() {
 export function EventCardSkeleton() {
   return (
     <Card style={{ marginBottom: 10, padding: 12, flexDirection: "row", alignItems: "center", gap: 12 }}>
-      <Skeleton width={52} height={56} radius={12} />
+      <Skeleton width={52} height={56} radius={10} />
       <View style={{ flex: 1, gap: 8 }}>
         <Skeleton width={90} height={14} radius={999} />
         <Skeleton width="80%" height={16} />
@@ -159,7 +161,7 @@ export function HomeSkeleton() {
   return (
     <SkeletonGroup style={{ marginTop: 4, gap: 14 }}>
       <View style={{ marginHorizontal: 16 }}>
-        <Skeleton height={210} radius={20} />
+        <Skeleton height={210} radius={16} />
       </View>
       <Card style={{ padding: 12, gap: 10, borderRadius: 14 }}>
         <Skeleton width={110} height={13} />
@@ -212,7 +214,7 @@ export function ProfileHeaderSkeleton({ topInset = 0 }: { topInset?: number }) {
 export function EventPageSkeleton() {
   return (
     <SkeletonGroup style={{ gap: 10 }}>
-      <Card style={{ marginTop: 4, marginBottom: 4, padding: 16, gap: 14, borderRadius: 20 }}>
+      <Card style={{ marginTop: 4, marginBottom: 4, padding: 16, gap: 14, borderRadius: 16 }}>
         <Skeleton width={130} height={18} radius={999} />
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           <Skeleton width={62} height={66} radius={14} />
@@ -241,7 +243,7 @@ export function LeaderboardSkeleton({ rows = 8 }: { rows?: number }) {
   return (
     <SkeletonGroup style={{ paddingTop: 14 }}>
       {Array.from({ length: rows }, (_, i) => (
-        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border + "55" }}>
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 20, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
           <Skeleton width={36} height={20} />
           <View style={{ flex: 1, gap: 6 }}>
             <Skeleton width={i % 2 ? "58%" : "48%"} height={14} />

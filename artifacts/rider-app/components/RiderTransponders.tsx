@@ -8,8 +8,9 @@
 import { Feather } from "@expo/vector-icons";
 import { PressableScale } from "@/components/PressableScale";
 import { PressableDim } from "@/components/PressableDim";
+import { GlassBlur } from "@/components/GlassBlur";
 import React, { useCallback, useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Pressable, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 
 import { fonts } from "@/constants/fonts";
 import { useColors } from "@/hooks/useColors";
@@ -94,18 +95,19 @@ export function RiderTransponders({
     ]);
   }, [riderId, riderFetch]);
 
-  const card = { backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 10, marginBottom: 16 } as const;
-  const title = <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" }}>My transponders</Text>;
+  const card = { backgroundColor: colors.cardOverlay, borderRadius: 14, ...colors.glassEdge, padding: 14, gap: 10, marginBottom: 16 } as const;
+  const title = <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>My transponders</Text>;
   const muted = { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 18 };
-  const input = { borderRadius: 4, borderWidth: 2, borderColor: colors.border, paddingHorizontal: 12, paddingVertical: 10, color: colors.foreground, fontFamily: fonts.regular, fontSize: 15 } as const;
+  const input = { borderRadius: 999, backgroundColor: colors.field, paddingHorizontal: 16, paddingVertical: 12, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15 } as const;
 
   if (unsupported) {
     // Older server: the single numbers, read-only (only organizers changed them then).
     return (
       <View style={card}>
+        <GlassBlur />
         {title}
-        <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: fonts.semibold }} testID="rmtrackr-number">RM TrackR: {fallback.trackr ?? "None on file"}</Text>
-        <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: fonts.semibold }} testID="rfid-number">RFID sticker: {fallback.rfid ?? "None on file"}</Text>
+        <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: "Roboto_700Bold" }} testID="rmtrackr-number">RM TrackR: {fallback.trackr ?? "None on file"}</Text>
+        <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: "Roboto_700Bold" }} testID="rfid-number">RFID sticker: {fallback.rfid ?? "None on file"}</Text>
         <Text style={muted}>Only the organizer can change these. If one is wrong, see the check-in booth.</Text>
       </View>
     );
@@ -113,20 +115,21 @@ export function RiderTransponders({
 
   return (
     <View style={card} testID="rider-transponders">
+      <GlassBlur />
       {title}
       <Text style={muted}>Your RM TrackRs and RFID stickers, e.g. one per bike. Any of them times you at races and practice. Delete one you no longer have so someone else can add it.</Text>
       {list == null && !loadFailed && <ActivityIndicator color={colors.mutedForeground} />}
       {loadFailed && (
         <PressableDim onPress={() => void load()} accessibilityRole="button" hitSlop={8}>
-          <Text style={muted}>Couldn't load your transponders. Check your signal. <Text style={{ color: colors.primaryText, fontFamily: fonts.semibold }}>Try again</Text></Text>
+          <Text style={muted}>Couldn't load your transponders. Check your signal. <Text style={{ color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Try again</Text></Text>
         </PressableDim>
       )}
       {list?.length === 0 && <Text style={muted}>{`None on file yet. Add the number printed on your ${kind === "rfid" ? "RFID sticker" : "RM TrackR"}.`}</Text>}
       {list?.map(t => (
-        <View key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderTopWidth: 1, borderTopColor: colors.border }}>
+        <View key={t.id} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 6, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
           <Feather name="radio" size={16} color={colors.mutedForeground} />
           <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: fonts.semibold, fontVariant: ["tabular-nums"] }}>{t.number}</Text>
+            <Text style={{ fontSize: 15, color: colors.foreground, fontFamily: "Roboto_700Bold", fontVariant: ["tabular-nums"] }}>{t.number}</Text>
             <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: fonts.regular, marginTop: 2 }}>
               {t.kindName}{t.label ? ` · ${t.label}` : ""}
             </Text>
@@ -137,29 +140,29 @@ export function RiderTransponders({
         </View>
       ))}
       {list != null && (
-        <View style={{ gap: 8, borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10 }}>
+        <View style={{ gap: 8, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 10 }}>
           <View style={{ flexDirection: "row", gap: 8 }} accessibilityRole="radiogroup">
             {(["trackr", "rfid"] as const).map(k => (
               <PressableScale key={k} onPress={() => setKind(k)} accessibilityRole="radio" accessibilityState={{ checked: kind === k }}
-                style={{ borderRadius: 999, borderWidth: 2, borderColor: kind === k ? colors.primary : colors.border, backgroundColor: kind === k ? colors.primary : "transparent", paddingHorizontal: 14, paddingVertical: 6 }}>
-                <Text style={{ color: kind === k ? "#FFFFFF" : colors.foreground, fontFamily: fonts.semibold, fontSize: 13 }}>{KIND_NAMES[k]}</Text>
+                style={{ borderRadius: 999, borderWidth: 2, borderColor: colors.outline, backgroundColor: kind === k ? colors.primary : colors.chip, paddingHorizontal: 14, paddingVertical: 6 }}>
+                <Text style={{ color: kind === k ? colors.onMark : colors.onChip, fontFamily: "Roboto_700Bold", fontSize: 13 }}>{KIND_NAMES[k]}</Text>
               </PressableScale>
             ))}
           </View>
           <TextInput
             value={number} onChangeText={setNumber} placeholder={kind === "trackr" ? "Number printed on your RM TrackR" : "Sticker number"}
-            placeholderTextColor={colors.mutedForeground} autoCapitalize="characters" autoCorrect={false}
+            placeholderTextColor={colors.fieldHint} autoCapitalize="characters" autoCorrect={false}
             accessibilityLabel={kind === "trackr" ? "RM TrackR number" : "RFID sticker number"} style={input}
           />
           <View style={{ flexDirection: "row", gap: 8 }}>
             <TextInput
               value={label} onChangeText={setLabel} placeholder="Bike (optional)" maxLength={60}
-              placeholderTextColor={colors.mutedForeground} onSubmitEditing={add} returnKeyType="done"
+              placeholderTextColor={colors.fieldHint} onSubmitEditing={add} returnKeyType="done"
               accessibilityLabel="Bike (optional)" style={[input, { flex: 1 }]}
             />
             <Pressable onPress={add} disabled={saving || !number.trim()} accessibilityRole="button"
               style={({ pressed }) => ({ backgroundColor: colors.primary, borderRadius: 999, paddingHorizontal: 20, alignItems: "center", justifyContent: "center", opacity: pressed || saving || !number.trim() ? 0.6 : 1 })}>
-              {saving ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#FFFFFF", fontFamily: fonts.display, fontSize: 15, textTransform: "uppercase", letterSpacing: 1 }}>Add</Text>}
+              {saving ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontFamily: "Barlow_600SemiBold", fontSize: 15, textTransform: "uppercase", letterSpacing: 1 }}>Add</Text>}
             </Pressable>
           </View>
         </View>

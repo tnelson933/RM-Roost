@@ -11,10 +11,11 @@ import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
 import { useFocusEffect, useRouter } from "expo-router";
 import React, { useCallback, useState } from "react";
-import { Text, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import { PressableScale } from "@/components/PressableScale";
 import Svg, { Circle, Polyline } from "react-native-svg";
 
+import { GlassBlur } from "@/components/GlassBlur";
 import { NumberPlate } from "@/components/NumberPlate";
 import { RiderTransponders, type RiderTransponder } from "@/components/RiderTransponders";
 import { RiderAvatar } from "@/components/RiderPhoto";
@@ -57,8 +58,8 @@ function Sparkline({ values, color, width = 84, height = 28 }: { values: number[
 
 function Check({ on, colors }: { on: boolean; colors: Colors }) {
   return (
-    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center", borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : "transparent" }}>
-      {on && <Feather name="check" size={13} color="#fff" />}
+    <View style={{ width: 26, height: 26, borderRadius: 13, borderWidth: 2, alignItems: "center", justifyContent: "center", borderColor: on ? colors.primary : colors.mutedForeground, backgroundColor: on ? colors.primary : "transparent" }}>
+      {on && <Feather name="check" size={13} color={colors.onMark} />}
     </View>
   );
 }
@@ -73,12 +74,12 @@ function Tile({ title, onPress, children, colors, a11y }: {
       accessibilityLabel={a11y}
       scaleTo={0.95}
       style={{
-        flex: 1, minHeight: 112, borderRadius: 12, padding: 9, gap: 6,
-        backgroundColor: colors.muted, borderWidth: 1, borderColor: colors.border,
+        flex: 1, minHeight: 112, borderRadius: 10, padding: 9, gap: 6,
+        backgroundColor: colors.controlInset,
       }}
     >
       <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }}>
-        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontSize: 10, lineHeight: 12, fontFamily: fonts.display, letterSpacing: 0, textTransform: "uppercase", color: colors.mutedForeground }}>{title}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.7} style={{ flex: 1, fontSize: 10, lineHeight: 12, fontFamily: "Barlow_600SemiBold", letterSpacing: 0, textTransform: "uppercase", color: colors.onControlMuted }}>{title}</Text>
       </View>
       <View style={{ flex: 1, justifyContent: "space-between", gap: 4 }}>{children}</View>
     </PressableScale>
@@ -127,7 +128,7 @@ export function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
     <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
       {(profile.avatarUrl || !profile.bibNumber) && (
         <RiderAvatar url={profile.avatarUrl} name={name} size={avatarSize}
-          background={selected ? colors.primary : colors.muted} color={selected ? "#fff" : colors.mutedForeground} />
+          background={selected ? colors.primary : colors.chip} color={selected ? colors.onMark : colors.onChip} />
       )}
       {profile.bibNumber ? <NumberPlate number={profile.bibNumber} color={data?.plateColor} size={selected ? 34 : 28} /> : null}
     </View>
@@ -142,15 +143,16 @@ export function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
         accessibilityLabel={checkLabel}
         style={{
           flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingVertical: 10,
-          borderRadius: 14, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card,
+          borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge,
         }}
       >
+        <GlassBlur />
         {ident}
         <View style={{ flex: 1 }}>
           <Text numberOfLines={1} style={{ fontSize: 15, color: colors.foreground, fontFamily: fonts.bold }}>{name}</Text>
           <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular, marginTop: 1 }}>{summary}</Text>
           {transponderLine ? (
-            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.foreground, fontFamily: fonts.semibold, marginTop: 1, fontVariant: ["tabular-nums"] }}>{transponderLine}</Text>
+            <Text numberOfLines={1} style={{ fontSize: 12, color: colors.foreground, fontFamily: "Roboto_700Bold", marginTop: 1, fontVariant: ["tabular-nums"] }}>{transponderLine}</Text>
           ) : null}
         </View>
         <Check on={false} colors={colors} />
@@ -161,16 +163,17 @@ export function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
   const finishes = data ? recentFinishes(data.recent) : [];
   const next = data ? nextMaintenance(data.maintenance, Date.now()) : null;
   const hasBike = riderBike(profile) != null;
-  const statusColor = next?.status === "overdue" ? colors.destructive : next?.status === "due_soon" ? colors.warning : next?.status === "ok" ? colors.success : colors.mutedForeground;
+  const statusColor = next?.status === "overdue" ? colors.destructive : next?.status === "due_soon" ? colors.warning : next?.status === "ok" ? colors.success : colors.onControlMuted;
   const followers = data?.followerCount ?? 0;
 
   return (
-    <View style={{ borderRadius: 16, borderWidth: 1.5, borderColor: colors.primary, backgroundColor: colors.card, padding: 14, gap: 12 }}>
+    <View style={{ borderRadius: 16, backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderWidth: 1.5, borderColor: colors.primary, padding: 14, gap: 12 }}>
+      <GlassBlur />
       <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
         {ident}
         <View style={{ flex: 1 }}>
-          <Text numberOfLines={1} style={{ fontSize: 18, color: colors.foreground, fontFamily: fonts.displayHeavy, textTransform: "uppercase", letterSpacing: 0.5 }}>{name}</Text>
-          {data?.className ? <Text numberOfLines={1} style={{ fontSize: 12, color: colors.primaryText, fontFamily: fonts.semibold }}>{data.className}</Text> : null}
+          <Text numberOfLines={1} style={{ fontSize: 18, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>{name}</Text>
+          {data?.className ? <Text numberOfLines={1} style={{ fontSize: 12, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{data.className}</Text> : null}
           <Text numberOfLines={1} style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular, marginTop: 1 }}>{summary}</Text>
         </View>
         <PressableDim onPress={onToggle} hitSlop={10} accessibilityRole="checkbox" accessibilityState={{ checked: true, disabled: isOnlyOne }} accessibilityLabel={checkLabel}>
@@ -183,8 +186,8 @@ export function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
           a11y={`Racer profile, ${followers} ${followers === 1 ? "follower" : "followers"}`}>
           {profile.bibNumber
             ? <NumberPlate number={profile.bibNumber} color={data?.plateColor} size={26} />
-            : <Feather name="user" size={22} color={colors.foreground} />}
-          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.foreground, fontFamily: fonts.semibold }}>
+            : <Feather name="user" size={22} color={colors.onControl} />}
+          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
             {followers} {followers === 1 ? "follower" : "followers"}
           </Text>
         </Tile>
@@ -192,32 +195,32 @@ export function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
         <Tile title="Career Stats" colors={colors} onPress={() => router.push(`/stats/${profile.id}` as never)}
           a11y={`Career stats${data?.avgFinish != null ? `, average finish P${data.avgFinish.toFixed(1)}` : ""}`}>
           {finishes.length >= 2
-            ? <Sparkline values={finishes} color={colors.primaryText} />
-            : <Feather name="trending-up" size={22} color={colors.mutedForeground} />}
-          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.foreground, fontFamily: fonts.semibold }}>
+            ? <Sparkline values={finishes} color={colors.onControl} />
+            : <Feather name="trending-up" size={22} color={colors.onControlMuted} />}
+          <Text numberOfLines={1} style={{ fontSize: 12, color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
             {data?.avgFinish != null ? `Avg P${data.avgFinish.toFixed(1)}` : "No races yet"}
           </Text>
         </Tile>
 
         <Tile title="Maintenance" colors={colors} onPress={() => router.push(`/maintenance/${profile.id}` as never)}
           a11y={`Maintenance, ${next ? next.label : hasBike ? "set up maintenance" : "add your bike"}`}>
-          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: next ? statusColor : colors.border }} />
-          <Text numberOfLines={2} style={{ fontSize: 12, color: next?.status === "overdue" ? colors.destructive : colors.foreground, fontFamily: fonts.semibold }}>
+          <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: next ? statusColor : colors.onControlMuted }} />
+          <Text numberOfLines={2} style={{ fontSize: 12, color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
             {next ? next.label : hasBike ? "Set up reminders" : "Add your bike"}
           </Text>
         </Tile>
       </View>
 
       {/* Transponders: only this account sees them (owner or manager). */}
-      <View style={{ borderTopWidth: 1, borderTopColor: colors.border, paddingTop: 10, gap: 6 }} testID="card-transponders">
+      <View style={{ borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, paddingTop: 10, gap: 6 }} testID="card-transponders">
         <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
           <Feather name="radio" size={13} color={colors.mutedForeground} />
-          <Text style={{ flex: 1, fontSize: 11, fontFamily: fonts.display, letterSpacing: 1, textTransform: "uppercase", color: colors.mutedForeground }}>Transponders</Text>
+          <Text style={{ flex: 1, fontSize: 11, fontFamily: "Barlow_600SemiBold", letterSpacing: 1, textTransform: "uppercase", color: colors.mutedForeground }}>Transponders</Text>
           <PressableDim
             onPress={() => { if (editingTransponders) void loadTransponders(); setEditingTransponders(v => !v); }}
             hitSlop={10} accessibilityRole="button"
             accessibilityLabel={editingTransponders ? `Done editing ${name}'s transponders` : `Edit ${name}'s transponders`}>
-            <Text style={{ fontSize: 13, color: colors.primaryText, fontFamily: fonts.semibold }}>{editingTransponders ? "Done" : "Edit"}</Text>
+            <Text style={{ fontSize: 13, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>{editingTransponders ? "Done" : "Edit"}</Text>
           </PressableDim>
         </View>
         {editingTransponders ? (

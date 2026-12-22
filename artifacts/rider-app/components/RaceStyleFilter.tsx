@@ -16,11 +16,11 @@ export function RaceStyleFilter({ picked, onChange }: { picked: RaceStyle[]; onC
       onPress={onPress}
       hitSlop={4}
       style={{
-        minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center", borderWidth: 1,
-        backgroundColor: on ? colors.primary : colors.muted, borderColor: on ? colors.primary : colors.border,
+        minHeight: 40, paddingHorizontal: 14, borderRadius: 999, alignItems: "center", justifyContent: "center",
+        backgroundColor: on ? colors.primary : colors.control,
       }}
     >
-      <Text style={{ fontSize: 13, fontFamily: "Roboto_700Bold", color: on ? "#fff" : colors.foreground }}>{label}</Text>
+      <Text style={{ fontSize: 13, fontFamily: "Roboto_700Bold", color: on ? colors.onMark : colors.onControl }}>{label}</Text>
     </PressableScale>
   );
   return (

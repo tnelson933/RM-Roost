@@ -3,6 +3,7 @@ import { useRouter } from "expo-router";
 import React, { useEffect } from "react";
 import { ActivityIndicator, View } from "react-native";
 
+import { DirtBackground } from "@/components/DirtBackground";
 import { useColors } from "@/hooks/useColors";
 import { goBack } from "@/lib/navigation";
 import { handlePaymentReturn } from "@/lib/payments";
@@ -28,8 +29,9 @@ export default function StripeRedirectScreen() {
   }, [router]);
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center" }}>
-      <ActivityIndicator color={colors.primaryText} size="large" />
+    <View style={{ flex: 1, backgroundColor: colors.ground, alignItems: "center", justifyContent: "center" }}>
+      <DirtBackground />
+      <ActivityIndicator color={colors.onGroundAccent} size="large" />
     </View>
   );
 }

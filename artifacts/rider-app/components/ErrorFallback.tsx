@@ -77,7 +77,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
           The app hit a problem it couldn't recover from. Reloading usually fixes it.
         </Text>
 
-        <Pressable
+        <Pressable accessibilityRole="button"
           onPress={handleRestart}
           style={({ pressed }) => [
             styles.button,
@@ -116,7 +116,7 @@ export function ErrorFallback({ error, resetError }: ErrorFallbackProps) {
               <View
                 style={[
                   styles.modalHeader,
-                  { borderBottomColor: colors.border },
+                  { borderBottomColor: colors.outline },
                 ]}
               >
                 <Text style={[styles.modalTitle, { color: colors.foreground }]}>
@@ -189,12 +189,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: 28,
-    fontWeight: "700",
+    fontFamily: "Barlow_600SemiBold",
+    textTransform: "uppercase",
     textAlign: "center",
     lineHeight: 40,
   },
   message: {
     fontSize: 16,
+    fontFamily: "Roboto_400Regular",
     textAlign: "center",
     lineHeight: 24,
   },
@@ -203,7 +205,7 @@ const styles = StyleSheet.create({
     right: 16,
     width: 44,
     height: 44,
-    borderRadius: 8,
+    borderRadius: 6,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
@@ -211,20 +213,12 @@ const styles = StyleSheet.create({
   },
   button: {
     paddingVertical: 16,
-    borderRadius: 8,
+    borderRadius: 999,
     paddingHorizontal: 24,
     minWidth: 200,
-    shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
-    shadowOpacity: 0.1,
-    shadowRadius: 4,
-    elevation: 3,
   },
   buttonText: {
-    fontWeight: "600",
+    fontFamily: "Roboto_700Bold",
     textAlign: "center",
     fontSize: 16,
   },
@@ -246,11 +240,12 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 12,
-    borderBottomWidth: 1,
+    borderBottomWidth: 2,
   },
   modalTitle: {
     fontSize: 20,
-    fontWeight: "600",
+    fontFamily: "Barlow_600SemiBold",
+    textTransform: "uppercase",
   },
   closeButton: {
     width: 44,
@@ -266,7 +261,7 @@ const styles = StyleSheet.create({
   },
   errorContainer: {
     width: "100%",
-    borderRadius: 8,
+    borderRadius: 6,
     overflow: "hidden",
     padding: 16,
   },

@@ -17,6 +17,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { goBack } from "@/lib/navigation";
@@ -65,8 +70,12 @@ export default function NewRiderScreen() {
       setError("First and last name are required");
       return;
     }
-    const dobProblem = birthDateProblem(form.dateOfBirth);
-    if (dobProblem) { setError(dobProblem); return; }
+    // The field is typed as MM/DD/YYYY; the check reads the stored YYYY-MM-DD shape.
+    const dobProblem = birthDateProblem(birthDateToStored(form.dateOfBirth));
+    if (dobProblem) {
+      setError(dobProblem.startsWith("Enter the birth date") ? "Enter the birth date as MM/DD/YYYY, for example 04/30/2012." : dobProblem);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -76,7 +85,7 @@ export default function NewRiderScreen() {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           phone: form.phone.trim() || null,
-          dateOfBirth: form.dateOfBirth.trim() || null,
+          dateOfBirth: birthDateToStored(form.dateOfBirth) || null,
           bibNumber: form.bibNumber.trim() || null,
           amaNumber: form.amaNumber.trim() || null,
           bikeManufacturer: form.bikeManufacturer.trim() || null,
@@ -102,21 +111,19 @@ export default function NewRiderScreen() {
   }
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
       gap: 12,
+      marginTop: 8,
     },
     backBtn: {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -124,19 +131,19 @@ export default function NewRiderScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     createBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
       backgroundColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 999,
     },
     createBtnText: {
       fontSize: 13,
       color: "#fff",
-      fontFamily: "Roboto_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
     scrollContent: {
@@ -146,10 +153,10 @@ export default function NewRiderScreen() {
       gap: 16,
     },
     section: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderWidth: 2,
+      ...colors.glassEdge,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -158,9 +165,8 @@ export default function NewRiderScreen() {
       gap: 8,
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
-      backgroundColor: colors.muted + "60",
+      borderBottomWidth: 2,
+      borderBottomColor: colors.outline,
     },
     sectionTitle: {
       fontSize: 11,
@@ -173,8 +179,8 @@ export default function NewRiderScreen() {
     fieldRow: {
       paddingHorizontal: 16,
       paddingVertical: 13,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.outline,
     },
     fieldRowLast: {
       paddingHorizontal: 16,
@@ -191,18 +197,18 @@ export default function NewRiderScreen() {
     },
     fieldInput: {
       fontSize: 15,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.primary,
-      borderRadius: 8,
-      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: colors.outline,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
     },
     twoCol: { flexDirection: "row" },
     twoColField: { flex: 1, paddingHorizontal: 16, paddingVertical: 13 },
-    twoColDivider: { width: StyleSheet.hairlineWidth, backgroundColor: colors.border },
+    twoColDivider: { width: 2, backgroundColor: colors.outline },
     brandGrid: {
       flexDirection: "row",
       flexWrap: "wrap",
@@ -211,8 +217,8 @@ export default function NewRiderScreen() {
       paddingBottom: 12,
     },
     brandBtn: {
-      borderRadius: 8,
-      paddingHorizontal: 12,
+      borderRadius: 999,
+      paddingHorizontal: 14,
       paddingVertical: 9,
       borderWidth: 2,
       minWidth: 72,
@@ -226,19 +232,19 @@ export default function NewRiderScreen() {
     },
     brandOtherInput: {
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.border,
-      borderRadius: 8,
-      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: colors.outline,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       marginHorizontal: 16,
       marginBottom: 14,
     },
     errorBanner: {
-      backgroundColor: colors.dangerTint,
+      backgroundColor: colors.errorFill,
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -248,12 +254,12 @@ export default function NewRiderScreen() {
     errorText: {
       flex: 1,
       fontSize: 13,
-      color: colors.destructive,
+      color: colors.errorText,
       fontFamily: "Roboto_400Regular",
     },
     note: {
       fontSize: 12,
-      color: colors.mutedForeground,
+      color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular",
       textAlign: "center",
       lineHeight: 18,
@@ -261,26 +267,32 @@ export default function NewRiderScreen() {
   });
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <PressableScale style={s.backBtn} onPress={() => goBack(router)} disabled={saving} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </PressableScale>
-        <Text style={s.headerTitle}>New Rider Profile</Text>
-        <PressableScale style={s.createBtn} onPress={handleCreate} disabled={saving}>
-          {saving ? (
-            <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
-          ) : (
-            <Text style={s.createBtnText}>Create</Text>
-          )}
-        </PressableScale>
+    <View style={s.root}>
+      <DirtBackground />
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)} disabled={saving}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </PressableScale>
+          <Text style={s.headerTitle}>New Rider Profile</Text>
+          <PressableScale accessibilityRole="button" style={s.createBtn} onPress={handleCreate} disabled={saving}>
+            {saving ? (
+              <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
+            ) : (
+              <Text style={s.createBtnText}>Create</Text>
+            )}
+          </PressableScale>
+        </View>
       </View>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // The scroll view below moves the focused field clear of the keyboard itself.
+        behavior={undefined}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={24}
           style={s.scroll}
           contentContainerStyle={s.scrollContent}
           keyboardShouldPersistTaps="handled"
@@ -288,65 +300,67 @@ export default function NewRiderScreen() {
         >
           {error && (
             <View style={s.errorBanner}>
-              <Feather name="alert-circle" size={15} color={colors.destructive} />
+              <Feather name="alert-circle" size={15} color={colors.errorText} />
               <Text style={s.errorText}>{error}</Text>
             </View>
           )}
 
           {/* Personal */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="user" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Personal</Text>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>First Name *</Text>
-                <TextInput
+                <TextInput accessibilityLabel="First Name"
                   style={s.fieldInput}
                   value={form.firstName}
                   onChangeText={(v) => setField("firstName", v)}
                   placeholder="First name"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCapitalize="words"
                 />
               </View>
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Last Name *</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Last Name"
                   style={s.fieldInput}
                   value={form.lastName}
                   onChangeText={(v) => setField("lastName", v)}
                   placeholder="Last name"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCapitalize="words"
                 />
               </View>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Phone</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Phone"
                   style={s.fieldInput}
                   value={form.phone}
                   onChangeText={(v) => setField("phone", v)}
                   placeholder="555-867-5309"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="phone-pad"
                 />
               </View>
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Date of Birth</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Date of Birth"
                   style={s.fieldInput}
                   value={form.dateOfBirth}
-                  onChangeText={(v) => setField("dateOfBirth", v)}
-                  placeholder="YYYY-MM-DD"
-                  placeholderTextColor={colors.mutedForeground}
+                  onChangeText={(v) => setField("dateOfBirth", maskBirthDate(v))}
+                  placeholder="MM/DD/YYYY"
+                  placeholderTextColor={colors.fieldHint}
+                  keyboardType="number-pad"
+                  maxLength={10}
                   autoCorrect={false}
                 />
               </View>
@@ -355,12 +369,12 @@ export default function NewRiderScreen() {
             <View style={[s.twoCol]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Home State</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Home State"
                   style={s.fieldInput}
                   value={form.homeState}
                   onChangeText={(v) => setField("homeState", v)}
                   placeholder="e.g. AZ"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCapitalize="characters"
                   maxLength={2}
                 />
@@ -371,40 +385,40 @@ export default function NewRiderScreen() {
           </View>
 
           {/* Racing */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="flag" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Racing Info</Text>
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bib / Plate #</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Bib / Plate #"
                   style={s.fieldInput}
                   value={form.bibNumber}
                   onChangeText={(v) => setField("bibNumber", v)}
                   placeholder="42"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                 />
               </View>
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>AMA Number</Text>
-                <TextInput
+                <TextInput accessibilityLabel="AMA Number"
                   style={s.fieldInput}
                   value={form.amaNumber}
                   onChangeText={(v) => setField("amaNumber", v)}
                   placeholder="AMA #"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                 />
               </View>
             </View>
 
             {/* Bike brand */}
-            <View style={{ borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+            <View style={{ borderBottomWidth: 2, borderBottomColor: colors.outline }}>
               <View style={{ paddingHorizontal: 16, paddingTop: 13, paddingBottom: 8 }}>
                 <Text style={s.fieldLabel}>Bike Brand</Text>
               </View>
@@ -412,13 +426,13 @@ export default function NewRiderScreen() {
                 {BIKE_BRANDS.map((brand) => {
                   const selected = form.bikeManufacturer === brand.name;
                   return (
-                    <PressableScale
+                    <PressableScale accessibilityRole="button" accessibilityState={{ selected: selected }}
                       key={brand.name}
                       style={[
                         s.brandBtn,
                         {
-                          backgroundColor: selected ? brand.color : "transparent",
-                          borderColor: selected ? brand.color : brand.color + "80",
+                          backgroundColor: selected ? brand.color : colors.muted,
+                          borderColor: colors.outline,
                         },
                       ]}
                       onPress={() =>
@@ -437,7 +451,7 @@ export default function NewRiderScreen() {
                   );
                 })}
               </View>
-              <TextInput
+              <TextInput accessibilityLabel="Other bike brand"
                 style={s.brandOtherInput}
                 value={
                   BIKE_BRANDS.some((b) => b.name === form.bikeManufacturer)
@@ -446,20 +460,20 @@ export default function NewRiderScreen() {
                 }
                 onChangeText={(v) => setField("bikeManufacturer", v)}
                 placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor={colors.fieldHint}
                 autoCorrect={false}
               />
             </View>
 
-            <View style={[s.twoCol, { borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }]}>
+            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bike Model</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Bike Model"
                   style={s.fieldInput}
                   value={form.bikeModel}
                   onChangeText={(v) => setField("bikeModel", v)}
                   placeholder="e.g. EXC 450"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCorrect={false}
                   autoCapitalize="none"
                 />
@@ -467,12 +481,12 @@ export default function NewRiderScreen() {
               <View style={s.twoColDivider} />
               <View style={s.twoColField}>
                 <Text style={s.fieldLabel}>Bike Year</Text>
-                <TextInput
+                <TextInput accessibilityLabel="Bike Year"
                   style={s.fieldInput}
                   value={form.bikeYear}
                   onChangeText={(v) => setField("bikeYear", v)}
                   placeholder="e.g. 2024"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   keyboardType="numeric"
                   maxLength={4}
                 />
@@ -481,12 +495,12 @@ export default function NewRiderScreen() {
 
             <View style={s.fieldRowLast}>
               <Text style={s.fieldLabel}>Sponsors</Text>
-              <TextInput
-                style={[s.fieldInput, { minHeight: 70, textAlignVertical: "top" }]}
+              <TextInput accessibilityLabel="Sponsors"
+                style={[s.fieldInput, { minHeight: 70, textAlignVertical: "top", borderRadius: 20 }]}
                 value={form.sponsors}
                 onChangeText={(v) => setField("sponsors", v)}
                 placeholder="e.g. Local Moto Shop, Fox Racing"
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor={colors.fieldHint}
                 multiline
                 numberOfLines={3}
               />
@@ -497,7 +511,7 @@ export default function NewRiderScreen() {
             After creating the profile, you can add your address, emergency contact,
             RFID transponder, and RM TrackR Transponder number from the profile detail screen.
           </Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </View>
   );

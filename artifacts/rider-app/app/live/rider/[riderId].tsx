@@ -106,6 +106,6 @@ const s = StyleSheet.create({
   button: { backgroundColor: "#B30000", borderRadius: 999, paddingHorizontal: 22, paddingVertical: 10 },
   buttonText: { color: "#fff", fontFamily: fonts.bold, fontSize: 14 },
   report: { right: undefined, left: 14, width: undefined, flexDirection: "row", gap: 6, paddingHorizontal: 14 },
-  reportText: { color: "#fff", fontFamily: fonts.semibold, fontSize: 13 },
+  reportText: { color: "#fff", fontFamily: fonts.bold, fontSize: 13 },
   close: { position: "absolute", right: 14, width: 38, height: 38, borderRadius: 19, backgroundColor: "rgba(0,0,0,0.55)", alignItems: "center", justifyContent: "center" },
 });

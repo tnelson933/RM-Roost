@@ -12,20 +12,18 @@ import {
   Animated,
   BackHandler,
   Easing,
-  Image,
   KeyboardAvoidingView,
   Platform,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Text,
   TextInput,
   View,
-  useWindowDimensions,
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { RoostLogo } from "@/components/RoostLogo";
 import { useColors } from "@/hooks/useColors";
 import { postJson } from "@/lib/friendlyErrors";
 import { suggestEmailFix } from "@/lib/emailTypos";
@@ -185,89 +183,96 @@ export default function LoginScreen() {
   }
 
 
-  // Dark, race-themed palette for the sign-in screens (the brand art is built for black)
-  const ink = "#161616";
-  const panel = "#242424";
-  const field = "#1C1C1C";
-  const line = "#3A3A3A";
-  const text = "#FFFFFF";
-  const muted = "#A8A8A8";
-  const red = colors.primary;
-  const { width: screenWidth } = useWindowDimensions();
-  const bannerWidth = Math.min(screenWidth - 44, 440);
-
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: ink },
+    root: { flex: 1, backgroundColor: colors.ground },
     container: {
       flexGrow: 1,
-      paddingTop: insets.top + 24,
-      paddingBottom: insets.bottom + 28,
-      paddingHorizontal: 22,
+      backgroundColor: colors.ground,
+      paddingTop: insets.top + 56,
+      paddingBottom: insets.bottom + 32,
+      paddingHorizontal: 28,
     },
-    hero: { alignItems: "center", marginBottom: 22 },
-    headline: {
-      marginTop: 14, fontSize: 26, color: text, fontFamily: "Roboto_700Bold",
-      letterSpacing: 1.5, textTransform: "uppercase", textAlign: "center",
+    logoRow: { alignItems: "center", marginBottom: 48 },
+    logoMark: { marginBottom: 28 },
+    logoBox: {
+      width: 72, height: 72, borderRadius: 16,
+      backgroundColor: colors.primary,
+      alignItems: "center", justifyContent: "center",
+      marginBottom: 16,
     },
-    subhead: {
-      marginTop: 6, fontSize: 14, color: muted, fontFamily: "Roboto_400Regular",
-      textAlign: "center", lineHeight: 20, maxWidth: 320,
+    appName: {
+      fontSize: 28, fontWeight: "800", color: colors.onGround,
+      fontFamily: "Barlow_600SemiBold", letterSpacing: -0.5, textAlign: "center",
     },
-    chips: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 6, marginTop: 14 },
+    tagline: {
+      fontSize: 14, color: colors.onGroundMuted,
+      fontFamily: "Roboto_400Regular", textAlign: "center", marginTop: 10, lineHeight: 20,
+    },
+    chips: { flexDirection: "row", justifyContent: "center", flexWrap: "wrap", gap: 8, marginTop: 22 },
     chip: {
       flexDirection: "row", alignItems: "center", gap: 6,
-      backgroundColor: panel, borderColor: line, borderWidth: 1,
+      backgroundColor: colors.control,
       paddingVertical: 5, paddingLeft: 5, paddingRight: 9, borderRadius: 999,
     },
-    chipDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: red, alignItems: "center", justifyContent: "center" },
-    chipText: { fontSize: 11, color: text, fontFamily: "Roboto_600SemiBold" },
-    card: {
-      backgroundColor: panel, borderRadius: 22, padding: 18,
-      borderWidth: 1, borderColor: line,
-      shadowColor: "#000", shadowOpacity: 0.5, shadowRadius: 24, shadowOffset: { width: 0, height: 12 }, elevation: 8,
+    chipDot: { width: 18, height: 18, borderRadius: 9, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+    chipText: { fontSize: 11, color: colors.onControl, fontFamily: "Roboto_500Medium" },
+    tabRow: {
+      flexDirection: "row", backgroundColor: colors.muted,
+      borderRadius: 999, padding: 3, marginBottom: 32,
     },
-    cardTitle: { fontSize: 20, color: text, fontFamily: "Roboto_700Bold", textAlign: "center" },
-    cardSub: { fontSize: 13, color: muted, fontFamily: "Roboto_400Regular", textAlign: "center", marginTop: 4, marginBottom: 16 },
-    tabRow: { flexDirection: "row", backgroundColor: ink, borderRadius: 999, padding: 4, marginBottom: 16 },
-    tab: { flex: 1, paddingVertical: 10, borderRadius: 999, alignItems: "center" },
-    tabActive: { backgroundColor: red },
-    tabText: { fontSize: 14, color: muted, fontFamily: "Roboto_600SemiBold" },
-    tabTextActive: { color: "#fff" },
+    tab: { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
+    tabActive: { backgroundColor: colors.card },
+    tabText: { fontSize: 14, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold" },
+    tabTextActive: { color: colors.foreground },
     inputWrapper: {
       flexDirection: "row", alignItems: "center",
-      backgroundColor: field, borderRadius: 14,
-      paddingHorizontal: 14, borderWidth: 1, borderColor: line, marginBottom: 12,
+      backgroundColor: colors.field, borderRadius: 999,
+      paddingHorizontal: 16, borderWidth: 2,
+      borderColor: colors.outline, marginBottom: 16,
     },
-    input: { flex: 1, paddingVertical: 15, fontSize: 15, color: text, fontFamily: "Roboto_400Regular" },
+    input: {
+      flex: 1, paddingVertical: 14,
+      fontSize: 16, color: colors.fieldInk,
+      fontFamily: "Roboto_400Regular",
+    },
     btn: {
-      flexDirection: "row", gap: 8, backgroundColor: red, paddingVertical: 16,
-      borderRadius: 999, alignItems: "center", justifyContent: "center", marginTop: 6,
+      flexDirection: "row", gap: 8, justifyContent: "center",
+      backgroundColor: colors.primary, paddingVertical: 16,
+      borderRadius: 999, alignItems: "center", marginTop: 20,
     },
-    btnDisabled: { opacity: 0.45 },
-    btnText: { color: "#fff", fontSize: 17, fontFamily: "Barlow_700Bold", letterSpacing: 1, textTransform: "uppercase" },
+    btnDisabled: { opacity: 0.5 },
+    btnText: { color: "#fff", fontWeight: "700", fontSize: 16, fontFamily: "Roboto_700Bold" },
     biometricBtn: {
       flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 10,
-      borderWidth: 1.5, borderColor: line, backgroundColor: field,
-      paddingVertical: 15, borderRadius: 999, marginBottom: 14,
+      borderWidth: 2, borderColor: colors.outline,
+      paddingVertical: 15, borderRadius: 999, marginTop: 12,
     },
-    biometricText: { fontSize: 15, color: text, fontFamily: "Roboto_600SemiBold" },
-    orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 14 },
-    orLine: { flex: 1, height: StyleSheet.hairlineWidth, backgroundColor: line },
-    orText: { fontSize: 12, color: muted, fontFamily: "Roboto_400Regular" },
+    biometricText: { fontSize: 15, fontWeight: "600", color: colors.onGround, fontFamily: "Roboto_700Bold" },
+    orRow: { flexDirection: "row", alignItems: "center", gap: 10, marginTop: 16 },
+    orLine: { flex: 1, height: 2, backgroundColor: colors.outline },
+    orText: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
     error: {
-      backgroundColor: "rgba(239,68,68,0.14)", borderColor: "rgba(239,68,68,0.4)", borderWidth: 1,
-      borderRadius: 12, padding: 12, fontSize: 13, color: "#FCA5A5", fontFamily: "Roboto_400Regular", marginBottom: 12,
+      backgroundColor: colors.errorFill, borderRadius: 6, padding: 12,
+      fontSize: 13, color: colors.errorText, fontFamily: "Roboto_400Regular", marginBottom: 12,
     },
     success: {
-      backgroundColor: "rgba(16,185,129,0.14)", borderColor: "rgba(16,185,129,0.4)", borderWidth: 1,
-      borderRadius: 12, padding: 12, fontSize: 13, color: "#A7F3D0", fontFamily: "Roboto_400Regular", marginBottom: 12,
+      backgroundColor: "#D1FAE5", borderRadius: 6, padding: 12,
+      fontSize: 13, color: "#065F46", fontFamily: "Roboto_400Regular", marginBottom: 12,
     },
-    forgotLink: { alignSelf: "flex-end", marginTop: -2, marginBottom: 8 },
-    forgotText: { fontSize: 13, color: text, fontFamily: "Roboto_500Medium", textDecorationLine: "underline" },
-    backLink: { marginTop: 16, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, alignSelf: "center", paddingVertical: 6, paddingHorizontal: 10 },
-    backText: { fontSize: 14, color: text, fontFamily: "Roboto_500Medium" },
-    footerText: { fontSize: 12, color: muted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18, marginTop: 18 },
-    poweredBy: { fontSize: 11, color: "#71717A", fontFamily: "Roboto_500Medium", textAlign: "center", marginTop: 14, letterSpacing: 1, textTransform: "uppercase" },
+    footer: {
+      marginTop: 32, alignItems: "center", gap: 8,
+      borderTopWidth: 2, borderTopColor: colors.outline,
+      paddingTop: 28,
+    },
+    footerText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 18 },
+    forgotLink: { marginTop: 8, alignItems: "center" },
+    forgotText: { fontSize: 13, color: colors.onGroundAccent, fontFamily: "Roboto_400Regular" },
+    backLink: { marginTop: 12, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6 },
+    backText: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" },
+    poweredBy: {
+      fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_500Medium", textAlign: "center",
+      marginTop: 24, letterSpacing: 1, textTransform: "uppercase",
+    },
   });
 
   // Hero slides in on first paint
@@ -281,59 +286,41 @@ export default function LoginScreen() {
     transform: [{ translateX: heroAnim.interpolate({ inputRange: [0, 1], outputRange: [-40, 0] }) }],
   };
 
-  // Shared backdrop: speed stripes and a checkered-flag band echoing the logo
-  const backdrop = (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <View style={{ position: "absolute", top: insets.top - 10, left: -80, right: -80, height: 160, transform: [{ rotate: "-14deg" }] }}>
-        <View style={{ height: 3, backgroundColor: red, opacity: 0.55, marginTop: 30, marginRight: 140 }} />
-        <View style={{ height: 8, backgroundColor: red, opacity: 0.35, marginTop: 18, marginLeft: 90 }} />
-        <View style={{ height: 2, backgroundColor: "#fff", opacity: 0.12, marginTop: 26, marginRight: 60 }} />
+  // Logo + headline for the sign-in view
+  const hero = (
+    <Animated.View style={[s.logoRow, heroStyle]}>
+      <View style={s.logoMark}>
+        <RoostLogo height={110} color={colors.onGround} />
       </View>
-      <View style={{ position: "absolute", bottom: insets.bottom, left: 0, right: 0, opacity: 0.07 }}>
-        {[0, 1].map(row => (
-          <View key={row} style={{ flexDirection: "row" }}>
-            {Array.from({ length: 24 }).map((_, i) => (
-              <View key={i} style={{ width: 18, height: 18, backgroundColor: (i + row) % 2 === 0 ? "#fff" : "transparent" }} />
-            ))}
+      <Text style={s.appName}>RACE DAY STARTS HERE</Text>
+      <Text style={s.tagline}>Live timing, results and race-day alerts for every event you enter.</Text>
+      <View style={s.chips}>
+        {([["clock", "Live timing"], ["bar-chart-2", "Results & stats"], ["bell", "Race alerts"]] as const).map(([icon, label]) => (
+          <View key={label} style={s.chip}>
+            <View style={s.chipDot}><Feather name={icon} size={11} color={colors.onMark} /></View>
+            <Text style={s.chipText}>{label}</Text>
           </View>
         ))}
       </View>
-    </View>
+    </Animated.View>
   );
 
-  const hero = (compact: boolean) => (
-    <Animated.View style={[s.hero, heroStyle]}>
-      <Image
-        source={require("../assets/images/brand-banner-hero.png")}
-        accessibilityRole="image"
-        accessibilityLabel="RM Roost"
-        style={{ width: compact ? bannerWidth * 0.8 : bannerWidth, height: (compact ? bannerWidth * 0.8 : bannerWidth) * 501 / 1600 }}
-        resizeMode="contain"
-      />
-      {!compact && (
-        <>
-          <Text style={s.headline}>Race day starts here</Text>
-          <Text style={s.subhead}>Live timing, results and race-day alerts for every event you enter.</Text>
-          <View style={s.chips}>
-            {([["clock", "Live timing"], ["bar-chart-2", "Results & stats"], ["bell", "Race alerts"]] as const).map(([icon, label]) => (
-              <View key={label} style={s.chip}>
-                <View style={s.chipDot}><Feather name={icon} size={11} color="#fff" /></View>
-                <Text style={s.chipText}>{label}</Text>
-              </View>
-            ))}
-          </View>
-        </>
-      )}
-    </Animated.View>
+  // Icon box + title for the code and forgot-password views
+  const stepHeader = (icon: React.ComponentProps<typeof Feather>["name"], title: string, sub: string) => (
+    <View style={s.logoRow}>
+      <View style={s.logoBox}>
+        <Feather name={icon} size={30} color="#fff" />
+      </View>
+      <Text style={s.appName}>{title}</Text>
+      <Text style={s.tagline}>{sub}</Text>
+    </View>
   );
 
   const shell = (children: React.ReactNode, compact = false) => (
     <KeyboardAvoidingView style={s.root} behavior={Platform.OS === "ios" ? "padding" : undefined}>
-      <StatusBar barStyle="light-content" />
-      {backdrop}
       <ScrollView contentContainerStyle={s.container} keyboardShouldPersistTaps="handled">
-        {hero(compact)}
-        <View style={s.card}>{children}</View>
+        {!compact && hero}
+        {children}
         <Text style={s.poweredBy}>Rocky Mountain ATV/MC</Text>
       </ScrollView>
     </KeyboardAvoidingView>
@@ -382,20 +369,21 @@ export default function LoginScreen() {
   if (needsVerification && account) {
     return shell(
       <>
-        <Text style={s.cardTitle}>Check your email</Text>
-        <Text style={s.cardSub}>
-          We sent a 6-digit code to {account.email}. Enter it to confirm this is your email. Your riders, results and race alerts appear once it's confirmed.
-        </Text>
+        {stepHeader(
+          "mail",
+          "Check your email",
+          `We sent a 6-digit code to ${account.email}. Enter it to confirm this is your email. Your riders, results and race alerts appear once it's confirmed.`,
+        )}
 
         {error && <Text style={s.error}>{error}</Text>}
         {codeNotice && !error && <Text style={s.success}>{codeNotice}</Text>}
 
         <View style={s.inputWrapper}>
-          <Feather name="key" size={16} color={muted} style={{ marginRight: 10 }} />
+          <Feather name="key" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
           <TextInput
             style={[s.input, { fontSize: 22, letterSpacing: 8, fontFamily: "Roboto_700Bold" }]}
             placeholder="000000"
-            placeholderTextColor="#5A5A5A"
+            placeholderTextColor={colors.fieldHint}
             value={code}
             onChangeText={v => { setCode(v.replace(/[^0-9]/g, "").slice(0, 6)); setError(null); }}
             keyboardType="number-pad"
@@ -425,9 +413,9 @@ export default function LoginScreen() {
           }
         </PressableScale>
 
-        <Text style={s.footerText}>Didn't get it? Check your spam folder, or ask for a new code.</Text>
+        <Text style={[s.footerText, { marginTop: 18 }]}>Didn't get it? Check your spam folder, or ask for a new code.</Text>
         <PressableDim style={s.backLink} onPress={handleResend} disabled={resending} accessibilityRole="button">
-          {resending ? <ActivityIndicator color={text} /> : <Text style={[s.backText, { textDecorationLine: "underline" }]}>Resend code</Text>}
+          {resending ? <ActivityIndicator color={colors.onGround} /> : <Text style={[s.backText, { textDecorationLine: "underline" }]}>Resend code</Text>}
         </PressableDim>
         <PressableDim
           style={s.backLink}
@@ -445,8 +433,7 @@ export default function LoginScreen() {
   if (mode === "forgot") {
     return shell(
       <>
-        <Text style={s.cardTitle}>Forgot your password?</Text>
-        <Text style={s.cardSub}>We'll email you a link to set a new one.</Text>
+        {stepHeader("lock", "Forgot your password?", "We'll email you a link to set a new one.")}
 
         {error && <Text style={s.error}>{error}</Text>}
 
@@ -456,18 +443,18 @@ export default function LoginScreen() {
               If an account exists for {email}, you'll receive a reset link shortly. Check your inbox and follow the link to set a new password.
             </Text>
             <PressableDim style={s.backLink} onPress={() => { setMode("login"); setForgotSent(false); setEmail(""); }}>
-              <Feather name="arrow-left" size={15} color={text} />
+              <Feather name="arrow-left" size={15} color={colors.onGroundMuted} />
               <Text style={s.backText}>Back to Sign In</Text>
             </PressableDim>
           </>
         ) : (
           <>
             <View style={s.inputWrapper}>
-              <Feather name="mail" size={16} color={muted} style={{ marginRight: 10 }} />
-              <TextInput autoComplete="email" textContentType="username"
+              <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
+              <TextInput accessibilityLabel="Email address" autoComplete="email" textContentType="username"
                 style={s.input}
                 placeholder="Email address"
-                placeholderTextColor={muted}
+                placeholderTextColor={colors.fieldHint}
                 value={email}
                 onChangeText={setEmail}
                 autoCapitalize="none"
@@ -491,7 +478,7 @@ export default function LoginScreen() {
             </PressableScale>
 
             <PressableDim style={s.backLink} onPress={() => { setMode("login"); setError(null); }}>
-              <Feather name="arrow-left" size={15} color={text} />
+              <Feather name="arrow-left" size={15} color={colors.onGroundMuted} />
               <Text style={s.backText}>Back to Sign In</Text>
             </PressableDim>
           </>
@@ -512,7 +499,7 @@ export default function LoginScreen() {
             onPress={handleBiometric}
             disabled={loading}
           >
-            <Feather name={biometricType === "face" ? "aperture" : "check-circle"} size={20} color={text} />
+            <Feather name={biometricType === "face" ? "aperture" : "check-circle"} size={20} color={colors.onGroundAccent} />
             <Text style={s.biometricText}>
               {biometricType === "face" ? "Sign in with Face ID" : "Sign in with Fingerprint"}
             </Text>
@@ -526,7 +513,7 @@ export default function LoginScreen() {
       )}
 
       {/* Login / Register tab toggle */}
-      <View style={s.tabRow}>
+      <View style={[s.tabRow, showBiometric && { marginTop: 16 }]}>
         <PressableScale style={[s.tab, mode === "login" && s.tabActive]} onPress={() => { setMode("login"); setError(null); }}>
           <Text style={[s.tabText, mode === "login" && s.tabTextActive]}>Sign In</Text>
         </PressableScale>
@@ -539,11 +526,11 @@ export default function LoginScreen() {
 
       {/* Email */}
       <View style={s.inputWrapper}>
-        <Feather name="mail" size={16} color={muted} style={{ marginRight: 10 }} />
-        <TextInput autoComplete="email" textContentType="username"
+        <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
+        <TextInput accessibilityLabel="Email address" autoComplete="email" textContentType="username"
           style={s.input}
           placeholder="Email address"
-          placeholderTextColor={muted}
+          placeholderTextColor={colors.fieldHint}
           value={email}
           onChangeText={v => { setEmail(v); setError(null); }}
           autoCapitalize="none"
@@ -557,11 +544,11 @@ export default function LoginScreen() {
 
       {/* Password */}
       <View style={s.inputWrapper}>
-        <Feather name="lock" size={16} color={muted} style={{ marginRight: 10 }} />
-        <TextInput ref={passwordRef} autoComplete={mode === "register" ? "new-password" : "current-password"} textContentType={mode === "register" ? "newPassword" : "password"}
+        <Feather name="lock" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
+        <TextInput accessibilityLabel="Password" ref={passwordRef} autoComplete={mode === "register" ? "new-password" : "current-password"} textContentType={mode === "register" ? "newPassword" : "password"}
           style={s.input}
           placeholder="Password"
-          placeholderTextColor={muted}
+          placeholderTextColor={colors.fieldHint}
           value={password}
           onChangeText={v => { setPassword(v); setError(null); }}
           secureTextEntry={!showPassword}
@@ -569,7 +556,7 @@ export default function LoginScreen() {
           onSubmitEditing={handleSubmit}
         />
         <PressableDim onPress={() => setShowPassword(v => !v)} hitSlop={8} accessibilityRole="button" accessibilityLabel={showPassword ? "Hide password" : "Show password"}>
-          <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={muted} />
+          <Feather name={showPassword ? "eye-off" : "eye"} size={16} color={colors.fieldHint} />
         </PressableDim>
       </View>
 
@@ -581,7 +568,7 @@ export default function LoginScreen() {
       )}
 
       {mode === "register" && (
-        <Text style={[s.footerText, { marginTop: 0, marginBottom: 12 }]}>
+        <Text style={[s.footerText, { marginTop: 8, marginBottom: 4 }]}>
           By creating an account you agree to the{" "}
           <Text style={{ textDecorationLine: "underline" }} onPress={() => { void openInApp(webUrl("/terms")); }} accessibilityRole="link">Terms and community rules</Text>
           {" "}and the{" "}
@@ -606,11 +593,13 @@ export default function LoginScreen() {
         }
       </PressableScale>
 
-      <Text style={s.footerText}>
-        {mode === "login"
-          ? "Use the email you register for races with to see your schedule, laps and results."
-          : "Use the email you register for races with. Every rider registered under it, your whole family included, links to this account."}
-      </Text>
+      <View style={s.footer}>
+        <Text style={s.footerText}>
+          {mode === "login"
+            ? "Use the email you register for races with to see your schedule, laps and results."
+            : "Use the email you register for races with. Every rider registered under it, your whole family included, links to this account."}
+        </Text>
+      </View>
     </>,
   );
 }

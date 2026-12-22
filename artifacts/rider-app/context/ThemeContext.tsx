@@ -1,4 +1,5 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Appearance, Platform } from "react-native";
 import React, {
   createContext,
   useCallback,
@@ -43,6 +44,12 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const resolvedScheme: "light" | "dark" = preference;
+
+  // Keep native chrome (keyboard, alerts, system tab bar) in step with the app theme.
+  useEffect(() => {
+    if (!ready || Platform.OS === "web") return;
+    Appearance.setColorScheme(preference);
+  }, [preference, ready]);
 
   if (!ready) return null;
 
