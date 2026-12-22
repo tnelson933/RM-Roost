@@ -30,7 +30,7 @@ import { MAX_TRAINING_PLAN_IMAGES, riderAiQuota } from "../lib/riderAiQuota";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomBytes, randomUUID } from "crypto";
-import { endRiderSessions, regenerateSession } from "../lib/accountSecurity";
+import { endRiderSessions, regenerateSession, saveSession } from "../lib/accountSecurity";
 import { deleteMobileToken, generateMobileToken, insertMobileToken, revokeMobileTokens } from "../lib/riderMobileTokens";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
@@ -308,6 +308,7 @@ router.post("/rider/auth/register", riderSignupLimit, async (req, res) => {
   }
   (req.session as any).riderAccountId = account.id;
   req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+  await saveSession(req);
 
   const mobileToken = generateMobileToken();
   await insertMobileToken(account.id, mobileToken);
@@ -431,6 +432,7 @@ router.post("/rider/auth/login", async (req, res) => {
   }
   (req.session as any).riderAccountId = account.id;
   req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+  await saveSession(req);
 
   const mobileToken = generateMobileToken();
   await insertMobileToken(account.id, mobileToken);
