@@ -118,7 +118,7 @@ export default function Results() {
             onChange={e => setQuery(e.target.value)}
             placeholder="Search event, city, state"
             aria-label="Search races by event name, track, city, state or club"
-            className="w-full h-[52px] pl-11 pr-11 rounded-full border-2 border-input bg-white text-base text-[#333] placeholder:text-[#707070] focus:outline-none focus:border-[#242424] transition-colors [&::-webkit-search-cancel-button]:hidden"
+            className="w-full h-[52px] pl-11 pr-11 rounded-full border-0 bg-white text-base text-[#333] placeholder:text-[#707070] focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_#242424] transition-shadow [&::-webkit-search-cancel-button]:hidden"
           />
           {searching && (
             <button
