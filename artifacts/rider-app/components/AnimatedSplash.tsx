@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { AccessibilityInfo, Animated, Easing, Image, StyleSheet, useWindowDimensions, View } from "react-native";
+import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
 
@@ -14,9 +14,9 @@ const reduceMotion = AccessibilityInfo.isReduceMotionEnabled().catch(() => false
 
 /**
  * The opening animation, drawn over the app once the native splash image goes away.
- * That image (assets/images/splash-full.png) is only the dark gray track photo and a
- * spotlight, with no logo, so the logo is never seen standing still: it appears
- * oversized and already pulling back to its resting size as a red stripe sweeps
+ * That image (assets/images/splash-full.png) is plain black, so nothing is seen
+ * standing still: the dark gray track photo, the spotlight and the logo all come in
+ * together, the logo oversized and already pulling back as a red stripe sweeps
  * across, and the whole thing fades to reveal the app. With Reduce Motion on, it only fades.
  */
 export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; hold?: boolean }) {
@@ -26,11 +26,11 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
   const stripe = useRef(new Animated.Value(0)).current;
   const logo = useRef(new Animated.Value(0)).current;
   const overlay = useRef(new Animated.Value(1)).current;
-  // The logo is not in the native image; it fades in as it starts to move.
+  // Nothing but black is in the native image; the photo, spotlight and logo fade in as the move starts.
   const logoIn = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // While the app is still loading, sit on the first frame (the same picture as the native splash image, no logo).
+    // While the app is still loading, sit on the first frame (plain black, like the native splash image).
     if (hold) return;
     let cancelled = false;
     const finish = () => {
@@ -91,15 +91,15 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
       importantForAccessibility="no-hide-descendants"
       style={[StyleSheet.absoluteFill, styles.root, { opacity: overlay }]}
     >
-      {/* The track photo from the other pages, in dark gray, there from the first frame. */}
-      <Image
+      {/* The track photo from the other pages, in dark gray; it fades in as the animation starts. */}
+      <Animated.Image
         source={require("../assets/images/dirt-background-gray.jpg")}
         resizeMode="cover"
         fadeDuration={0}
-        style={[StyleSheet.absoluteFill, styles.photo]}
+        style={[StyleSheet.absoluteFill, styles.photo, { opacity: Animated.multiply(logoIn, 0.32) }]}
       />
       {/* A pool of light on the ground just under the logo: wide and shallow, like a spotlight hitting the dirt. */}
-      <View style={StyleSheet.absoluteFill}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: logoIn }]}>
         <Svg width="100%" height="100%">
           <Defs>
             <RadialGradient id="splashSpot" cx="50%" cy="63%" rx="62%" ry="11%" gradientUnits="objectBoundingBox">
@@ -110,7 +110,7 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
           </Defs>
           <Rect x="0" y="0" width="100%" height="100%" fill="url(#splashSpot)" />
         </Svg>
-      </View>
+      </Animated.View>
       {/* The header's red stripe, at full height: it slides in from the right. */}
       <Animated.View
         style={[
@@ -153,7 +153,7 @@ const styles = StyleSheet.create({
     overflow: "hidden",
     zIndex: 1000,
   },
-  photo: { width: "100%", height: "100%", opacity: 0.32 },
+  photo: { width: "100%", height: "100%" },
   stripe: {
     position: "absolute",
     backgroundColor: RM_RED,
