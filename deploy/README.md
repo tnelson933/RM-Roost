@@ -6,8 +6,8 @@ Replit's router used to do. That includes WebSockets (video, RM Connect) and
 unbuffered SSE (live timing).
 
 Not covered here: the rider mobile app's web export (`/rider-app/`), the desktop
-installers, and RM Connect. Those still point at `rmmx-tracker.replit.app` until
-they are rebuilt for the new address.
+installers, and RM Connect. Those point at production (`www.rmroost.com`) unless
+they are built for another address.
 
 ## 1. Prerequisites
 

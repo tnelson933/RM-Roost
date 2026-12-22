@@ -30,6 +30,7 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useStoreOffer } from "@/hooks/useStoreOffer";
+import { useAiConsent } from "@/context/AiConsentContext";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
@@ -190,6 +191,7 @@ function ProfileList() {
   const [bioSaving, setBioSaving] = useState(false);
   const [bioError, setBioError] = useState<string | null>(null);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const { allowed: aiAllowed, ensureAllowed, turnOff } = useAiConsent();
 
   React.useEffect(() => {
     if (Platform.OS === "web") return;
@@ -255,6 +257,17 @@ function ProfileList() {
     } finally {
       setBioSaving(false);
     }
+  }
+
+  function handleAiSetting() {
+    if (!aiAllowed) { void ensureAllowed(); return; }
+    const off = () => { turnOff().catch(() => Alert.alert("Couldn't turn it off", "Try again in a moment.")); };
+    const prompt = "Nothing more is sent to Anthropic. Rocky, new training plans and new maintenance schedules will ask you first.";
+    if (Platform.OS === "web") {
+      if ((globalThis as Record<string, any>)["confirm"]?.(`Turn off Rocky's AI? ${prompt}`)) off();
+      return;
+    }
+    Alert.alert("Turn off Rocky's AI?", prompt, [{ text: "Cancel", style: "cancel" }, { text: "Turn off", style: "destructive", onPress: off }]);
   }
 
   function handleOpenPrivacy() {
@@ -324,7 +337,7 @@ function ProfileList() {
     ]);
   }
 
-  const RACE_TYPES = ["Motocross", "Supercross", "Desert", "Cross Country", "Flat / Dirt Track", "Supermoto"] as const;
+  const RACE_TYPES = ["Motocross", "Supercross", "Desert", "Cross Country", "Flat / Dirt Track"] as const;
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -531,7 +544,7 @@ function ProfileList() {
                       setExpandedGarageId(null);
                     } else {
                       setExpandedGarageId(profile.id);
-                      setGarageEdit({ rideExperience: info.rideExperience ?? "", bikeHours: info.bikeHours ?? "", raceTypes: profile.raceTypes ?? [] });
+                      setGarageEdit({ rideExperience: info.rideExperience ?? "", bikeHours: info.bikeHours ?? "", raceTypes: (profile.raceTypes ?? []).filter(t => t !== "Supermoto") }); // no longer offered; drops off on the next save
                     }
                   }}
                   style={({ pressed }) => ({
@@ -1048,6 +1061,15 @@ function ProfileList() {
               <Text style={s.settingLabel}>Privacy policy</Text>
             </View>
             <Feather name="external-link" size={15} color={colors.mutedForeground} />
+          </Pressable>
+        <View style={s.settingDivider} />
+          <Pressable accessibilityRole="switch" accessibilityState={{ checked: aiAllowed }} accessibilityLabel="Rocky's AI" onPress={handleAiSetting} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+            <View style={s.settingIcon}><Feather name="zap" size={15} color={colors.onMark} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={s.settingLabel}>Rocky's AI</Text>
+              <Text style={s.settingSub}>{aiAllowed ? "On. Tap to stop sending your details to Anthropic." : "Off. Tap to use Rocky, training plans and maintenance schedules."}</Text>
+            </View>
+            <Text style={s.settingLabel}>{aiAllowed ? "On" : "Off"}</Text>
           </Pressable>
         <View style={s.settingDivider} />
           <Pressable accessibilityRole="button" onPress={() => router.push("/blocked" as any)} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>

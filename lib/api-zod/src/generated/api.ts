@@ -44,7 +44,10 @@ export const RebuildOfflinePackageResponse = zod.object({
 export const LoginBody = zod.object({
   "email": zod.string(),
   "password": zod.string(),
-  "rememberMe": zod.boolean().optional()
+  "rememberMe": zod.boolean().optional(),
+  "signInCode": zod.string().optional().describe('The emailed code, when a super admin is asked for one (401 with code SIGN_IN_CODE_REQUIRED)'),
+  "resendCode": zod.boolean().optional(),
+  "trustDevice": zod.boolean().optional()
 })
 
 export const LoginResponse = zod.object({

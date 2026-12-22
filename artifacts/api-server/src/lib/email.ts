@@ -292,3 +292,23 @@ export async function sendRiderVerificationCodeEmail(opts: {
   });
   return sendEmail(to, `${code} is your RM Roost code`, html);
 }
+
+/** The code a super admin types after their password (lib/adminTwoStep). */
+export async function sendAdminSignInCodeEmail(opts: {
+  to: string;
+  code: string;
+  appUrl: string;
+}): Promise<{ ok: boolean; reason?: string }> {
+  const { to, code, appUrl } = opts;
+  const html = brandedEmailHtml({
+    appUrl,
+    preheader: "Your sign-in code. It expires in 15 minutes.",
+    eyebrow: "Sign-in code",
+    heading: "Finish signing in",
+    paragraphs: ["Enter this code to finish signing in to RM Roost as a super admin."],
+    extraHtml: `<p style="margin:8px 0 20px;font-family:'Barlow','Helvetica Neue',Arial,sans-serif;font-size:36px;font-weight:800;letter-spacing:10px;color:#1a1a1a;text-align:center;">${esc(code)}</p>`,
+    button: { label: "Reset your password", url: `${appUrl}/forgot-password` },
+    note: "This code expires in 15 minutes. If you didn't just sign in, someone knows your password: reset it now, and don't share this code with anyone.",
+  });
+  return sendEmail(to, "Your RM Roost sign-in code", html);
+}

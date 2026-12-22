@@ -1,5 +1,9 @@
 # Environment and external-service reference
 
+> **Written before the move from Replit to Railway (autumn 2026).** Production is now
+> https://www.rmroost.com on Railway; see `deploy/RAILWAY.md`. Anything here about hosting,
+> file storage or AI keys on Replit is history.
+
 This file contains **names and purposes only**, not exported values.
 Some variables are optional or feature-specific. A name appearing in source
 does not mean it is set in every deployment.
@@ -25,6 +29,7 @@ process environment or add a reviewed development-only loader.
 | Name | Purpose / notes |
 | --- | --- |
 | `TIMING_INGEST_ENFORCE` | `1`/`true`/`on` makes every club's timing ingest require a reader token or signed-in organizer. Default off: older RM Connect, bridges and hand-programmed reader URLs send no credential and are only logged (`timing_ingest_unauthenticated`). Owner decision (audit S-2) |
+| `ADMIN_TWO_STEP` | `1` makes super admins type an emailed 6-digit code after their password (a trusted computer skips it for 30 days). Default off: desktop apps before 1.0.150 can't ask for the code. Remove it to get back in if email stops working. |
 | `TIMING_INGEST_AUTH_OVERRIDE` | `off` is the emergency kill switch: ingest is open again for every club, overriding `TIMING_INGEST_ENFORCE` and per-club settings |
 | `CORS_EXTRA_ORIGINS` | Optional. Extra browser origins (comma-separated) allowed to call the API with cookies, beyond rmroost.com, `APP_URL` and the Railway domain |
 | `RAILWAY_PUBLIC_DOMAIN` | Set by Railway; added to the allowed browser origins |

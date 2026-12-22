@@ -28,6 +28,7 @@ import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useScreenVisible } from "@/hooks/useVisibleInterval";
+import { useAiConsent } from "@/context/AiConsentContext";
 import { useRiderAuth } from "@/context/AuthContext";
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
@@ -1130,8 +1131,10 @@ export default function TrainScreen() {
   }, [loadData]);
 
   // ── Coach generation ──────────────────────────────────────────────────────────
+  const { ensureAllowed } = useAiConsent();
   const lastRequest = useRef<{ goal: string; duration: number; workoutType: WorkoutType } | null>(null);
   const handleGenerate = useCallback(async (goal: string, duration: number, workoutType: WorkoutType) => {
+    if (!(await ensureAllowed())) return;
     lastRequest.current = { goal, duration, workoutType };
     setCoachState("loading");
     setCoachError(null);
@@ -1157,7 +1160,7 @@ export default function TrainScreen() {
       setCoachError(e instanceof TypeError ? NETWORK_ERROR_MESSAGE : (e?.message ?? "Couldn't create your plan. Try again in a moment."));
       setCoachState("error");
     }
-  }, [riderFetch, planStorageKey]);
+  }, [riderFetch, planStorageKey, ensureAllowed]);
 
   const handleResetPlan = useCallback(() => {
     setPlan(null);

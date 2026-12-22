@@ -182,7 +182,7 @@ const TRUST = [
 
 const COLUMNS: Array<[string, Array<[string, string]>]> = [
   ["Race Info", [["Upcoming races", "/"], ["Results", "/results"], ["Series standings", "/leaderboard"]]],
-  ["Riders", [["Rider login", "/rider/login"], ["Rider app", "/rider-app"]]],
+  ["Riders", [["Rider login", "/rider/login"], ["Rider app", "/rider-app"], ["Support", "/support"]]],
   ["Clubs", [["Run your races on RM Roost", "/organizers"], ["Timing hardware", "/hardware"], ["Organizer login", "/login"]]],
   ["Policies", [["Privacy policy", "/privacy"], ["Terms and conditions", "/terms"], ["Delete my account", "/delete-account"]]],
 ];

@@ -145,8 +145,9 @@ const electronAPI = {
       email: string,
       password: string,
       fallbackCloudUrl: string,
-    ): Promise<{ ok: boolean; error?: string; syncWarning?: string; adminOnly?: boolean }> =>
-      ipcRenderer.invoke("auth:cloudLogin", email, password, fallbackCloudUrl),
+      step?: { signInCode?: string; resendCode?: boolean },
+    ): Promise<{ ok: boolean; error?: string; syncWarning?: string; adminOnly?: boolean; codeRequired?: boolean }> =>
+      ipcRenderer.invoke("auth:cloudLogin", email, password, fallbackCloudUrl, step),
   },
 
   ai: {

@@ -43,20 +43,20 @@ change databases, or redesign unrelated screens without the owner's approval.
   accounts intact until an approved migration is tested. Do not trigger a release
   merely because these instructions mention one.
 
-## Outside Replit
+## Where it runs
 
-The export contains the source, not Replit's runtime, credentials, cloud database
-contents, or storage bucket. Set up a same-origin `/api` reverse proxy for the
-website; support WebSocket upgrades and unbuffered SSE. Adapt object storage
-and AI credentials before calling those integrations portable.
+Production is **https://www.rmroost.com** on Railway: one service (API and website) plus
+PostgreSQL, deployed automatically when `claude/railway-deploy` changes. Migrations in
+`deploy/migrations/` run before each deploy. See `deploy/RAILWAY.md`. Finished work is held
+in `claude/next-release` until the owner says to deploy.
 
-Do not assume `replit.md` or historical plans are current. The code and current
-owner instructions win. See the handoff's known discrepancies.
+It moved from Replit in autumn 2026. `replit.md` and `docs/claude-handoff/` were written
+before that: where they mention Replit hosting, storage or AI keys, they're history. The code
+and current owner instructions win.
 
 ## Local development on this machine (Windows, no Replit)
 
-Production still runs on Replit (`rmmx-tracker.replit.app`); this checkout is for
-development only. All commands run from the repo root (`RM-Tracker/`).
+This checkout is for development only. All commands run from the repo root (`RM-Tracker/`).
 
 - `pnpm run db:start` / `db:stop`: portable PostgreSQL 17 (binaries in
   `%LOCALAPPDATA%\pgsql17`, data in gitignored `.local-pg/`, localhost only, trust auth).
@@ -105,9 +105,9 @@ development only. All commands run from the repo root (`RM-Tracker/`).
 - Windows-only adaptations: `pnpm-workspace.yaml` stops excluding the win32-x64 esbuild,
   rollup, lightningcss and tailwind-oxide binaries (Linux deploys are unaffected), and
   `lib/db/drizzle.config.ts` uses forward slashes in the schema path.
-- `better-sqlite3` is **not built**, because no Node 24 prebuild exists for v11 and no
-  MSVC is installed. local-server, desktop and SQLite scripts won't run until Visual
-  Studio C++ Build Tools are installed and `pnpm rebuild better-sqlite3` succeeds.
+- `better-sqlite3` is built here for Electron only (no Node 24 prebuild, no MSVC). Run
+  local-server and SQLite scripts under Electron as Node (`ELECTRON_RUN_AS_NODE=1`), as
+  `scripts/test-local-server.mjs` does.
   Install with `pnpm install --ignore-scripts`, then `pnpm rebuild` the other native deps.
 - Unit tests (from the `scripts/` directory, where `tsx` is installed):
   `./node_modules/.bin/tsx --test ../artifacts/api-server/src/lib/*.test.ts ../artifacts/race-platform/src/lib/*.test.ts`.
@@ -125,5 +125,5 @@ development only. All commands run from the repo root (`RM-Tracker/`).
   The script stops if this code's fingerprint differs from the latest store build's (native
   code changed: make a store build) and also publishes to 1.0.26 phones (`LEGACY_RUNTIMES`)
   while their native code is unchanged.
-- The package `dev`/`start`/`test:browser` scripts are POSIX/Replit-specific. Use the
-  root `dev:*` scripts here and leave the originals as they are for Replit.
+- The package `dev`/`start`/`test:browser` scripts are for Linux. Use the
+  root `dev:*` scripts here and leave the originals as they are.

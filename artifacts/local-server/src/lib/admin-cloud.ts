@@ -1,4 +1,5 @@
 import type { Request, RequestHandler } from "express";
+import { getDb } from "../db";
 import { cloudBaseUrl } from "./cloud-session";
 import { forwardToCloud, OFFLINE_ERROR, relayResponse, sendJsonError } from "./cloud-proxy";
 
@@ -23,6 +24,9 @@ const sessions = new Map<string, AdminCloudSession>();
 export const ADMIN_SIGN_IN_AGAIN =
   "You signed in without internet, so only the Tag Programmer works. Connect to the internet, log out, then sign in again.";
 
+/** The cloud's answer when it wants the emailed code (api-server lib/adminTwoStep). */
+export const SIGN_IN_CODE_REQUIRED = "SIGN_IN_CODE_REQUIRED";
+
 const CONNECT_TIMEOUT_MS = 20_000;
 
 /** Answered on this computer even for a super admin. Everything else goes to the cloud. */
@@ -43,25 +47,50 @@ function sessionCookieFrom(res: globalThis.Response): string | null {
 }
 
 /**
- * Signs in to the cloud as the admin. "rejected" means the cloud answered and
+ * What lets this computer skip the emailed sign-in code for 30 days. Useless
+ * without the password. The cloud forgets it when the password changes.
+ */
+export function saveAdminDeviceToken(userId: number, token: unknown): void {
+  if (typeof token !== "string" || !token) return;
+  getDb().prepare("INSERT INTO desktop_admin_devices (user_id, token) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET token = excluded.token").run(userId, token);
+}
+
+function adminDeviceToken(userId: number): string | undefined {
+  const row = getDb().prepare("SELECT token FROM desktop_admin_devices WHERE user_id = ?").get(userId) as { token?: string } | undefined;
+  return row?.token;
+}
+
+/**
+ * Signs in to the cloud as the admin. "code_required" means it wants the code it
+ * emailed (error says so in plain words). "rejected" means the cloud answered and
  * refused the password; "unreachable" means it couldn't be asked.
  */
 export async function signInAdminToCloud(
   email: string,
   password: string,
   rememberMe: boolean,
-): Promise<{ result: "ok"; session: AdminCloudSession } | { result: "rejected" | "unreachable" }> {
+  step: { userId: number; signInCode?: unknown; resendCode?: unknown },
+): Promise<{ result: "ok"; session: AdminCloudSession } | { result: "code_required"; error: string } | { result: "rejected" | "unreachable" }> {
   const baseUrl = cloudBaseUrl();
   try {
     const res = await fetch(`${baseUrl}/api/auth/login`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password, rememberMe }),
+      body: JSON.stringify({
+        email, password, rememberMe,
+        desktop: true, deviceToken: adminDeviceToken(step.userId), signInCode: step.signInCode, resendCode: step.resendCode,
+      }),
       signal: AbortSignal.timeout(15_000),
     });
     // To the end: the website has saved the session only once its reply finishes.
-    await res.text();
+    const text = await res.text();
+    let reply: { code?: unknown; error?: unknown; deviceToken?: unknown } = {};
+    try { reply = JSON.parse(text) ?? {}; } catch { /* not JSON: judged by its status */ }
+    if (res.status === 401 && reply.code === SIGN_IN_CODE_REQUIRED) {
+      return { result: "code_required", error: typeof reply.error === "string" ? reply.error : "Enter the 6-digit code we emailed you." };
+    }
     if (res.status === 401 || res.status === 403) return { result: "rejected" };
+    if (res.ok) saveAdminDeviceToken(step.userId, reply.deviceToken);
     const cookie = res.ok ? sessionCookieFrom(res) : null;
     return cookie ? { result: "ok", session: { cookie, baseUrl, lastMe: null } } : { result: "unreachable" };
   } catch {

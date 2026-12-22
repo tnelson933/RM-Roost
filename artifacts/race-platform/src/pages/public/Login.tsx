@@ -39,6 +39,16 @@ export default function Login() {
   const [syncWarning, setSyncWarning] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [cloudSyncing, setCloudSyncing] = useState(false);
+  // Super admins: the password was right and a code was emailed. The message says what to do.
+  const [codeStep, setCodeStep] = useState<string | null>(null);
+  const [signInCode, setSignInCode] = useState("");
+  const [trustDevice, setTrustDevice] = useState(false);
+
+  const askForCode = (message: string) => {
+    setAuthError(null);
+    setSignInCode("");
+    setCodeStep(message);
+  };
 
   // After signing in, go back to the page the organizer was headed to (e.g. a
   // link in an email), but only a page on this site.
@@ -60,11 +70,11 @@ export default function Login() {
     },
   });
 
-  const attemptLocalLogin = (data: LoginFormValues) => {
+  const attemptLocalLogin = (data: LoginFormValues, step: { signInCode?: string; resendCode?: boolean; trustDevice?: boolean } = {}) => {
     loginMutation.mutate(
-      { data: { email: data.email, password: data.password, rememberMe: data.rememberMe } },
+      { data: { email: data.email, password: data.password, rememberMe: data.rememberMe, ...step } },
       {
-        onSuccess: async () => {
+        onSuccess: async (result) => {
           if (data.rememberMe) {
             localStorage.setItem("rmmx_saved_email", data.email);
           } else {
@@ -80,7 +90,8 @@ export default function Login() {
               hasSyncUrl = !!state?.cloudUrl;
             } catch { /* ignore */ }
 
-            if (!hasSyncUrl) {
+            // A super admin has no club to sync, and a second sign-in would email another code.
+            if (!hasSyncUrl && result.user.role !== "super_admin") {
               // Sync engine not running — credentials were never saved or were
               // cleared (e.g. fresh install, app update).  Auto-configure it now
               // using the credentials the user just proved are valid locally.
@@ -111,6 +122,11 @@ export default function Login() {
           const status = error?.status as number | undefined;
           const serverMsg: string | undefined =
             error?.data?.error || error?.data?.message;
+
+          if (error?.data?.code === "SIGN_IN_CODE_REQUIRED") {
+            askForCode(serverMsg ?? "Enter the 6-digit code we emailed you.");
+            return;
+          }
 
           // Club suspended — show specific message regardless of platform
           if (
@@ -146,9 +162,12 @@ export default function Login() {
                 data.email,
                 data.password,
                 fallbackUrl,
-              ) as { ok: boolean; error?: string; syncWarning?: string };
+                step,
+              ) as { ok: boolean; error?: string; syncWarning?: string; codeRequired?: boolean };
 
-              if (result.ok) {
+              if (result.codeRequired) {
+                askForCode(result.error ?? "Enter the 6-digit code we emailed you.");
+              } else if (result.ok) {
                 // Cloud sync succeeded — warn if data pull had issues but still try local login.
                 if (result.syncWarning) {
                   // Technical detail stays in the console; the banner says it in plain words.
@@ -195,7 +214,12 @@ export default function Login() {
   const onSubmit = (data: LoginFormValues) => {
     setAuthError(null);
     setSyncWarning(null);
-    attemptLocalLogin(data);
+    attemptLocalLogin(data, codeStep ? { signInCode, trustDevice } : {});
+  };
+
+  const sendNewCode = () => {
+    setAuthError(null);
+    attemptLocalLogin(form.getValues(), { resendCode: true });
   };
 
   const isBusy = loginMutation.isPending || cloudSyncing;
@@ -277,6 +301,38 @@ export default function Login() {
 
           <Form {...form}>
             <form noValidate onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+              {codeStep !== null ? (
+                <div className="space-y-4">
+                  <p role="status" className="text-sm font-medium">{codeStep}</p>
+                  <div className="space-y-2">
+                    <label htmlFor="signInCode" className="font-heading uppercase tracking-wider text-sm text-muted-foreground font-bold">Sign-in code</label>
+                    <Input
+                      id="signInCode"
+                      autoFocus
+                      inputMode="numeric"
+                      autoComplete="one-time-code"
+                      maxLength={7}
+                      value={signInCode}
+                      onChange={(e) => setSignInCode(e.target.value.replace(/[^\d ]/g, ""))}
+                      className="h-14 bg-muted/50 focus:bg-background border-muted-foreground/20 text-2xl tracking-[0.4em] font-mono text-center"
+                    />
+                  </div>
+                  {isDesktop ? (
+                    <p className="text-sm text-muted-foreground">This computer won't ask again for 30 days.</p>
+                  ) : (
+                    <div className="flex items-center gap-3">
+                      <Checkbox id="trustDevice" checked={trustDevice} onCheckedChange={(v) => setTrustDevice(v === true)} className="border-muted-foreground/40" />
+                      <label htmlFor="trustDevice" className="text-sm font-medium text-muted-foreground cursor-pointer select-none leading-none">
+                        Trust this computer for 30 days
+                      </label>
+                    </div>
+                  )}
+                  <div className="flex justify-between text-sm font-semibold">
+                    <button type="button" className="underline" onClick={() => { setCodeStep(null); setAuthError(null); }}>Back</button>
+                    <button type="button" className="underline disabled:opacity-50" disabled={isBusy} onClick={sendNewCode}>Send a new code</button>
+                  </div>
+                </div>
+              ) : (<>
               <FormField
                 control={form.control}
                 name="email"
@@ -351,11 +407,12 @@ export default function Login() {
                   </FormItem>
                 )}
               />
+              </>)}
 
               <Button
                 type="submit"
                 className="w-full h-14 text-lg font-heading font-bold uppercase tracking-widest mt-2"
-                disabled={isBusy}
+                disabled={isBusy || (codeStep !== null && signInCode.replace(/ /g, "").length !== 6)}
               >
                 {cloudSyncing ? (
                   <span className="flex items-center gap-2">
