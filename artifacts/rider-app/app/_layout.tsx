@@ -275,12 +275,20 @@ export default function RootLayout() {
   const [accountReady, setAccountReady] = useState(false);
   const onAccountReady = useCallback(() => setAccountReady(true), []);
   const fontsReady = fontsLoaded || !!fontError;
+  // The app is built once the opening animation's motion is over (or after a moment, if
+  // that never reports), so building it never makes the animation stutter.
+  const [introOver, setIntroOver] = useState(false);
+  const onIntroEnd = useCallback(() => setIntroOver(true), []);
+  useEffect(() => {
+    const t = setTimeout(() => setIntroOver(true), 2000);
+    return () => clearTimeout(t);
+  }, []);
 
   // One copy of the opening animation, mounted with the app's first frame and kept
-  // while the fonts and the account load behind it, so it plays without waiting on either.
+  // while the app and the account load behind it, so it plays without waiting on either.
   return (
     <>
-    {fontsReady && (
+    {fontsReady && introOver && (
     <SafeAreaProvider>
       <ThemeProvider>
         <ThemedStatusBar />
@@ -301,7 +309,7 @@ export default function RootLayout() {
       </ThemeProvider>
     </SafeAreaProvider>
     )}
-    <AnimatedSplash waiting={!fontsReady || !accountReady} />
+    <AnimatedSplash onIntroEnd={onIntroEnd} waiting={!fontsReady || !introOver || !accountReady} />
     </>
   );
 }

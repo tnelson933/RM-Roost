@@ -38,11 +38,12 @@ function startIntro() {
           done();
           return;
         }
-        Animated.parallel([
+        // Two frames of grace, so the first paint has settled before anything moves.
+        requestAnimationFrame(() => requestAnimationFrame(() => Animated.parallel([
           Animated.timing(logoIn, { toValue: 1, duration: 160, useNativeDriver: true }),
           Animated.timing(stripe, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
           Animated.timing(logo, { toValue: 1, duration: 760, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
-        ]).start(done);
+        ]).start(done)));
       }),
   );
   return intro;
@@ -53,19 +54,25 @@ function startIntro() {
  * image (assets/images/splash-full.png) is plain black and is dismissed at once, so
  * nothing is seen standing still: the dark gray track photo, the spotlight and the
  * logo all come in together, the logo oversized and already pulling back as a red
- * stripe sweeps across. While `waiting` (fonts or the account still loading) the
- * finished frame stays up; then the whole thing fades to reveal the app. With Reduce
+ * stripe sweeps across. `onIntroEnd` fires when that move is over: the app is built
+ * only then, behind the still frame, so its work never makes the motion stutter.
+ * While `waiting` (the app or the account still loading) the finished frame stays
+ * up; then the whole thing fades to reveal the app. With Reduce
  * Motion on, it only fades.
  */
-export function AnimatedSplash({ onDone, waiting = false }: { onDone?: () => void; waiting?: boolean }) {
+export function AnimatedSplash({
+  onDone, onIntroEnd, waiting = false,
+}: { onDone?: () => void; onIntroEnd?: () => void; waiting?: boolean }) {
   const { width, height } = useWindowDimensions();
   const [gone, setGone] = useState(finished);
 
   useEffect(() => {
     // The animation covers the screen from here on, so the native image can go.
     void SplashScreen.hideAsync();
-    void startIntro();
-  }, []);
+    let cancelled = false;
+    void startIntro().then(() => { if (!cancelled) onIntroEnd?.(); });
+    return () => { cancelled = true; };
+  }, [onIntroEnd]);
 
   useEffect(() => {
     if (waiting || finished) return;
