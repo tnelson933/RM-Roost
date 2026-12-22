@@ -19,6 +19,7 @@ const EXACT: Record<string, string> = {
   "/setup-account": "Set Up Your Account",
   "/forgot-password": "Reset Password",
   "/support/decide": "Support Request",
+  "/support": "Support",
   "/privacy": "Privacy Policy",
   "/terms": "Terms and Conditions",
   "/delete-account": "Delete Account",

@@ -48,6 +48,7 @@ const EventWidget = lazyPage(() => import("@/pages/public/EventWidget"));
 const SeriesWidget = lazyPage(() => import("@/pages/public/SeriesWidget"));
 const PrivacyPolicy = lazyPage(() => import("@/pages/public/PrivacyPolicy"));
 const TermsAndConditions = lazyPage(() => import("@/pages/public/TermsAndConditions"));
+const Support = lazyPage(() => import("@/pages/public/Support"));
 const DeleteAccount = lazyPage(() => import("@/pages/public/DeleteAccount"));
 const GateSchedulePage = lazyPage(() => import("@/pages/organizer/GateSchedulePage"));
 const MobileGateSchedulePage = lazyPage(() => import("@/pages/organizer/MobileGateSchedulePage"));
@@ -322,6 +323,9 @@ function Router() {
       </Route>
       <Route path="/terms">
         <RouteBoundary><TermsAndConditions /></RouteBoundary>
+      </Route>
+      <Route path="/support">
+        <RouteBoundary><Support /></RouteBoundary>
       </Route>
       <Route path="/delete-account">
         <RouteBoundary><DeleteAccount /></RouteBoundary>
