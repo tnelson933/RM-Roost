@@ -1,3 +1,4 @@
+import { saveAdminDeviceToken } from "../lib/admin-cloud";
 import { Router } from "express";
 import { timingSafeEqual } from "crypto";
 import bcrypt from "bcryptjs";
@@ -59,7 +60,7 @@ router.post("/desktop/cloud-credentials", (req, res) => {
  * Called only by the Electron main process after rmroost.com accepted a super
  * admin's email and password. Super admins have no club, so nothing syncs for
  * them: this keeps a local sign-in on this computer. Their pages come live from
- * rmroost.com (lib/admin-cloud.ts); offline, only the Tag Programmer works. Body: { id, email, name, password }. The row has club 0, so
+ * rmroost.com (lib/admin-cloud.ts); offline, only the Tag Programmer works. Body: { id, email, name, password, deviceToken? }. The row has club 0, so
  * no club's pages or data show for it. An organizer or staff account with the
  * same email is never turned into an admin.
  */
@@ -70,7 +71,7 @@ router.post("/desktop/admin-account", async (req, res) => {
   if (!controlTokenMatches(req.headers["x-rm-desktop-control"])) {
     return res.status(403).json({ error: "Forbidden" });
   }
-  const { id, email, name, password } = (req.body ?? {}) as Record<string, unknown>;
+  const { id, email, name, password, deviceToken } = (req.body ?? {}) as Record<string, unknown>;
   const cloudId = Number(id);
   const normalizedEmail = typeof email === "string" ? email.trim().toLowerCase() : "";
   if (!Number.isInteger(cloudId) || cloudId <= 0 || !normalizedEmail || typeof password !== "string" || !password) {
@@ -101,6 +102,7 @@ router.post("/desktop/admin-account", async (req, res) => {
       "INSERT INTO users (id, club_id, email, password_hash, role, name, tour_completed) VALUES (?, 0, ?, ?, 'super_admin', ?, 1)",
     ).run(cloudId, normalizedEmail, hash, displayName);
   }
+  saveAdminDeviceToken(byEmail?.id ?? cloudId, deviceToken);
   return res.json({ ok: true });
 });
 

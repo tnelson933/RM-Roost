@@ -1,6 +1,7 @@
 import { rejectIfThrottled, clearFailedLogins } from "../lib/loginThrottle";
 import { clientAddress } from "../lib/clientAddress";
 import { endUserSessions, regenerateSession, saveSession, secretForms, storedSecret } from "../lib/accountSecurity";
+import { adminTwoStepOn, checkAdminTwoStep, forgetTrustedDevices, SIGN_IN_CODE_REQUIRED } from "../lib/adminTwoStep";
 import { mirrorInfo } from "./admin-mirror";
 import { Router } from "express";
 import crypto from "crypto";
@@ -64,6 +65,15 @@ router.post("/auth/login", async (req, res) => {
   }
 
   clearFailedLogins(req, "organizer", email);
+
+  // Super admins also type a code from their email, unless this computer is trusted.
+  let deviceToken: string | undefined;
+  if (user.role === "super_admin" && adminTwoStepOn()) {
+    const step = await checkAdminTwoStep(req, res, user, req.body);
+    if (!step.ok) return res.status(401).json({ code: SIGN_IN_CODE_REQUIRED, error: step.error });
+    deviceToken = step.deviceToken;
+  }
+
   // New session id on sign-in (no session fixation); a rider sign-in in the same
   // browser carries over.
   const riderAccountId = (req.session as any).riderAccountId;
@@ -90,6 +100,7 @@ router.post("/auth/login", async (req, res) => {
       createdAt: user.createdAt.toISOString(),
     },
     token: "session",
+    ...(deviceToken ? { deviceToken } : {}),
   });
 });
 
@@ -228,6 +239,7 @@ router.post("/auth/complete-setup", async (req, res) => {
   }
   // Whoever knew the old password is signed out everywhere (audit S-11).
   await endUserSessions(record.userId);
+  await forgetTrustedDevices(record.userId);
 
   return res.json({ ok: true });
 });

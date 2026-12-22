@@ -1017,6 +1017,10 @@ export function initDb() {
     END;
 
     -- Club waiver texts/PDFs and default class details (id = club id).
+    CREATE TABLE IF NOT EXISTS desktop_admin_devices (
+      user_id INTEGER PRIMARY KEY,
+      token TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS club_settings (
       id                       INTEGER PRIMARY KEY,
       club_id                  INTEGER,

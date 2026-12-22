@@ -37,10 +37,10 @@ export function cloudLoginErrorMessage(status: number, bodyText: string): string
   return `Sign-in didn't work (error ${status}). Check your email and password and try again.`;
 }
 
-function parseJsonObject(text: string): { error?: unknown; message?: unknown } | null {
+function parseJsonObject(text: string): { error?: unknown; message?: unknown; code?: unknown } | null {
   try {
     const parsed: unknown = JSON.parse(text);
-    return parsed && typeof parsed === "object" ? (parsed as { error?: unknown; message?: unknown }) : null;
+    return parsed && typeof parsed === "object" ? (parsed as { error?: unknown; message?: unknown; code?: unknown }) : null;
   } catch {
     return null; // not JSON (an HTML error page from a proxy, or empty)
   }
@@ -53,4 +53,9 @@ export function cloudLoginExceptionMessage(err: unknown): string {
     return CLOUD_UNREACHABLE_MESSAGE;
   }
   return "Sign-in didn't finish. Check your internet connection and try again.";
+}
+
+/** The password was right, but the website wants the code it emailed to this super admin. */
+export function needsSignInCode(status: number, bodyText: string): boolean {
+  return status === 401 && parseJsonObject(bodyText)?.code === "SIGN_IN_CODE_REQUIRED";
 }

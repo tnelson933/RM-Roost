@@ -1,7 +1,7 @@
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { getDb, parseBool } from "../db";
-import { endAdminCloudSession, isFromThisComputer, keepAdminCloudSession, signInAdminToCloud } from "../lib/admin-cloud";
+import { endAdminCloudSession, isFromThisComputer, keepAdminCloudSession, SIGN_IN_CODE_REQUIRED, signInAdminToCloud } from "../lib/admin-cloud";
 
 const router = Router();
 
@@ -62,7 +62,12 @@ router.post("/auth/login", async (req, res) => {
     if (!isFromThisComputer(req)) {
       return res.status(403).json({ error: "Super admins can sign in only on the computer running RM Roost. On this device, use rmroost.com." });
     }
-    adminCloud = await signInAdminToCloud(String(email).trim(), String(password), !!rememberMe);
+    adminCloud = await signInAdminToCloud(String(email).trim(), String(password), !!rememberMe, {
+      userId: Number(user.id), signInCode: req.body.signInCode, resendCode: req.body.resendCode,
+    });
+    if (adminCloud.result === "code_required") {
+      return res.status(401).json({ code: SIGN_IN_CODE_REQUIRED, error: adminCloud.error });
+    }
     // The password changed or the account was closed since this computer last checked.
     if (adminCloud.result === "rejected") {
       return res.status(401).json({ error: "That email and password don't match an organizer account. Check the spelling and that Caps Lock is off, or use \"Forgot your password?\" below." });
