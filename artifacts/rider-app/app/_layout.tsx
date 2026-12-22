@@ -26,6 +26,7 @@ import { useReducedMotion } from "react-native-reanimated";
 import { AnimatedSplash } from "@/components/AnimatedSplash";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { RockyLauncher } from "@/components/RockyLauncher";
+import { AiConsentProvider } from "@/context/AiConsentContext";
 import { AuthProvider, useRiderAuth } from "@/context/AuthContext";
 import { RockyChatProvider } from "@/context/RockyChatContext";
 import { ThemeProvider, useTheme } from "@/context/ThemeContext";
@@ -295,6 +296,7 @@ export default function RootLayout() {
         <ErrorBoundary onError={onBoundaryError}>
           <QueryClientProvider client={queryClient}>
             <AuthProvider>
+              <AiConsentProvider>
               <RockyChatProvider>
                 <GestureHandlerRootView>
                   <KeyboardProvider>
@@ -303,6 +305,7 @@ export default function RootLayout() {
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </RockyChatProvider>
+              </AiConsentProvider>
             </AuthProvider>
           </QueryClientProvider>
         </ErrorBoundary>
