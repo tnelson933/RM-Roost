@@ -126,7 +126,7 @@ export function ResultShareCard({ name, eventName, raceClass, bestPosition, moto
     <CardFrame cardRef={cardRef} coverUrl={coverUrl} eyebrow={eventName} name={name} sub={raceClass}>
       <View style={c.resultRow}>
         <View style={[c.posBadge, { backgroundColor: metal ?? RED }]}>
-          <Text style={[c.posText, { color: metal ? "#14110A" : "#FFFFFF" }]}>{bestPosition ? `P${bestPosition}` : "—"}</Text>
+          <Text style={[c.posText, { color: metal ? "#242424" : "#FFFFFF" }]}>{bestPosition ? `P${bestPosition}` : "—"}</Text>
         </View>
         <View style={c.motoList}>
           {motos.slice(0, 4).map((m, i) => (
@@ -142,32 +142,32 @@ export function ResultShareCard({ name, eventName, raceClass, bestPosition, moto
 }
 
 const c = StyleSheet.create({
-  card: { width: CARD_W, height: CARD_H, backgroundColor: "#161616", borderRadius: 18, overflow: "hidden" },
+  card: { width: CARD_W, height: CARD_H, backgroundColor: "#000000", borderRadius: 16, overflow: "hidden" },
   photo: { height: 220, justifyContent: "flex-end", overflow: "hidden", backgroundColor: "#242424" },
   banner: { position: "absolute", top: 12, left: 12, width: 132, height: 42 },
   photoText: { paddingHorizontal: 18, paddingBottom: 12 },
-  rule: { width: 72, height: 5, backgroundColor: RED, marginLeft: 18, transform: [{ skewX: "-20deg" }] },
+  rule: { width: 72, height: 5, backgroundColor: RED, marginLeft: 18 },
   body: { paddingHorizontal: 18, paddingTop: 14 },
-  eyebrow: { color: "#E6E6E6", fontSize: 12, letterSpacing: 1.6, textTransform: "uppercase", fontFamily: "Barlow_700Bold" },
-  name: { color: "#FFFFFF", fontSize: 32, lineHeight: 34, textTransform: "uppercase", fontFamily: "Barlow_800ExtraBold_Italic" },
-  sub: { color: "#E6E6E6", fontSize: 13, fontFamily: "Roboto_500Medium" },
+  eyebrow: { color: "#D1D1D1", fontSize: 12, letterSpacing: 1.6, textTransform: "uppercase", fontFamily: "Barlow_600SemiBold" },
+  name: { color: "#FFFFFF", fontSize: 32, lineHeight: 34, textTransform: "uppercase", fontFamily: "Barlow_600SemiBold" },
+  sub: { color: "#D1D1D1", fontSize: 13, fontFamily: "Roboto_500Medium" },
   grid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   tile: { width: 88, paddingVertical: 8, borderRadius: 10, backgroundColor: "#242424", alignItems: "center" },
-  tileValue: { color: "#FFFFFF", fontSize: 22, fontFamily: "Barlow_800ExtraBold_Italic" },
-  tileLabel: { color: "#A8A8A8", fontSize: 10, letterSpacing: 1, textTransform: "uppercase", fontFamily: "Barlow_700Bold" },
+  tileValue: { color: "#FFFFFF", fontSize: 22, fontFamily: "Barlow_600SemiBold" },
+  tileLabel: { color: "#D1D1D1", fontSize: 10, letterSpacing: 1, textTransform: "uppercase", fontFamily: "Barlow_600SemiBold" },
   resultRow: { flexDirection: "row", gap: 14, alignItems: "flex-start" },
-  posBadge: { borderRadius: 10, paddingHorizontal: 16, height: 74, minWidth: 96, alignItems: "center", justifyContent: "center", transform: [{ skewX: "-8deg" }] },
-  posText: { fontSize: 52, lineHeight: 60, fontFamily: "Barlow_800ExtraBold_Italic" },
+  posBadge: { borderRadius: 10, paddingHorizontal: 16, height: 74, minWidth: 96, alignItems: "center", justifyContent: "center" },
+  posText: { fontSize: 52, lineHeight: 60, fontFamily: "Barlow_600SemiBold" },
   motoList: { flex: 1, gap: 5 },
-  motoRow: { flexDirection: "row", justifyContent: "space-between", backgroundColor: "#242424", borderRadius: 8, paddingHorizontal: 10, paddingVertical: 6 },
-  motoName: { color: "#C8C8C8", fontSize: 12, flex: 1, fontFamily: "Roboto_500Medium" },
-  motoPos: { color: "#FFFFFF", fontSize: 13, fontFamily: "Barlow_800ExtraBold_Italic" },
-  footer: { position: "absolute", bottom: 12, right: 18, color: "#8C8C8C", fontSize: 11, letterSpacing: 1.4, textTransform: "uppercase", fontFamily: "Barlow_700Bold" },
+  motoRow: { flexDirection: "row", justifyContent: "space-between", backgroundColor: "#242424", borderRadius: 6, paddingHorizontal: 10, paddingVertical: 6 },
+  motoName: { color: "#D1D1D1", fontSize: 12, flex: 1, fontFamily: "Roboto_500Medium" },
+  motoPos: { color: "#FFFFFF", fontSize: 13, fontFamily: "Barlow_600SemiBold" },
+  footer: { position: "absolute", bottom: 12, right: 18, color: "#D1D1D1", fontSize: 11, letterSpacing: 1.4, textTransform: "uppercase", fontFamily: "Barlow_600SemiBold" },
   modalBackdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.85)", alignItems: "center", justifyContent: "center", gap: 20, padding: 24 },
   modalActions: { flexDirection: "row", gap: 12 },
   modalBtn: { minWidth: 120, alignItems: "center", backgroundColor: RED, borderRadius: 999, paddingVertical: 12, paddingHorizontal: 20 },
-  modalCancel: { backgroundColor: "#333" },
-  modalBtnText: { color: "#fff", fontSize: 16, textTransform: "uppercase", letterSpacing: 1, fontFamily: "Barlow_700Bold" },
+  modalCancel: { backgroundColor: "#333333" },
+  modalBtnText: { color: "#FFFFFF", fontSize: 16, letterSpacing: 0.4, fontFamily: "Roboto_700Bold" },
 });
 
 /** "Share result" button that opens a preview of the result card, then the share sheet. */
@@ -183,7 +183,7 @@ export function ShareResultButton(props: {
     <>
       <Pressable onPress={() => setOpen(true)} style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-end", opacity: pressed ? 0.6 : 1 })}>
         <Feather name="share" size={14} color={props.color} />
-        <Text style={{ fontSize: 13, color: props.color, fontFamily: "Roboto_600SemiBold" }}>Share result</Text>
+        <Text style={{ fontSize: 13, color: props.color, fontFamily: "Roboto_700Bold" }}>Share result</Text>
       </Pressable>
       <Modal visible={open} transparent animationType="fade" onRequestClose={() => setOpen(false)}>
         <View style={c.modalBackdrop}>

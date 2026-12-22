@@ -1,6 +1,6 @@
 import { Feather } from "@expo/vector-icons";
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StatusBar, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Modal, PanResponder, Platform, ScrollView, StyleSheet, StatusBar, Text, TextInput, View } from "react-native";
 import { SafeAreaProvider, useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Path } from "react-native-svg";
 import { PdfPage } from "@/components/PdfViewer";
@@ -123,31 +123,31 @@ function SignBody({ text, pdfUrl, riderName, minor, onClose, onSave }: Props) {
   };
 
   const body = { fontSize: 14, lineHeight: 21, color: colors.foreground, fontFamily: "Roboto_400Regular" } as const;
-  const round = { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" } as const;
+  const round = { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.control, alignItems: "center", justifyContent: "center" } as const;
   const check = (on: boolean, onPress: () => void, label: string) => (
     <PressableDim onPress={onPress} accessibilityRole="checkbox" accessibilityState={{ checked: on }} style={{ flexDirection: "row", alignItems: "flex-start", gap: 10, paddingVertical: 10 }}>
-      <Feather name={on ? "check-square" : "square"} size={22} color={on ? colors.primaryText : colors.mutedForeground} />
+      <Feather name={on ? "check-square" : "square"} size={22} color={on ? colors.accentText : colors.mutedForeground} />
       <Text style={[body, { flex: 1 }]}>{label}</Text>
     </PressableDim>
   );
   const primary = (label: string, onPress: () => void, off = false) => (
     <PressableScale disabled={off || saving} onPress={onPress} accessibilityRole="button" accessibilityState={{ disabled: off || saving }}
-      style={{ backgroundColor: colors.primary, borderRadius: 12, paddingVertical: 15, alignItems: "center", opacity: off ? 0.5 : 1 }}>
-      {saving ? <ActivityIndicator color="#fff" /> : <Text style={{ color: "#fff", fontSize: 16, fontFamily: "Roboto_700Bold" }}>{label}</Text>}
+      style={{ backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 15, alignItems: "center", opacity: off ? 0.5 : 1 }}>
+      {saving ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={{ color: colors.primaryForeground, fontSize: 16, fontFamily: "Roboto_700Bold" }}>{label}</Text>}
     </PressableScale>
   );
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.background, paddingTop: Math.max(insets.top, Platform.OS === "android" ? StatusBar.currentHeight ?? 24 : 0) }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border, backgroundColor: colors.card }}>
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, backgroundColor: colors.chrome }}>
         {stage === "sign" ? (
-          <PressableDim disabled={saving} onPress={() => { setStage("read"); setError(null); }} hitSlop={10} accessibilityLabel="Back to the waiver" style={round}>
-            <Feather name="arrow-left" size={18} color={colors.foreground} />
+          <PressableDim disabled={saving} onPress={() => { setStage("read"); setError(null); }} hitSlop={10} accessibilityLabel="Back to the waiver" style={[round, { backgroundColor: colors.primary }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableDim>
         ) : null}
-        <Text style={{ flex: 1, fontSize: 16, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase" }} numberOfLines={1}>{stage === "read" ? "Liability waiver" : "Sign the waiver"}</Text>
+        <Text style={{ flex: 1, fontSize: 16, color: colors.onChrome, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }} numberOfLines={1}>{stage === "read" ? "Liability waiver" : "Sign the waiver"}</Text>
         <PressableDim disabled={saving} onPress={onClose} hitSlop={10} accessibilityLabel="Close without signing" style={round}>
-          <Feather name="x" size={18} color={colors.foreground} />
+          <Feather name="x" size={18} color={colors.onControl} />
         </PressableDim>
       </View>
 
@@ -172,14 +172,14 @@ function SignBody({ text, pdfUrl, riderName, minor, onClose, onSave }: Props) {
         {minor
           ? <Text style={[body, { marginBottom: 12 }]}>{riderName || "This rider"} is under 18, so a parent or guardian signs here.</Text>
           : check(asGuardian, toggleGuardian, `I'm signing as parent or guardian of ${riderName || "this rider"}`)}
-        <Text style={[body, { fontFamily: "Roboto_600SemiBold", marginTop: 6, marginBottom: 6 }]}>{guardian ? "Parent or guardian's full legal name" : "Your full legal name"}</Text>
+        <Text style={[body, { fontFamily: "Roboto_700Bold", marginTop: 6, marginBottom: 6 }]}>{guardian ? "Parent or guardian's full legal name" : "Your full legal name"}</Text>
         <TextInput value={name} onChangeText={v => { setName(v); setError(null); }} autoCapitalize="words" autoCorrect={false} maxLength={120} returnKeyType="done" accessibilityLabel="Full legal name"
-          style={{ borderWidth: 1, borderColor: colors.border, borderRadius: 10, paddingHorizontal: 12, paddingVertical: 12, fontSize: 16, color: colors.foreground, backgroundColor: colors.card, fontFamily: "Roboto_400Regular" }} />
+          style={{ borderRadius: 999, paddingHorizontal: 16, paddingVertical: 12, fontSize: 16, color: colors.fieldInk, backgroundColor: colors.field, fontFamily: "Roboto_400Regular" }} />
 
         <View style={{ flexDirection: "row", alignItems: "center", marginTop: 18, marginBottom: 6 }}>
-          <Text style={[body, { flex: 1, fontFamily: "Roboto_600SemiBold" }]}>Sign with your finger</Text>
+          <Text style={[body, { flex: 1, fontFamily: "Roboto_700Bold" }]}>Sign with your finger</Text>
           {strokes.length ? (
-            <PressableDim onPress={() => { setStrokes([]); setError(null); }} hitSlop={12} accessibilityRole="button"><Text style={{ color: colors.primaryText, fontSize: 14, fontFamily: "Roboto_600SemiBold" }}>Clear</Text></PressableDim>
+            <PressableDim onPress={() => { setStrokes([]); setError(null); }} hitSlop={12} accessibilityRole="button"><Text style={{ color: colors.accentText, fontSize: 14, fontFamily: "Roboto_700Bold" }}>Clear</Text></PressableDim>
           ) : null}
         </View>
         <View
@@ -194,7 +194,7 @@ function SignBody({ text, pdfUrl, riderName, minor, onClose, onSave }: Props) {
             if (sizeRef.current.width && Math.abs(width - sizeRef.current.width) > 1) setStrokes([]);
             setSize({ width, height });
           }}
-          style={{ height: PAD_HEIGHT, backgroundColor: "#fff", borderRadius: 12, borderWidth: 1.5, borderColor: signed ? colors.success : colors.border, overflow: "hidden" }}
+          style={{ height: PAD_HEIGHT, backgroundColor: "#fff", borderRadius: 10, borderWidth: 1.5, borderColor: signed ? colors.success : colors.border, overflow: "hidden" }}
         >
           <View pointerEvents="none" style={{ position: "absolute", left: 20, right: 20, bottom: 44, borderBottomWidth: 1, borderBottomColor: "#9CA3AF" }} />
           {strokes.length ? null : (
@@ -213,8 +213,8 @@ function SignBody({ text, pdfUrl, riderName, minor, onClose, onSave }: Props) {
         </View>
       </ScrollView>
 
-      <View style={{ padding: 16, paddingBottom: insets.bottom + 16, borderTopWidth: 1, borderTopColor: colors.border, backgroundColor: colors.card, gap: 10 }}>
-        {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.destructive, fontSize: 14, fontFamily: "Roboto_600SemiBold" }}>{error}</Text> : null}
+      <View style={{ padding: 16, paddingBottom: insets.bottom + 16, borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border, backgroundColor: colors.card, gap: 10 }}>
+        {error ? <Text accessibilityLiveRegion="polite" style={{ color: colors.errorText, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10, overflow: "hidden", fontSize: 14, fontFamily: "Roboto_700Bold" }}>{error}</Text> : null}
         {stage === "read" ? primary("Continue to sign", () => setStage("sign"), !shown || (!pdfUrl && !text)) : primary("Sign and save", () => void save())}
       </View>
     </View>

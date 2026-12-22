@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { TeamLaps, type TeamBreakdown } from "@/components/TeamLaps";
 import { PressableDim } from "@/components/PressableDim";
 import { Skeleton, SkeletonGroup } from "@/components/Skeleton";
@@ -17,6 +18,8 @@ import {
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
 import { useColors } from "@/hooks/useColors";
 import { ShareResultButton } from "@/components/ShareCard";
 import { PositionBadge } from "@/components/RaceStats";
@@ -144,14 +147,12 @@ export default function ResultDetailScreen() {
   if (loading) {
     return (
       // Same header as the loaded screen (Back works at once); the body is shaped like the report.
-      <View style={{ flex: 1, backgroundColor: colors.background }}>
-        <View style={{ paddingTop: insets.top + 8, paddingHorizontal: 16, paddingBottom: 14, borderBottomWidth: 1, borderBottomColor: colors.border }}>
-          <PressableDim onPress={() => goBack(router)} hitSlop={12} accessibilityLabel="Back"
-            style={{ flexDirection: "row", alignItems: "center", gap: 6, alignSelf: "flex-start", marginBottom: 10 }}>
-            <Feather name="arrow-left" size={18} color={colors.primaryText} />
-            <Text style={{ fontSize: 15, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Back</Text>
-          </PressableDim>
-          <Text style={{ fontSize: 22, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
+      <View style={{ flex: 1, backgroundColor: colors.ground }}>
+        <DirtBackground />
+        <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
+          <BrandBar />
+          <BackButton onPress={() => goBack(router)} style={{ marginBottom: 10 }} />
+          <Text style={{ fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
             Race Report
           </Text>
         </View>
@@ -169,21 +170,30 @@ export default function ResultDetailScreen() {
 
   if (error || results.length === 0) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.background, alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }}>
-        <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
+      <View style={{ flex: 1, backgroundColor: colors.ground }}>
+        {/* Same header as the loading and loaded screens, so it doesn't jump between states. */}
+        <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
+          <BrandBar />
+          <BackButton onPress={() => goBack(router)} style={{ marginBottom: 10 }} />
+          <Text style={{ fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
+            Race Report
+          </Text>
+        </View>
+        <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 10 }}>
+        <Feather name="alert-circle" size={36} color={colors.onGroundMuted} />
+        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
           {error ? "Couldn't load results" : "No results found"}
         </Text>
-        <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
           {error ?? "Results for this event haven't been posted yet."}
         </Text>
         {error ? (
           <PressableScale
             onPress={() => { if (profilesStatus === "failed") void refreshProfiles(); void load(); }}
             accessibilityRole="button"
-            style={{ marginTop: 8, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.primary }}
+            style={{ marginTop: 8, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primary }}
           >
-            <Text style={{ color: "#fff", fontFamily: "Roboto_600SemiBold", fontSize: 14 }}>Try again</Text>
+            <Text style={{ color: "#fff", fontFamily: "Roboto_700Bold", fontSize: 14 }}>Try again</Text>
           </PressableScale>
         ) : null}
         <PressableScale
@@ -191,36 +201,25 @@ export default function ResultDetailScreen() {
           accessibilityRole="button"
           style={error
             ? { paddingHorizontal: 20, paddingVertical: 10 }
-            : { marginTop: 8, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 10, backgroundColor: colors.primary }}
+            : { marginTop: 8, paddingHorizontal: 20, paddingVertical: 10, borderRadius: 999, backgroundColor: colors.primary }}
         >
-          <Text style={{ color: error ? colors.primaryText : "#fff", fontFamily: "Roboto_600SemiBold", fontSize: 14 }}>Go back</Text>
+          <Text style={{ color: error ? colors.onGroundAccent : "#fff", fontFamily: "Roboto_700Bold", fontSize: 14 }}>Go back</Text>
         </PressableScale>
+        </View>
       </View>
     );
   }
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       {/* Header */}
-      <View style={{
-        paddingTop: insets.top + 8,
-        paddingHorizontal: 16, paddingBottom: 14,
-        backgroundColor: colors.background,
-        borderBottomWidth: 1, borderBottomColor: colors.border,
-      }}>
-        <Pressable
-          onPress={() => goBack(router)}
-          hitSlop={12}
-          style={({ pressed }) => ({
-            flexDirection: "row", alignItems: "center", gap: 6,
-            alignSelf: "flex-start", marginBottom: 10, opacity: pressed ? 0.6 : 1,
-          })}
-        >
-          <Feather name="arrow-left" size={18} color={colors.primaryText} />
-          <Text style={{ fontSize: 15, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Back</Text>
-        </Pressable>
+      {/* The same logo header as the tabs, with the Back link and title under it on the photo. */}
+      <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 }}>
+        <BrandBar />
+        <BackButton onPress={() => goBack(router)} style={{ marginBottom: 10 }} />
         {/* The event name and date are on the Race Report hero below. */}
-        <Text style={{ fontSize: 22, color: colors.foreground, fontFamily: "Barlow_800ExtraBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
+        <Text style={{ fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
           Race Report
         </Text>
       </View>
@@ -272,14 +271,14 @@ export default function ResultDetailScreen() {
                   {/* Moto header */}
                   <View style={{
                     flexDirection: "row", alignItems: "center", gap: 10, padding: 12,
-                    borderBottomWidth: 1, borderBottomColor: colors.border,
-                    backgroundColor: colors.muted + "50",
+                    borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
+                    backgroundColor: "transparent",
                   }}>
-                    <View style={{ width: 46, height: 46, borderRadius: 12, backgroundColor: colors.foreground, alignItems: "center", justifyContent: "center" }}>
-                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: colors.background, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.8 }}>
+                    <View style={{ width: 44, height: 44, borderRadius: 10, ...colors.tintFill(primary, "18"), alignItems: "center", justifyContent: "center" }}>
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 8, fontWeight: "700", color: colors.onMark, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.3 }}>
                         {moto.motoType === "practice" ? "PRAC" : "RACE"}
                       </Text>
-                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 17, fontWeight: "800", color: colors.background, fontFamily: "Barlow_800ExtraBold_Italic", lineHeight: 19 }}>
+                      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 15, fontWeight: "800", color: colors.accentText, fontFamily: "Roboto_700Bold", lineHeight: 17 }}>
                         #{moto.motoNumber}
                       </Text>
                     </View>
@@ -295,7 +294,7 @@ export default function ResultDetailScreen() {
                           <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{moto.points} pts</Text>
                         ) : null}
                         {moto.official != null && moto.motoType !== "practice" ? (
-                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.6, color: moto.official ? "#15803d" : "#b45309" }}>
+                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, color: moto.official ? colors.mutedForeground : colors.warning }}>
                             {moto.official ? "Official results" : "Unofficial results"}
                           </Text>
                         ) : null}
@@ -310,12 +309,12 @@ export default function ResultDetailScreen() {
                     <View>
                       <View style={{
                         flexDirection: "row", paddingHorizontal: 14, paddingVertical: 7,
-                        backgroundColor: colors.muted + "40",
-                        borderBottomWidth: 1, borderBottomColor: colors.border,
+                        backgroundColor: "transparent",
+                        borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
                       }}>
-                        <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
-                        <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
-                        <Text style={{ fontVariant: ["tabular-nums"], width: 68, fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap</Text>
+                        <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
+                        <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
+                        <Text style={{ fontVariant: ["tabular-nums"], width: 68, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap</Text>
                       </View>
                       {moto.lapTimes.map((t, i) => {
                         const isFastest = i === fastestIdx;
@@ -326,16 +325,16 @@ export default function ResultDetailScreen() {
                             style={{
                               flexDirection: "row", alignItems: "center",
                               paddingHorizontal: 14, paddingVertical: 10,
-                              borderBottomWidth: i < moto.lapTimes.length - 1 ? 1 : 0,
+                              borderBottomWidth: i < moto.lapTimes.length - 1 ? StyleSheet.hairlineWidth : 0,
                               borderBottomColor: colors.border,
-                              backgroundColor: isFastest ? primary + "0e" : "transparent",
+                              backgroundColor: isFastest ? colors.tint(primary, "0e") : "transparent",
                             }}
                           >
                             <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{i + 1}</Text>
                             <Text style={{
                               flex: 1, fontSize: 15,
                               fontWeight: isFastest ? "800" : "400",
-                              color: isFastest ? colors.primaryText : colors.foreground,
+                              color: isFastest ? colors.accentText : colors.foreground,
                               fontFamily: isFastest ? "Roboto_700Bold" : "Roboto_400Regular",
                             }}>
                               {t}
@@ -343,8 +342,8 @@ export default function ResultDetailScreen() {
                             <View style={{ width: 68, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 3 }}>
                               {isFastest ? (
                                 <>
-                                  <Feather name="zap" size={11} color={colors.primaryText} />
-                                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>BEST</Text>
+                                  <Feather name="zap" size={11} color={colors.accentText} />
+                                  <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text>
                                 </>
                               ) : delta ? (
                                 <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{delta}</Text>

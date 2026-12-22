@@ -61,15 +61,15 @@ export function GoLiveButton() {
         accessibilityRole="button"
         accessibilityLabel="Go live with video from this phone"
         style={({ pressed }) => ({
-          marginHorizontal: 16, marginBottom: 12, borderRadius: 14, backgroundColor: "#B30000",
+          marginHorizontal: 16, marginBottom: 12, borderRadius: 14, backgroundColor: colors.primary,
           flexDirection: "row", alignItems: "center", gap: 12, padding: 12, opacity: pressed ? 0.85 : 1,
         })}
       >
         <View style={{ width: 44, height: 44, borderRadius: 22, backgroundColor: "rgba(255,255,255,0.18)", alignItems: "center", justifyContent: "center" }}>
-          <Feather name="video" size={20} color="#fff" />
+          <Feather name="video" size={20} color={colors.onMark} />
         </View>
         <View style={{ flex: 1 }}>
-          <Text style={{ color: "#fff", fontFamily: fonts.display, fontSize: 16, letterSpacing: 0.5 }}>GO LIVE</Text>
+          <Text style={{ color: colors.onMark, fontFamily: "Barlow_600SemiBold", fontSize: 16, letterSpacing: 0.5 }}>GO LIVE</Text>
           {/* Wraps onto a second line on narrow phones instead of cutting off "notification". */}
           <Text style={{ color: "rgba(255,255,255,0.85)", fontFamily: fonts.regular, fontSize: 12, lineHeight: 16 }}>
             {profiles.length === 1
@@ -82,23 +82,23 @@ export function GoLiveButton() {
 
       <Modal visible={picking} transparent animationType="fade" onRequestClose={() => setPicking(false)}>
         <PressableDim onPress={() => setPicking(false)} style={{ flex: 1, backgroundColor: "rgba(0,0,0,0.55)", justifyContent: "flex-end" }}>
-          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 20, paddingBottom: 36, gap: 10 }}>
-            <Text style={{ fontFamily: fonts.display, fontSize: 18, color: colors.foreground, textTransform: "uppercase" }}>Who's racing?</Text>
+          <Pressable onPress={() => {}} style={{ backgroundColor: colors.card, borderTopLeftRadius: 16, borderTopRightRadius: 16, padding: 20, paddingBottom: 36, gap: 10 }}>
+            <Text style={{ fontFamily: "Barlow_600SemiBold", fontSize: 18, color: colors.foreground, textTransform: "uppercase" }}>Who's racing?</Text>
             <Text style={{ fontFamily: fonts.regular, fontSize: 13, color: colors.mutedForeground, marginBottom: 6 }}>
               Pick the rider you're streaming. Their followers get a notification when you go live.
             </Text>
             {profiles.map(p => (
               <Pressable key={p.id} onPress={() => start(p.id)} accessibilityRole="button" accessibilityLabel={`Go live as ${p.firstName} ${p.lastName}`}
                 style={({ pressed }) => ({
-                  flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 12,
-                  borderWidth: 1, borderColor: colors.border, opacity: pressed ? 0.7 : 1,
+                  flexDirection: "row", alignItems: "center", gap: 12, padding: 12, borderRadius: 10,
+                  backgroundColor: colors.controlInset, opacity: pressed ? 0.7 : 1,
                 })}>
                 <RiderAvatar url={p.avatarUrl} name={`${p.firstName} ${p.lastName}`} size={40} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.foreground }} numberOfLines={1}>{p.firstName} {p.lastName}</Text>
-                  {p.bibNumber ? <Text style={{ fontFamily: fonts.regular, fontSize: 12, color: colors.mutedForeground }}>#{p.bibNumber}</Text> : null}
+                  <Text style={{ fontFamily: fonts.bold, fontSize: 15, color: colors.onControl }} numberOfLines={1}>{p.firstName} {p.lastName}</Text>
+                  {p.bibNumber ? <Text style={{ fontFamily: fonts.regular, fontSize: 12, color: colors.onControlMuted }}>#{p.bibNumber}</Text> : null}
                 </View>
-                <Feather name="video" size={18} color={colors.primaryText} />
+                <Feather name="video" size={18} color={colors.onControl} />
               </Pressable>
             ))}
             <PressableDim onPress={() => setPicking(false)} accessibilityRole="button" hitSlop={12} style={{ alignItems: "center", paddingVertical: 8 }}>
@@ -114,6 +114,7 @@ export function GoLiveButton() {
 /** Racer profile: a "Live now" button while this rider is streaming and the viewer may watch. */
 export function RiderLiveBanner({ riderId, live, canWatch, viewers }: { riderId: number; live: boolean; canWatch: boolean; viewers: number }) {
   const router = useRouter();
+  const colors = useColors();
   if (!live || !canWatch) return null;
   return (
     <Pressable
@@ -121,12 +122,12 @@ export function RiderLiveBanner({ riderId, live, canWatch, viewers }: { riderId:
       accessibilityRole="button"
       accessibilityLabel="Watch this rider's live video"
       style={({ pressed }) => ({
-        marginTop: 12, borderRadius: 999, backgroundColor: "#B30000", flexDirection: "row", alignItems: "center",
+        marginTop: 12, borderRadius: 999, backgroundColor: colors.live, flexDirection: "row", alignItems: "center",
         justifyContent: "center", gap: 8, paddingVertical: 12, opacity: pressed ? 0.85 : 1,
       })}
     >
-      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: "#fff" }} />
-      <Text style={{ color: "#fff", fontFamily: fonts.display, fontSize: 15, letterSpacing: 0.5 }}>
+      <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.liveForeground }} />
+      <Text style={{ color: colors.liveForeground, fontFamily: "Barlow_600SemiBold", fontSize: 15, letterSpacing: 0.5 }}>
         LIVE NOW · WATCH{viewers > 0 ? ` (${viewers})` : ""}
       </Text>
     </Pressable>

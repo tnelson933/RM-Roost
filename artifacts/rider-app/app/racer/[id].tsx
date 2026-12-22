@@ -1,3 +1,5 @@
+import { BackButton } from "@/components/BackButton";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { Feather } from "@expo/vector-icons";
 import { StatusBarBackdrop } from "@/components/StatusBarBackdrop";
 import { useBottomSpace } from "@/hooks/useBottomSpace";
@@ -10,6 +12,8 @@ import { ProfileHeaderSkeleton } from "@/components/Skeleton";
 import { haptics } from "@/lib/haptics";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { ChartCard, LineChart } from "@/components/charts";
 import { NumberPlate } from "@/components/NumberPlate";
 import { ResultCard } from "@/components/RaceCards";
@@ -17,7 +21,6 @@ import { PositionBadge } from "@/components/RaceStats";
 import { formatLap, type CareerStats } from "@/components/ShareCard";
 import { PhotoFade } from "@/components/StockBackdrop";
 import { CoverBackdrop, RiderAvatar } from "@/components/RiderPhoto";
-import { fonts } from "@/constants/fonts";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { webUrl } from "@/lib/apiBase";
@@ -159,27 +162,31 @@ export default function RacerScreen() {
   const s = styles(colors, insets);
 
   const backButton = (
-    <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
-      style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1, top: insets.top + 8 }]}>
-      <Feather name="arrow-left" size={18} color="#FFFFFF" />
-    </Pressable>
+    <BackButton onPress={() => goBack(router)} style={{ position: "absolute", left: 16, top: 12 }} />
+  );
+  // The logo header; the cover photo sits flush under it.
+  const logoHeader = (
+    <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, marginBottom: -12, zIndex: 1 }}>
+      <BrandBar />
+    </View>
   );
 
   if (!data || error) {
     return (
       <View style={s.root}>
+      <DirtBackground />
+        {logoHeader}
+        <View style={{ flex: 1 }}>
         {error ? (
-          <View style={[s.center, { paddingTop: insets.top }]}>
-            <Text style={[s.muted, { textAlign: "center" }]}>{error}</Text>
+          <View style={s.center}>
+            <Text style={[s.gMuted, { textAlign: "center" }]}>{error}</Text>
             <Pressable onPress={() => { void load(); }} style={({ pressed }) => ({ marginTop: 12, opacity: pressed ? 0.6 : 1 })}>
-              <Text style={{ color: colors.primaryText, fontFamily: fonts.semibold, fontSize: 14 }}>Try again</Text>
+              <Text style={{ color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", fontSize: 14 }}>Try again</Text>
             </Pressable>
           </View>
-        ) : <ProfileHeaderSkeleton topInset={insets.top} />}
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
-          style={({ pressed }) => [s.backBtn, { backgroundColor: colors.muted, opacity: pressed ? 0.6 : 1, top: insets.top + 8 }]}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
+        ) : <ProfileHeaderSkeleton />}
+        {backButton}
+        </View>
       </View>
     );
   }
@@ -211,9 +218,11 @@ export default function RacerScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
+      {logoHeader}
       <ScrollView contentContainerStyle={{ paddingBottom: bottomSpace }}>
         {/* Photo header: the rider's background photo, or a stock riding photo. */}
-        <View style={{ height: 250 + insets.top, justifyContent: "flex-end", backgroundColor: "#161616", overflow: "hidden" }}>
+        <View style={{ height: 250, justifyContent: "flex-end", backgroundColor: "#161616", overflow: "hidden" }}>
           <CoverBackdrop url={profile?.coverUrl} />
           <PhotoFade from={0.2} strength={0.92} />
           {/* Back button scrolls with the photo, so it never sits over content. */}
@@ -230,41 +239,41 @@ export default function RacerScreen() {
         <View style={s.content}>
           <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
             {profile?.number ? <NumberPlate number={profile.number} color={profile.plateColor} /> : null}
-            <Text style={[s.muted, { flex: 1, fontSize: 14 }]}>
+            <Text style={[s.gMuted, { flex: 1, fontSize: 14 }]}>
               {data.followerCount} {data.followerCount === 1 ? "follower" : "followers"}
             </Text>
             {data.isManager ? (
               <PressableScale onPress={() => router.push(`/rider/${data.riderId}` as any)} accessibilityRole="button"
                 style={[s.pill, s.pillOutline]}>
-                <Text style={[s.pillText, { color: colors.foreground }]}>Edit profile</Text>
+                <Text style={[s.pillText, { color: colors.onControl }]}>Edit profile</Text>
               </PressableScale>
             ) : data.blockedByMe || (data.visibility === "private" && !data.following) ? null : (
               // Private profiles can't be followed; an older follow can still be removed.
               <ConfirmPulse on={data.following}>
                 <PressableScale onPress={toggle} accessibilityRole="button" accessibilityState={{ selected: data.following }}
                   style={[s.pill, data.following ? s.pillOutline : null]}>
-                  <Text style={[s.pillText, data.following ? { color: colors.foreground } : null]}>{data.following ? "Following" : "Follow"}</Text>
+                  <Text style={[s.pillText, data.following ? { color: colors.onControl } : null]}>{data.following ? "Following" : "Follow"}</Text>
                 </PressableScale>
               </ConfirmPulse>
             )}
             {data.sharePath ? (
               <Pressable onPress={() => { void share(); }} accessibilityRole="button" accessibilityLabel="Share this profile" hitSlop={6}
                 style={({ pressed }) => [s.iconBtn, { opacity: pressed ? 0.6 : 1 }]}>
-                <Feather name="share-2" size={16} color={colors.foreground} />
+                <Feather name="share-2" size={16} color={colors.onControl} />
               </Pressable>
             ) : null}
             {!data.isManager ? (
               <Pressable onPress={() => setSafetyOpen(true)} accessibilityRole="button" accessibilityLabel="Report or block this rider" hitSlop={6}
                 style={({ pressed }) => [s.iconBtn, { opacity: pressed ? 0.6 : 1 }]}>
-                <Feather name="more-horizontal" size={16} color={colors.foreground} />
+                <Feather name="more-horizontal" size={16} color={colors.onControl} />
               </Pressable>
             ) : null}
           </View>
 
           {data.blockedByMe ? (
             <View style={s.notice}>
-              <Feather name="slash" size={14} color={colors.mutedForeground} />
-              <Text style={[s.muted, { flex: 1 }]}>You blocked this rider. You see their results only. Tap ••• to unblock.</Text>
+              <Feather name="slash" size={14} color={colors.onControlMuted} />
+              <Text style={[s.noticeText, { flex: 1 }]}>You blocked this rider. You see their results only. Tap ••• to unblock.</Text>
             </View>
           ) : null}
 
@@ -272,15 +281,15 @@ export default function RacerScreen() {
 
           {!data.isManager && data.visibility === "private" && (
             <View style={s.notice}>
-              <Feather name="lock" size={14} color={colors.mutedForeground} />
-              <Text style={[s.muted, { flex: 1 }]}>This rider's profile is private. Ask their parent or guardian to make it public.</Text>
+              <Feather name="lock" size={14} color={colors.onControlMuted} />
+              <Text style={[s.noticeText, { flex: 1 }]}>This rider's profile is private. Ask their parent or guardian to make it public.</Text>
             </View>
           )}
 
           {data.isManager && data.visibility === "private" && (
             <View style={s.notice}>
-              <Feather name="lock" size={14} color={colors.mutedForeground} />
-              <Text style={[s.muted, { flex: 1 }]}>Private profile. Other riders see published results only, not the bio or home state.</Text>
+              <Feather name="lock" size={14} color={colors.onControlMuted} />
+              <Text style={[s.noticeText, { flex: 1 }]}>Private profile. Other riders see published results only, not the bio or home state.</Text>
             </View>
           )}
 
@@ -288,6 +297,7 @@ export default function RacerScreen() {
 
           {(profile?.bike || sponsors.length > 0) && (
             <View style={[s.card, { gap: 8 }]}>
+              <GlassBlur />
               {profile?.bike ? <Text style={s.muted}><Text style={s.kv}>Bike  </Text>{profile.bike}</Text> : null}
               {sponsors.length > 0 && (
                 <View style={{ gap: 6 }}>
@@ -304,6 +314,7 @@ export default function RacerScreen() {
 
           {resume?.headline ? (
             <View style={s.card}>
+              <GlassBlur />
               <View style={{ flexDirection: "row", gap: 8, alignItems: "flex-start" }}>
                 <View style={s.stripe} />
                 <Text style={s.headline}>{resume.headline}</Text>
@@ -317,7 +328,7 @@ export default function RacerScreen() {
               { v: st.wins, l: st.wins === 1 ? "Win" : "Wins" },
               { v: st.podiums, l: st.podiums === 1 ? "Podium" : "Podiums" },
             ].map(t => (
-              <View key={t.l} style={[s.card, { flex: 1, alignItems: "center", paddingVertical: 10 }]}>
+              <View key={t.l} style={s.tile}>
                 <Text style={s.big}>{t.v}</Text>
                 <Text style={s.label}>{t.l}</Text>
               </View>
@@ -326,6 +337,7 @@ export default function RacerScreen() {
 
           {career.length > 0 && (
             <View style={[s.card, { paddingVertical: 4 }]}>
+              <GlassBlur />
               {career.map((row, i) => (
                 <View key={row.l} style={[s.statRow, i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : null]}>
                   <Text style={s.statLabel}>{row.l}</Text>
@@ -341,6 +353,7 @@ export default function RacerScreen() {
               <View style={{ flexDirection: "row", gap: 8 }}>
                 {resume?.highlights.bestFinish && (
                   <PressableScale style={[s.card, s.hl]} onPress={() => router.push(`/event/${resume.highlights.bestFinish!.eventId}` as any)} accessibilityRole="button">
+                    <GlassBlur />
                     <PositionBadge position={resume.highlights.bestFinish.position} size="sm" />
                     <Text style={s.hlLabel}>Best finish</Text>
                     <Text style={s.hlWhere} numberOfLines={2}>{resume.highlights.bestFinish.eventName}</Text>
@@ -348,6 +361,7 @@ export default function RacerScreen() {
                 )}
                 {st.bestLap && (
                   <View style={[s.card, s.hl]}>
+                    <GlassBlur />
                     <Text style={s.hlValue}>{fmtLapShort(st.bestLap.ms)}</Text>
                     <Text style={s.hlLabel}>Fastest lap</Text>
                     <Text style={s.hlWhere} numberOfLines={2}>{st.bestLap.eventName}</Text>
@@ -355,6 +369,7 @@ export default function RacerScreen() {
                 )}
                 {resume?.highlights.bestComeback && (
                   <View style={[s.card, s.hl]}>
+                    <GlassBlur />
                     <Text style={s.hlValue}>+{resume.highlights.bestComeback.gained}</Text>
                     <Text style={s.hlLabel}>Best comeback</Text>
                     <Text style={s.hlWhere} numberOfLines={2}>{resume.highlights.bestComeback.eventName}</Text>
@@ -386,9 +401,9 @@ export default function RacerScreen() {
           {(resume?.badges.length ?? 0) > 0 && (
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 8 }}>
               {resume!.badges.map(b => (
-                <View key={b.key} style={s.badge}>
+                <View key={b.key} style={[s.badge, { backgroundColor: colors.control }]}>
                   <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: colors.chartBest }} />
-                  <Text style={s.badgeText}>{b.label}</Text>
+                  <Text style={[s.badgeText, { color: colors.onControl }]}>{b.label}</Text>
                 </View>
               ))}
             </View>
@@ -396,6 +411,7 @@ export default function RacerScreen() {
 
           {(resume?.classes.length ?? 0) > 0 && (
             <View style={[s.card, { gap: 6 }]}>
+              <GlassBlur />
               <Text style={s.muted}><Text style={s.kv}>Classes  </Text>{resume!.classes.slice(0, 4).join(", ")}</Text>
             </View>
           )}
@@ -404,6 +420,7 @@ export default function RacerScreen() {
             <>
               <Text style={s.section}>Big wins</Text>
               <View style={[s.card, { paddingVertical: 4 }]}>
+                <GlassBlur />
                 {bigWins.map((w, i) => (
                   <Pressable key={`${w.eventId}-${w.raceClass}-${w.motoName}`} onPress={() => router.push(`/event/${w.eventId}` as any)} accessibilityRole="button"
                     style={({ pressed }) => [s.winRow, i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : null, { opacity: pressed ? 0.6 : 1 }]}>
@@ -424,6 +441,7 @@ export default function RacerScreen() {
             <>
               <Text style={s.section}>Series</Text>
               <View style={[s.card, { paddingVertical: 4 }]}>
+                <GlassBlur />
                 {series.map((x, i) => (
                   <View key={`${x.seriesId}-${x.raceClass}`} style={[s.winRow, i > 0 ? { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border } : null]}>
                     <View style={{ flex: 1, minWidth: 0 }}>
@@ -441,12 +459,13 @@ export default function RacerScreen() {
             <>
               <Text style={s.section}>Where they've raced</Text>
               <View style={[s.card, { gap: 10 }]}>
+                <GlassBlur />
                 {states.length > 0 && (
                   <View style={s.chips}>
                     {states.map(x => (
                       <View key={x.code} style={s.badge}>
                         <Text style={s.badgeText}>{stateNameFromCode(x.code) ?? x.code}</Text>
-                        <Text style={[s.badgeText, { color: colors.mutedForeground }]}>{x.events}</Text>
+                        <Text style={[s.badgeText, { opacity: 0.7 }]}>{x.events}</Text>
                       </View>
                     ))}
                   </View>
@@ -471,7 +490,7 @@ export default function RacerScreen() {
           )}
 
           <Text style={s.section}>Recent results</Text>
-          {data.recent.length === 0 ? <Text style={s.muted}>No published results yet.</Text> : data.recent.map(r => (
+          {data.recent.length === 0 ? <Text style={s.gMuted}>No published results yet.</Text> : data.recent.map(r => (
             <View key={`${r.eventId}-${r.raceClass}`} style={{ marginHorizontal: -16 }}>
               <ResultCard
                 position={r.bestPosition}
@@ -487,12 +506,12 @@ export default function RacerScreen() {
           {data.recent.length > 0 && (
             <Pressable onPress={() => router.push(`/racer/history/${data.riderId}?name=${encodeURIComponent(data.name)}` as any)} accessibilityRole="link"
               style={({ pressed }) => [s.historyLink, { opacity: pressed ? 0.6 : 1 }]}>
-              <Text style={s.link}>Full history</Text>
-              <Feather name="chevron-right" size={16} color={colors.primaryText} />
+              <Text style={[s.link, { color: colors.onGroundAccent }]}>Full history</Text>
+              <Feather name="chevron-right" size={16} color={colors.onGroundAccent} />
             </Pressable>
           )}
           {resume?.highlights.bestFinish?.eventDate ? (
-            <Text style={[s.muted, { fontSize: 11 }]}>
+            <Text style={[s.gMuted, { fontSize: 11 }]}>
               Built from published results, most recently {displayDate(data.recent[0]?.eventDate ?? resume.highlights.bestFinish.eventDate).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}.
             </Text>
           ) : null}
@@ -507,48 +526,50 @@ export default function RacerScreen() {
         blocked={!!data.blockedByMe}
         onBlockedChange={() => { void load(true); }}
       />
-      <StatusBarBackdrop color={colors.background} />
+      <StatusBarBackdrop color={colors.chrome} />
     </View>
   );
 }
 
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
+  root: { flex: 1, backgroundColor: colors.ground },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
-  backBtn: { position: "absolute", left: 16, width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" },
   avatar: { width: 64, height: 64, borderRadius: 32, borderWidth: 3, borderColor: "#FFFFFF", backgroundColor: "#3A3A3A", alignItems: "center", justifyContent: "center" },
-  avatarText: { color: "#FFFFFF", fontFamily: fonts.displayHeavy, fontSize: 22 },
-  name: { color: "#FFFFFF", fontFamily: fonts.displayItalic, fontSize: 30, lineHeight: 32, textTransform: "uppercase" },
-  sub: { color: "#E6E6E6", fontFamily: fonts.medium, fontSize: 13, marginTop: 2 },
+  avatarText: { color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", fontSize: 22 },
+  name: { color: "#FFFFFF", fontFamily: "Barlow_600SemiBold", fontSize: 30, lineHeight: 32, textTransform: "uppercase" },
+  sub: { color: "#E6E6E6", fontFamily: "Roboto_500Medium", fontSize: 13, marginTop: 2 },
   content: { padding: 16, gap: 12 },
-  pill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.primary, borderWidth: 1, borderColor: colors.primary },
-  pillOutline: { backgroundColor: "transparent", borderColor: colors.border },
-  pillText: { color: "#FFFFFF", fontFamily: fonts.display, fontSize: 15, textTransform: "uppercase", letterSpacing: 1 },
-  notice: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.muted },
-  bio: { color: colors.foreground, fontFamily: fonts.regular, fontSize: 15, lineHeight: 21 },
-  card: { backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 12 },
-  stripe: { width: 4, height: 18, marginTop: 1, backgroundColor: colors.primary, transform: [{ skewX: "-18deg" }] },
-  headline: { flex: 1, color: colors.foreground, fontFamily: fonts.medium, fontSize: 15, lineHeight: 20 },
-  big: { color: colors.foreground, fontFamily: fonts.displayItalic, fontSize: 26 },
-  label: { color: colors.mutedForeground, fontFamily: fonts.display, fontSize: 11, textTransform: "uppercase", letterSpacing: 1 },
-  section: { fontSize: 14, letterSpacing: 1.4, textTransform: "uppercase", color: colors.mutedForeground, fontFamily: fonts.display, marginTop: 4 },
+  pill: { paddingHorizontal: 18, paddingVertical: 9, borderRadius: 999, backgroundColor: colors.primary },
+  pillOutline: { backgroundColor: colors.control },
+  pillText: { color: colors.primaryForeground, fontFamily: "Roboto_700Bold", fontSize: 14, letterSpacing: 0.4 },
+  notice: { flexDirection: "row", alignItems: "center", gap: 8, padding: 10, borderRadius: 10, backgroundColor: colors.control },
+  noticeText: { fontSize: 12, color: colors.onControlMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
+  bio: { color: colors.onGround, fontFamily: "Roboto_400Regular", fontSize: 15, lineHeight: 21 },
+  card: { backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 14, padding: 12 },
+  tile: { flex: 1, alignItems: "center", backgroundColor: colors.control, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 12 },
+  stripe: { width: 4, height: 18, marginTop: 1, backgroundColor: colors.primary },
+  headline: { flex: 1, color: colors.foreground, fontFamily: "Roboto_500Medium", fontSize: 15, lineHeight: 20 },
+  big: { color: colors.onControl, fontFamily: "Barlow_600SemiBold", fontSize: 26 },
+  label: { color: colors.onControlMuted, fontFamily: "Barlow_600SemiBold", fontSize: 11, textTransform: "uppercase", letterSpacing: 1 },
+  section: { fontSize: 14, letterSpacing: 1.4, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", marginTop: 4 },
   hl: { flex: 1, gap: 4, padding: 10 },
-  hlValue: { color: colors.foreground, fontFamily: fonts.displayItalic, fontSize: 20, lineHeight: 24 },
-  hlLabel: { color: colors.mutedForeground, fontFamily: fonts.display, fontSize: 11, textTransform: "uppercase", letterSpacing: 1 },
-  hlWhere: { color: colors.foreground, fontFamily: fonts.regular, fontSize: 11 },
-  badge: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.card },
-  badgeText: { color: colors.foreground, fontFamily: fonts.medium, fontSize: 12 },
-  kv: { color: colors.foreground, fontFamily: fonts.bold },
-  iconBtn: { width: 38, height: 38, borderRadius: 19, borderWidth: 1, borderColor: colors.border, alignItems: "center", justifyContent: "center" },
+  hlValue: { color: colors.foreground, fontFamily: "Barlow_600SemiBold", fontSize: 20, lineHeight: 24 },
+  hlLabel: { color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", fontSize: 11, textTransform: "uppercase", letterSpacing: 1 },
+  hlWhere: { color: colors.foreground, fontFamily: "Roboto_400Regular", fontSize: 11 },
+  badge: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 6, borderRadius: 999, backgroundColor: colors.chip },
+  badgeText: { color: colors.onChip, fontFamily: "Roboto_500Medium", fontSize: 12 },
+  kv: { color: colors.foreground, fontFamily: "Roboto_700Bold" },
+  iconBtn: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.control, alignItems: "center", justifyContent: "center" },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   statRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 9 },
-  statLabel: { color: colors.mutedForeground, fontFamily: fonts.regular, fontSize: 14 },
-  statValue: { color: colors.foreground, fontFamily: fonts.bold, fontSize: 14 },
+  statLabel: { color: colors.mutedForeground, fontFamily: "Roboto_400Regular", fontSize: 14 },
+  statValue: { color: colors.foreground, fontFamily: "Roboto_700Bold", fontSize: 14 },
   winRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10 },
-  winTitle: { color: colors.foreground, fontFamily: fonts.semibold, fontSize: 14 },
+  winTitle: { color: colors.foreground, fontFamily: "Roboto_700Bold", fontSize: 14 },
   trackRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12, paddingVertical: 5 },
-  trackName: { flex: 1, color: colors.foreground, fontFamily: fonts.medium, fontSize: 14 },
-  link: { color: colors.primaryText, fontFamily: fonts.semibold, fontSize: 14 },
+  trackName: { flex: 1, color: colors.foreground, fontFamily: "Roboto_500Medium", fontSize: 14 },
+  link: { color: colors.accentText, fontFamily: "Roboto_700Bold", fontSize: 14 },
   historyLink: { flexDirection: "row", alignItems: "center", gap: 2, alignSelf: "flex-start", paddingVertical: 4 },
-  muted: { fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 17 },
+  muted: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 17 },
+  gMuted: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 17 },
 });

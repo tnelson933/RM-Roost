@@ -6,9 +6,10 @@ import React, { useCallback, useEffect, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
 import { BarList, ChartCard } from "@/components/charts";
 import { StatsShareCard, formatLap, useShareCapture, type CareerStats } from "@/components/ShareCard";
-import { fonts } from "@/constants/fonts";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
@@ -58,28 +59,32 @@ export default function RiderStatsScreen() {
 
   return (
     <View style={s.root}>
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
-          style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
-        <View style={{ flex: 1 }}>
-          <Text style={s.eyebrow}>Career stats</Text>
-          <Text style={s.headerTitle} numberOfLines={1}>{name || "Rider"}</Text>
+      <DirtBackground />
+      <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
+        <BrandBar />
+        <View style={s.headerRow}>
+          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back"
+            style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <View style={{ flex: 1 }}>
+            <Text style={s.eyebrow}>Career stats</Text>
+            <Text style={s.headerTitle} numberOfLines={1}>{name || "Rider"}</Text>
+          </View>
+          <Pressable onPress={() => router.push(`/racer/${id}` as any)} accessibilityRole="link"
+            style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.6 : 1 })}>
+            <Text style={{ fontSize: 14, color: colors.onGround, fontFamily: "Roboto_700Bold" }}>Profile</Text>
+            <Feather name="chevron-right" size={16} color={colors.onGround} />
+          </Pressable>
         </View>
-        <Pressable onPress={() => router.push(`/racer/${id}` as any)} accessibilityRole="link"
-          style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 2, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: fonts.semibold }}>Profile</Text>
-          <Feather name="chevron-right" size={16} color={colors.primaryText} />
-        </Pressable>
       </View>
       {loading ? (
-        <View style={s.center}><ActivityIndicator color={colors.primaryText} /></View>
+        <View style={s.center}><ActivityIndicator color={colors.onGroundAccent} /></View>
       ) : error ? (
         <View style={s.center}>
           <Text style={s.muted}>{error}</Text>
           <PressableDim onPress={async () => { setLoading(true); await load(); setLoading(false); }} accessibilityRole="button" hitSlop={8} style={{ marginTop: 12 }}>
-            <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: fonts.semibold }}>Try again</Text>
+            <Text style={{ fontSize: 14, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Try again</Text>
           </PressableDim>
         </View>
       ) : !stats || stats.starts === 0 ? (
@@ -114,13 +119,13 @@ export default function RiderStatsScreen() {
               {spread.map(x => (
                 <View key={x.key} style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
                   <View style={{ width: 10, height: 10, borderRadius: 2, backgroundColor: segColor[x.key] }} />
-                  <Text style={{ fontSize: 12, color: colors.foreground, fontFamily: fonts.medium }}>
-                    {x.label} <Text style={{ fontFamily: fonts.bold }}>{x.count}</Text>
+                  <Text style={{ fontSize: 12, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>
+                    {x.label} <Text style={{ fontFamily: "Roboto_700Bold" }}>{x.count}</Text>
                   </Text>
                 </View>
               ))}
             </View>
-            {spreadTotal === 0 ? <Text style={s.muted}>No finishes yet.</Text> : null}
+            {spreadTotal === 0 ? <Text style={s.cardMuted}>No finishes yet.</Text> : null}
           </ChartCard>
 
           {stats.avgLap1Position != null && stats.avgFinish != null && (
@@ -129,12 +134,12 @@ export default function RiderStatsScreen() {
                 accessible accessibilityLabel={`Average position after lap 1 P${stats.avgLap1Position}, average finish P${stats.avgFinish}.`}>
                 <View style={{ alignItems: "center" }}>
                   <Text style={s.big}>P{stats.avgLap1Position.toFixed(1)}</Text>
-                  <Text style={s.tileLabel}>After lap 1</Text>
+                  <Text style={s.bigLabel}>After lap 1</Text>
                 </View>
                 <Feather name="arrow-right" size={22} color={colors.mutedForeground} />
                 <View style={{ alignItems: "center" }}>
                   <Text style={s.big}>P{stats.avgFinish.toFixed(1)}</Text>
-                  <Text style={s.tileLabel}>Finish</Text>
+                  <Text style={s.bigLabel}>Finish</Text>
                 </View>
               </View>
             </ChartCard>
@@ -160,7 +165,7 @@ export default function RiderStatsScreen() {
           </View>
           <Pressable onPress={() => share(`${name}'s RM Roost stats`)} disabled={sharing} accessibilityRole="button"
             style={({ pressed }) => [s.primaryBtn, { opacity: pressed || sharing ? 0.7 : 1 }]}>
-            {sharing ? <ActivityIndicator color="#fff" /> : <Feather name="share" size={16} color="#fff" />}
+            {sharing ? <ActivityIndicator color={colors.primaryForeground} /> : <Feather name="share" size={16} color={colors.primaryForeground} />}
             <Text style={s.primaryBtnText}>Share stats</Text>
           </Pressable>
         </ScrollView>
@@ -170,20 +175,24 @@ export default function RiderStatsScreen() {
 }
 
 const styles = (colors: ReturnType<typeof useColors>, insets: { bottom: number }) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingBottom: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: 12 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
-  eyebrow: { fontSize: 12, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1.2 },
-  headerTitle: { fontSize: 22, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" },
+  root: { flex: 1, backgroundColor: colors.ground },
+  // The same logo header as the tabs, with the back button and title under it on the photo.
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  eyebrow: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1.2 },
+  headerTitle: { fontSize: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" },
   center: { flex: 1, alignItems: "center", justifyContent: "center", padding: 24 },
   content: { padding: 16, paddingBottom: insets.bottom, gap: 12 },
-  section: { fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: colors.mutedForeground, fontFamily: fonts.display, marginTop: 8 },
-  muted: { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 18, textAlign: "center" },
-  note: { fontSize: 11, color: colors.mutedForeground, fontFamily: fonts.regular, lineHeight: 15 },
-  tile: { flex: 1, backgroundColor: colors.card, borderRadius: 12, borderWidth: 1, borderColor: colors.border, paddingVertical: 10, paddingHorizontal: 4, alignItems: "center" },
-  tileValue: { fontSize: 22, color: colors.foreground, fontFamily: fonts.displayItalic },
-  tileLabel: { fontSize: 11, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1, marginTop: 2 },
-  big: { fontSize: 32, color: colors.foreground, fontFamily: fonts.displayItalic },
+  section: { fontSize: 14, letterSpacing: 1.5, textTransform: "uppercase", color: colors.onGroundMuted, fontFamily: "Barlow_600SemiBold", marginTop: 8 },
+  muted: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 18, textAlign: "center" },
+  cardMuted: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 18, textAlign: "center" },
+  note: { fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 15 },
+  tile: { flex: 1, backgroundColor: colors.control, borderRadius: 10, paddingVertical: 10, paddingHorizontal: 4, alignItems: "center" },
+  tileValue: { fontSize: 22, color: colors.onControl, fontFamily: "Barlow_600SemiBold" },
+  tileLabel: { fontSize: 11, color: colors.onControlMuted, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1, marginTop: 2 },
+  bigLabel: { fontSize: 11, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1, marginTop: 2 },
+  big: { fontSize: 32, color: colors.foreground, fontFamily: "Barlow_600SemiBold" },
   primaryBtn: { flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center", backgroundColor: colors.primary, borderRadius: 999, paddingVertical: 14 },
-  primaryBtnText: { color: "#fff", fontSize: 16, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1 },
+  primaryBtnText: { color: colors.primaryForeground, fontSize: 16, fontFamily: "Roboto_700Bold", letterSpacing: 0.4 },
 });

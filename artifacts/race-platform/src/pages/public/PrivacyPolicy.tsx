@@ -17,7 +17,7 @@ export default function PrivacyPolicy() {
         <li><strong>Races:</strong> registrations, check-ins, lap times, results and standings.</li>
         <li><strong>Waivers:</strong> the signed waiver, the signer's name, email and signature, and the internet (IP) address and device type used to sign.</li>
         <li><strong>Payments:</strong> what you paid and for what. Card numbers go directly to Stripe, our payment processor; we don't receive or store them.</li>
-        <li><strong>Location (rider app, only if you allow it):</strong> to check you in at the track, your position is sent to us to confirm you're there. To show races near you and to remind you when you arrive, it's used on your phone.</li>
+        <li><strong>Location (rider app, only if you allow it):</strong> to check you in at the track, your position is sent to us to confirm you're there. To show races near you and to remind you when you arrive, it's used on your phone. To show the weather on the Home screen, your approximate location (rounded to about a kilometer, with nothing that identifies you) is sent to the U.S. National Weather Service.</li>
         <li><strong>Camera and live video:</strong> when you choose to broadcast.</li>
         <li><strong>AI assistant:</strong> what you ask our assistant, with the bike and racing details it needs to answer.</li>
         <li><strong>Device and usage:</strong> device type, operating system, push notification token, app error reports, and how many times our links to the Rocky Mountain ATV/MC store are used (a count, not who used them).</li>

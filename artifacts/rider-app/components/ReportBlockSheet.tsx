@@ -125,8 +125,8 @@ export function ReportBlockSheet({ visible, onClose, riderId, riderName, kinds, 
   const row = (icon: React.ComponentProps<typeof Feather>["name"], label: string, onPress: () => void, danger = false) => (
     <Pressable key={label} onPress={onPress} disabled={busy} accessibilityRole="button"
       style={({ pressed }) => [s.row, { borderColor: colors.border, opacity: pressed ? 0.6 : 1 }]}>
-      <Feather name={icon} size={18} color={danger ? colors.destructive : colors.foreground} />
-      <Text style={[s.rowText, { color: danger ? colors.destructive : colors.foreground }]}>{label}</Text>
+      <Feather name={icon} size={18} color={danger ? colors.errorText : colors.foreground} />
+      <Text style={[s.rowText, { color: danger ? colors.errorText : colors.foreground }]}>{label}</Text>
       <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
     </Pressable>
   );
@@ -156,8 +156,8 @@ export function ReportBlockSheet({ visible, onClose, riderId, riderName, kinds, 
             const on = reason === r;
             return (
               <PressableScale key={r} onPress={() => { setReason(r); setError(null); }} accessibilityRole="radio" accessibilityState={{ selected: on }}
-                style={[s.chip, { borderColor: on ? colors.primary : colors.border, backgroundColor: on ? colors.primary : "transparent" }]}>
-                <Text style={[s.chipText, { color: on ? "#FFFFFF" : colors.foreground }]}>{r}</Text>
+                style={[s.chip, { borderColor: colors.outline, backgroundColor: on ? colors.primary : colors.chip }]}>
+                <Text style={[s.chipText, { color: on ? colors.onMark : colors.onChip }]}>{r}</Text>
               </PressableScale>
             );
           })}
@@ -165,11 +165,11 @@ export function ReportBlockSheet({ visible, onClose, riderId, riderName, kinds, 
         <TextInput
           value={details} onChangeText={setDetails} maxLength={500} multiline
           placeholder={reason === "Something else" ? "What's wrong? (required)" : "Anything else we should know? (optional)"}
-          placeholderTextColor={colors.mutedForeground}
-          style={[s.input, { color: colors.foreground, borderColor: colors.border }]}
+          placeholderTextColor={colors.fieldHint}
+          style={[s.input, { color: colors.fieldInk, backgroundColor: colors.field }]}
           accessibilityLabel="Report details"
         />
-        {error ? <Text style={[s.error, { color: colors.destructive }]}>{error}</Text> : null}
+        {error ? <Text style={[s.error, { color: colors.errorText, backgroundColor: colors.errorFill }]}>{error}</Text> : null}
         <SheetActions>
           <BrandButton label="Send report" onPress={() => { void submit(step.kind); }} loading={busy} />
           <BrandButton label={startKind ? "Cancel" : "Back"} variant="secondary" disabled={busy}
@@ -194,13 +194,13 @@ export function ReportBlockSheet({ visible, onClose, riderId, riderName, kinds, 
 }
 
 const s = StyleSheet.create({
-  section: { fontFamily: fonts.semibold, fontSize: 12, letterSpacing: 0.6, marginTop: 8, marginBottom: 4 },
+  section: { fontFamily: "Roboto_700Bold", fontSize: 12, letterSpacing: 0.6, marginTop: 8, marginBottom: 4 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 14, borderBottomWidth: StyleSheet.hairlineWidth },
   rowText: { flex: 1, fontFamily: fonts.medium, fontSize: 16 },
   body: { fontFamily: fonts.regular, fontSize: 15, lineHeight: 21, marginBottom: 10 },
   chips: { flexDirection: "row", flexWrap: "wrap", gap: 8, marginBottom: 12 },
   chip: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8 },
   chipText: { fontFamily: fonts.medium, fontSize: 14 },
-  input: { borderWidth: 1, borderRadius: 12, padding: 12, minHeight: 80, textAlignVertical: "top", fontFamily: fonts.regular, fontSize: 15 },
-  error: { fontFamily: fonts.medium, fontSize: 14, marginTop: 8 },
+  input: { borderRadius: 20, padding: 12, paddingHorizontal: 16, minHeight: 80, textAlignVertical: "top", fontFamily: fonts.regular, fontSize: 15 },
+  error: { fontFamily: fonts.medium, fontSize: 14, marginTop: 8, borderRadius: 6, padding: 10, overflow: "hidden" },
 });

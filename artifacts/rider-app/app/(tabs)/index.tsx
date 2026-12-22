@@ -4,8 +4,6 @@ import { useAndroidBack } from "@/hooks/useAndroidBack";
 import { QuickCheckinCard } from "@/components/QuickCheckinCard";
 import { LiveNowBanner } from "@/components/LiveNowBanner";
 import { GoLiveButton } from "@/components/GoLiveButton";
-import { StatusBarBackdrop } from "@/components/StatusBarBackdrop";
-import { TopoTexture } from "@/components/StockBackdrop";
 import { useTheme } from "@/context/ThemeContext";
 import { Feather } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
@@ -18,7 +16,9 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { useLocalWeather } from "@/hooks/useLocalWeather";
 import {
   EventDetailScreen,
   EventHistory,
@@ -116,13 +116,25 @@ function RecentResultCard({ result, colors, onPress }: { result: EventHistory; c
   );
 }
 
+const ACCENT = "#B30000";
+
+/** Sun or moon for the greeting, by the phone's local time. */
+function timeOfDayIcon(): keyof typeof Feather.glyphMap {
+  const h = new Date().getHours();
+  if (h < 5) return "moon";
+  if (h < 8) return "sunrise";
+  if (h < 17) return "sun";
+  if (h < 20) return "sunset";
+  return "moon";
+}
+
 // ─── Section header ───────────────────────────────────────────────────────────
 
 function SectionHeader({ icon, title, colors }: { icon: string; title: string; colors: ReturnType<typeof useColors> }) {
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginHorizontal: 16, marginBottom: 10, marginTop: 4 }}>
-      <Feather name={icon as any} size={12} color={colors.primaryText} />
-      <Text accessibilityRole="header" style={{ fontSize: 13, fontWeight: "700", color: colors.primaryText, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
+      <Feather name={icon as any} size={12} color={colors.onGroundAccent} />
+      <Text accessibilityRole="header" style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundAccent, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1 }}>{title}</Text>
     </View>
   );
 }
@@ -130,6 +142,7 @@ function SectionHeader({ icon, title, colors }: { icon: string; title: string; c
 // ─── Main screen ──────────────────────────────────────────────────────────────
 
 export default function HomeScreen() {
+  const weather = useLocalWeather();
   const colors = useColors();
   const insets = useSafeAreaInsets();
   const bottomSpace = useBottomSpace();
@@ -256,7 +269,7 @@ export default function HomeScreen() {
   if (currentView) {
     if (currentView.type === "events") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <EventsListScreen
             events={allHistory}
             onSelectEvent={ev => pushView({ type: "event_detail", event: ev })}
@@ -269,7 +282,7 @@ export default function HomeScreen() {
     }
     if (currentView.type === "event_detail") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <EventDetailScreen
             event={currentView.event}
             onBack={popView}
@@ -281,7 +294,7 @@ export default function HomeScreen() {
     }
     if (currentView.type === "points") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <PointsScreen
             events={allHistory}
             totalPoints={combinedTotalPoints}
@@ -297,7 +310,7 @@ export default function HomeScreen() {
     }
     if (currentView.type === "series_standings") {
       return (
-        <View style={{ flex: 1, backgroundColor: colors.background }}>
+        <View style={{ flex: 1, backgroundColor: colors.ground }}>
           <SeriesStandingsScreen
             seriesId={currentView.seriesId}
             seriesName={currentView.seriesName}
@@ -328,37 +341,59 @@ export default function HomeScreen() {
   const raceDay = upcoming.find(e => e.status === "race_day" && (e.motos ?? []).some(m => m.isAnyFamilyMemberInMoto && m.type !== "practice")) ?? null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: colors.background }}>
+    <View style={{ flex: 1, backgroundColor: colors.ground }}>
+      <DirtBackground />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
       >
         {/* ── Hero header ── */}
-        <View style={{
-          paddingTop: insets.top + 16,
-          paddingHorizontal: 20,
-          paddingBottom: 24,
-          backgroundColor: colors.card,
-          borderBottomWidth: 1,
-          borderBottomColor: colors.border,
-          marginBottom: 20,
-          overflow: "hidden",
-        }}>
-          <TopoTexture opacity={dark ? 0.45 : 0.07} />
+        <View style={{ paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12, marginBottom: 8 }}>
           <BrandBar />
 
-          {/* Greeting */}
-          <View style={{ marginTop: 14 }}>
-            <Text style={{ fontSize: 24, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: 0.8, textTransform: "uppercase" }} numberOfLines={1} adjustsFontSizeToFit>
-              {primaryProfile ? greeting(primaryProfile.firstName) : "Welcome back"}
-            </Text>
-            <View style={{ flexDirection: "row", alignItems: "center", gap: 5, marginTop: 2 }}>
-              <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>
+          {/* Greeting: time-of-day icon with the weather under it, a divider, then the message. */}
+          <View style={{ marginTop: 2, flexDirection: "row", alignItems: "center", gap: 12 }}>
+            {primaryProfile ? (
+              <>
+                <View style={{ alignItems: "center", justifyContent: "center", width: 80, minHeight: 80 }}>
+                  <Feather name={timeOfDayIcon()} size={40} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
+                  {weather ? (
+                    <View style={{ alignItems: "center", marginTop: 4 }} accessible accessibilityLabel={`${weather.temperature} degrees${weather.conditions ? `, ${weather.conditions}` : ""}`}>
+                      <Text style={{ fontSize: 18, color: colors.onGround, fontFamily: "Barlow_600SemiBold", lineHeight: 20 }}>
+                        {weather.temperature}°F
+                      </Text>
+                      {weather.conditions ? (
+                        <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_500Medium", textAlign: "center", maxWidth: 80 }} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8}>
+                          {weather.conditions}
+                        </Text>
+                      ) : null}
+                    </View>
+                  ) : null}
+                </View>
+                <View style={{ width: 2, alignSelf: "stretch", borderRadius: 1, backgroundColor: ACCENT }} />
+              </>
+            ) : null}
+            {/* Fills the divider's height: first line at its top, date at its bottom. */}
+            <View style={{ flex: 1, alignSelf: "stretch", justifyContent: "space-between" }}>
+              {primaryProfile ? (
+                <>
+                  <Text style={{ fontSize: 20, lineHeight: 22, color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
+                    {greeting(primaryProfile.firstName).split(", ")[0]},
+                  </Text>
+                  <Text style={{ fontSize: 34, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase", lineHeight: 36 }} numberOfLines={1} adjustsFontSizeToFit>
+                    {primaryProfile.firstName}!
+                  </Text>
+                </>
+              ) : (
+                <Text style={{ fontSize: 28, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>
+                  Welcome Back!
+                </Text>
+              )}
+              <Text style={{ fontSize: 14, lineHeight: 18, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>
                 {fmtToday()}{primaryProfile && hasStats ? " · Let's ride" : ""}
               </Text>
             </View>
           </View>
-
         </View>
 
         {/* ── Race-day Quick Check-In ── */}
@@ -470,7 +505,6 @@ export default function HomeScreen() {
         {/* Footer */}
         <View style={{ height: bottomSpace }} />
       </ScrollView>
-      <StatusBarBackdrop color={colors.card} />
     </View>
   );
 }

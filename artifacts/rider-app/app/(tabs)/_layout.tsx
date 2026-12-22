@@ -1,149 +1,143 @@
-import { BlurView } from "expo-blur";
-import { isLiquidGlassAvailable } from "expo-glass-effect";
-import { Tabs, useSegments } from "expo-router";
-import { NativeTabs } from "expo-router/native-tabs";
+import { Tabs } from "expo-router";
 import { SymbolView } from "expo-symbols";
 import { Feather } from "@expo/vector-icons";
-import React, { useEffect, useRef } from "react";
-import { type ColorValue, Platform, StyleSheet, View } from "react-native";
+import React from "react";
+import { Platform, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { useTheme } from "@/context/ThemeContext";
-import { useColors } from "@/hooks/useColors";
+import palettes from "@/constants/colors";
+import { CheckerStrip } from "@/components/CheckerStrip";
+import { Spotlight } from "@/components/Spotlight";
 import { haptics } from "@/lib/haptics";
 
-/** Tab icon with a red race-stripe marker above the active tab. */
-function TabIcon({ focused, color, sf, feather }: { focused: boolean; color: ColorValue; sf: string; feather: React.ComponentProps<typeof Feather>["name"] }) {
-  const colors = useColors();
+// The bar is black in both light and dark mode, with the selected tab's icon and
+// label in RM Red, so it always draws from the dark palette.
+const BAR = palettes.dark;
+// Height of the bar above the home-indicator inset.
+const BAR_HEIGHT = 62;
+
+/** One tab: icon over label, both in the highlight color when it is the selected tab. */
+function TabItem({
+  label,
+  sf,
+  feather,
+  focused,
+}: {
+  focused: boolean;
+  label: string;
+  sf: React.ComponentProps<typeof SymbolView>["name"];
+  feather: React.ComponentProps<typeof Feather>["name"];
+}) {
+  // Selected: white with an RM Red bar. Red text on the black bar is only 2.9:1.
+  const color = focused ? "#FFFFFF" : "#A8A8A8";
   return (
-    <View style={{ alignItems: "center" }}>
-      <View style={{ position: "absolute", top: -9, width: 22, height: 3, borderRadius: 2, backgroundColor: focused ? colors.primary : "transparent" }} />
-      {Platform.OS === "ios"
-        ? <SymbolView name={sf as any} tintColor={typeof color === "string" ? color : undefined} size={22} />
-        : <Feather name={feather} size={22} color={typeof color === "string" ? color : undefined} />}
+    <View style={styles.item}>
+      {/* Selected tab: a short red checkerboard, two squares high and twelve across. */}
+      {focused && <CheckerStrip color="#B30000" square={3} style={styles.marker} />}
+      {Platform.OS === "ios" ? (
+        <SymbolView name={sf} tintColor={color} size={22} />
+      ) : (
+        <Feather name={feather} size={22} color={color} />
+      )}
+      <Text numberOfLines={1} style={[styles.label, { color }]}>
+        {label}
+      </Text>
     </View>
   );
 }
 
-function NativeTabLayout() {
-  const colors = useColors();
-  // The native tab bar has no press listener: a light tap when the shown tab changes.
-  // Typed routes narrow the segment tuple differently per environment; read it as a plain list.
-  const segments: readonly string[] = useSegments();
-  const tab = segments[1] ?? "index";
-  const lastTab = useRef(tab);
-  useEffect(() => {
-    if (lastTab.current !== tab) haptics.light();
-    lastTab.current = tab;
-  }, [tab]);
-  return (
-    <NativeTabs tintColor={colors.primaryText}>
-      <NativeTabs.Trigger name="index">
-        <NativeTabs.Trigger.Icon sf={{ default: "house", selected: "house.fill" }} />
-        <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="my-races">
-        <NativeTabs.Trigger.Icon sf={{ default: "trophy", selected: "trophy.fill" }} />
-        <NativeTabs.Trigger.Label>My Races</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="results">
-        <NativeTabs.Trigger.Icon sf={{ default: "flag.checkered", selected: "flag.checkered" }} />
-        <NativeTabs.Trigger.Label>Results</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="train">
-        <NativeTabs.Trigger.Icon sf={{ default: "figure.run", selected: "figure.run" }} />
-        <NativeTabs.Trigger.Label>Train</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-      <NativeTabs.Trigger name="profile">
-        <NativeTabs.Trigger.Icon sf={{ default: "person.circle", selected: "person.circle.fill" }} />
-        <NativeTabs.Trigger.Label>Profile</NativeTabs.Trigger.Label>
-      </NativeTabs.Trigger>
-    </NativeTabs>
-  );
-}
+const styles = StyleSheet.create({
+  item: {
+    alignSelf: "stretch",
+    borderRadius: 0,
+    alignItems: "center",
+    paddingTop: 8,
+    gap: 2,
+  },
+  marker: { position: "absolute", top: 0, width: 36 },
+  label: { fontSize: 11, fontFamily: "Roboto_500Medium" },
+});
 
 function ClassicTabLayout() {
-  const colors = useColors();
-  const isDark = useTheme().resolvedScheme === "dark";
-  const isIOS = Platform.OS === "ios";
+  const insets = useSafeAreaInsets();
   const isWeb = Platform.OS === "web";
 
   return (
+    <View style={{ flex: 1 }}>
     <Tabs
       // A light tap when switching tabs (not when re-tapping the current one).
       screenListeners={({ navigation }) => ({
         tabPress: () => { if (!navigation.isFocused()) haptics.light(); },
       })}
       screenOptions={{
-        tabBarActiveTintColor: colors.primaryText,
-        tabBarInactiveTintColor: colors.mutedForeground,
+        tabBarActiveTintColor: BAR.primary,
+        tabBarInactiveTintColor: BAR.mutedForeground,
+        tabBarShowLabel: false,
+        tabBarIconStyle: { width: "100%", height: BAR_HEIGHT },
+        tabBarItemStyle: { paddingTop: 0, paddingBottom: 0 },
         headerShown: false,
-        // Screen background behind every tab, so no light navigation default shows through.
-        sceneStyle: { backgroundColor: colors.background },
-        tabBarLabelStyle: { fontFamily: "Barlow_700Bold", fontSize: 12, letterSpacing: 0.8, textTransform: "uppercase" },
         tabBarStyle: {
           position: "absolute",
-          backgroundColor: isIOS ? "transparent" : colors.background,
-          borderTopWidth: isWeb ? 1 : StyleSheet.hairlineWidth,
-          borderTopColor: colors.border,
+          backgroundColor: BAR.chrome,
+          borderTopWidth: 0,
           elevation: 0,
-          ...(isWeb ? { height: 84 } : {}),
+          paddingTop: 0,
+          paddingBottom: 0,
+          height: isWeb ? 84 : BAR_HEIGHT + insets.bottom,
         },
-        tabBarBackground: () =>
-          isIOS ? (
-            <BlurView
-              intensity={100}
-              tint={isDark ? "dark" : "light"}
-              style={StyleSheet.absoluteFill}
-            />
-          ) : isWeb ? (
-            <View
-              style={[StyleSheet.absoluteFill, { backgroundColor: colors.background }]}
-            />
-          ) : null,
       }}
     >
       <Tabs.Screen
         name="index"
         options={{
           title: "Home",
-          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} color={color} sf="house" feather="home" />,
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Home" sf="house" feather="home" focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="my-races"
         options={{
           title: "My Races",
-          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} color={color} sf="trophy" feather="award" />,
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="My Races" sf="trophy" feather="award" focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="results"
         options={{
           title: "Results",
-          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} color={color} sf="flag.checkered" feather="flag" />,
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Results" sf="flag.checkered" feather="flag" focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="train"
         options={{
           title: "Train",
-          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} color={color} sf="figure.run" feather="activity" />,
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Train" sf="figure.run" feather="activity" focused={focused} />
+          ),
         }}
       />
       <Tabs.Screen
         name="profile"
         options={{
           title: "Profile",
-          tabBarIcon: ({ color, focused }) => <TabIcon focused={focused} color={color} sf="person.circle" feather="user" />,
+          tabBarIcon: ({ focused }) => (
+            <TabItem label="Profile" sf="person.circle" feather="user" focused={focused} />
+          ),
         }}
       />
     </Tabs>
+    <Spotlight />
+    </View>
   );
 }
 
 export default function TabLayout() {
-  if (isLiquidGlassAvailable()) {
-    return <NativeTabLayout />;
-  }
   return <ClassicTabLayout />;
 }

@@ -16,13 +16,14 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useRef } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { SafeAreaProvider } from "react-native-safe-area-context";
 import { useReducedMotion } from "react-native-reanimated";
 
+import { AnimatedSplash } from "@/components/AnimatedSplash";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { RockyLauncher } from "@/components/RockyLauncher";
 import { AuthProvider, useRiderAuth } from "@/context/AuthContext";
@@ -40,7 +41,7 @@ import { lockPortrait } from "@/lib/orientation";
 lockPortrait();
 
 /** Race-theme background, shown before the theme preference has loaded. */
-const LAUNCH_BACKGROUND = "#161616";
+const LAUNCH_BACKGROUND = "#000000";
 
 /**
  * Status bar icons and background follow the in-app Appearance setting. On
@@ -54,8 +55,8 @@ function ThemedStatusBar() {
   const { resolvedScheme } = useTheme();
   const colors = useColors();
   useEffect(() => {
-    SystemUI.setBackgroundColorAsync(colors.background).catch(() => {});
-  }, [colors.background]);
+    SystemUI.setBackgroundColorAsync(colors.ground).catch(() => {});
+  }, [colors.ground]);
   return (
     // Android draws edge-to-edge: the root background (above) shows under the status bar.
     <StatusBar barStyle={resolvedScheme === "dark" ? "light-content" : "dark-content"} />
@@ -170,6 +171,17 @@ async function openRaceStart(router: ReturnType<typeof useRouter>, eventId: numb
 /** The launch screen stays up until the saved sign-in is back, but never longer than this. */
 const LAUNCH_SCREEN_MAX_MS = 3_000;
 
+/** Tells the opening animation (which sits outside the providers) when the account has been restored. */
+function AccountRestored({ onReady }: { onReady: () => void }) {
+  const { isLoading } = useRiderAuth();
+  useEffect(() => {
+    if (!isLoading) { onReady(); return; }
+    const t = setTimeout(onReady, LAUNCH_SCREEN_MAX_MS);
+    return () => clearTimeout(t);
+  }, [isLoading, onReady]);
+  return null;
+}
+
 function RootLayoutNav() {
   const { isAuthenticated, isLoading } = useRiderAuth();
   const colors = useColors();
@@ -247,7 +259,10 @@ function onBoundaryError(error: Error, componentStack: string) {
 }
 
 export default function RootLayout() {
+  // RM design system type: Barlow 600 for display, Roboto for everything else. The other
+  // weights are the ones the developers' newer screens ask for by name.
   const [fontsLoaded, fontError] = useFonts({
+    Barlow_600SemiBold: require("../assets/fonts/Barlow_600SemiBold.ttf"),
     Roboto_400Regular,
     Roboto_500Medium,
     Roboto_600SemiBold,
@@ -257,9 +272,23 @@ export default function RootLayout() {
     Barlow_800ExtraBold_Italic,
   });
 
-  if (!fontsLoaded && !fontError) return <View style={{ flex: 1, backgroundColor: LAUNCH_BACKGROUND }} />;
+  const [accountReady, setAccountReady] = useState(false);
+  const onAccountReady = useCallback(() => setAccountReady(true), []);
+  const fontsReady = fontsLoaded || !!fontError;
+  // The app is built once the opening animation's motion is over (or after a moment, if
+  // that never reports), so building it never makes the animation stutter.
+  const [introOver, setIntroOver] = useState(false);
+  const onIntroEnd = useCallback(() => setIntroOver(true), []);
+  useEffect(() => {
+    const t = setTimeout(() => setIntroOver(true), 2000);
+    return () => clearTimeout(t);
+  }, []);
 
+  // One copy of the opening animation, mounted with the app's first frame and kept
+  // while the app and the account load behind it, so it plays without waiting on either.
   return (
+    <>
+    {fontsReady && introOver && (
     <SafeAreaProvider>
       <ThemeProvider>
         <ThemedStatusBar />
@@ -270,6 +299,7 @@ export default function RootLayout() {
                 <GestureHandlerRootView>
                   <KeyboardProvider>
                     <RootLayoutNav />
+                    <AccountRestored onReady={onAccountReady} />
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </RockyChatProvider>
@@ -278,5 +308,8 @@ export default function RootLayout() {
         </ErrorBoundary>
       </ThemeProvider>
     </SafeAreaProvider>
+    )}
+    <AnimatedSplash onIntroEnd={onIntroEnd} waiting={!fontsReady || !introOver || !accountReady} />
+    </>
   );
 }

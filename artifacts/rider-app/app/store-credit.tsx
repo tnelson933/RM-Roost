@@ -4,7 +4,10 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
-import { PressableDim } from "@/components/PressableDim";
+import { BackButton } from "@/components/BackButton";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useBottomSpace } from "@/hooks/useBottomSpace";
 import { useColors } from "@/hooks/useColors";
@@ -73,18 +76,16 @@ export default function StoreCreditScreen() {
   };
 
   const s = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: colors.background },
-    top: { paddingTop: insets.top + 10, paddingHorizontal: 16, paddingBottom: 8 },
-    back: { flexDirection: "row", alignItems: "center", gap: 4, alignSelf: "flex-start", minHeight: 44 },
-    backText: { fontSize: 15, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" },
-    title: { fontSize: 26, color: colors.foreground, fontFamily: "Roboto_700Bold", marginTop: 4 },
-    sub: { fontSize: 15, lineHeight: 21, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 4 },
-    card: { backgroundColor: colors.card, borderRadius: 16, borderWidth: 1, borderColor: colors.border, marginBottom: 16, overflow: "hidden" },
+    screen: { flex: 1, backgroundColor: colors.ground },
+    top: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 8 },
+    title: { fontSize: 26, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 12 },
+    sub: { fontSize: 15, lineHeight: 21, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 4 },
+    card: { backgroundColor: colors.cardOverlay, borderRadius: 16, borderWidth: 2, ...colors.glassEdge, marginBottom: 16, overflow: "hidden" },
     pad: { padding: 16, gap: 14 },
     name: { fontSize: 18, color: colors.foreground, fontFamily: "Roboto_700Bold" },
     body: { fontSize: 15, lineHeight: 21, color: colors.foreground, fontFamily: "Roboto_400Regular" },
     small: { fontSize: 13, lineHeight: 19, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" },
-    link: { color: colors.primaryText, textDecorationLine: "underline", fontFamily: "Roboto_600SemiBold" },
+    link: { color: colors.primaryText, textDecorationLine: "underline", fontFamily: "Roboto_700Bold" },
     row: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12, borderTopWidth: 1, borderTopColor: colors.border },
     btn: { minHeight: 48, borderRadius: 24, paddingHorizontal: 22, alignItems: "center", justifyContent: "center", flexDirection: "row", gap: 8, backgroundColor: colors.primary },
     btnText: { color: "#fff", fontSize: 15, fontFamily: "Roboto_700Bold" },
@@ -95,7 +96,7 @@ export default function StoreCreditScreen() {
     const busy = busyId === r.riderId;
     const ticked = !!agreed[r.riderId];
     return (
-      <View key={r.riderId} style={s.card}>
+      <View key={r.riderId} style={s.card}><GlassBlur />
         <View style={s.pad}>
           <Text style={s.name}>{r.name}</Text>
           {r.consent !== "yes" ? (
@@ -129,7 +130,7 @@ export default function StoreCreditScreen() {
         {r.credits.map((c) => (
           <View key={c.eventId} style={s.row}>
             <View style={{ flex: 1 }}>
-              <Text style={[s.body, { fontFamily: "Roboto_600SemiBold" }]}>{c.eventName}</Text>
+              <Text style={[s.body, { fontFamily: "Roboto_700Bold" }]}>{c.eventName}</Text>
               <Text style={s.small}>{day(c.eventDate)}</Text>
             </View>
             <View style={{ alignItems: "flex-end" }}>
@@ -150,23 +151,22 @@ export default function StoreCreditScreen() {
 
   return (
     <View style={s.screen}>
+      <DirtBackground />
       <View style={s.top}>
-        <PressableDim style={s.back} onPress={() => goBack(router)} accessibilityRole="button">
-          <Feather name="chevron-left" size={20} color={colors.primaryText} />
-          <Text style={s.backText}>Back</Text>
-        </PressableDim>
+        <BrandBar />
+        <BackButton onPress={() => goBack(router)} />
         <Text style={s.title}>Store credit</Text>
         <Text style={s.sub}>Race, and Rocky Mountain ATV/MC gives you credit to spend.</Text>
       </View>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: bottomSpace + 24 }}>
         {error ? (
-          <View style={[s.card, s.pad]}>
+          <View style={[s.card, s.pad]}><GlassBlur />
             <Text style={s.body}>{error}</Text>
             <Text style={[s.body, s.link]} onPress={() => void load()} accessibilityRole="button">Try again</Text>
           </View>
-        ) : !data ? <ActivityIndicator style={{ marginVertical: 40 }} color={colors.mutedForeground} />
-          : !data.enabled ? <View style={[s.card, s.pad]}><Text style={s.body}>Store credits aren't available right now.</Text></View>
-          : data.riders.length === 0 ? <View style={[s.card, s.pad]}><Text style={s.body}>Every event you race earns {creditAmount(data.amount)}. Register for a race and your credit shows up here.</Text></View>
+        ) : !data ? <ActivityIndicator style={{ marginVertical: 40 }} color={colors.onGroundMuted} />
+          : !data.enabled ? <View style={[s.card, s.pad]}><GlassBlur /><Text style={s.body}>Store credits aren't available right now.</Text></View>
+          : data.riders.length === 0 ? <View style={[s.card, s.pad]}><GlassBlur /><Text style={s.body}>Every event you race earns {creditAmount(data.amount)}. Register for a race and your credit shows up here.</Text></View>
           : data.riders.map(card)}
         {data?.enabled ? (
           <Pressable onPress={() => void openInApp(webUrl("/api/public/store?from=store_credit"))} accessibilityRole="link" style={({ pressed }) => [s.btn, { minHeight: 54, borderRadius: 27, opacity: pressed ? 0.85 : 1 }]}>

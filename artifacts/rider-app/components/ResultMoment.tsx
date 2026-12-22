@@ -15,6 +15,7 @@ import type { EventHistory } from "@/components/RaceSubScreens";
 import { podiumColor } from "@/components/RaceStats";
 import { ResultShareCard, useShareCapture } from "@/components/ShareCard";
 import { fonts } from "@/constants/fonts";
+import { useColors } from "@/hooks/useColors";
 import { haptics } from "@/lib/haptics";
 import { localDateString } from "@/lib/format";
 import { momentHeadline, momentLine, pickMoment, type Moment } from "@/lib/resultMoment";
@@ -60,6 +61,7 @@ export function ResultMoment({ history, racingEventIds, nameFor, coverFor }: {
   nameFor: (r: EventHistory) => string;
   coverFor: (r: EventHistory) => string | null | undefined;
 }) {
+  const colors = useColors();
   const { width, height } = useWindowDimensions();
   const [moment, setMoment] = useState<Moment<EventHistory> | null>(null);
   const { ref, share, sharing } = useShareCapture();
@@ -109,13 +111,13 @@ export function ResultMoment({ history, racingEventIds, nameFor, coverFor }: {
           coverUrl={coverFor(r)}
         />
         <View style={s.actions}>
-          <Pressable onPress={close} accessibilityRole="button" style={({ pressed }) => [s.btn, s.secondary, { opacity: pressed ? 0.7 : 1 }]}>
-            <Text style={s.btnText}>Done</Text>
+          <Pressable onPress={close} accessibilityRole="button" style={({ pressed }) => [s.btn, { backgroundColor: colors.control, opacity: pressed ? 0.7 : 1 }]}>
+            <Text style={[s.btnText, { color: colors.onControl }]}>Done</Text>
           </Pressable>
           <Pressable disabled={sharing} accessibilityRole="button" accessibilityLabel="Share this result"
             onPress={() => share(`${name} at ${r.eventName}`)}
-            style={({ pressed }) => [s.btn, { opacity: pressed || sharing ? 0.7 : 1 }]}>
-            {sharing ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>Share</Text>}
+            style={({ pressed }) => [s.btn, { backgroundColor: colors.primary, opacity: pressed || sharing ? 0.7 : 1 }]}>
+            {sharing ? <ActivityIndicator color={colors.primaryForeground} /> : <Text style={[s.btnText, { color: colors.primaryForeground }]}>Share</Text>}
           </Pressable>
         </View>
       </View>
@@ -125,10 +127,9 @@ export function ResultMoment({ history, racingEventIds, nameFor, coverFor }: {
 
 const s = StyleSheet.create({
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.9)", alignItems: "center", justifyContent: "center", gap: 18, padding: 24, overflow: "hidden" },
-  headline: { fontSize: 44, lineHeight: 48, fontFamily: fonts.displayItalic, textTransform: "uppercase", textAlign: "center" },
-  line: { color: "#E6E6E6", fontSize: 16, fontFamily: fonts.medium, textAlign: "center", maxWidth: 320 },
+  headline: { fontSize: 44, lineHeight: 48, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", textAlign: "center" },
+  line: { color: "#D1D1D1", fontSize: 16, fontFamily: fonts.medium, textAlign: "center", maxWidth: 320 },
   actions: { flexDirection: "row", gap: 12 },
-  btn: { minWidth: 130, alignItems: "center", backgroundColor: "#B30000", borderRadius: 999, paddingVertical: 13, paddingHorizontal: 20 },
-  secondary: { backgroundColor: "#333" },
-  btnText: { color: "#fff", fontSize: 16, textTransform: "uppercase", letterSpacing: 1, fontFamily: fonts.display },
+  btn: { minWidth: 130, alignItems: "center", borderRadius: 999, paddingVertical: 13, paddingHorizontal: 20 },
+  btnText: { fontSize: 16, letterSpacing: 0.4, fontFamily: "Roboto_700Bold" },
 });

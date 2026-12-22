@@ -130,7 +130,7 @@ export function RacerPhotos({ riderId, name, initial, riderFetch, onChanged }: {
     }
   }
 
-  const label = { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase" as const, letterSpacing: 1.1 };
+  const label = { fontSize: 13, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" as const, letterSpacing: 1.1 };
   const Actions = ({ kind, has }: { kind: Kind; has: boolean }) => {
     const what = kind === "avatar" ? "profile photo" : "background photo";
     const btn = (icon: React.ComponentProps<typeof Feather>["name"], text: string, onPress: () => void, a11y: string) => (
@@ -141,11 +141,11 @@ export function RacerPhotos({ riderId, name, initial, riderFetch, onChanged }: {
         accessibilityLabel={a11y}
         style={({ pressed }) => ({
           flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999,
-          borderWidth: 1.5, borderColor: colors.border, opacity: busy != null ? 0.5 : pressed ? 0.7 : 1,
+          backgroundColor: colors.controlInset, opacity: busy != null ? 0.5 : pressed ? 0.7 : 1,
         })}
       >
-        <Feather name={icon} size={14} color={colors.foreground} />
-        <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: fonts.semibold }}>{text}</Text>
+        <Feather name={icon} size={14} color={colors.onControl} />
+        <Text style={{ fontSize: 13, color: colors.onControl, fontFamily: "Roboto_700Bold" }}>{text}</Text>
       </Pressable>
     );
     if (!PHOTO_PICKER_AVAILABLE) {
@@ -174,7 +174,7 @@ export function RacerPhotos({ riderId, name, initial, riderFetch, onChanged }: {
         <Text style={label}>Profile photo</Text>
         <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
           <View>
-            <RiderAvatar url={photos.avatarUrl} name={name} size={72} background={colors.muted} color={colors.foreground} />
+            <RiderAvatar url={photos.avatarUrl} name={name} size={72} background={colors.chip} color={colors.onChip} />
             {busy === "avatar" && (
               <View style={{ position: "absolute", inset: 0, borderRadius: 36, backgroundColor: "rgba(0,0,0,0.45)", alignItems: "center", justifyContent: "center" }}>
                 <ActivityIndicator color="#fff" />
@@ -206,7 +206,7 @@ export function RacerPhotos({ riderId, name, initial, riderFetch, onChanged }: {
       <Text style={{ fontSize: 12, lineHeight: 17, color: colors.mutedForeground, fontFamily: fonts.regular }}>
         Photos follow the same setting as the bio: on a private profile only you and the profile's managers see them.
       </Text>
-      {error ? <Text style={{ fontSize: 13, color: colors.destructive, fontFamily: fonts.medium }}>{error}</Text> : null}
+      {error ? <Text style={{ fontSize: 13, color: colors.errorText, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10, overflow: "hidden", fontFamily: fonts.medium }}>{error}</Text> : null}
     </View>
   );
 }

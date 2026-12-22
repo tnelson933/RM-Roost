@@ -11,7 +11,7 @@ export default function NotFoundScreen() {
   return (
     <>
       <Stack.Screen options={{ title: "Page not found" }} />
-      <View style={{ flex: 1, justifyContent: "center", backgroundColor: colors.background }}>
+      <View style={{ flex: 1, justifyContent: "center", backgroundColor: colors.ground }}>
         <EmptyState
           icon="map"
           title="Page not found"

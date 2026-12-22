@@ -16,10 +16,15 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { goBack } from "@/lib/navigation";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
+
+const ACCENT = "#B30000";
 
 interface Organization {
   clubId: number;
@@ -114,21 +119,19 @@ export default function OrganizationsScreen() {
   );
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
       gap: 12,
+      marginTop: 8,
     },
     backBtn: {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -136,7 +139,7 @@ export default function OrganizationsScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
@@ -148,15 +151,15 @@ export default function OrganizationsScreen() {
     },
     description: {
       fontSize: 13,
-      color: colors.mutedForeground,
+      color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular",
       lineHeight: 18,
     },
     card: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderWidth: 2,
+      ...colors.glassEdge,
       overflow: "hidden",
     },
     orgRow: {
@@ -167,15 +170,15 @@ export default function OrganizationsScreen() {
       gap: 12,
     },
     divider: {
-      height: StyleSheet.hairlineWidth,
-      backgroundColor: colors.border,
+      height: 2,
+      backgroundColor: colors.outline,
       marginLeft: 16,
     },
     iconBox: {
       width: 40,
       height: 40,
       borderRadius: 10,
-      backgroundColor: colors.primary + "15",
+      ...colors.tintFill(ACCENT, "15"),
       alignItems: "center",
       justifyContent: "center",
       flexShrink: 0,
@@ -198,13 +201,13 @@ export default function OrganizationsScreen() {
       fontFamily: "Roboto_400Regular",
     },
     emptyBox: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
       padding: 36,
       alignItems: "center",
       gap: 10,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderWidth: 2,
+      ...colors.glassEdge,
     },
     emptyTitle: {
       fontSize: 16,
@@ -223,22 +226,26 @@ export default function OrganizationsScreen() {
 
   return (
     <View style={s.root}>
+      <DirtBackground />
       {/* Header */}
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable
-          onPress={() => goBack(router)}
-          accessibilityRole="button"
-          accessibilityLabel="Back"
-          style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
-        >
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
-        <Text style={s.headerTitle}>My Race Organizations</Text>
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <Pressable
+            onPress={() => goBack(router)}
+            accessibilityRole="button"
+            accessibilityLabel="Back"
+            style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}
+          >
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <Text style={s.headerTitle}>My Race Organizations</Text>
+        </View>
       </View>
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primaryText} />
+          <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
         <ScrollView
@@ -246,7 +253,7 @@ export default function OrganizationsScreen() {
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
           refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />
+            <RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />
           }
         >
           <Text style={s.description}>
@@ -254,8 +261,8 @@ export default function OrganizationsScreen() {
           </Text>
 
           {error ? (
-            <View style={s.emptyBox}>
-              <Feather name="alert-circle" size={36} color={colors.mutedForeground + "60"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="alert-circle" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>Couldn't load your clubs</Text>
               <Text style={s.emptyText}>{error}</Text>
               <PressableDim onPress={() => void handleRefresh()} hitSlop={10} style={{ paddingVertical: 8, paddingHorizontal: 14 }}>
@@ -263,22 +270,22 @@ export default function OrganizationsScreen() {
               </PressableDim>
             </View>
           ) : organizations.length === 0 ? (
-            <View style={s.emptyBox}>
-              <Feather name="flag" size={36} color={colors.mutedForeground + "50"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="flag" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>No clubs yet</Text>
               <Text style={s.emptyText}>
                 Once you register for an event, that club will appear here so you can manage their notifications.
               </Text>
             </View>
           ) : (
-            <View style={s.card}>
+            <View style={s.card}><GlassBlur />
               {organizations.map((org, idx) => (
                 <React.Fragment key={org.clubId}>
                   {idx > 0 && <View style={s.divider} />}
                   <View style={s.orgRow}>
                     {/* Club icon */}
                     <View style={s.iconBox}>
-                      <Feather name="flag" size={18} color={colors.primaryText} />
+                      <Feather name="flag" size={18} color={colors.onMark} />
                     </View>
 
                     {/* Club info */}
@@ -293,15 +300,15 @@ export default function OrganizationsScreen() {
                     <View style={{ alignItems: "flex-end", gap: 2 }}>
                       <Text style={s.notifLabel}>Notifications</Text>
                       {toggling.has(org.clubId) ? (
-                        <ActivityIndicator size="small" color={colors.primaryText} style={{ marginRight: 4 }} />
+                        <ActivityIndicator size="small" color={colors.accentText} style={{ marginRight: 4 }} />
                       ) : (
                         <Switch
                           accessibilityLabel={`Notifications from ${org.clubName}`}
                           value={org.notificationsEnabled}
                           onValueChange={(v) => handleToggle(org.clubId, v)}
-                          trackColor={{ false: colors.border, true: colors.primary + "90" }}
-                          thumbColor={org.notificationsEnabled ? colors.primary : colors.mutedForeground}
-                          ios_backgroundColor={colors.border}
+                          trackColor={{ false: colors.controlInset, true: colors.primary }}
+                          thumbColor={colors.onMark}
+                          ios_backgroundColor={colors.controlInset}
                         />
                       )}
                     </View>
