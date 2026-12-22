@@ -23,6 +23,8 @@ type WriteQueueRow = {
 };
 
 const MAX_ATTEMPTS = 5;
+/** Downloaded rows written per batch; keeps each write to a few milliseconds. */
+const PULL_BATCH_ROWS = 200;
 const PROBE_TIMEOUT_MS = 8_000;
 
 /**
@@ -345,6 +347,12 @@ export class SyncEngine {
     }, Math.max(0, at - Date.now()));
   }
 
+  private hasPendingBeyondLaps(): boolean {
+    return !!this.db
+      .prepare("SELECT 1 FROM _write_queue WHERE synced_at IS NULL AND (operation = 'delete' OR table_name NOT IN ('lap_crossings', 'race_results')) LIMIT 1")
+      .get() || !!this.db.prepare("SELECT 1 FROM _rider_profile_dirty LIMIT 1").get();
+  }
+
   getPendingCount(): number {
     const row = this.db
       .prepare(
@@ -495,6 +503,10 @@ export class SyncEngine {
       await this.ensureSession();
       if (pending > 0) {
         pushed = true;
+        // Other local changes may be answered with the cloud's own version (a
+        // refused delete, a kept field), so compare every row again. Laps and
+        // results come back as sent, and are pushed all race long.
+        if (this.hasPendingBeyondLaps()) this.appliedRows.clear();
         try {
           await this.pushRiderProfiles();
           await this.pushQueue();
@@ -1509,15 +1521,27 @@ export class SyncEngine {
 
     const now = new Date().toISOString();
 
-    // Upsert all tables inside one transaction and advance watermarks atomically.
     // The _cloud_pull_guard flag prevents SQLite triggers from re-enqueueing
     // cloud-originated rows back into _write_queue (echo suppression).
     let totalChanged = 0;
-    const upsertAll = this.db.transaction(() => {
-      // Set guard: triggers will skip enqueue while this row exists.
+    // Runs `work` in one transaction with the pull guard on.
+    const guarded = (work: () => void) => this.db.transaction(() => {
       this.db.prepare("INSERT OR IGNORE INTO _cloud_pull_guard VALUES(1)").run();
-
       try {
+        work();
+      } finally {
+        // Always clear the guard, even if an upsert threw.
+        this.db.prepare("DELETE FROM _cloud_pull_guard").run();
+      }
+    }).immediate();
+    this.pullSkippedPending = 0;
+
+    // The big tables, in small batches: only rows that changed since they were
+    // last applied, with a pause between batches so tag reads and the race server
+    // get their turn. One change on the website used to rewrite the club's whole
+    // history in a single write that froze the computer for seconds mid-race
+    // (2026-12-22). If a batch fails, the rest is retried on the next pull.
+    {
         const tableMap: Array<[string, Record<string, unknown>[]]> = [
           ["clubs",               data.clubs               ?? []],
           ["points_tables",       data.pointsTables        ?? []],
@@ -1548,7 +1572,18 @@ export class SyncEngine {
         ];
 
         for (const [table, rows] of tableMap) {
-          totalChanged += this.upsertPulled(table, rows);
+          const fresh = this.unappliedRows(table, rows);
+          for (let i = 0; i < fresh.length; i += PULL_BATCH_ROWS) {
+            const batch = fresh.slice(i, i + PULL_BATCH_ROWS);
+            const skipped = new Set<unknown>();
+            guarded(() => { totalChanged += this.upsertPulled(table, batch, skipped); });
+            this.rememberApplied(table, batch.filter((r) => !skipped.has(r["id"])));
+            await new Promise<void>((resolve) => setImmediate(resolve));
+            if (!this.db.open) return totalChanged > 0; // the app is closing
+          }
+        }
+        guarded(() => {
+        for (const [table] of tableMap) {
           this.db
             .prepare(
               `INSERT INTO _sync_watermarks (table_name, last_pulled_at, updated_at)
@@ -1619,14 +1654,8 @@ export class SyncEngine {
         if (Array.isArray(data.addonPayments)) totalChanged += this.upsertPulledAddonPayments(data.addonPayments);
         if (Array.isArray(data.splitCrossings)) totalChanged += this.upsertPulledSplits("split_crossings", "moto_id", data.splitCrossings);
         if (Array.isArray(data.practiceSplitCrossings)) totalChanged += this.upsertPulledSplits("practice_split_crossings", "session_id", data.practiceSplitCrossings);
-      } finally {
-        // Always clear the guard, even if an upsert threw.
-        this.db.prepare("DELETE FROM _cloud_pull_guard").run();
-      }
-    });
-
-    this.pullSkippedPending = 0;
-    upsertAll();
+        });
+    }
 
     // Cache the fingerprint only after the upsert transaction committed, and
     // only when every row was applied. If rows were skipped because of pending
@@ -2014,9 +2043,51 @@ export class SyncEngine {
     return changed;
   }
 
+  /** Each downloaded row as last applied, by table and id (this run of the app only). */
+  private appliedRows = new Map<string, Map<unknown, string>>();
+
+  /** The rows that differ from what was last applied. */
+  private unappliedRows(table: string, rows: Record<string, unknown>[]): Record<string, unknown>[] {
+    const seen = this.appliedRows.get(table);
+    return seen ? rows.filter((r) => seen.get(r["id"]) !== JSON.stringify(r)) : rows;
+  }
+
+  private rememberApplied(table: string, rows: Record<string, unknown>[]): void {
+    let seen = this.appliedRows.get(table);
+    if (!seen) this.appliedRows.set(table, (seen = new Map()));
+    for (const r of rows) seen.set(r["id"], JSON.stringify(r));
+  }
+
+  /**
+   * A downloaded crossing may already be here under another id, or its id may be
+   * taken by a different crossing made on this computer. The permanent ID decides;
+   * older rows without one match on moto, tag and moment. Returns the row to write
+   * (no id = store as a new row).
+   */
+  private matchPulledCrossing(row: Record<string, string | number | null>): Record<string, string | number | null> {
+    const { id, sync_uid: uid, ...rest } = row;
+    const same = (r: { id: number } | undefined) => (r ? { id: r.id, ...rest, ...(uid != null ? { sync_uid: uid } : {}) } : null);
+    if (uid != null) {
+      const byUid = this.db.prepare("SELECT id FROM lap_crossings WHERE moto_id = ? AND sync_uid = ?").get(row.moto_id, uid) as { id: number } | undefined;
+      if (byUid) return same(byUid)!;
+    }
+    const holder = this.db.prepare("SELECT moto_id, rfid_number, crossing_time, sync_uid FROM lap_crossings WHERE id = ?").get(id) as
+      | { moto_id: number; rfid_number: string; crossing_time: string; sync_uid: string | null }
+      | undefined;
+    if (!holder) return same({ id: Number(id) })!;
+    const tag = String(row.rfid_number ?? "").toLowerCase();
+    if (holder.sync_uid == null && holder.moto_id === row.moto_id && holder.rfid_number.toLowerCase() === tag) return same({ id: Number(id) })!;
+    const byTime = this.db
+      .prepare("SELECT id FROM lap_crossings WHERE moto_id = ? AND rfid_number = ? COLLATE NOCASE AND crossing_time = ? AND (sync_uid IS NULL OR ? IS NULL) LIMIT 1")
+      .get(row.moto_id, row.rfid_number, row.crossing_time, uid) as { id: number } | undefined;
+    return same(byTime) ?? { ...rest, ...(uid != null ? { sync_uid: uid } : {}) };
+  }
+
   private upsertPulled(
     table: string,
     rows: Record<string, unknown>[],
+    /** Collects the ids of rows left alone because of an unsent local change. */
+    skippedIds?: Set<unknown>,
   ): number {
     if (!rows.length) return 0;
 
@@ -2075,20 +2146,21 @@ export class SyncEngine {
     };
 
     const knownCols = this.localColumns(table);
+    const statements = new Map<string, Database.Statement>();
 
     let changed = 0;
 
     for (const row of rows) {
       // Convert camelCase → snake_case, normalize values, and drop columns the
       // local schema doesn't know.
-      const snakeRow: Record<string, string | number | null> = {};
+      let snakeRow: Record<string, string | number | null> = {};
       for (const [k, v] of Object.entries(row)) {
         const col = colOverrides[toSnake(k)] ?? toSnake(k);
         if (knownCols.has(col)) snakeRow[col] = normalize(v);
       }
-
+      if (snakeRow.id == null || Object.keys(snakeRow).length < 2) continue; // can't upsert without id
+      if (table === "lap_crossings" && knownCols.has("sync_uid")) snakeRow = this.matchPulledCrossing(snakeRow);
       const cols = Object.keys(snakeRow);
-      if (!cols.includes("id") || cols.length < 2) continue; // can't upsert without id
 
       // Skip rows with a pending local write — their local version wins until
       // successfully pushed to the cloud.
@@ -2097,6 +2169,7 @@ export class SyncEngine {
         (pendingSetupEvents && pendingSetupEvents.has(Number(snakeRow.event_id)))
       ) {
         this.pullSkippedPending++;
+        skippedIds?.add(row["id"]);
         if (table === "events") {
           console.warn(
             `[sync] upsertPulled: skipping cloud event id=${snakeRow.id as number} ` +
@@ -2107,21 +2180,22 @@ export class SyncEngine {
       }
 
       const vals = Object.values(snakeRow);
-      const placeholders = cols.map(() => "?").join(", ");
-      const assignments = cols
-        .filter((c) => c !== "id")
-        .map((c) => `${c} = excluded.${c}`)
-        .join(", ");
-
+      const shape = cols.join(", ");
+      let upsert = statements.get(shape);
+      if (!upsert) {
+        const dataCols = cols.filter((c) => c !== "id");
+        // Rows that already match are left untouched.
+        upsert = this.db.prepare(
+          `INSERT INTO ${table} (${shape})
+           VALUES (${cols.map(() => "?").join(", ")})
+           ON CONFLICT(id) DO UPDATE SET ${dataCols.map((c) => `${c} = excluded.${c}`).join(", ")}
+           WHERE ${dataCols.map((c) => `${table}.${c} IS NOT excluded.${c}`).join(" OR ")}`,
+        );
+        statements.set(shape, upsert);
+      }
       // Let errors propagate — caller wraps in transaction; any failure rolls
-      // back the whole pull cycle and sets sync status to "error".
-      const result = this.db
-        .prepare(
-          `INSERT INTO ${table} (${cols.join(", ")})
-           VALUES (${placeholders})
-           ON CONFLICT(id) DO UPDATE SET ${assignments}`,
-        )
-        .run(...vals);
+      // back this batch and sets sync status to "error".
+      const result = upsert.run(...vals);
       if (table === "riders" && snakeRow.id != null) {
         this.db.prepare(`
           INSERT INTO _rider_cloud_map (local_rider_id, cloud_rider_id, client_identity)

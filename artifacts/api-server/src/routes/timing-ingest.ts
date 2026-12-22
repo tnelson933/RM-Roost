@@ -1,5 +1,6 @@
 // Crossing intake: reader, facility, ping, Impinj, Zebra and manual crossings.
 // Split from routes/timing.ts (Phase F); mounted by it in the original route order.
+import { ingestErrorStatus } from "@workspace/race-day-engine/ingest-errors";
 import { gateTrackrRead } from "../lib/trackrRegistry";
 import { Router } from "express";
 import { activePracticeForClub, liveMotoForClub } from "../lib/liveSession";
@@ -52,7 +53,7 @@ router.post("/timing/crossing", async (req, res) => {
       lapTimeMs: result.lapTimeMs,
     });
   } catch (err: any) {
-    return res.status(409).json({ error: publicIngestError(err) });
+    return res.status(ingestErrorStatus(err)).json({ error: publicIngestError(err) });
   }
 });
 
@@ -283,7 +284,7 @@ export async function handleFacilityCrossing(req: Request, res: Response, clubId
       if ("skipped" in r) return res.json({ ok: true, skipped: true, reason: r.reason, practiceSessionId: session.id });
       return res.json({ ok: true, practiceSessionId: session.id, crossingId: r.crossing?.id });
     } catch (err: any) {
-      return res.status(409).json({ error: publicIngestError(err) });
+      return res.status(ingestErrorStatus(err)).json({ error: publicIngestError(err) });
     }
   }
   const readerId: string = body?.loopId ?? body?.readerId ?? body?.readername ?? "rfid";
@@ -299,7 +300,7 @@ export async function handleFacilityCrossing(req: Request, res: Response, clubId
       lapTimeMs: result.lapTimeMs,
     });
   } catch (err: any) {
-    return res.status(409).json({ error: publicIngestError(err) });
+    return res.status(ingestErrorStatus(err)).json({ error: publicIngestError(err) });
   }
 }
 

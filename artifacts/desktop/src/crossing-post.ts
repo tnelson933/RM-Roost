@@ -69,7 +69,7 @@ const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 10_000;
 const RETRY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const RETRY_MAX_ENTRIES = 5_000;
-const RETRY_MAX_SERVER_ERRORS = 20;
+const REQUEUE_AFTER_SERVER_ERRORS = 5;
 
 interface QueuedPost {
   target: CrossingPostTarget;
@@ -103,7 +103,7 @@ async function drain(): Promise<void> {
     while (queue.length > 0) {
       const entry = queue[0];
       const label = entry.crossing.readerName || "The reader";
-      if (Date.now() - entry.queuedAt > RETRY_MAX_AGE_MS || entry.serverErrors >= RETRY_MAX_SERVER_ERRORS) {
+      if (Date.now() - entry.queuedAt > RETRY_MAX_AGE_MS) {
         queue.shift();
         entry.callbacks.onFailure?.(`${label} read a real crossing, but the local timing server never accepted it, so it was dropped.`);
         continue;
@@ -112,6 +112,9 @@ async function drain(): Promise<void> {
       if (outcome.kind === "done") { queue.shift(); continue; }
       entry.attempts++;
       if (outcome.serverError) entry.serverErrors++;
+      // One read the server keeps failing on goes to the back instead of holding up
+      // the rest. It's never dropped for that: its time is kept, so late is fine.
+      if (outcome.serverError && entry.serverErrors % REQUEUE_AFTER_SERVER_ERRORS === 0) queue.push(queue.shift()!);
       const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(entry.attempts - 1, 4));
       draining = false;
       scheduleDrain(delay);

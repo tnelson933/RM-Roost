@@ -804,7 +804,32 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       rider_id?: unknown;
       reader_id?: unknown;
       antenna_id?: unknown;
+      sync_uid?: unknown;
     }>;
+
+    // Which stored crossing is this pushed one? By its permanent ID. Rows from
+    // before 0060 (or from an older desktop) have none, so those match on the
+    // same tag at the same moment, then, as older versions did, on lap number.
+    // A crossing with an ID never matches on lap number: a delayed read shifts the
+    // numbers, and matching on them overwrote one crossing with another.
+    const findPushedCrossing = async (motoId: number, rfidNumber: string, lapNumber: number, syncUid: string | null, at: Date | null) => {
+      const columns = { id: lapCrossingsTable.id, syncUid: lapCrossingsTable.syncUid };
+      if (syncUid) {
+        const [byUid] = await tx.select(columns).from(lapCrossingsTable)
+          .where(and(eq(lapCrossingsTable.motoId, motoId), eq(lapCrossingsTable.syncUid, syncUid)));
+        if (byUid) return byUid;
+      }
+      const sameTag = and(eq(lapCrossingsTable.motoId, motoId), tagEquals(lapCrossingsTable.rfidNumber, rfidNumber));
+      if (at) {
+        const [byTime] = await tx.select(columns).from(lapCrossingsTable)
+          .where(and(sameTag, eq(lapCrossingsTable.crossingTime, at), ...(syncUid ? [isNull(lapCrossingsTable.syncUid)] : [])));
+        if (byTime) return byTime;
+      }
+      if (syncUid) return undefined;
+      const [byLap] = await tx.select(columns).from(lapCrossingsTable)
+        .where(and(sameTag, eq(lapCrossingsTable.lapNumber, lapNumber)));
+      return byLap;
+    };
 
     let crossingsUpserted = 0;
     const previousImportedCrossing = new Map<string, Date>();
@@ -827,16 +852,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       const lapNumber  = Number(c.lap_number);
       if (!rfidNumber || !lapNumber) { skip("lap_crossings", c, "missing rfid_number or lap_number"); continue; }
 
-      const [existing] = await tx
-        .select({ id: lapCrossingsTable.id })
-        .from(lapCrossingsTable)
-        .where(
-          and(
-            eq(lapCrossingsTable.motoId, motoId),
-            tagEquals(lapCrossingsTable.rfidNumber, rfidNumber),
-            eq(lapCrossingsTable.lapNumber, lapNumber),
-          ),
-        );
+      const syncUid = c.sync_uid ? String(c.sync_uid).slice(0, 64) : null;
+      const existing = await findPushedCrossing(motoId, rfidNumber, lapNumber, syncUid, toDate(c.crossing_time));
 
       const cloudReceivedAt = new Date();
       const localReceivedAt = toDate(c.created_at);
@@ -883,6 +900,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           .set({
             lapTimeMs:   importedLapTimeMs,
             crossingTime,
+            lapNumber,
+            ...(syncUid && !existing.syncUid ? { syncUid } : {}),
             // Always carry riderId forward so a re-sync of a manual crossing
             // does not lose the rider association (rider name would show as the
             // raw rfidNumber on the crossings feed if riderId is dropped).
@@ -901,6 +920,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           lapTimeMs:    importedLapTimeMs,
           readerId:     c.reader_id  != null ? String(c.reader_id)  : null,
           antennaId:    c.antenna_id != null ? Number(c.antenna_id) : null,
+          ...(syncUid ? { syncUid } : {}),
         }, requestedId);
       }
       crossingsUpserted++;
@@ -1076,6 +1096,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           lapTimeMs:   Number(c.lap_time_ms) || 0,
           readerId:    c.reader_id != null ? String(c.reader_id) : null,
           antennaId:   c.antenna_id != null ? Number(c.antenna_id) : null,
+          ...(c.sync_uid ? { syncUid: String(c.sync_uid).slice(0, 64) } : {}),
         }, requestedId);
       }
       snapshotsApplied++;

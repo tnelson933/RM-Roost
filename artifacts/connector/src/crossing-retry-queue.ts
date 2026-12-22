@@ -41,7 +41,7 @@ interface QueueEntry {
   /** Failed sends so far; drives the backoff delay. */
   attempts: number;
   /** Failed sends the cloud answered with 5xx/429. Network errors don't count,
-   *  so a long outage never exhausts this; a persistently failing entry does. */
+   *  so only a read the server keeps failing on is moved behind the others. */
   serverErrors?: number;
   queuedAt: string;
 }
@@ -51,7 +51,7 @@ export interface CrossingRetryQueueOptions {
   /** JSON file used to persist the queue; null keeps it in memory only. */
   filePath?: string | null;
   maxEntries?: number;
-  /** Drop an entry after this many 5xx/429 answers (network errors excluded). */
+  /** Move an entry to the back after this many 5xx/429 answers (never dropped for it). */
   maxServerErrors?: number;
   maxAgeMs?: number;
   baseDelayMs?: number;
@@ -210,10 +210,14 @@ export class CrossingRetryQueue {
         head.attempts++;
         if (!networkError) head.serverErrors = (head.serverErrors ?? 0) + 1;
         if ((head.serverErrors ?? 0) >= this.maxServerErrors) {
-          this.entries.shift();
-          this.log(`gave up on crossing ${head.crossing.rfidNumber} @ ${head.crossing.crossingTime} after ${head.serverErrors} server errors`);
+          // Kept, but moved to the back so it can't hold up the other reads. A long
+          // server outage used to drop a lap every few minutes here (2026-12-22).
+          this.entries.push(this.entries.shift()!);
+          head.serverErrors = 0;
+          this.log(`${head.crossing.rfidNumber} @ ${head.crossing.crossingTime} keeps failing on the server; it will be tried again later`);
           this.persist();
-          continue;
+          retryDelay = this.delayFor(head.attempts);
+          break;
         }
         this.persist();
         // The cloud is still unreachable; back off before trying again.

@@ -3,6 +3,7 @@ import { clearRegistryAlerts, gateTrackrRead, registryAlerts, verifyReader } fro
 import { recordTagsInPayload, scannerOpen } from "../lib/recentTags";
 import { Router } from "express";
 import { pickEnduroGate } from "@workspace/api-zod";
+import { ingestErrorStatus, SAVE_FAILED } from "@workspace/race-day-engine/ingest-errors";
 import { flagTimeFor, type ScoringMoto } from "@workspace/race-day-engine/lap-scoring";
 import {
   BURST_DUPLICATE_MS,
@@ -631,7 +632,9 @@ export function processCrossing(opts: {
     const crossing = { id: Number(insResult.lastInsertRowid) };
     const lap = rescoreRider(moto, riderId, tagNumber, crossing.id);
     return { debounced: false, crossing, lapNumber: lap.lapNumber ?? 0, lapTimeMs: lap.lapTimeMs ?? 0 };
-  })();
+  // Takes the write lock first: a sync write landing between this read and its
+  // write would otherwise fail at once instead of waiting its turn.
+  }).immediate();
 
   if (accepted.debounced) return { ...accepted, motoId };
   // Live screens of the race the read was stored on (a staggered-start read can
@@ -641,6 +644,17 @@ export function processCrossing(opts: {
   if (snapshot) sseBroadcast(motoId, snapshot);
   completeTimedMotoIfFinished(motoId);
   return { ...accepted, motoId };
+}
+
+/**
+ * Answers a read that wasn't recorded: 409 for a refusal (final), 503 when saving
+ * failed, so the desktop keeps the read and sends it again.
+ */
+function failedRead(res: Response, err: unknown) {
+  const status = ingestErrorStatus(err);
+  if (status === 409) return res.status(409).json({ error: (err as Error).message });
+  console.error("[timing] couldn't save a read; it will be sent again:", err);
+  return res.status(503).json({ error: SAVE_FAILED });
 }
 
 // ── Helpers: find active moto ─────────────────────────────────────────────────
@@ -1086,7 +1100,7 @@ router.post("/timing/crossing", rejectForeignBrowserIngest, (req, res) => {
     if (result.debounced) return res.json({ ok: true, debounced: true });
     return res.json({ ok: true, crossingId: result.crossing!.id, lapNumber: result.lapNumber, lapTime: formatLapTime(result.lapTimeMs!), lapTimeMs: result.lapTimeMs });
   } catch (err: any) {
-    return res.status(409).json({ error: err.message });
+    return failedRead(res, err);
   }
 });
 
@@ -1221,7 +1235,7 @@ router.post("/timing/active/crossing", rejectForeignBrowserIngest, (req, res) =>
       if (result.debounced) return res.json({ ok: true, debounced: true, motoId: moto.id });
       return res.json({ ok: true, motoId: moto.id, crossingId: result.crossing?.id, lapNumber: result.lapNumber, lapTime: result.lapTimeMs != null ? formatLapTime(result.lapTimeMs) : null, lapTimeMs: result.lapTimeMs });
     } catch (err: any) {
-      return res.status(409).json({ error: err.message });
+      return failedRead(res, err);
     }
   }
 
@@ -1261,7 +1275,7 @@ router.post("/timing/transponder-crossing", rejectForeignBrowserIngest, (req, re
     if (result.debounced) return res.json({ ok: true, debounced: true, motoId: moto.id });
     return res.json({ ok: true, motoId: moto.id, crossingId: result.crossing?.id, lapNumber: result.lapNumber, lapTime: result.lapTimeMs != null ? formatLapTime(result.lapTimeMs) : null, lapTimeMs: result.lapTimeMs });
   } catch (err: any) {
-    return res.status(409).json({ error: err.message });
+    return failedRead(res, err);
   }
 });
 
