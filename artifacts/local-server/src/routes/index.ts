@@ -30,7 +30,7 @@ import enduroRouter from "./enduro";
 import waiversRouter from "./waivers";
 import sellItemsRouter from "./sell-items";
 import rentalTranspondersRouter from "./rental-transponders";
-import { raceChargeGuard } from "../lib/race-charge";
+import { practiceChargeGuard, raceChargeGuard } from "../lib/race-charge";
 import { cloudPassThrough } from "../lib/cloud-proxy";
 import { adminCloudPassThrough } from "../lib/admin-cloud";
 
@@ -40,7 +40,7 @@ const router = Router();
 router.use(adminCloudPassThrough);
 
 // A race someone else is running isn't this computer's to change.
-router.use(raceChargeGuard);
+router.use(raceChargeGuard, practiceChargeGuard);
 
 router.use(healthRouter);
 router.use(statusRouter);

@@ -5,7 +5,7 @@ import {
   eventsTable,
   usersTable,
   ridersTable,
-  enduroCheckpointArrivalsTable,
+  enduroCheckpointArrivalsTable, enduroArrivalRemovalsTable,
   registrationsTable,
   motosTable,
   eventReaderAssignmentsTable,
@@ -170,7 +170,7 @@ router.put("/events/:eventId/time-checks", async (req, res) => {
     // Save penalty config to the event (null clears it)
     await tx
       .update(eventsTable)
-      .set({ enduroPenaltyConfig: penaltyConfig as any })
+      .set({ enduroPenaltyConfig: penaltyConfig as any, enduroSetupSavedAt: new Date() })
       .where(eq(eventsTable.id, eventId));
     return tx
       .select()
@@ -251,7 +251,7 @@ router.post("/events/:eventId/time-checks/:checkId/arrivals", async (req, res) =
     })
     .onConflictDoUpdate({
       target: [enduroCheckpointArrivalsTable.timeCheckId, enduroCheckpointArrivalsTable.riderId],
-      set: { arrivalTime: parsedArrival, recordedBy: "manual" },
+      set: { arrivalTime: parsedArrival, recordedBy: "manual", changedAt: new Date() },
     })
     .returning();
 
@@ -281,6 +281,10 @@ router.delete("/events/:eventId/time-checks/:checkId/arrivals/:riderId", async (
     .returning();
 
   if (deleted.length === 0) return res.status(404).json({ error: "This arrival couldn't be found. It may have been deleted. Refresh the page and try again." });
+
+  // Remembered, so an older entry a laptop hasn't sent yet doesn't bring it back.
+  await db.insert(enduroArrivalRemovalsTable).values({ eventId, timeCheckId: checkId, riderId })
+    .onConflictDoUpdate({ target: [enduroArrivalRemovalsTable.timeCheckId, enduroArrivalRemovalsTable.riderId], set: { removedAt: new Date() } });
 
   // Recompute enduro standings so DQ/penalty status is removed immediately.
   recomputeEnduroPositionsForEvent(eventId).catch(() => {});

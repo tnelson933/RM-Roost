@@ -77,6 +77,8 @@ export const eventsTable = pgTable("events", {
   earlyBirdEndsAt: text("early_bird_ends_at"),
   raceStyle: text("race_style").notNull().default("motocross"),
   enduroPenaltyConfig: jsonb("enduro_penalty_config").$type<EnduroPenaltyConfig | null>(),
+  /** When the time checks, penalties and course readers were last saved (deploy/migrations/0064). */
+  enduroSetupSavedAt: timestamp("enduro_setup_saved_at", { withTimezone: true }),
   quickCheckinEnabled: boolean("quick_checkin_enabled").notNull().default(false),
   // Requirements riders must meet to Quick Check-In; null or a missing key = on.
   quickCheckinRequirements: jsonb("quick_checkin_requirements").$type<Partial<Record<"paid" | "timing" | "waiver" | "pickup" | "atTrack", boolean>> | null>(),

@@ -482,7 +482,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
           })
           .onConflictDoUpdate({
             target: [enduroCheckpointArrivalsTable.timeCheckId, enduroCheckpointArrivalsTable.riderId],
-            set: { arrivalTime: crossingTime, recordedBy: "rfid" },
+            set: { arrivalTime: crossingTime, recordedBy: "rfid", changedAt: new Date() },
           })
           .catch(() => {});
         // Recompute enduro standings asynchronously so penalties/DQ reflect immediately.
@@ -567,7 +567,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
           })
           .onConflictDoUpdate({
             target: [enduroCheckpointArrivalsTable.timeCheckId, enduroCheckpointArrivalsTable.riderId],
-            set: { arrivalTime: crossingTime, recordedBy: "rfid" },
+            set: { arrivalTime: crossingTime, recordedBy: "rfid", changedAt: new Date() },
           })
           .catch(() => {});
         // Recompute enduro standings asynchronously so penalties/DQ reflect immediately.

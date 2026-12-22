@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { decidePush, raceTarget, runElsewhere } from "./raceCharge";
+import { decidePush, practiceTarget, raceTarget, runElsewhere } from "./raceCharge";
 
 const race = (runBy: string | null, runEpoch: number, status = "in_progress") => ({ runBy, runEpoch, status });
 
@@ -35,6 +35,14 @@ test("on a desktop, a race belongs to someone else", () => {
   assert.equal(runElsewhere(race("b", 1), "a"), true);
   assert.equal(runElsewhere(race(null, 1), "a"), true);
   assert.equal(runElsewhere(race(null, 2, "scheduled"), "a"), false);
+});
+
+test("which requests change a practice", () => {
+  assert.deepEqual(practiceTarget("POST", "/practice", {}), { sessionId: null, starts: true });
+  assert.deepEqual(practiceTarget("PATCH", "/practice/4", { status: "ended" }), { sessionId: 4, starts: false });
+  assert.deepEqual(practiceTarget("PATCH", "/practice/4", { status: "active" }), { sessionId: 4, starts: true });
+  assert.deepEqual(practiceTarget("DELETE", "/practice/4", undefined), { sessionId: 4, starts: false });
+  for (const [m, p] of [["GET", "/practice/4"], ["POST", "/practice/4/crossing"], ["POST", "/practice/4/take-over"], ["POST", "/practice/active/crossing"]]) assert.equal(practiceTarget(m, p, {}), null);
 });
 
 test("which requests change a race", () => {

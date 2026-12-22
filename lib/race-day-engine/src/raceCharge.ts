@@ -50,6 +50,24 @@ export function runElsewhereMessage(who: string): string {
   return `This race is being run on ${who}. Make the change there, or choose Take over on the race's card.`;
 }
 
+export function practiceElsewhereMessage(name: string, who: string): string {
+  return `Practice "${name}" is being run on ${who}. Make the change there, or choose Take over on the Practice page.`;
+}
+
+/**
+ * Requests that start, change or remove a practice. Laps aren't here: a practice
+ * takes them from every computer (practiceLaps.ts).
+ */
+export function practiceTarget(method: string, path: string, body: unknown): { sessionId: number | null; starts: boolean } | null {
+  if (method === "POST" && /^\/practice\/?$/.test(path)) return { sessionId: null, starts: true };
+  const m = /^\/practice\/(\d+)\/?$/.exec(path);
+  if (!m || (method !== "PATCH" && method !== "DELETE")) return null;
+  return { sessionId: Number(m[1]), starts: method === "PATCH" && (body as { status?: unknown } | null)?.status === "active" };
+}
+
+/** A practice left running longer ago than this was forgotten, not running. */
+export const LIVE_PRACTICE_MS = 12 * 60 * 60_000;
+
 /** The race a request changes, or the event when it changes every race in it. */
 export type RaceTarget =
   | { motoId: number }

@@ -114,7 +114,8 @@ router.put("/events/:eventId/reader-assignments", async (req, res) => {
 
   const saved = await db.transaction(async (tx) => {
     await tx.delete(eventReaderAssignmentsTable).where(eq(eventReaderAssignmentsTable.eventId, eventId));
-    if (courseChanged) await tx.update(eventsTable).set({ courseSource: "custom" }).where(eq(eventsTable.id, eventId));
+    // Saved now: a laptop's older copy arriving later doesn't replace it.
+    await tx.update(eventsTable).set({ enduroSetupSavedAt: new Date(), ...(courseChanged ? { courseSource: "custom" } : {}) }).where(eq(eventsTable.id, eventId));
     if (incoming.length === 0) return [];
     return tx.insert(eventReaderAssignmentsTable).values(incoming).returning();
   });
@@ -129,7 +130,7 @@ router.post("/events/:eventId/course/reset", async (req, res) => {
   if (!(await authEvent(req, res, eventId))) return;
   const [ev] = await db.select({ trackId: eventsTable.trackId }).from(eventsTable).where(eq(eventsTable.id, eventId));
   if (!ev?.trackId) return res.status(400).json({ error: "This event isn't linked to a Track Library track" });
-  await db.update(eventsTable).set({ courseSource: "track" }).where(eq(eventsTable.id, eventId));
+  await db.update(eventsTable).set({ courseSource: "track", enduroSetupSavedAt: new Date() }).where(eq(eventsTable.id, eventId));
   await copyTrackCourseToEvent(eventId, { force: true });
   const rows = await db.select().from(eventReaderAssignmentsTable).where(eq(eventReaderAssignmentsTable.eventId, eventId));
   return res.json(rows);

@@ -1,3 +1,4 @@
+import { practiceRunner, takeOverPractice } from "../lib/race-charge";
 import { Router } from "express";
 import { gateTrackrRead } from "../lib/trackr-registry";
 import { raceActiveBody, runningRaces } from "../lib/timingConflicts";
@@ -86,6 +87,7 @@ function serializeSession(s: PracticeSessionRow) {
     endsAt: practiceEndsAt(toIsoUtc(s.started_at), s.duration_ms)?.toISOString() ?? null,
     timeRemainingMs: practiceTimeRemainingMs({ status: s.status, startedAt: toIsoUtc(s.started_at), durationMs: s.duration_ms }, Date.now()),
     createdAt: toIsoUtc(s.created_at),
+    runElsewhere: practiceRunner(s as any),
   };
 }
 
@@ -360,7 +362,7 @@ router.post("/practice/active/crossing", rejectForeignBrowserIngest, (req, res) 
   const session = db
     .prepare(
       `SELECT * FROM practice_sessions WHERE club_id = ? AND status = 'active'
-       AND COALESCE(started_at, created_at) >= ? ORDER BY id DESC LIMIT 1`,
+       AND COALESCE(started_at, created_at) >= ? ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, id DESC LIMIT 1`,
     )
     .get(clubId, new Date(Date.now() - LIVE_WINDOW_MS).toISOString()) as PracticeSessionRow | undefined;
 
@@ -430,7 +432,7 @@ router.post("/practice", (req, res) => {
   const races = runningRaces(clubId);
   if (races.length > 0) return res.status(409).json(raceActiveBody(races));
   // One live practice per club, as in the cloud: reads go to the newest.
-  db.prepare("UPDATE practice_sessions SET status = 'ended', ended_at = ? WHERE club_id = ? AND status = 'active'")
+  db.prepare("UPDATE practice_sessions SET status = 'ended', ended_at = ? WHERE club_id = ? AND status = 'active' AND (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1))")
     .run(new Date().toISOString(), clubId);
   // The library track (picked, or matched by name) and its course right now:
   // its split readers give sector times for this session (same as the cloud).
@@ -519,7 +521,7 @@ router.patch("/practice/:id", (req, res) => {
       // Resuming starts it fresh, and ends the club's other live session.
       sets.push("started_at = ?");
       vals.push(new Date().toISOString());
-      db.prepare("UPDATE practice_sessions SET status = 'ended', ended_at = ? WHERE club_id = ? AND status = 'active' AND id != ?")
+      db.prepare("UPDATE practice_sessions SET status = 'ended', ended_at = ? WHERE club_id = ? AND status = 'active' AND id != ? AND (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1))")
         .run(new Date().toISOString(), existing.club_id, id);
     }
     if (req.body.status === "ended") {
@@ -554,6 +556,8 @@ export function endExpiredPracticeSessions(nowMs = Date.now()): void {
   const db = getDb();
   const active = db.prepare("SELECT * FROM practice_sessions WHERE status = 'active' AND duration_ms IS NOT NULL").all() as PracticeSessionRow[];
   for (const s of active) {
+    // One run somewhere else is on that computer's clock.
+    if (practiceRunner(s as any)) continue;
     const session = { status: s.status, startedAt: toIsoUtc(s.started_at), durationMs: s.duration_ms };
     if (!practiceTimeUp(session, nowMs)) continue;
     const endedAt = (practiceEndsAt(session.startedAt, s.duration_ms) ?? new Date(nowMs)).toISOString();
@@ -561,6 +565,15 @@ export function endExpiredPracticeSessions(nowMs = Date.now()): void {
     if (r.changes > 0) broadcastPracticeBoard(s.id);
   }
 }
+
+// POST /practice/:id/take-over — this computer runs the practice from here.
+router.post("/practice/:id/take-over", (req, res) => {
+  if (!(req.session as any)?.userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  const practice = getDb().prepare("SELECT club_id FROM practice_sessions WHERE id = ?").get(Number(req.params.id)) as { club_id: number } | undefined;
+  if (!practice || practice.club_id !== getClubId(req)) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  takeOverPractice(Number(req.params.id));
+  return res.json({ ok: true });
+});
 
 // DELETE /practice/:id
 router.delete("/practice/:id", (req, res) => {

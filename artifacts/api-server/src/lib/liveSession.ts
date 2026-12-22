@@ -37,7 +37,7 @@ export async function activePracticeForClub(clubId: number, now = Date.now()): P
     .select()
     .from(practiceSessionsTable)
     .where(and(eq(practiceSessionsTable.clubId, clubId), eq(practiceSessionsTable.status, "active")))
-    .orderBy(desc(practiceSessionsTable.id))
+    .orderBy(sql`(${practiceSessionsTable.runBy} is null) desc`, desc(practiceSessionsTable.id))
     .limit(1);
   if (!practice) return null;
   // A practice nobody ended (last weekend's) must not hold the club's reads,

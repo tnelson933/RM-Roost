@@ -14,7 +14,7 @@ import dashboardRouter from "./dashboard";
 import timingRouter from "./timing";
 import refusedReadsRouter from "./refused-reads";
 import { captureRefusedReads } from "../lib/refusedReads";
-import { raceChargeGuard } from "../lib/raceCharge";
+import { practiceChargeGuard, raceChargeGuard } from "../lib/raceCharge";
 import usersRouter from "./users";
 import stripeConnectRouter from "./stripe-connect";
 import riderPortalRouter from "./rider-portal";
@@ -68,7 +68,7 @@ import platformStatsRouter from "./platform-stats";
 const router: IRouter = Router();
 
 // A race a desktop is running isn't the website's to change.
-router.use(raceChargeGuard);
+router.use(raceChargeGuard, practiceChargeGuard);
 // Keeps reads that weren't counted; before the routes that receive them.
 router.use(captureRefusedReads);
 router.use(refusedReadsRouter);
