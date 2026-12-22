@@ -621,6 +621,9 @@ export class SyncEngine {
       .join("; ");
 
     if (!cookie) throw new Error("Login succeeded but no session cookie");
+    // The reply finishes only once the website has saved the session; its headers come
+    // sooner. Going on without the rest got "signed out" on a fast connection.
+    await res.text();
     this.sessionCookie = cookie;
     this.sessionConfirmedAt = Date.now();
     // Persist the new cookie so the next app restart skips the password flow
