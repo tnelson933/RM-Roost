@@ -28,7 +28,6 @@ function Shell({ children }: { children: ReactNode }) {
         </div>
         <div className="mt-6 text-[12px] font-bold uppercase tracking-[2px] text-[#8A8A8A]">Rocky Mountain ATV/MC</div>
       </div>
-      <div aria-hidden className="h-6 w-full opacity-[0.12] bg-[length:24px_24px] bg-[conic-gradient(#fff_25%,transparent_0_50%,#fff_0_75%,transparent_0)]" />
     </div>
   );
 }
