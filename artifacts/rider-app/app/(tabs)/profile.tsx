@@ -1083,8 +1083,8 @@ function ProfileList() {
         </Pressable>
         <View style={s.settingDivider} />
         <Pressable accessibilityRole="button" onPress={handleDeleteAccount} disabled={deletingAccount || loggingOut} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
-          <View style={[s.settingIcon, { backgroundColor: colors.errorFill }]}>
-            {deletingAccount ? <ActivityIndicator color={colors.errorText} size="small" /> : <Feather name="trash-2" size={15} color={colors.errorText} />}
+          <View style={[s.settingIcon, { backgroundColor: colors.primary }]}>
+            {deletingAccount ? <ActivityIndicator color={colors.onMark} size="small" /> : <Feather name="trash-2" size={15} color={colors.onMark} />}
           </View>
           <Text style={[s.settingLabel, { flex: 1, color: colors.errorText }]}>Delete account</Text>
         </Pressable>
