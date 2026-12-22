@@ -173,6 +173,10 @@ jobs:
         run: >-
           node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
           scripts/ci/desktop-sync-laps.mts
+      - name: One computer is in charge of each race (website and two desktops)
+        run: >-
+          node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
+          scripts/ci/race-in-charge.mts
 
   local-server-tests:
     name: Offline server tests (SQLite)

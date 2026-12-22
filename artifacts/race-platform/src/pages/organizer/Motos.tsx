@@ -4,6 +4,7 @@ import { startRaceEndingPractice } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { plural } from "@/lib/plural";
 import { confirmAction } from "@/components/ConfirmHost";
+import { RunElsewhereNotice } from "@/components/organizer/RunElsewhereNotice";
 import { MissedLapsNotice, RefusedReads } from "@/components/organizer/RefusedReads";
 import { ListSkeleton } from "@/components/PageSkeleton";
 import { useState, useEffect, useRef, useMemo } from "react";
@@ -3683,6 +3684,11 @@ export default function Motos() {
                   <FirstPlaceCountdown motoId={moto.id} lapCount={(moto as any).lapCount} />
                 )}
 
+                {(moto as any).runElsewhere && expandedMotoId !== moto.id && (
+                  <RunElsewhereNotice motoId={moto.id} motoName={moto.name} running={moto.status === "in_progress"} runner={(moto as any).runElsewhere}
+                    onTakenOver={() => { void queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
+                )}
+
                 {/* Kept to the last day: old races don't poll. Reads are kept 7 days. */}
                 {moto.type !== "practice" && expandedMotoId !== moto.id && (moto.status === "in_progress"
                   || (moto.status === "completed" && !!moto.completedAt && Date.now() - new Date(moto.completedAt).getTime() < 24 * 60 * 60_000)) && (
@@ -4176,6 +4182,10 @@ export default function Motos() {
                 })()}
               </div>
 
+              {(moto as any).runElsewhere && (
+                <RunElsewhereNotice motoId={moto.id} motoName={moto.name} running={moto.status === "in_progress"} runner={(moto as any).runElsewhere}
+                  onTakenOver={() => { void queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
+              )}
               {/* Action bar */}
               <div className="p-3 bg-muted/30 border-t flex gap-2 items-center flex-wrap shrink-0">
                 {moto.status === "scheduled" && moto.type !== "enduro_test" && (

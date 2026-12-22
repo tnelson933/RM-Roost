@@ -379,6 +379,12 @@ Each in-progress or completed moto card shows a **Live Order** panel that update
 Below the leaderboard, the **Live Crossing Feed** lists the 15 most recent reads: rider, lap number, lap time, timestamp. Crossings flagged red have a lap time below the event's minimum lap time — likely a false read.
 
 
+### Which computer is running a race
+Whoever starts a race runs it: the website, or one desktop app. Until its results are official, only that one can change its clock, laps or results; everywhere else the race's card says **Run on the desktop app (name)** (or **the website**, or **another desktop**) and changes answer "This race is being run on …".
+- **Take over** on the card moves the race here, for example when the laptop timing it died. Reads have to come here from then on. Laps the other computer hadn't sent yet show up as possible missed laps once it's back online.
+- If two laptops start the same race while offline, the first one online keeps it. The other one's laps are listed as possible missed laps.
+- **Restart** frees the race, so any computer can start it. Once results are official, the website can change them without taking over.
+
 ### Reads not counted (possible missed laps)
 RM Roost keeps every read that arrives but isn't counted, for 7 days, on the website and in the desktop app (each keeps its own list). When one looks like a missed lap (read while the race was on, by a rider in it, with no lap already at that moment), the race's card shows **1 possible missed lap** → **Review**. In the race's full-size view (⤢) the list shows each read's time, rider and reason:
 - **Add lap** → confirm puts the lap in at the time it was read; laps, places and points are worked out again. It works on running and finished races.

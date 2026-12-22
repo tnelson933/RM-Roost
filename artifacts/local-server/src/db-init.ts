@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { getDb } from "./db";
 import { DESKTOP_ID_FLOOR, ORG_TABLES, newDesktopId } from "./lib/desktop-ids";
 import { ensureRiderTranspondersSchema } from "./lib/rider-transponders";
@@ -880,6 +882,38 @@ export function initDb() {
       db.prepare(`ALTER TABLE ${table} ADD COLUMN ${colDef}`).run();
     } catch {
       // Column already exists — ignore
+    }
+  }
+
+  // ── One computer is in charge of each race (cloud migration 0063) ────────────
+  // Starting a race here puts this computer in charge; a restart frees it. Done by
+  // triggers so every way a race starts is covered. Rules: race-day-engine raceCharge.ts.
+  {
+    const cols = new Set((db.prepare("PRAGMA table_info(motos)").all() as Array<{ name: string }>).map((c) => c.name));
+    if (!cols.has("run_by")) db.exec("ALTER TABLE motos ADD COLUMN run_by TEXT");
+    if (!cols.has("run_epoch")) db.exec("ALTER TABLE motos ADD COLUMN run_epoch INTEGER NOT NULL DEFAULT 0");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS _computers (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_self INTEGER NOT NULL DEFAULT 0);
+      -- Races whose laps arrived from the website while this computer runs them: scored again by the race clock.
+      CREATE TABLE IF NOT EXISTS _rescore_motos (moto_id INTEGER PRIMARY KEY);
+      CREATE TRIGGER IF NOT EXISTS _motos_take_charge
+      AFTER UPDATE OF status ON motos
+      WHEN NEW.status = 'in_progress' AND OLD.status IS NOT 'in_progress'
+       AND NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+       AND NOT (NEW.run_epoch > 0 AND NEW.run_by IS (SELECT id FROM _computers WHERE is_self = 1))
+      BEGIN
+        UPDATE motos SET run_by = (SELECT id FROM _computers WHERE is_self = 1), run_epoch = NEW.run_epoch + 1 WHERE id = NEW.id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS _motos_release_charge
+      AFTER UPDATE OF status ON motos
+      WHEN NEW.status = 'scheduled' AND OLD.status IS NOT 'scheduled' AND NEW.run_epoch > 0
+       AND NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+      BEGIN
+        UPDATE motos SET run_by = NULL, run_epoch = NEW.run_epoch + 1 WHERE id = NEW.id;
+      END;
+    `);
+    if (!db.prepare("SELECT 1 FROM _computers WHERE is_self = 1").get()) {
+      db.prepare("INSERT INTO _computers (id, name, is_self) VALUES (?, ?, 1)").run(randomUUID(), hostname().slice(0, 60) || "desktop");
     }
   }
 

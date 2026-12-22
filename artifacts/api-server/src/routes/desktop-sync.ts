@@ -1,3 +1,4 @@
+import { readPushedCharge } from "../lib/desktopRaceCharge";
 import { tagEquals } from "../lib/tagMatch";
 import { Router } from "express";
 import { normalizeState } from "../lib/normalizeState";
@@ -35,6 +36,7 @@ import {
   enduroTimeChecksTable,
   enduroCheckpointArrivalsTable,
   liabilityWaiverSignaturesTable,
+  clubComputersTable,
   addonPaymentsTable,
   clubSellItemsTable,
 } from "@workspace/db";
@@ -127,6 +129,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
   let pushedEnduroEventIds = new Set<number>();
   // Club setup pushed from the desktop (profile, scoring tables, series, discounts, sell items, rentals).
   let org: OrgPushContext | null = null;
+  // Races someone else is running: their changes here weren't taken.
+  const refusedRaces = new Map<number, { runBy: string | null; runEpoch: number }>();
   let pushedWaiverEmails: Array<{ to: string; signerName: string; eventId: number; signedAt: Date; contentHash: string; waiverSnapshot: string }> = [];
 
   await db.transaction(async (tx) => {
@@ -172,6 +176,9 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       }
       await tx.insert(lapCrossingsTable).values(values);
     };
+    // Which races this desktop may change (race-day-engine raceCharge.ts). Decided once,
+    // from what the website had before this push.
+    const charge = await readPushedCharge(tx, clubId, req.body, refusedRaces);
     // Order matters: events (incl. id-collision remaps) first, then motos, so child
     // rows created on the desktop in the same push find their parents and can be
     // rewritten through the remaps instead of being dropped.
@@ -635,6 +642,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           .from(motosTable)
           .innerJoin(eventsTable, eq(eventsTable.id, motosTable.eventId))
           .where(eq(motosTable.id, clientId));
+        if (byId && byId.eventClubId === clubId && charge.refused(byId.id)) continue;
         if (byId && byId.eventClubId !== clubId) {
           // Never update another club's moto. Re-use this event's moto with the same
           // number if an earlier push already remapped it; otherwise insert a new one
@@ -773,6 +781,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           totalPausedMs:    rawTotalPausedMs != null && Number.isFinite(Number(rawTotalPausedMs))
             ? Math.max(0, Math.round(Number(rawTotalPausedMs))) : 0,
           resultsFinalizedAt: rawResultsFinalizedAt == null ? null : toDate(rawResultsFinalizedAt),
+          ...charge.forNewRace(Number(m.id)),
         }).returning({ id: motosTable.id });
         if (rawResultsFinalizedAt != null) finalizeEventIds.add(eventId);
         if (clientId) explicitIdTables.add("motos");
@@ -854,6 +863,12 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
 
       const syncUid = c.sync_uid ? String(c.sync_uid).slice(0, 64) : null;
       const existing = await findPushedCrossing(motoId, rfidNumber, lapNumber, syncUid, toDate(c.crossing_time));
+      if (charge.refused(motoId)) {
+        // Not scored, not lost: listed on the race as a read not counted.
+        if (!existing) await charge.keepRead(rfidNumber, toDate(c.crossing_time));
+        crossingsUpserted++;
+        continue;
+      }
 
       const cloudReceivedAt = new Date();
       const localReceivedAt = toDate(c.created_at);
@@ -940,6 +955,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       if (!eventId || !motoId) { skip("split_crossings", c, "missing event_id or moto_id"); continue; }
       if (!await isClubEvent(eventId)) { skip("split_crossings", c, "event not found for this club"); continue; }
       if (!await motoInEvent(motoId, eventId)) { skip("split_crossings", c, "moto not found in this event"); continue; }
+      if (charge.refused(motoId)) continue;
       const rfidNumber = String(c.rfid_number ?? "");
       const splitSequence = Number(c.split_sequence);
       const lapNumber = Number(c.lap_number);
@@ -1001,6 +1017,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
 
       if (!await isClubEvent(eventId)) { skip("race_results", r, "event not found for this club"); continue; }
       if (!await motoInEvent(motoId, eventId)) { skip("race_results", r, "moto not found in this event"); continue; }
+      if (charge.refused(motoId)) continue;
 
       const [existing] = await tx
         .select({ id: raceResultsTable.id })
@@ -1073,6 +1090,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       if (!motoId || !eventId || !await isClubEvent(eventId) || !await motoInEvent(motoId, eventId)) {
         skip("moto_race_snapshot", { id: snap.id }, "moto not found for this club"); continue;
       }
+      if (charge.refused(motoId)) continue;
       const keepRiders = new Set((Array.isArray(snap.result_rider_ids) ? snap.result_rider_ids : []).map(Number).filter(Boolean));
       const cloudResults = await tx.select({ id: raceResultsTable.id, riderId: raceResultsTable.riderId })
         .from(raceResultsTable).where(eq(raceResultsTable.motoId, motoId));
@@ -1114,6 +1132,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
         .from(motosTable).where(eq(motosTable.id, motoId));
       if (!moto) continue; // already gone
       if (!await isClubEvent(moto.eventId)) { skip("motos_deleted", { id: rawId }, "moto not found for this club"); continue; }
+      if (await charge.refusesDelete(motoId)) continue;
       if (moto.status === "completed") {
         const [kept] = await tx.select({ id: raceResultsTable.id }).from(raceResultsTable).where(eq(raceResultsTable.motoId, motoId)).limit(1);
         if (kept) { skip("motos_deleted", { id: rawId }, "race is finished and has results"); continue; }
@@ -2101,6 +2120,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
     ok: true, results, total,
     idRemaps: { events: eventIdRemaps, motos: motoIdRemaps, ...(pushedOrg?.remaps ?? {}) },
     skipped,
+    // The desktop drops its own version of these and takes the website's.
+    refusedRaces: [...refusedRaces].map(([id, c]) => ({ id, ...c })),
     capabilities: [ORG_PUSH_CAPABILITY],
   });
 });
@@ -2215,6 +2236,8 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   // RM TrackR registry: every usable transponder and reader, so the desktop
   // enforces it offline (riders bring their own units from anywhere).
   const trackrRegistry = await registrySnapshot();
+  // The club's other desktops, to say where a race is being run.
+  const computers = await db.select({ id: clubComputersTable.id, name: clubComputersTable.name }).from(clubComputersTable).where(eq(clubComputersTable.clubId, clubId));
   // The club's readers (never their tokens): the desktop matches its own reader
   // connections to them, so enduro gates and course-map splits work offline.
   const readers = await db.select({
@@ -2240,6 +2263,7 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   if (clubEvents.length === 0) {
     return res.json({
       trackrRegistry,
+      computers,
       tracks,
       clubSettings,
       clubSellItems,
@@ -2427,6 +2451,7 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
       : [];
 
   return res.json({
+    computers,
     trackrRegistry,
     registrations, checkins, rfidAssignments, riders, riderTransponders, events,
     motos, lapCrossings, raceResults, users: clubUsers,
