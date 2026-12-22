@@ -2,13 +2,14 @@ import { ChevronDown, ChevronRight } from "lucide-react";
 
 /**
  * Pictures of the timing hardware for the public /hardware and /organizers
- * pages. The owner supplied the images (2026-12-08). Each is a 4:3 WebP in
+ * pages. The owner supplied the images (2026-12-08), except `rfid` (drawn to match,
+ * 2026-12-22). The reader has a built-in battery, so don't show an external one. Each is a 4:3 WebP in
  * race-platform/public/hardware-images/: `<key>.webp` (1152 × 864) for the large
  * pictures and `<key>-sm.webp` (480 × 360) for the step strip. To change a
  * picture, replace both files with the same names. (Not public/hardware/: a
  * folder named like the /hardware page makes the server redirect the page.)
  */
-export type HardwareKey = "transponder" | "loop" | "reader" | "desktop" | "live";
+export type HardwareKey = "transponder" | "loop" | "reader" | "desktop" | "live" | "rfid";
 
 const src = (key: HardwareKey, small = false) => `${import.meta.env.BASE_URL}hardware-images/${key}${small ? "-sm" : ""}.webp`;
 
