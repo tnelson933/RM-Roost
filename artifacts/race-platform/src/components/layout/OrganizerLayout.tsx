@@ -1,3 +1,4 @@
+import { RaceGasIcon } from "@/components/RaceGasIcon";
 import { RoostLogo } from "@/components/RoostLogo";
 import { useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
@@ -38,7 +39,6 @@ import {
   Monitor,
   Eye,
   LifeBuoy,
-  Fuel,
   Flag,
   ChevronDown,
   SlidersHorizontal, Usb } from "lucide-react";
@@ -304,7 +304,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
                   : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               }`}
             >
-              <Fuel size={18} />
+              <RaceGasIcon size={18} />
               Race Gas
             </Link>
             <Link

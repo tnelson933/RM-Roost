@@ -215,6 +215,13 @@ textarea {
   border-radius: 16px;
 }
 
+/* Keyboard focus on a field: the ring sits flush against the field's own border,
+   with no gap, so it reads as one outline and not a second line. */
+:is(input, select, textarea, button[role="combobox"]):focus-visible {
+  outline-offset: 0;
+  --tw-ring-offset-width: 0px;
+}
+
 /* Segmented toggle (two or three options side by side): a pill track with a
    pill for each option, inset 2px so the selected fill reads as its own pill. */
 .segmented-pill {

@@ -8,6 +8,7 @@
  * Cards and charts reuse the web ports of the app's components
  * (components/rider/home), so the look follows the app when those change.
  */
+import { RoostLogo } from "@/components/RoostLogo";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -249,7 +250,7 @@ function HomeScreen({ nav }: { nav: Nav }) {
   return (
     <>
       <div className="flex items-center justify-between px-4 pb-1 pt-1">
-        <img src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-8 w-auto" />
+        <RoostLogo height={38} color="#FFFFFF" />
         <span className="flex items-center gap-2.5">
           <Bell size={17} className="text-white/70" aria-hidden />
           <span className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-[#d97706] font-heading font-bold text-[11px] text-white" aria-hidden>{DEMO_RIDER.initials}</span>
