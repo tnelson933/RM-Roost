@@ -221,8 +221,8 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
         {isAdmin && (
           <div className="mt-4 pt-4 border-t border-sidebar-border/40">
             <div className="flex items-center gap-2 px-3 mb-2">
-              <ShieldCheck size={12} className="text-primary" />
-              <span className="text-[10px] font-heading font-bold uppercase tracking-widest text-primary">
+              <ShieldCheck size={14} className="text-sidebar-foreground/75" />
+              <span className="text-xs font-heading font-bold uppercase tracking-widest text-sidebar-foreground/75">
                 Admin
               </span>
             </div>

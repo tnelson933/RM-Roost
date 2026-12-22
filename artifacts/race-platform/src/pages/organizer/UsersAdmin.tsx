@@ -240,7 +240,7 @@ export default function UsersAdmin() {
                   </TableCell>
                   <TableCell>
                     {user.hasPassword ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-secondary/10 text-secondary border border-secondary/20">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-secondary text-secondary-foreground">
                         <CheckCircle size={12} /> Active
                       </span>
                     ) : (
