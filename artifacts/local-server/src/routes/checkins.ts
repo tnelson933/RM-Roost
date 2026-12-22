@@ -4,7 +4,8 @@ import { paidAddonsAtEvent } from "../lib/addons";
 import { isValidActiveTransponderIdentifier } from "@workspace/api-zod";
 import { markRiderFieldsDirty } from "../rider-profile-dirty";
 import { fulfillRmTrackr } from "../lib/rm-trackr";
-import { signedWaiverEmails } from "./waivers";
+import { isMinorOn } from "@workspace/race-day-engine/waiver-signer";
+import { eventWaiverCoverage } from "./waivers";
 import { addRiderTransponderIfFree, listTranspondersForRiders } from "../lib/rider-transponders";
 import { heldTagsForCheckin, missingCheckinTag, missingCheckinTagMessage } from "../lib/checkin-tag-requirement";
 
@@ -42,7 +43,8 @@ router.get("/events/:eventId/checkins", (req, res) => {
         ri.first_name AS firstName,
         ri.last_name  AS lastName,
         ri.email,
-        ri.phone
+        ri.phone,
+        ri.date_of_birth AS dateOfBirth
        FROM registrations r
        LEFT JOIN riders ri ON r.rider_id = ri.id
        WHERE r.event_id = ? AND COALESCE(r.status, 'confirmed') != 'void'
@@ -67,9 +69,9 @@ router.get("/events/:eventId/checkins", (req, res) => {
     if (typeof c.numbers_flagged_at === "string" && c.numbers_flagged_at) flaggedByRider.set(rid, c.numbers_flagged_at);
   }
 
-  // Signed waivers (pulled from the cloud or signed here at check-in), matched
-  // by rider email the same way the cloud does.
-  const signedEmails = signedWaiverEmails(db, eventId);
+  // Signed waivers (pulled from the cloud or signed here at check-in).
+  const today = new Date().toISOString().slice(0, 10);
+  const waiverSigned = eventWaiverCoverage(db, eventId, today);
   const addonsPaidFor = paidAddonsAtEvent(eventId);
 
   // RFID stickers assigned for this event. An event can use RM TrackR loops and
@@ -85,7 +87,6 @@ router.get("/events/:eventId/checkins", (req, res) => {
   return res.json(
     regs.map((r) => {
       const c = checkinByRider.get(r.riderId as number);
-      const riderEmail = typeof r.email === "string" ? r.email.toLowerCase() : null;
       const timingNumber = (c?.rfid_number as string | null | undefined) ?? (r.transponderNumber as string | null) ?? null;
       // Same split as the cloud: a value that isn't a valid RM TrackR ID is an RFID sticker.
       const regValue = typeof r.transponderNumber === "string" ? r.transponderNumber.trim() || null : null;
@@ -126,7 +127,9 @@ router.get("/events/:eventId/checkins", (req, res) => {
         rfidLinked: parseBool(c?.rfid_linked as number) || !!timingNumber,
         numbersFlaggedAt: flaggedByRider.get(r.riderId as number) ?? null,
         ownedTransponders: (ownedByRider.get(Number(r.riderId)) ?? []).map((t) => ({ number: t.number, kind: t.kind, label: t.label })),
-        waiverSigned: riderEmail ? signedEmails.has(riderEmail) : false,
+        waiverSigned: waiverSigned({ id: Number(r.riderId), name: `${r.firstName ?? ""} ${r.lastName ?? ""}`, email: r.email as string | null, dateOfBirth: r.dateOfBirth as string | null }),
+        // Under 18: check-in asks for a parent's or guardian's signature.
+        isMinor: isMinorOn(r.dateOfBirth as string | null, today),
       };
     }),
   );

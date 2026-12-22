@@ -3,6 +3,7 @@ import { createHash } from "crypto";
 import type Database from "better-sqlite3";
 import { getDb, parseJson } from "../db";
 import { isoTime } from "../lib/cloud-shape";
+import { waiverCoverage, waiverSignerProblem } from "@workspace/race-day-engine/waiver-signer";
 import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 
 /**
@@ -18,12 +19,15 @@ import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 
 const router = Router();
 
-/** Lower-cased emails that have signed this event's liability waiver. */
-export function signedWaiverEmails(db: Database.Database, eventId: number): Set<string> {
-  const rows = db
-    .prepare("SELECT signer_email FROM liability_waiver_signatures WHERE event_id = ?")
-    .all(eventId) as Array<{ signer_email: string }>;
-  return new Set(rows.map((r) => String(r.signer_email).toLowerCase()));
+/** Whether each rider's waiver for this event is signed (same rule as the cloud). */
+export function eventWaiverCoverage(db: Database.Database, eventId: number, today: string) {
+  const rows = db.prepare(
+    `SELECT s.registration_id, s.signer_email, s.signer_type, s.minor_rider_name, r.rider_id
+     FROM liability_waiver_signatures s LEFT JOIN registrations r ON r.id = s.registration_id AND r.event_id = s.event_id
+     WHERE s.event_id = ?`,
+  ).all(eventId) as Array<{ registration_id: number | null; signer_email: string; signer_type: string | null; minor_rider_name: string | null; rider_id: number | null }>;
+  // Linked to an entry this computer doesn't have: matched by email or name instead.
+  return waiverCoverage(rows.map((r) => ({ registrationRiderId: r.rider_id, signerEmail: String(r.signer_email), signerType: r.signer_type, minorRiderName: r.minor_rider_name })), today);
 }
 
 // POST /api/public/events/:eventId/liability-waiver/sign
@@ -62,8 +66,11 @@ router.post("/public/events/:eventId/liability-waiver/sign", (req, res) => {
   // Only the signed-in organizer (check-in) may attach the signature to an entry.
   let linkRegistrationId: number | null = null;
   if (registrationId != null && (req.session as any)?.userId) {
-    const reg = db.prepare("SELECT id FROM registrations WHERE id = ? AND event_id = ?").get(Number(registrationId), eventId) as { id: number } | undefined;
+    const reg = db.prepare("SELECT r.id, ri.date_of_birth FROM registrations r LEFT JOIN riders ri ON ri.id = r.rider_id WHERE r.id = ? AND r.event_id = ?")
+      .get(Number(registrationId), eventId) as { id: number; date_of_birth: string | null } | undefined;
     linkRegistrationId = reg?.id ?? null;
+    const problem = waiverSignerProblem([reg?.date_of_birth], signerType, new Date().toISOString().slice(0, 10));
+    if (problem) return res.status(409).json({ error: problem });
   }
 
   const contentHash = createHash("sha256").update(waiverSnapshot, "utf8").digest("hex");

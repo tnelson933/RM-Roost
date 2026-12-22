@@ -26,6 +26,7 @@ import { riderCardError } from "../lib/stripeErrors";
 import type Stripe from "stripe";
 import { browserAccount, clubStripeOf, onClub, onClubOrPlatform, paymentIntentAsPaid, RIDER_APP_PAYMENT, transferTo, applicationFee, serviceFeeForCharge, SERVICE_FEE_LABEL } from "../lib/stripePayments";
 import { acknowledgementSnapshot, liabilityWaiverSnapshot, waiverPdfOf } from "../lib/waiverSettings";
+import { waiverSignerProblem } from "@workspace/race-day-engine/waiver-signer";
 import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 import { ageOn } from "../lib/riderResume";
 import { checkSignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
@@ -323,6 +324,7 @@ router.post("/rider/registrations/:regId/waiver", requireRiderAuth, async (req, 
   }
 
   const guardian = !!asGuardian;
+  { const problem = waiverSignerProblem([rider.dateOfBirth], guardian ? "guardian" : "self", new Date().toISOString().slice(0, 10)); if (problem) return res.status(409).json({ error: problem }); }
   const signedAt = new Date();
   const contentHash = createHash("sha256").update(waiver.snapshot, "utf8").digest("hex");
   await db.insert(liabilityWaiverSignaturesTable).values({

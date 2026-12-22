@@ -745,6 +745,14 @@ export default function Register() {
   const riderIsMinor = (ageOnDate(form.watch("dateOfBirth"), new Date().toISOString().slice(0, 10)) ?? 99) < 18;
   // The words agreed to differ for a parent: a changed birth date asks again.
   useEffect(() => { form.setValue("storeCreditConsent", false); }, [riderIsMinor, form]);
+  // A birth date changed to under 18 after signing: a parent signs instead.
+  useEffect(() => {
+    if (!riderIsMinor || liabilityWaiverSignerType === "guardian") return;
+    setLiabilityWaiverSignerType("guardian");
+    setLiabilityWaiverAccepted(false);
+    setLiabilityWaiverSignatureId(null);
+    setLiabilityWaiverSignedAt(null);
+  }, [riderIsMinor, liabilityWaiverSignerType]);
 
   // Next checks a step without submitting the form, so re-check a flagged field as
   // the rider fixes it (react-hook-form only does this by itself after a submit).
@@ -2669,8 +2677,8 @@ export default function Register() {
                               setLiabilityWaiverConsentChecked(false);
                               setLiabilityWaiverConsentGiven(false);
                               const riderName = `${form.getValues("firstName")} ${form.getValues("lastName")}`.trim();
-                              // Under 18 on race day: a parent or guardian signs (QA WEB-REG-09).
-                              const age = ageOnDate(form.getValues("dateOfBirth"), event.date);
+                              // Under 18: a parent or guardian signs (QA WEB-REG-09).
+                              const age = ageOnDate(form.getValues("dateOfBirth"), new Date().toISOString().slice(0, 10));
                               const minor = age != null && age < 18;
                               setLiabilityWaiverSignerName(minor ? "" : riderName);
                               setLiabilityWaiverSignError(null);
@@ -3277,6 +3285,7 @@ export default function Register() {
                 {/* Signer type — always visible */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-foreground uppercase tracking-wide">Who is signing?</p>
+                  {riderIsMinor ? <p className="text-sm text-foreground">This rider is under 18, so a parent or legal guardian has to sign.</p> : (
                   <label className="flex items-start gap-2.5 cursor-pointer select-none group">
                     <input
                       type="radio"
@@ -3290,6 +3299,7 @@ export default function Register() {
                       I am 18 or older, signing for myself
                     </span>
                   </label>
+                  )}
                   <label className="flex items-start gap-2.5 cursor-pointer select-none group">
                     <input
                       type="radio"

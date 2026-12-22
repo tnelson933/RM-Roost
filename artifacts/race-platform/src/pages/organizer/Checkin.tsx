@@ -348,7 +348,7 @@ export default function Checkin() {
   const [trackrError, setTrackrError] = useState<string | null>(null);
 
   // Liability waiver modal state
-  interface WaiverTarget { riderId: number; registrationId?: number; riderName: string; email: string; rfidNumber?: string | null; bibToSave?: string; }
+  interface WaiverTarget { riderId: number; registrationId?: number; riderName: string; email: string; rfidNumber?: string | null; bibToSave?: string; isMinor?: boolean; }
   const [waiverTarget, setWaiverTarget] = useState<WaiverTarget | null>(null);
   const [waiverPdfUrl, setWaiverPdfUrl] = useState<string>("");
   const [waiverFetching, setWaiverFetching] = useState(false);
@@ -490,7 +490,8 @@ export default function Checkin() {
 
   const openWaiverModal = useCallback(async (target: WaiverTarget) => {
     setWaiverTarget(target);
-    setWaiverName(target.riderName);
+    // Under 18, a parent or guardian signs with their own name.
+    setWaiverName(target.isMinor ? "" : target.riderName);
     setWaiverEmail(target.email);
     setWaiverConsent(false);
     setWaiverError(null);
@@ -518,6 +519,8 @@ export default function Checkin() {
           signerEmail: emailToUse,
           consentToEsign: true,
           registrationId: waiverTarget.registrationId,
+          signerType: waiverTarget.isMinor ? "guardian" : "self",
+          minorRiderName: waiverTarget.isMinor ? waiverTarget.riderName : null,
         }),
       });
       const json = await res.json();
@@ -1379,6 +1382,7 @@ export default function Checkin() {
                             email: checkin.email ?? "",
                             rfidNumber: held.rfid,
                             bibToSave,
+                            isMinor: !!(checkin as any).isMinor,
                           });
                           return;
                         }
@@ -1468,14 +1472,16 @@ export default function Checkin() {
                     className="mt-0.5 h-4 w-4 rounded border accent-primary flex-shrink-0"
                   />
                   <span className="text-sm leading-snug">
-                    I have read the liability waiver PDF and agree to sign electronically.
+                    {waiverTarget?.isMinor
+                      ? `I'm the parent or legal guardian of ${waiverTarget.riderName}, who is under 18. I have read the liability waiver PDF and agree to sign electronically.`
+                      : "I'm 18 or older. I have read the liability waiver PDF and agree to sign electronically."}
                   </span>
                 </label>
 
                 {waiverConsent && (
                   <div className="flex flex-col gap-2">
                     <label className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                      Type Full Legal Name to Sign
+                      {waiverTarget?.isMinor ? "Parent or guardian's full legal name" : "Type Full Legal Name to Sign"}
                     </label>
                     <Input
                       value={waiverName}
