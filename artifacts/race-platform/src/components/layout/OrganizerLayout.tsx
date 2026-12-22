@@ -44,6 +44,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { MirrorDialog, SuperAdminRail, MirrorBanner, quitMirror, type MirrorInfo } from "./MirrorControls";
 import { OrganizerInquiriesNavLink } from "./OrganizerInquiriesNavLink";
+import { BikesNavLink } from "./BikesNavLink";
 import { isPlatformStaff, isPlatformTeam, RACE_RUNNING_PERM_KEYS } from "@/lib/platformTeam";
 
 
@@ -284,6 +285,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
               Support
             </Link>
             <OrganizerInquiriesNavLink onClick={close} />
+            <BikesNavLink onClick={close} />
             <Link
               href="/admin/content-reports"
               onClick={close}

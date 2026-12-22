@@ -15,6 +15,7 @@ import { loadPdfJs, PDF_JS_WORKER_URL } from "@/lib/pdfJs";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TitleBand } from "@/components/TitleBand";
 import { BikeBrandChips } from "@/components/BikeBrandChips";
+import { makeKey } from "@workspace/pricing/bikeLibrary";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -2602,7 +2603,7 @@ export default function Register() {
                               <input
                                 type="text"
                                 placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                                value={BIKE_BRANDS.some(b => b.name === field.value) ? "" : (field.value ?? "")}
+                                value={BIKE_BRANDS.some(b => makeKey(b.name) === makeKey(field.value)) ? "" : (field.value ?? "")}
                                 onChange={e => field.onChange(e.target.value)}
                                 className="mt-3 w-full rounded-none border-2 border-input bg-background px-3 text-base placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
                               />

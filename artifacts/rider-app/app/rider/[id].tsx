@@ -3,6 +3,8 @@ import { birthDateProblem } from "@/lib/clock";
 import { PressableScale } from "@/components/PressableScale";
 import { PressableDim } from "@/components/PressableDim";
 import { BrandSheet } from "@/components/BrandSheet";
+import { bikeChoiceProblem, makeKey } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/BikePicker";
 import { Feather } from "@expo/vector-icons";
 import { RacerProfileSettings } from "@/components/RacerProfileSettings";
 import { ProfileManagers } from "@/components/ProfileManagers";
@@ -406,6 +408,7 @@ export default function RiderDetailScreen() {
       homeState: rider.homeState ?? "",
       zip: rider.zip ?? "",
     });
+    setBikeNotListed(false);
     setSaveError(null);
     setSavedOk(false);
     setEditing(true);
@@ -416,6 +419,8 @@ export default function RiderDetailScreen() {
     setSaveError(null);
   }
 
+  // The bike was typed because the library doesn't have it.
+  const [bikeNotListed, setBikeNotListed] = useState(false);
   const setField = useCallback((key: keyof EditForm, value: string) => {
     setForm((f) => f ? { ...f, [key]: value } : f);
   }, []);
@@ -430,6 +435,14 @@ export default function RiderDetailScreen() {
     const dobProblem = birthDateProblem(birthDateToStored(form.dateOfBirth ?? ""));
     if (dobProblem) {
       setSaveError(dobProblem.startsWith("Enter the birth date") ? "Enter the birth date as MM/DD/YYYY, for example 04/30/2012." : dobProblem);
+      return;
+    }
+    // Only a changed bike is checked: an older one saved without a year or model can't block other edits.
+    const bike = { year: form.bikeYear ?? "", make: form.bikeManufacturer ?? "", model: form.bikeModel ?? "", notListed: bikeNotListed };
+    const bikeChanged = bike.year !== (rider.bikeYear ?? "") || bike.make !== (rider.bikeManufacturer ?? "") || bike.model !== (rider.bikeModel ?? "");
+    const bikeProblem = bikeChanged && (bike.year || bike.make.trim() || bike.model.trim()) ? bikeChoiceProblem(bike) : null;
+    if (bikeProblem) {
+      setSaveError(bikeProblem);
       return;
     }
     setSaving(true);
@@ -449,6 +462,7 @@ export default function RiderDetailScreen() {
           bikeManufacturer: form.bikeManufacturer?.trim() || null,
           bikeModel: form.bikeModel?.trim() || null,
           bikeYear: form.bikeYear?.trim() || null,
+          bikeNotListed: bikeChanged && bikeNotListed,
           sponsors: form.sponsors?.trim() || null,
           streetAddress: form.streetAddress?.trim() || null,
           city: form.city?.trim() || null,
@@ -670,40 +684,6 @@ export default function RiderDetailScreen() {
       width: 2,
       backgroundColor: colors.outline,
     },
-    brandGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      paddingHorizontal: 16,
-      paddingBottom: 14,
-    },
-    brandBtn: {
-      borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      borderWidth: 2,
-      minWidth: 72,
-      alignItems: "center",
-    },
-    brandBtnText: {
-      fontSize: 12,
-      fontWeight: "800",
-      fontFamily: "Roboto_700Bold",
-      letterSpacing: 0.4,
-    },
-    brandOtherInput: {
-      fontSize: 14,
-      color: colors.fieldInk,
-      fontFamily: "Roboto_400Regular",
-      borderWidth: 2,
-      borderColor: colors.outline,
-      borderRadius: 999,
-      paddingHorizontal: 16,
-      paddingVertical: 9,
-      backgroundColor: colors.field,
-      marginHorizontal: 16,
-      marginBottom: 14,
-    },
     brandDisplay: {
       flexDirection: "row",
       alignItems: "center",
@@ -856,7 +836,7 @@ export default function RiderDetailScreen() {
     );
   }
 
-  const knownBrand = BIKE_BRANDS.find((b) => b.name === rider.bikeManufacturer);
+  const knownBrand = BIKE_BRANDS.find((b) => makeKey(b.name) === makeKey(rider.bikeManufacturer));
 
   // ─── Full render ──────────────────────────────────────────────────────────
 
@@ -1133,11 +1113,25 @@ export default function RiderDetailScreen() {
               }
             />
 
+            {/* Bike */}
+            {editing && form ? (
+              <View style={[s.fieldRow, { flexDirection: "column", alignItems: "stretch", gap: 8 }]}>
+                <Text style={s.fieldLabel}>Bike</Text>
+                <BikePicker
+                  value={{ year: form.bikeYear ?? "", make: form.bikeManufacturer ?? "", model: form.bikeModel ?? "", notListed: bikeNotListed }}
+                  onChange={(b) => {
+                    setForm((f) => f ? { ...f, bikeYear: b.year, bikeManufacturer: b.make, bikeModel: b.model } : f);
+                    setBikeNotListed(b.notListed);
+                  }}
+                  disabled={saving}
+                />
+              </View>
+            ) : (
+              <>
             {/* Bike Brand */}
             <View style={s.fieldRow}>
               <Text style={s.fieldLabel}>Bike Brand</Text>
-              {!editing && (
-                knownBrand ? (
+              {knownBrand ? (
                   <View style={[s.brandBadge, { backgroundColor: knownBrand.color, alignSelf: "flex-start" }]}>
                     <Text style={[s.brandBadgeText, { color: knownBrand.text }]}>{knownBrand.name}</Text>
                   </View>
@@ -1145,55 +1139,8 @@ export default function RiderDetailScreen() {
                   <Text style={s.fieldValue}>{rider.bikeManufacturer}</Text>
                 ) : (
                   <Text style={s.fieldEmpty}>Not set</Text>
-                )
-              )}
+                )}
             </View>
-            {editing && form && (
-              <>
-                <View style={s.brandGrid}>
-                  {BIKE_BRANDS.map((brand) => {
-                    const selected = form.bikeManufacturer === brand.name;
-                    return (
-                      <PressableScale accessibilityRole="button" accessibilityState={{ selected: selected }}
-                        key={brand.name}
-                        style={[
-                          s.brandBtn,
-                          {
-                            backgroundColor: selected ? brand.color : colors.muted,
-                            borderColor: colors.outline,
-                          },
-                        ]}
-                        onPress={() =>
-                          setField("bikeManufacturer", selected ? "" : brand.name)
-                        }
-                      >
-                        <Text
-                          style={[
-                            s.brandBtnText,
-                            { color: selected ? brand.text : colors.foreground },
-                          ]}
-                        >
-                          {brand.name}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-                <TextInput accessibilityLabel="Other bike brand"
-                  style={s.brandOtherInput}
-                  value={
-                    BIKE_BRANDS.some((b) => b.name === form.bikeManufacturer)
-                      ? ""
-                      : (form.bikeManufacturer ?? "")
-                  }
-                  onChangeText={(v) => setField("bikeManufacturer", v)}
-                  placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                  placeholderTextColor={colors.fieldHint}
-                  autoCorrect={false}
-                />
-              </>
-            )}
-
             <TwoColFields
               s={s}
               left={
@@ -1202,10 +1149,9 @@ export default function RiderDetailScreen() {
                   colors={colors}
                   label="Bike Model"
                   value={rider.bikeModel}
-                  isEdit={editing}
-                  editValue={form?.bikeModel ?? ""}
-                  onChangeText={(v) => setField("bikeModel", v)}
-                  placeholder="e.g. EXC 450"
+                  isEdit={false}
+                  editValue=""
+                  onChangeText={() => {}}
                 />
               }
               right={
@@ -1214,14 +1160,14 @@ export default function RiderDetailScreen() {
                   colors={colors}
                   label="Bike Year"
                   value={rider.bikeYear}
-                  isEdit={editing}
-                  editValue={form?.bikeYear ?? ""}
-                  onChangeText={(v) => setField("bikeYear", v)}
-                  placeholder="e.g. 2024"
-                  keyboardType="numeric"
+                  isEdit={false}
+                  editValue=""
+                  onChangeText={() => {}}
                 />
               }
             />
+              </>
+            )}
 
             {/* Sponsors */}
             <View style={s.fieldRowLast}>

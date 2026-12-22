@@ -1,3 +1,4 @@
+import { makeKey } from "@workspace/pricing/bikeLibrary";
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
 import { usesDesktopData } from "@/lib/platformTeam";
@@ -1145,7 +1146,7 @@ export default function Registrations() {
                   <FormLabel>Bike Manufacturer</FormLabel>
                   <div className="grid grid-cols-4 gap-1.5 mt-0.5">
                     {BIKE_BRANDS.map(brand => {
-                      const selected = field.value === brand.name;
+                      const selected = makeKey(field.value) === makeKey(brand.name);
                       return (
                         <button
                           key={brand.name}

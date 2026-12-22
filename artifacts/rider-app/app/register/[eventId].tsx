@@ -10,6 +10,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Animated, { FadeInDown, ReduceMotion, ZoomIn } from "react-native-reanimated";
 import { saveBirthDate, showBirthDate, typeBirthDate, typedBirthDateProblem } from "@workspace/rider-insights/birthDate";
 import { missingContact } from "@workspace/pricing/requiredContact";
+import { makeKey } from "@workspace/pricing/bikeLibrary";
 import { haptics } from "@/lib/haptics";
 import { KeyboardAwareScrollViewCompat } from "@/components/KeyboardAwareScrollViewCompat";
 import { PdfViewer } from "@/components/PdfViewer";
@@ -1057,7 +1058,7 @@ export default function RegisterScreen() {
       <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 8 }}>Brand</Text>
       <View style={{ flexDirection: "row", flexWrap: "wrap", marginBottom: 6 }}>
         {BIKE_BRANDS.map(b => {
-          const on = f.bikeBrand.toLowerCase() === b.toLowerCase();
+          const on = makeKey(f.bikeBrand) === makeKey(b);
           return (
             <PressableScale key={b} onPress={() => set("bikeBrand", on ? "" : b)} style={[s.chip, { backgroundColor: on ? colors.primary : colors.chip }]}>
               <Text style={{ fontSize: 14, color: on ? colors.onMark : colors.onChip, fontFamily: "Roboto_700Bold" }}>{b}</Text>
@@ -1065,7 +1066,7 @@ export default function RegisterScreen() {
           );
         })}
       </View>
-      {!BIKE_BRANDS.some(b => b.toLowerCase() === f.bikeBrand.toLowerCase()) ? field("bikeBrand", "Other brand") : null}
+      {!BIKE_BRANDS.some(b => makeKey(b) === makeKey(f.bikeBrand)) ? field("bikeBrand", "Other brand") : null}
       <View style={{ flexDirection: "row", gap: 10 }}>
         {field("bikeModel", "Model", { half: true, autoCapitalize: "characters", maxLength: 60 })}
         <View style={{ width: 90 }}>{field("bikeYear", "Year", { keyboardType: "number-pad", maxLength: 4 })}</View>

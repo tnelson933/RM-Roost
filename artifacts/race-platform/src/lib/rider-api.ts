@@ -1,3 +1,4 @@
+import type { LibraryBike } from "@workspace/pricing/bikeLibrary";
 import { isNetworkError, NETWORK_ERROR_MESSAGE, serverErrorMessage } from "./friendlyErrors";
 
 const BASE = "/api";
@@ -166,6 +167,10 @@ export interface CreateProfilePayload {
   bibNumber?: string | null;
   amaNumber?: string | null;
   bikeManufacturer?: string | null;
+  bikeModel?: string | null;
+  bikeYear?: string | null;
+  /** The bike was typed because the library doesn't have it. */
+  bikeNotListed?: boolean;
   sponsors?: string | null;
   city?: string | null;
   homeState?: string | null;
@@ -414,7 +419,11 @@ export const riderApi = {
   getBikes: (riderId: number): Promise<RiderBike[]> =>
     apiFetch(`/rider/profiles/${riderId}/bikes`),
 
-  addBike: (riderId: number, payload: { bikeManufacturer?: string | null; bikeModel?: string | null; bikeYear?: string | null }): Promise<RiderBike> =>
+  /** Every bike riders can pick (year, make, model). */
+  getBikeLibrary: (): Promise<{ bikes: LibraryBike[] }> => apiFetch("/rider/bike-library"),
+
+  /** `notListed`: typed because the library doesn't have it; RM Roost's admins are asked to add it. */
+  addBike: (riderId: number, payload: { bikeManufacturer?: string | null; bikeModel?: string | null; bikeYear?: string | null; notListed?: boolean }): Promise<RiderBike> =>
     apiFetch(`/rider/profiles/${riderId}/bikes`, {
       method: "POST",
       body: JSON.stringify(payload),

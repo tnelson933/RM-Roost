@@ -63,6 +63,7 @@ import registrationFeeRouter from "./registration-fee";
 import appErrorsRouter from "./app-errors";
 import shareMetaRouter from "./share-meta";
 import organizerInquiriesRouter from "./organizer-inquiries";
+import bikeLibraryRouter from "./bike-library";
 import platformStatsRouter from "./platform-stats";
 
 const router: IRouter = Router();
@@ -133,6 +134,7 @@ router.use(registrationFeeRouter);
 router.use(appErrorsRouter);
 router.use(shareMetaRouter);
 router.use(organizerInquiriesRouter);
+router.use(bikeLibraryRouter);
 router.use(platformStatsRouter);
 
 export default router;
