@@ -9,6 +9,8 @@ const RM_RED = "#B30000";
 const BLACK = "#000000";
 /** How large the logo is in the native splash image (assets/images/splash-full.png), relative to its resting size. */
 const START_ZOOM = 2.17;
+/** Asked once, as the app loads, so the animation can start the instant the launch image goes away. */
+const reduceMotion = AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
 
 /**
  * The opening animation, drawn over the app once the native splash image goes away.
@@ -34,8 +36,7 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
       onDone?.();
     };
 
-    AccessibilityInfo.isReduceMotionEnabled()
-      .catch(() => false)
+    reduceMotion
       .then((reduce) => {
         if (cancelled) return;
         if (reduce) {

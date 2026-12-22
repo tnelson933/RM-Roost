@@ -16,7 +16,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -171,6 +171,17 @@ async function openRaceStart(router: ReturnType<typeof useRouter>, eventId: numb
 /** The launch screen stays up until the saved sign-in is back, but never longer than this. */
 const LAUNCH_SCREEN_MAX_MS = 3_000;
 
+/** The opening animation: it starts as the launch image goes away, once the account is restored. */
+function LaunchSplash() {
+  const { isLoading } = useRiderAuth();
+  const [waited, setWaited] = useState(false);
+  useEffect(() => {
+    const t = setTimeout(() => setWaited(true), LAUNCH_SCREEN_MAX_MS);
+    return () => clearTimeout(t);
+  }, []);
+  return <AnimatedSplash hold={isLoading && !waited} />;
+}
+
 function RootLayoutNav() {
   const { isAuthenticated, isLoading } = useRiderAuth();
   const colors = useColors();
@@ -275,7 +286,7 @@ export default function RootLayout() {
                 <GestureHandlerRootView>
                   <KeyboardProvider>
                     <RootLayoutNav />
-                    <AnimatedSplash />
+                    <LaunchSplash />
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </RockyChatProvider>
