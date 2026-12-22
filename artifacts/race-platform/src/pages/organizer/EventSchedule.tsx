@@ -4226,7 +4226,7 @@ export default function EventSchedule() {
             {/* Mode toggle */}
             <div className="space-y-1.5">
               <Label>Mode</Label>
-              <div className="flex rounded-md border overflow-hidden">
+              <div className="segmented-pill flex rounded-full border overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setPracticeForm(f => ({ ...f, mode: "lap_count" }))}

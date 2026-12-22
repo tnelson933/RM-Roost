@@ -138,7 +138,7 @@ export default function RaceGasAdmin() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="p-8 max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="text-3xl font-heading font-bold uppercase tracking-tight flex items-center gap-2"><Fuel className="text-primary" /> Race Gas</h1>
         <p className="text-muted-foreground mt-1">Every rider who races an event earns one Rocky Mountain ATV website credit for that event, however many races they run. Riders are added as their races finish (not practice, not "did not start") and each is sent to your CRM once.</p>

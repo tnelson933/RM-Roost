@@ -195,6 +195,12 @@
 @utility border-l { border-left-width: 2px; }
 @utility border-x { border-inline-width: 2px; }
 @utility border-y { border-block-width: 2px; }
+/* Barlow is always 600 SemiBold, as in the rider app (owner's choice, 2026-12-22).
+   Unlayered, so it wins over a font-bold / font-extrabold set beside font-heading. */
+h1, h2, h3, h4, h5, h6, .font-heading {
+  font-weight: 600;
+}
+
 /* Unlayered, so it wins over Tailwind's own 4px "rounded". */
 .rounded { border-radius: 6px; }
 
@@ -207,6 +213,16 @@ select {
 }
 textarea {
   border-radius: 16px;
+}
+
+/* Segmented toggle (two or three options side by side): a pill track with a
+   pill for each option, inset 2px so the selected fill reads as its own pill. */
+.segmented-pill {
+  padding: 2px;
+  gap: 2px;
+}
+.segmented-pill > :is(button, a, label) {
+  border-radius: 999px;
 }
 
 :root {
@@ -326,7 +342,7 @@ textarea {
   }
   h1, h2, h3, h4, h5, h6 {
     @apply font-heading uppercase tracking-wide;
-    font-weight: 800;
+    font-weight: 600;
   }
   /* Default keyboard focus indicator for anything without its own ring (plain links,
      custom buttons). The 2px ring sits on a 2px halo in the page background colour,

@@ -147,7 +147,7 @@ export default function RfidManagement() {
       <Card className="border-sidebar-border overflow-hidden">
         <div className="p-4 bg-muted/30 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
           <div className="flex flex-col sm:flex-row gap-3 w-full sm:max-w-3xl">
-            <div className="flex rounded-md border overflow-hidden shrink-0 h-10" role="group" aria-label="Tag type">
+            <div className="segmented-pill flex rounded-full border overflow-hidden shrink-0 h-10" role="group" aria-label="Tag type">
               {([["transponder", "RM TrackR"], ["rfid", "RFID Stickers"]] as const).map(([value, label]) => (
                 <button
                   key={value}

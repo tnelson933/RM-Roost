@@ -188,7 +188,7 @@ function Programmer({ api }: { api: TagWriterApi }) {
   const writing = !!status.writing;
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="p-8 max-w-5xl mx-auto space-y-6">
       <div>
         <h1 className="text-3xl font-heading font-bold uppercase tracking-tight flex items-center gap-2"><Usb className="text-primary" /> Tag Programmer</h1>
         <p className="text-muted-foreground mt-1">

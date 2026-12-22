@@ -612,7 +612,7 @@ function MotoRow({ moto, raceStyle, defaultLapsOpen }: { moto: MotoResult; raceS
           <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
             <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider">Lap Times</div>
             {hasGaps && (
-              <div className="flex rounded-md border overflow-hidden">
+              <div className="segmented-pill flex rounded-full border overflow-hidden">
                 {([
                   { key: "best", label: "vs Best Lap" },
                   { key: "leader", label: "vs Leader" },
