@@ -337,7 +337,7 @@ function ProfileList() {
     ]);
   }
 
-  const RACE_TYPES = ["Motocross", "Supercross", "Desert", "Cross Country", "Flat / Dirt Track", "Supermoto"] as const;
+  const RACE_TYPES = ["Motocross", "Supercross", "Desert", "Cross Country", "Flat / Dirt Track"] as const;
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -544,7 +544,7 @@ function ProfileList() {
                       setExpandedGarageId(null);
                     } else {
                       setExpandedGarageId(profile.id);
-                      setGarageEdit({ rideExperience: info.rideExperience ?? "", bikeHours: info.bikeHours ?? "", raceTypes: profile.raceTypes ?? [] });
+                      setGarageEdit({ rideExperience: info.rideExperience ?? "", bikeHours: info.bikeHours ?? "", raceTypes: (profile.raceTypes ?? []).filter(t => t !== "Supermoto") }); // no longer offered; drops off on the next save
                     }
                   }}
                   style={({ pressed }) => ({
