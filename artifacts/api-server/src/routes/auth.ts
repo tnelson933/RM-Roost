@@ -1,6 +1,6 @@
 import { rejectIfThrottled, clearFailedLogins } from "../lib/loginThrottle";
 import { clientAddress } from "../lib/clientAddress";
-import { endUserSessions, regenerateSession, secretForms, storedSecret } from "../lib/accountSecurity";
+import { endUserSessions, regenerateSession, saveSession, secretForms, storedSecret } from "../lib/accountSecurity";
 import { mirrorInfo } from "./admin-mirror";
 import { Router } from "express";
 import crypto from "crypto";
@@ -76,6 +76,7 @@ router.post("/auth/login", async (req, res) => {
   } else {
     req.session.cookie.expires = undefined;
   }
+  await saveSession(req);
 
   return res.json({
     user: {
