@@ -38,7 +38,8 @@ import type { ActiveTransponderConfiguration } from "./active-transponder";
 import { getNetworkInfo, scanLocalNetwork, probeDevice } from "./network-discovery";
 import type { RfidHardware } from "./rfid-network";
 import { ReaderManager, type ReaderInput, type ReaderStatus, type SavedReader } from "./reader-manager";
-import { postCrossingToLocalServer } from "./crossing-post";
+import { postCrossingToLocalServer, resendUnansweredReads, useReadLog, type LocalCrossing } from "./crossing-post";
+import { ReadLog } from "./read-log";
 import { TagWriter } from "./tag-writer";
 import { cloudLoginErrorMessage, cloudLoginExceptionMessage } from "./cloud-login-errors";
 
@@ -160,8 +161,20 @@ function readers(): ReaderManager {
     onCrossingResponse: flushSyncSoon,
     rediscover: findMovedReader,
     log: (message) => console.log(`[readers] ${message}`),
+    readLog: readLog(),
   });
   return readerManager;
+}
+
+let readLogInstance: ReadLog<LocalCrossing> | null = null;
+
+/** Every read, on disk before it's sent: <userData>/race-reads/<day>.jsonl. */
+function readLog(): ReadLog<LocalCrossing> {
+  if (!readLogInstance) {
+    readLogInstance = new ReadLog<LocalCrossing>(path.join(app.getPath("userData"), "race-reads"));
+    useReadLog(readLogInstance);
+  }
+  return readLogInstance;
 }
 
 function sendReaderStatus(status: ReaderStatus): void {
@@ -1215,6 +1228,9 @@ app.whenReady().then(async () => {
     await startLocalServer();
     console.log(`[main] Local server ready on :${LOCAL_PORT}`);
     sendCloudCredentialsToLocalServer();
+    readLog();
+    const resent = resendUnansweredReads({ port: LOCAL_PORT, agent: LOCAL_TIMING_HTTP_AGENT }, { onResponse: flushSyncSoon });
+    if (resent > 0) console.log(`[main] Sending ${resent} read(s) again from before the app stopped`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     dialog.showErrorBox("Failed to start local server", msg);
@@ -1252,6 +1268,7 @@ function cleanupAndQuit(): void {
   stopSyncEngine();
   disconnectPort();
   readerManager?.dispose();
+  readLogInstance?.close();
   void stopLocalServer().finally(() => {
     app.quit();
   });

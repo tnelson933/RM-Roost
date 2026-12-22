@@ -883,6 +883,24 @@ export function initDb() {
     }
   }
 
+  // ── Reads that weren't counted (cloud migration 0061); each side keeps its own ──
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS refused_reads (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      tag           TEXT NOT NULL,
+      crossing_time TEXT NOT NULL,
+      reason        TEXT NOT NULL,
+      kind          TEXT NOT NULL,
+      reader_name   TEXT,
+      status        TEXT NOT NULL DEFAULT 'new',
+      moto_id       INTEGER,
+      handled_by    INTEGER,
+      handled_at    TEXT,
+      created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_refused_reads_time ON refused_reads (crossing_time);
+  `);
+
   // ── Crossings: permanent IDs, and later changes reach the cloud ──────────
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_lap_crossings_moto_uid

@@ -10,6 +10,9 @@ export function getDb(): Database.Database {
   _db.pragma("journal_mode = WAL");
   _db.pragma("foreign_keys = ON");
   _db.pragma("busy_timeout = 3000");
+  // A saved lap is on the disk itself before the reader is told so: with the
+  // default, a power cut could take back the last laps saved.
+  _db.pragma("synchronous = FULL");
   return _db;
 }
 

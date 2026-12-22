@@ -657,6 +657,34 @@ function failedRead(res: Response, err: unknown) {
   return res.status(503).json({ error: SAVE_FAILED });
 }
 
+/**
+ * Adds a lap at a past moment to a race that's running or finished: a read that
+ * arrived but wasn't counted at the time (same as the cloud's addPastCrossing).
+ * Null when there's already a lap at that moment.
+ */
+export function addPastCrossing(opts: { motoId: number; rfidNumber: string; riderId: number | null; at: Date; readerName: string | null }): { lapNumber: number; lapTimeMs: number } | null {
+  const db = getDb();
+  const tag = normalizeTag(opts.rfidNumber);
+  const lap = db.transaction(() => {
+    const moto = db.prepare("SELECT * FROM motos WHERE id = ?").get(opts.motoId) as any;
+    const mine = (opts.riderId
+      ? db.prepare("SELECT * FROM lap_crossings WHERE moto_id = ? AND rider_id = ?").all(moto.id, opts.riderId)
+      : db.prepare("SELECT * FROM lap_crossings WHERE moto_id = ? AND rider_id IS NULL AND rfid_number = ? COLLATE NOCASE").all(moto.id, tag)) as any[];
+    if (isBurstDuplicate(opts.at, mine.map(effectiveTime))) return null;
+    const { lastInsertRowid } = db.prepare(`
+      INSERT INTO lap_crossings (event_id, moto_id, rider_id, rfid_number, crossing_time, lap_number, lap_time_ms, reader_id)
+      VALUES (?, ?, ?, ?, ?, 0, 0, ?)
+    `).run(moto.event_id, moto.id, opts.riderId, tag, opts.at.toISOString(), opts.readerName ?? "RECOVERED");
+    const scored = rescoreRider(moto, opts.riderId, tag, Number(lastInsertRowid));
+    return { completed: moto.status === "completed", lapNumber: scored.lapNumber ?? 0, lapTimeMs: scored.lapTimeMs ?? 0 };
+  }).immediate();
+  if (!lap) return null;
+  if (lap.completed) scoreMotoPoints(opts.motoId);
+  const snapshot = buildLeaderboard(opts.motoId);
+  if (snapshot) sseBroadcast(opts.motoId, { ...snapshot, correction: true });
+  return { lapNumber: lap.lapNumber, lapTimeMs: lap.lapTimeMs };
+}
+
 // ── Helpers: find active moto ─────────────────────────────────────────────────
 function getActiveMotoForEvent(eventId: number): any {
   return (

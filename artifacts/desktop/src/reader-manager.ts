@@ -11,6 +11,7 @@ import {
 } from "./active-transponder";
 import { RfidNetworkSession, resolveRfidHost, type RfidHardware, type RfidNetworkStatus } from "./rfid-network";
 import { postCrossingToLocalServer, type LocalCrossing } from "./crossing-post";
+import type { ReadLog } from "./read-log";
 
 // The desktop app's timing readers: a saved list, and one live session per
 // reader, so a finish line and its split or section readers all time at once.
@@ -86,6 +87,8 @@ export interface ReaderManagerOptions {
    */
   rediscover?: (reader: SavedReader, others: SavedReader[]) => Promise<string | null>;
   log?: (message: string) => void;
+  /** Remembers when each reader was last heard from, across restarts. */
+  readLog?: ReadLog<LocalCrossing>;
 }
 
 const READERS_FILE = "readers.json";
@@ -312,6 +315,8 @@ export class ReaderManager {
           this.post(reader, { tag: epc, fieldName: "transponder", crossingTime, ...metadata }, (error) => session.reportError(error));
         },
         onStatus: () => this.onSessionStatus(reader),
+        onContact: (at) => this.options.readLog?.heardFrom(reader.id, at),
+        previousContact: () => this.options.readLog?.lastHeardFrom(reader.id) ?? null,
       });
       session.setReading(this.reading);
       entry = { kind: "rm_trackr", session };

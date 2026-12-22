@@ -562,6 +562,29 @@ export async function processCrossing(opts: Parameters<typeof _processCrossing>[
  * has the rider in its lineup. Riders in no lineup (or unknown tags) stay
  * with the moto they were routed to.
  */
+/**
+ * Adds a lap at a past moment to a race that's running or finished: a read that
+ * arrived but wasn't counted at the time. The rider's laps, result and everyone's
+ * places are rebuilt. Returns null when there's already a lap at that moment.
+ */
+export async function addPastCrossing(opts: { motoId: number; rfidNumber: string; riderId: number | null; at: Date; readerName: string | null }): Promise<{ id: number; lapNumber: number; lapTimeMs: number } | null> {
+  const tag = normalizeTag(opts.rfidNumber);
+  return withMotoLock(opts.motoId, () => retryOnCrossingIdCollision(() => db.transaction(async (tx) => {
+    const [moto] = await tx.select().from(motosTable).where(eq(motosTable.id, opts.motoId));
+    if (!moto) throw new Error("This race couldn't be found.");
+    const mine = await tx.select().from(lapCrossingsTable).where(and(
+      eq(lapCrossingsTable.motoId, moto.id),
+      opts.riderId ? eq(lapCrossingsTable.riderId, opts.riderId) : and(isNull(lapCrossingsTable.riderId), tagEquals(lapCrossingsTable.rfidNumber, tag)),
+    ));
+    if (isBurstDuplicate(opts.at, mine.map(effectiveCrossingTime))) return null;
+    const [inserted] = await tx.insert(lapCrossingsTable)
+      .values({ eventId: moto.eventId, motoId: moto.id, riderId: opts.riderId, rfidNumber: tag, crossingTime: opts.at, lapNumber: 0, lapTimeMs: 0, readerId: opts.readerName ?? "RECOVERED" })
+      .returning();
+    const lap = await rescoreRiderInMoto(moto, opts.riderId, tag, inserted.id, tx);
+    return { id: inserted.id, lapNumber: lap.lapNumber ?? 0, lapTimeMs: lap.lapTimeMs ?? 0 };
+  })));
+}
+
 export class RiderMotoFinishedError extends Error {
   constructor() { super("This rider's moto has already finished"); }
 }
