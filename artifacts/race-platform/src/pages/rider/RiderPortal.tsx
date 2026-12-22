@@ -20,11 +20,11 @@ import { RiderTranspondersCard, useRiderTransponders } from "@/components/rider/
 // components/RiderCard.tsx): checked riders get the full card with three tiles,
 // unchecked riders a slim row; then My Garage, Settings and Sign out.
 
-const sectionLabel = "font-heading font-bold uppercase tracking-[1px] text-[14px] text-[#A8A8A8]";
+const sectionLabel = "font-heading font-bold uppercase tracking-[1px] text-[14px] text-[#D1D1D1]";
 
 /** Finishing positions as a tiny line, P1 at the top (same as the app's rider card). */
 function Sparkline({ values }: { values: number[] }) {
-  if (values.length < 2) return <TrendingUp size={22} className="text-[#A8A8A8]" />;
+  if (values.length < 2) return <TrendingUp size={22} className="text-[#D1D1D1]" />;
   const w = 84, h = 28, pad = 3;
   const max = Math.max(...values), min = Math.min(...values), span = Math.max(1, max - min);
   const pts = values.map((v, i) => [pad + (i / (values.length - 1)) * (w - pad * 2), pad + ((v - min) / span) * (h - pad * 2)]);
@@ -51,8 +51,8 @@ function CheckCircle({ on }: { on: boolean }) {
 function Tile({ href, title, children, label }: { href: string; title: string; children: ReactNode; label: string }) {
   return (
     <Link href={href} aria-label={label}
-      className="flex min-h-[112px] min-w-0 flex-1 flex-col gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] p-2.5 sm:p-3 transition-colors hover:border-[#5A5A5A]">
-      <span className="truncate font-heading font-bold uppercase text-[10px] leading-[12px] sm:text-[12px] sm:leading-4 sm:tracking-[0.5px] text-[#A8A8A8]">{title}</span>
+      className="flex min-h-[112px] min-w-0 flex-1 flex-col gap-1.5 rounded-xl border border-[#3A3A3A] bg-black/45 p-2.5 sm:p-3 transition-colors hover:border-[#5A5A5A]">
+      <span className="truncate font-heading font-bold uppercase text-[10px] leading-[12px] sm:text-[12px] sm:leading-4 sm:tracking-[0.5px] text-[#D1D1D1]">{title}</span>
       <span className="flex flex-1 flex-col justify-between gap-1.5">{children}</span>
     </Link>
   );
@@ -79,11 +79,11 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
   if (!selected) {
     return (
       <button type="button" role="checkbox" aria-checked={false} aria-label={checkLabel} onClick={onToggle}
-        className="flex w-full items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-3.5 py-2.5 text-left transition-colors hover:bg-[#2E2E2E]">
+        className="flex w-full items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass px-3.5 py-2.5 text-left transition-colors hover:bg-[#2E2E2E]">
         {ident}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-bold text-white">{name}</span>
-          <span className="block truncate text-[12px] text-[#A8A8A8]">{summary}</span>
+          <span className="block truncate text-[12px] text-[#D1D1D1]">{summary}</span>
           {transponderLine && <span className="block truncate text-[12px] font-semibold tabular-nums text-white">{transponderLine}</span>}
         </span>
         <CheckCircle on={false} />
@@ -97,14 +97,14 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
   const followers = data?.followerCount ?? 0;
 
   return (
-    <div className="space-y-3 rounded-2xl border-[1.5px] border-[#B30000] bg-[#242424] p-3.5">
+    <div className="space-y-3 rounded-2xl border-[1.5px] border-[#B30000] glass p-3.5">
       <div className="flex items-center gap-3">
         <Link href={`/rider/portal/${profile.id}`} className="group flex min-w-0 flex-1 items-center gap-3">
           {ident}
           <span className="min-w-0 flex-1">
             <span className="block truncate font-heading font-extrabold uppercase tracking-[0.5px] text-[20px] leading-tight text-white group-hover:underline underline-offset-2">{name}</span>
             {data?.className && <span className="block truncate text-[13px] font-semibold text-white/85">{data.className}</span>}
-            <span className="block truncate text-[12px] text-[#A8A8A8]">{summary}</span>
+            <span className="block truncate text-[12px] text-[#D1D1D1]">{summary}</span>
           </span>
         </Link>
         <button type="button" role="checkbox" aria-checked aria-disabled={isOnlyOne} aria-label={checkLabel} title={checkLabel}
@@ -137,8 +137,8 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
       {/* Transponders: only this account sees them (owner or manager). */}
       <div className="space-y-2 border-t border-[#3A3A3A] pt-3">
         <div className="flex items-center gap-2">
-          <Radio size={13} className="text-[#A8A8A8]" aria-hidden />
-          <span className="flex-1 font-heading text-[12px] font-bold uppercase tracking-[1px] text-[#A8A8A8]">Transponders</span>
+          <Radio size={13} className="text-[#D1D1D1]" aria-hidden />
+          <span className="flex-1 font-heading text-[12px] font-bold uppercase tracking-[1px] text-[#D1D1D1]">Transponders</span>
           <button type="button" onClick={() => setEditingTransponders(v => !v)} aria-expanded={editingTransponders}
             aria-label={editingTransponders ? `Done editing ${name}'s transponders` : `Edit ${name}'s transponders`}
             className="min-h-[32px] px-1 text-[14px] font-semibold text-white underline-offset-2 hover:underline">
@@ -148,13 +148,13 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
         {editingTransponders ? (
           <RiderTranspondersCard riderId={profile.id} />
         ) : transponders == null ? null : transponders.length === 0 ? (
-          <p className="text-[14px] text-[#A8A8A8]">None yet. Click Edit to add your RM TrackR or RFID sticker.</p>
+          <p className="text-[14px] text-[#D1D1D1]">None yet. Click Edit to add your RM TrackR or RFID sticker.</p>
         ) : (
           <ul className="space-y-1">
             {transponders.map(t => (
               <li key={t.id} className="flex items-baseline gap-2">
                 <span className="font-mono text-[16px] font-bold text-white">{t.number}</span>
-                <span className="truncate text-[13px] text-[#A8A8A8]">{t.kindName}{t.label ? ` · ${t.label}` : ""}</span>
+                <span className="truncate text-[13px] text-[#D1D1D1]">{t.kindName}{t.label ? ` · ${t.label}` : ""}</span>
               </li>
             ))}
           </ul>
@@ -165,7 +165,7 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
 }
 
 const bikeName = (b: RiderBike) => [b.bikeYear, b.bikeManufacturer, b.bikeModel].filter(Boolean).join(" ") || "Unnamed bike";
-const smallInput = "w-full rounded-lg border border-[#3A3A3A] bg-[#242424] px-3 py-2 text-[15px] text-white placeholder:text-[#8A8A8A] outline-none focus:border-[#FAFAFA]";
+const smallInput = "w-full rounded-lg border border-[#3A3A3A] glass px-3 py-2 text-[15px] text-white placeholder:text-[#8A8A8A] outline-none focus:border-[#FAFAFA]";
 
 /** One rider in My Garage: their bikes, pick the main one, add or remove. */
 function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: boolean; onToggle: () => void }) {
@@ -194,22 +194,22 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
   const name = `${profile.firstName} ${profile.lastName}`.trim();
 
   return (
-    <div className="overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
+    <div className="overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3.5 text-left hover:bg-[#2E2E2E]">
-        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2E2E2E]"><Bike size={19} className="text-white" /></span>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-black/45"><Bike size={19} className="text-white" /></span>
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-bold text-white">{name}</span>
-          <span className="block truncate text-[13px] text-[#A8A8A8]">
+          <span className="block truncate text-[13px] text-[#D1D1D1]">
             {main ? bikeName(main) : "No bikes yet. Open to add one."}
           </span>
         </span>
-        {open ? <ChevronUp size={18} className="text-[#A8A8A8]" /> : <ChevronDown size={18} className="text-[#A8A8A8]" />}
+        {open ? <ChevronUp size={18} className="text-[#D1D1D1]" /> : <ChevronDown size={18} className="text-[#D1D1D1]" />}
       </button>
 
       {open && (
         <div className="space-y-2 border-t border-[#3A3A3A] p-3.5">
           <div className={`${sectionLabel} text-[12px]`}>My bikes</div>
-          {bikes.length === 0 && !adding && <p className="text-[14px] italic text-[#A8A8A8]">No bikes yet</p>}
+          {bikes.length === 0 && !adding && <p className="text-[14px] italic text-[#D1D1D1]">No bikes yet</p>}
           {bikes.map(b => {
             const bs = bikeName(b);
             return (
@@ -222,11 +222,11 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
                     {b.isDefault && <Check size={11} strokeWidth={3} className="text-white" />}
                   </span>
                   <span className="flex-1 truncate text-[15px] font-semibold text-white">{bs}</span>
-                  {b.isDefault && <span className="text-[12px] text-[#A8A8A8]">Main bike</span>}
+                  {b.isDefault && <span className="text-[12px] text-[#D1D1D1]">Main bike</span>}
                 </button>
                 <button type="button" disabled={change.isPending} aria-label={`Remove ${bs}`}
                   onClick={async () => { if (await confirmAction({ title: "Remove this bike?", description: bs, confirmLabel: "Remove", destructive: true })) change.mutate({ kind: "delete", bikeId: b.id }); }}
-                  className="mr-1 flex h-10 w-10 items-center justify-center rounded-lg text-[#A8A8A8] hover:bg-[#2E2E2E] hover:text-white">
+                  className="mr-1 flex h-10 w-10 items-center justify-center rounded-lg text-[#D1D1D1] hover:bg-[#2E2E2E] hover:text-white">
                   <Trash2 size={16} />
                 </button>
               </div>
@@ -241,7 +241,7 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
               <input aria-label="Model" placeholder="Model (e.g. 450 SX-F)" className={smallInput} value={form.model} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} />
               <div className="flex gap-2 pt-1">
                 <button type="button" onClick={() => { setAdding(false); setForm({ year: "", make: "", model: "" }); }}
-                  className="min-h-[44px] flex-1 rounded-full bg-[#2E2E2E] text-[14px] font-bold uppercase tracking-[0.5px] text-[#A8A8A8] hover:text-white">Cancel</button>
+                  className="min-h-[44px] flex-1 rounded-full bg-black text-[14px] font-bold uppercase tracking-[0.5px] text-[#D1D1D1] hover:text-white">Cancel</button>
                 <button type="submit" disabled={change.isPending || !(form.make.trim() || form.model.trim() || form.year.trim())}
                   className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#B30000] text-[14px] font-bold uppercase tracking-[0.5px] text-white hover:bg-[#990000] disabled:opacity-45">
                   {change.isPending ? <Loader2 size={15} className="animate-spin" /> : null} Add bike
@@ -250,7 +250,7 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
             </form>
           ) : (
             <button type="button" onClick={() => setAdding(true)}
-              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#3A3A3A] bg-[#2E2E2E] text-[14px] font-semibold text-[#A8A8A8] hover:text-white">
+              className="flex min-h-[44px] w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#3A3A3A] bg-black/45 text-[14px] font-semibold text-[#D1D1D1] hover:text-white">
               <Plus size={15} /> Add a bike
             </button>
           )}
@@ -268,12 +268,12 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
 function SettingRow({ href, icon, label, sub, external }: { href: string; icon: ReactNode; label: string; sub?: string; external?: boolean }) {
   const inner = (
     <>
-      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2E2E2E] text-white">{icon}</span>
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/45 text-white">{icon}</span>
       <span className="min-w-0 flex-1">
         <span className="block text-[15px] font-semibold text-white">{label}</span>
-        {sub && <span className="block text-[13px] text-[#A8A8A8]">{sub}</span>}
+        {sub && <span className="block text-[13px] text-[#D1D1D1]">{sub}</span>}
       </span>
-      <ChevronRight size={17} className="text-[#A8A8A8]" />
+      <ChevronRight size={17} className="text-[#D1D1D1]" />
     </>
   );
   const cls = "flex min-h-[56px] items-center gap-3 px-4 py-2.5 hover:bg-[#2E2E2E]";
@@ -316,22 +316,22 @@ export default function RiderPortal() {
         <section className="space-y-3">
           <div>
             <h2 className={sectionLabel}>Riders</h2>
-            <p className="text-[14px] text-[#A8A8A8]">Checked riders drive the app. Tap the check to show or hide a rider.</p>
+            <p className="text-[14px] text-[#D1D1D1]">Checked riders drive the app. Tap the check to show or hide a rider.</p>
           </div>
 
           {isLoading ? (
             <div className="space-y-2.5">
-              {[1, 2].map(i => <div key={i} className="h-36 skeleton-shimmer rounded-2xl bg-[#242424]" />)}
+              {[1, 2].map(i => <div key={i} className="h-36 skeleton-shimmer rounded-2xl glass" />)}
             </div>
           ) : isError ? (
-            <div className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-8 text-center text-[15px] text-[#A8A8A8]">
+            <div className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-8 text-center text-[15px] text-[#D1D1D1]">
               Your rider profiles couldn't be loaded. Refresh the page to try again.
             </div>
           ) : profiles.length === 0 ? (
-            <div className="space-y-2 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-8 text-center">
-              <User size={36} className="mx-auto text-[#A8A8A8] opacity-40" />
+            <div className="space-y-2 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-8 text-center">
+              <User size={36} className="mx-auto text-[#D1D1D1] opacity-40" />
               <h3 className="font-heading font-bold text-[17px] uppercase text-white">No Rider Profiles</h3>
-              <p className="mx-auto max-w-sm text-[14px] text-[#A8A8A8]">
+              <p className="mx-auto max-w-sm text-[14px] text-[#D1D1D1]">
                 No profiles linked yet. Register for an event with this email or add a profile manually.
               </p>
             </div>
@@ -346,7 +346,7 @@ export default function RiderPortal() {
           )}
 
           <Link href="/rider/new-profile"
-            className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3A3A3A] bg-[#2E2E2E] text-[15px] font-semibold text-[#A8A8A8] transition-colors hover:border-[#5A5A5A] hover:text-white">
+            className="flex min-h-[52px] items-center justify-center gap-2 rounded-2xl border border-dashed border-[#3A3A3A] bg-black/45 text-[15px] font-semibold text-[#D1D1D1] transition-colors hover:border-[#5A5A5A] hover:text-white">
             <UserPlus size={17} /> Add Rider Profile
           </Link>
         </section>
@@ -377,18 +377,18 @@ export default function RiderPortal() {
         {/* Settings */}
         <section className="space-y-3">
           <h2 className={sectionLabel}>Settings</h2>
-          <div className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
+          <div className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
             <SettingRow href="/rider/following" icon={<Users size={16} />} label="Following" sub="Find riders and follow their results" />
             <SettingRow href="/rider/rm-cash" icon={<Zap size={16} />} label="RM Cash" sub="Your Rocky Mountain ATV/MC balance" />
             <div>
               <button type="button" onClick={() => setShowLinkHelp(v => !v)} aria-expanded={showLinkHelp}
                 className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#2E2E2E]">
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[#2E2E2E] text-white"><Link2 size={16} /></span>
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-black/45 text-white"><Link2 size={16} /></span>
                 <span className="flex-1 text-[15px] font-semibold text-white">How profiles are linked</span>
-                {showLinkHelp ? <ChevronUp size={17} className="text-[#A8A8A8]" /> : <ChevronDown size={17} className="text-[#A8A8A8]" />}
+                {showLinkHelp ? <ChevronUp size={17} className="text-[#D1D1D1]" /> : <ChevronDown size={17} className="text-[#D1D1D1]" />}
               </button>
               {showLinkHelp && (
-                <div className="space-y-1.5 px-4 pb-4 text-[14px] leading-[1.6] text-[#A8A8A8]">
+                <div className="space-y-1.5 px-4 pb-4 text-[14px] leading-[1.6] text-[#D1D1D1]">
                   <p>Rider profiles are automatically linked to your account by email address.</p>
                   <p>If you register a family member (e.g. a minor) using this email, their profile will also appear here as a separate entry.</p>
                   <p>Contact the event organizer if you need to update the email on an existing registration.</p>
@@ -401,7 +401,7 @@ export default function RiderPortal() {
         </section>
 
         {/* Account */}
-        <section className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
+        <section className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
           <button type="button" onClick={signOut} disabled={signingOut}
             className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#2E2E2E] disabled:opacity-60">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(239,68,68,0.15)] text-[#ffb4b4]">
@@ -412,7 +412,7 @@ export default function RiderPortal() {
           <Link href="/delete-account" className="flex min-h-[56px] items-center gap-3 px-4 py-2.5 hover:bg-[#2E2E2E]">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(239,68,68,0.15)] text-[#ffb4b4]"><Trash2 size={16} /></span>
             <span className="flex-1 text-[15px] font-semibold text-[#ffb4b4]">Delete account</span>
-            <ChevronRight size={17} className="text-[#A8A8A8]" />
+            <ChevronRight size={17} className="text-[#D1D1D1]" />
           </Link>
         </section>
       </div>

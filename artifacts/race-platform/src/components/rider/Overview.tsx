@@ -59,18 +59,18 @@ export function RecentForm({ history, onOpen }: { history: EventHistory[]; onOpe
   const recent = [...history].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(-5);
   if (recent.length === 0) return null;
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">Recent form</h2>
-        <span className="text-[12px] text-[#A8A8A8]">Latest on the right</span>
+        <h2 className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#D1D1D1]">Recent form</h2>
+        <span className="text-[12px] text-[#D1D1D1]">Latest on the right</span>
       </div>
       <div className="flex gap-2">
         {recent.map(ev => (
           <button key={`${ev.eventId}-${ev.raceClass}`} type="button" onClick={() => onOpen(ev)}
             title={ev.eventName} aria-label={`${ev.eventName}: ${ev.bestPosition != null ? `best finish P${ev.bestPosition}` : "no finish"}`}
             className="flex flex-1 flex-col items-center gap-1 rounded-lg py-1 hover:bg-[#2E2E2E]">
-            {ev.bestPosition != null ? <PosBadge position={ev.bestPosition} size="sm" /> : <span className="text-[13px] font-bold text-[#A8A8A8]">DNF</span>}
-            <span className="text-[11px] text-[#A8A8A8]">{shortDate(ev.eventDate)}</span>
+            {ev.bestPosition != null ? <PosBadge position={ev.bestPosition} size="sm" /> : <span className="text-[13px] font-bold text-[#D1D1D1]">DNF</span>}
+            <span className="text-[11px] text-[#D1D1D1]">{shortDate(ev.eventDate)}</span>
           </button>
         ))}
       </div>

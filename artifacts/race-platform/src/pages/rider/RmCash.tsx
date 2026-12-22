@@ -27,22 +27,22 @@ export default function RmCash() {
       subtitle="Your Rocky Mountain ATV/MC balance."
     >
       <div className="max-w-md mx-auto flex flex-col gap-6">
-        <div className="rounded-2xl border border-[#22c55e] bg-[#242424] px-4 py-8 text-center">
+        <div className="rounded-2xl border border-[#22c55e] glass px-4 py-8 text-center">
           <span aria-hidden className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-full bg-[rgba(34,197,94,0.15)]">
             <Zap size={26} className="text-[#22c55e]" />
           </span>
-          <p className="text-[12px] font-bold uppercase tracking-[1.5px] text-[#A8A8A8] mb-1">Available Balance</p>
+          <p className="text-[12px] font-bold uppercase tracking-[1.5px] text-[#D1D1D1] mb-1">Available Balance</p>
           <p className="text-5xl font-heading font-extrabold text-[#22c55e]">{formatMoney(balance)}</p>
         </div>
 
         <div>
           <div className="flex items-center gap-1.5 mb-2.5">
-            <Clock size={14} className="text-[#A8A8A8]" />
-            <h2 className="m-0 font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">Transaction History</h2>
+            <Clock size={14} className="text-[#D1D1D1]" />
+            <h2 className="m-0 font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#D1D1D1]">Transaction History</h2>
           </div>
-          <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-6 py-10 text-center">
-            <Inbox size={32} className="text-[#A8A8A8] mx-auto mb-3 opacity-40" />
-            <p className="text-[15px] text-[#A8A8A8]">Your RM Cash history will appear here once you've earned credits</p>
+          <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass px-6 py-10 text-center">
+            <Inbox size={32} className="text-[#D1D1D1] mx-auto mb-3 opacity-40" />
+            <p className="text-[15px] text-[#D1D1D1]">Your RM Cash history will appear here once you've earned credits</p>
           </div>
         </div>
 

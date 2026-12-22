@@ -55,9 +55,9 @@ export default function RacerProfile() {
       {isLoading ? (
         <div className="h-64 skeleton-shimmer rounded-2xl bg-muted" />
       ) : error || !data ? (
-        <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-12 text-center">
-          <AlertTriangle size={36} className="mx-auto mb-3 text-[#A8A8A8]" />
-          <p className="text-[#A8A8A8]">{error ? (error as Error).message : "This rider has no results yet."}</p>
+        <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-12 text-center">
+          <AlertTriangle size={36} className="mx-auto mb-3 text-[#D1D1D1]" />
+          <p className="text-[#D1D1D1]">{error ? (error as Error).message : "This rider has no results yet."}</p>
         </div>
       ) : (
         <RacerBody data={data} riderId={riderId} onToggle={() => toggle.mutate(!data.following)} pending={toggle.isPending} />
@@ -66,8 +66,8 @@ export default function RacerProfile() {
   );
 }
 
-const H3 = "font-heading font-bold uppercase tracking-[1.4px] text-[14px] text-[#A8A8A8]";
-const CARD = "rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]";
+const H3 = "font-heading font-bold uppercase tracking-[1.4px] text-[14px] text-[#D1D1D1]";
+const CARD = "rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass";
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** Share the public profile link: the phone's share sheet, or copy the link. */
@@ -97,9 +97,9 @@ function ResultRows({ items }: { items: FeedItem[] }) {
           <PosBadge position={r.bestPosition} size="sm" />
           <span className="min-w-0 flex-1">
             <span className="block truncate text-[15px] text-white">{r.eventName}</span>
-            <span className="block truncate text-[12px] text-[#A8A8A8]">{[shortDate(r.eventDate), r.raceClass, r.track].filter(Boolean).join(" · ")}</span>
+            <span className="block truncate text-[12px] text-[#D1D1D1]">{[shortDate(r.eventDate), r.raceClass, r.track].filter(Boolean).join(" · ")}</span>
           </span>
-          <ChevronRight size={16} className="text-[#A8A8A8]" />
+          <ChevronRight size={16} className="text-[#D1D1D1]" />
         </Link>
       ))}
     </div>
@@ -115,17 +115,17 @@ function FullHistory({ riderId, publicPage }: { riderId: number; publicPage: boo
     placeholderData: prev => prev,
   });
   const pick = (label: string, key: keyof HistoryFilter, options: string[]) => options.length < 2 ? null : (
-    <label className="flex flex-col gap-1 text-[12px] text-[#A8A8A8]">
+    <label className="flex flex-col gap-1 text-[12px] text-[#D1D1D1]">
       {label}
       <select value={filter[key] ?? ""} onChange={e => setFilter(f => ({ ...f, [key]: e.target.value || null }))}
-        className="h-10 rounded-lg shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-3 text-[14px] text-white">
+        className="h-10 rounded-lg shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass px-3 text-[14px] text-white">
         <option value="">All</option>
         {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
     </label>
   );
-  if (error) return <p className="text-sm text-[#A8A8A8]">{(error as Error).message}</p>;
-  if (isLoading || !data) return <div className="h-32 skeleton-shimmer rounded-xl bg-[#242424]" />;
+  if (error) return <p className="text-sm text-[#D1D1D1]">{(error as Error).message}</p>;
+  if (isLoading || !data) return <div className="h-32 skeleton-shimmer rounded-xl glass" />;
   const filtered = !!(filter.year || filter.raceClass || filter.track);
   return (
     <div className="space-y-3">
@@ -135,11 +135,11 @@ function FullHistory({ riderId, publicPage }: { riderId: number; publicPage: boo
         {pick("Track", "track", data.filters.tracks)}
         {filtered && <Button variant="ghost" className={OUTLINE_BTN} onClick={() => setFilter({})}>Clear filters</Button>}
       </div>
-      <p className="text-[13px] text-[#A8A8A8]" aria-live="polite">
+      <p className="text-[13px] text-[#D1D1D1]" aria-live="polite">
         {filtered ? `${data.items.length} of ${data.total} results` : `${data.total} ${data.total === 1 ? "result" : "results"}`}
       </p>
       {data.items.length === 0
-        ? <p className={`${CARD} p-6 text-center text-sm text-[#A8A8A8]`}>No results match those filters.</p>
+        ? <p className={`${CARD} p-6 text-center text-sm text-[#D1D1D1]`}>No results match those filters.</p>
         : <ResultRows items={data.items} />}
     </div>
   );
@@ -177,7 +177,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
 
       <div className="flex flex-wrap items-center gap-4">
         {profile?.number ? <NumberPlate number={profile.number} color={profile.plateColor} /> : null}
-        <span className="flex-1 text-[15px] text-[#A8A8A8]">{data.followerCount} {data.followerCount === 1 ? "follower" : "followers"}</span>
+        <span className="flex-1 text-[15px] text-[#D1D1D1]">{data.followerCount} {data.followerCount === 1 ? "follower" : "followers"}</span>
         {data.sharePath ? <ShareButton path={data.sharePath} name={data.name} /> : null}
         {publicPage ? (
           <Link href={`/rider/racer/${riderId}`}><Button>Follow</Button></Link>
@@ -198,12 +198,12 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
       {publicPage ? null : <RiderLiveLink riderId={riderId} />}
 
       {!publicPage && !data.isManager && data.visibility === "private" && (
-        <p className="flex items-center gap-2 rounded-lg bg-[#2E2E2E] px-4 py-3 text-[14px] text-[#A8A8A8]">
+        <p className="flex items-center gap-2 rounded-lg bg-black/45 px-4 py-3 text-[14px] text-[#D1D1D1]">
           <Lock size={15} /> This rider's profile is private. Ask their parent or guardian to make it public.
         </p>
       )}
       {data.isManager && data.visibility === "private" && (
-        <p className="flex items-center gap-2 rounded-lg bg-[#2E2E2E] px-4 py-3 text-[14px] text-[#A8A8A8]">
+        <p className="flex items-center gap-2 rounded-lg bg-black/45 px-4 py-3 text-[14px] text-[#D1D1D1]">
           <Lock size={15} /> Private profile. Other riders see published results only, not the bio or home state.
         </p>
       )}
@@ -212,13 +212,13 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
       {(profile?.bike || sponsors.length > 0) && (
         <div className={`space-y-3 p-4 ${CARD}`}>
           {profile?.bike ? (
-            <div className="flex items-center gap-2 text-[15px] text-white"><Bike size={17} className="text-[#A8A8A8]" aria-hidden /><span className="sr-only">Bike: </span>{profile.bike}</div>
+            <div className="flex items-center gap-2 text-[15px] text-white"><Bike size={17} className="text-[#D1D1D1]" aria-hidden /><span className="sr-only">Bike: </span>{profile.bike}</div>
           ) : null}
           {sponsors.length > 0 && (
             <div>
-              <div className="mb-2 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Sponsors</div>
+              <div className="mb-2 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">Sponsors</div>
               <div className="flex flex-wrap gap-2">
-                {sponsors.map(sp => <span key={sp} className="rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-3 py-1 text-[13px] text-white">{sp}</span>)}
+                {sponsors.map(sp => <span key={sp} className="rounded-full border border-[#3A3A3A] bg-black px-3 py-1 text-[13px] text-white">{sp}</span>)}
               </div>
             </div>
           )}
@@ -226,16 +226,16 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
       )}
 
       {resume?.headline ? (
-        <p className="flex items-start gap-2 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4 text-[17px] font-medium text-white">
+        <p className="flex items-start gap-2 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4 text-[17px] font-medium text-white">
           <span aria-hidden className="mt-1 inline-block h-5 w-1 shrink-0 -skew-x-[18deg] bg-[#B30000]" />{resume.headline}
         </p>
       ) : null}
 
       <div className="grid grid-cols-3 gap-3">
         {[{ v: st.starts, l: st.starts === 1 ? "Moto" : "Motos" }, { v: st.wins, l: st.wins === 1 ? "Win" : "Wins" }, { v: st.podiums, l: st.podiums === 1 ? "Podium" : "Podiums" }].map(t => (
-          <div key={t.l} className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] py-3 text-center">
+          <div key={t.l} className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass py-3 text-center">
             <div className="font-heading font-extrabold italic text-3xl text-white">{t.v}</div>
-            <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">{t.l}</div>
+            <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">{t.l}</div>
           </div>
         ))}
       </div>
@@ -253,7 +253,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
               st.totalLaps > 0 && st.avgLap1Position != null ? { l: "Average lap 1 position", v: `P${st.avgLap1Position}` } : null,
             ].filter((x): x is { l: string; v: string } => !!x).map(x => (
               <div key={x.l}>
-                <dt className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">{x.l}</dt>
+                <dt className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">{x.l}</dt>
                 <dd className="font-heading font-extrabold italic text-2xl text-white">{x.v}</dd>
               </div>
             ))}
@@ -270,9 +270,9 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
                 <Trophy size={18} style={{ color: "#F5B700" }} aria-hidden />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] text-white">{w.eventName}</span>
-                  <span className="block truncate text-[12px] text-[#A8A8A8]">{w.raceClass} · {w.motoName} · won against {w.fieldSize - 1} riders · {shortDate(w.eventDate)}</span>
+                  <span className="block truncate text-[12px] text-[#D1D1D1]">{w.raceClass} · {w.motoName} · won against {w.fieldSize - 1} riders · {shortDate(w.eventDate)}</span>
                 </span>
-                <ChevronRight size={16} className="text-[#A8A8A8]" />
+                <ChevronRight size={16} className="text-[#D1D1D1]" />
               </Link>
             ))}
           </div>
@@ -288,7 +288,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
                 <PosBadge position={sr.position} size="sm" />
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[15px] text-white">{sr.seriesName}</span>
-                  <span className="block truncate text-[12px] text-[#A8A8A8]">{sr.raceClass} · {sr.position} of {sr.riders} · {sr.points} pts</span>
+                  <span className="block truncate text-[12px] text-[#D1D1D1]">{sr.raceClass} · {sr.position} of {sr.riders} · {sr.points} pts</span>
                 </span>
               </div>
             ))}
@@ -301,23 +301,23 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
           <h2 className={H3}>Highlights</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             {resume?.highlights.bestFinish && (
-              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
+              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4">
                 <PosBadge position={resume.highlights.bestFinish.position} />
-                <div className="mt-2 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Best finish</div>
+                <div className="mt-2 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">Best finish</div>
                 <div className="text-[14px] text-white">{resume.highlights.bestFinish.eventName}</div>
               </div>
             )}
             {st.bestLap && (
-              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
+              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4">
                 <div className="font-heading font-extrabold italic text-2xl text-white">{fmtLapShort(st.bestLap.ms)}</div>
-                <div className="mt-1 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Fastest lap</div>
+                <div className="mt-1 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">Fastest lap</div>
                 <div className="text-[14px] text-white">{st.bestLap.eventName}</div>
               </div>
             )}
             {resume?.highlights.bestComeback && (
-              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
+              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4">
                 <div className="font-heading font-extrabold italic text-2xl text-white">+{resume.highlights.bestComeback.gained}</div>
-                <div className="mt-1 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Best comeback</div>
+                <div className="mt-1 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">Best comeback</div>
                 <div className="text-[14px] text-white">{resume.highlights.bestComeback.eventName}</div>
               </div>
             )}
@@ -347,7 +347,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
       )}
 
       {(resume?.classes.length ?? 0) > 0 && (
-        <div className={`p-4 text-[14px] text-[#A8A8A8] ${CARD}`}><b className="text-white">Classes</b>  {resume!.classes.slice(0, 6).join(", ")}</div>
+        <div className={`p-4 text-[14px] text-[#D1D1D1] ${CARD}`}><b className="text-white">Classes</b>  {resume!.classes.slice(0, 6).join(", ")}</div>
       )}
 
       {extras && (extras.tracks.length > 0 || extras.states.length > 0) ? (
@@ -357,8 +357,8 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
             {extras.states.length > 0 && (
               <div className="flex flex-wrap gap-2">
                 {extras.states.map(x => (
-                  <span key={x.code} className="rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-3 py-1 text-[13px] text-white">
-                    {STATE_NAMES[x.code] ?? x.code} <span className="text-[#A8A8A8]">· {x.events} {x.events === 1 ? "event" : "events"}</span>
+                  <span key={x.code} className="rounded-full border border-[#3A3A3A] bg-black px-3 py-1 text-[13px] text-white">
+                    {STATE_NAMES[x.code] ?? x.code} <span className="text-[#D1D1D1]">· {x.events} {x.events === 1 ? "event" : "events"}</span>
                   </span>
                 ))}
               </div>
@@ -366,7 +366,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
             {extras.tracks.length > 0 && (
               <ul className="grid gap-x-6 gap-y-1 text-[14px] sm:grid-cols-2">
                 {(allTracks ? extras.tracks : extras.tracks.slice(0, 6)).map(t => (
-                  <li key={t.name} className="flex justify-between gap-3"><span className="truncate text-white">{t.name}</span><span className="shrink-0 text-[#A8A8A8]">{t.events} {t.events === 1 ? "event" : "events"}</span></li>
+                  <li key={t.name} className="flex justify-between gap-3"><span className="truncate text-white">{t.name}</span><span className="shrink-0 text-[#D1D1D1]">{t.events} {t.events === 1 ? "event" : "events"}</span></li>
                 ))}
               </ul>
             )}
@@ -378,7 +378,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
           </div>
         </div>
       ) : (resume?.tracks.length ?? 0) > 0 ? (
-        <div className={`p-4 text-[14px] text-[#A8A8A8] ${CARD}`}><b className="text-white">Tracks</b>  {resume!.tracks.slice(0, 4).join(", ")}</div>
+        <div className={`p-4 text-[14px] text-[#D1D1D1] ${CARD}`}><b className="text-white">Tracks</b>  {resume!.tracks.slice(0, 4).join(", ")}</div>
       ) : null}
 
       <div className="space-y-2">
@@ -390,7 +390,7 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
             </button>
           )}
         </div>
-        {data.recent.length === 0 ? <p className="text-sm text-[#A8A8A8]">No published results yet.</p>
+        {data.recent.length === 0 ? <p className="text-sm text-[#D1D1D1]">No published results yet.</p>
           : showHistory ? <FullHistory riderId={riderId} publicPage={publicPage} />
           : <ResultRows items={data.recent} />}
       </div>

@@ -34,7 +34,7 @@ export function PositionBadge({ position, dnf, dns, size = "md" }: {
   const dims = { sm: "h-6 px-[9px] min-w-6 text-[12px]", md: "h-[30px] px-[11px] min-w-[30px] text-[15px]", lg: "h-[52px] px-[14px] min-w-[52px] text-[26px]" }[size];
   if (dnf || dns) {
     return (
-      <span className={`inline-flex items-center justify-center rounded-lg shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#2E2E2E] font-bold tracking-[0.5px] text-[#A8A8A8] ${dims}`}>
+      <span className={`inline-flex items-center justify-center rounded-lg shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-black/45 font-bold tracking-[0.5px] text-[#D1D1D1] ${dims}`}>
         <span className="text-[0.85em]">{dnf ? "DNF" : "DNS"}</span>
       </span>
     );
@@ -67,8 +67,8 @@ export function DateBlock({ iso }: { iso: string | null | undefined }) {
 /** Small icon + text chip for date, class and place on race cards. */
 export function MetaChip({ icon: Icon, label, accent }: { icon: LucideIcon; label: string; accent?: boolean }) {
   return (
-    <span className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-[3px] text-[11.5px] font-semibold text-white ${accent ? "border-[#B30000]/55 bg-[rgba(179,0,0,0.22)]" : "border-[#3A3A3A] bg-[#2E2E2E]"}`}>
-      <Icon size={11} className={accent ? "text-white" : "text-[#A8A8A8]"} aria-hidden />
+    <span className={`inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-[3px] text-[11.5px] font-semibold text-white ${accent ? "border-[#B30000]/55 bg-[rgba(179,0,0,0.22)]" : "border-[#3A3A3A] bg-black"}`}>
+      <Icon size={11} className={accent ? "text-white" : "text-[#D1D1D1]"} aria-hidden />
       <span className="truncate">{label}</span>
     </span>
   );
@@ -159,10 +159,10 @@ export function FormStrip({ history, hrefFor }: { history: HomeResult[]; hrefFor
   const recent = [...history].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(-5);
   if (recent.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2.5 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
+    <section className="flex flex-col gap-2.5 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4">
       <div className="flex items-center justify-between">
-        <h2 className="font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-[#A8A8A8]">Recent form</h2>
-        <span className="text-[12px] font-medium text-[#A8A8A8]">Latest on the right</span>
+        <h2 className="font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-[#D1D1D1]">Recent form</h2>
+        <span className="text-[12px] font-medium text-[#D1D1D1]">Latest on the right</span>
       </div>
       <div className="flex gap-2">
         {recent.map(ev => {
@@ -178,7 +178,7 @@ export function FormStrip({ history, hrefFor }: { history: HomeResult[]; hrefFor
               {ev.bestPosition != null
                 ? <PositionBadge position={ev.bestPosition} size="sm" />
                 : <PositionBadge position={null} dnf={!finished} dns={false} size="sm" />}
-              <span className="truncate text-[11px] font-medium text-[#A8A8A8]">{shortDate(ev.eventDate)}</span>
+              <span className="truncate text-[11px] font-medium text-[#D1D1D1]">{shortDate(ev.eventDate)}</span>
             </Link>
           );
         })}
@@ -247,7 +247,7 @@ export function EventCard({ title, dateIso, place, classes, status, registered, 
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-2xl bg-[#242424] p-3 transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 ${live ? "border-[1.5px] border-[#ef4444]" : registered ? "border-[1.5px] border-[#B30000]" : "shadow-[0_3px_6px_rgba(0,0,0,0.4)]"}`}
+      className={`flex items-center gap-3 rounded-2xl glass p-3 transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 ${live ? "border-[1.5px] border-[#ef4444]" : registered ? "border-[1.5px] border-[#B30000]" : "shadow-[0_3px_6px_rgba(0,0,0,0.4)]"}`}
     >
       <DateBlock iso={dateIso} />
       <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
@@ -270,7 +270,7 @@ export function EventCard({ title, dateIso, place, classes, status, registered, 
           {(classes ?? []).map(c => <MetaChip key={c} icon={Flag} label={c} accent />)}
         </div>
       </div>
-      <ChevronRight size={18} className="shrink-0 text-[#A8A8A8]" />
+      <ChevronRight size={18} className="shrink-0 text-[#D1D1D1]" />
     </Link>
   );
 }
@@ -295,13 +295,13 @@ export function ResultCard({
 }) {
   const edge = podiumColor(position) ?? (position != null ? DARK.red : DARK.border);
   return (
-    <div className="relative overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
+    <div className="relative overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
       <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: edge }} />
       <Link href={href} className="flex items-center gap-3 p-3.5 pl-4 hover:bg-[#2A2A2A] transition-colors">
         <div className="flex min-w-14 justify-center">
           {position != null || dnf
             ? <PositionBadge position={position} dnf={dnf} size="md" />
-            : <span className="text-[16px] font-bold text-[#A8A8A8]">—</span>}
+            : <span className="text-[16px] font-bold text-[#D1D1D1]">—</span>}
         </div>
         <div className="flex min-w-0 flex-1 flex-col gap-1.5">
           <div className="min-w-0">
@@ -327,7 +327,7 @@ export function ResultCard({
             <div className="flex flex-wrap items-center gap-[5px]">
               {motos.map((m, i) => (
                 <span key={i} className="inline-flex items-center gap-[3px]">
-                  <span className="text-[10.5px] font-bold text-[#A8A8A8]">M{i + 1}</span>
+                  <span className="text-[10.5px] font-bold text-[#D1D1D1]">M{i + 1}</span>
                   <PositionBadge position={m.position} dnf={m.dnf} dns={m.dns} size="sm" />
                 </span>
               ))}
@@ -337,10 +337,10 @@ export function ResultCard({
         {points != null && points > 0 ? (
           <div className="flex min-w-10 flex-col items-center">
             <span className="font-heading font-extrabold italic text-[22px] leading-none text-white">{points}</span>
-            <span className="mt-0.5 text-[9.5px] font-bold tracking-[1px] text-[#A8A8A8]">PTS</span>
+            <span className="mt-0.5 text-[9.5px] font-bold tracking-[1px] text-[#D1D1D1]">PTS</span>
           </div>
         ) : (
-          <ChevronRight size={18} className="shrink-0 text-[#A8A8A8]" />
+          <ChevronRight size={18} className="shrink-0 text-[#D1D1D1]" />
         )}
       </Link>
       {footer}
@@ -354,16 +354,16 @@ export function RockyRow() {
     <Link
       href="/rider/mechanic"
       aria-label="Ask Rocky, your AI mechanic and riding coach"
-      className="flex items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3 hover:bg-[#2A2A2A] transition-colors"
+      className="flex items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-3 hover:bg-[#2A2A2A] transition-colors"
     >
       <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#B30000] text-white">
         <Wrench size={17} aria-hidden />
       </span>
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="font-heading font-extrabold italic uppercase text-[16px] leading-tight text-white">Ask Rocky</span>
-        <span className="text-[12.5px] text-[#A8A8A8]">Setup, maintenance and riding tips</span>
+        <span className="text-[12.5px] text-[#D1D1D1]">Setup, maintenance and riding tips</span>
       </span>
-      <ChevronRight size={18} className="shrink-0 text-[#A8A8A8]" />
+      <ChevronRight size={18} className="shrink-0 text-[#D1D1D1]" />
     </Link>
   );
 }
@@ -373,12 +373,12 @@ export function EmptyCard({ icon: Icon, title, message, action }: {
   icon: LucideIcon; title: string; message: string; action?: { label: string; href: string };
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-5 py-6 text-center">
-      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2E2E2E]">
-        <Icon size={20} className="text-[#A8A8A8]" aria-hidden />
+    <div className="flex flex-col items-center gap-2 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass px-5 py-6 text-center">
+      <span className="flex h-11 w-11 items-center justify-center rounded-full bg-black">
+        <Icon size={20} className="text-[#D1D1D1]" aria-hidden />
       </span>
       <div className="font-heading font-extrabold uppercase tracking-[0.5px] text-[17px] text-white">{title}</div>
-      <p className="max-w-sm text-[14px] text-[#A8A8A8]">{message}</p>
+      <p className="max-w-sm text-[14px] text-[#D1D1D1]">{message}</p>
       {action && (
         <Link href={action.href} className="mt-1 rounded-full bg-[#B30000] px-5 py-2 font-heading font-bold uppercase tracking-[1px] text-[14px] text-white hover:bg-[#990000] transition-colors">
           {action.label}
