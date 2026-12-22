@@ -60,7 +60,7 @@ function TodayCard({ event }: { event: UpcomingEventItem }) {
       onKeyDown={e => e.key === "Enter" && navigate(`/results/${event.eventId}`)}
       className="cursor-pointer h-full"
     >
-      <Card className="hover-elevate transition-all h-full group overflow-hidden">
+      <Card className="transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 h-full group overflow-hidden">
         <CardContent className="p-0">
           <div className="bg-red-600 px-4 py-2.5 flex items-center justify-between">
             <span className="flex items-center gap-2 text-white text-sm font-bold uppercase tracking-wider">
@@ -81,7 +81,7 @@ function TodayCard({ event }: { event: UpcomingEventItem }) {
             )}
           </div>
           <div className="p-4">
-            <h3 className="font-heading font-bold text-lg leading-tight mb-3 group-hover:text-primary transition-colors">
+            <h3 className="font-heading font-bold text-lg leading-tight mb-3">
               {event.name}
             </h3>
             <div className="space-y-1.5 text-sm text-muted-foreground mb-3">
@@ -134,7 +134,7 @@ function UpcomingCard({ event, distanceMi }: { event: UpcomingEventItem; distanc
         </div>
         <div className="p-4 flex flex-col flex-1">
           <Link href={`/results/${event.eventId}`} transition onClick={markMorphSource}>
-            <h3 data-morph-title className="font-heading font-bold text-lg leading-tight mb-3 hover:text-primary transition-colors cursor-pointer">
+            <h3 data-morph-title className="font-heading font-bold text-lg leading-tight mb-3 cursor-pointer">
               {event.name}
             </h3>
           </Link>
@@ -182,11 +182,11 @@ function UpcomingCard({ event, distanceMi }: { event: UpcomingEventItem; distanc
 function PastCard({ result }: { result: RecentResultItem }) {
   return (
     <Link href={`/results/${result.eventId}`} className="block min-w-0" transition onClick={markMorphSource}>
-      <Card className="hover-elevate cursor-pointer hover:border-primary transition-colors h-full group">
+      <Card className="cursor-pointer transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 h-full group">
         <CardContent className="p-0">
           <div className="bg-muted p-4 border-b">
             <div className="flex justify-between items-start mb-2">
-              <div data-morph-title className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
+              <div data-morph-title className="font-heading font-bold text-lg leading-tight">
                 {result.eventName}
               </div>
               <div className="bg-primary/10 text-primary px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider whitespace-nowrap ml-2">

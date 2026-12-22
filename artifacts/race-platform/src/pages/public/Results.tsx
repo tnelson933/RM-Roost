@@ -241,10 +241,9 @@ function EventRow({ event, live = false, upcoming = false }: { event: ListEvent;
   const action = live ? "Follow live" : upcoming ? "View event" : event.official != null ? "View results" : "Details";
   return (
     <Link href={href}>
-      <Card className="hover-elevate cursor-pointer hover:border-primary transition-all group overflow-hidden">
+      <Card className="cursor-pointer transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 overflow-hidden">
         <CardContent className="p-0 flex flex-col sm:flex-row">
           <div className="bg-[#242424] p-6 flex flex-col justify-center items-center text-white sm:w-48 shrink-0 relative overflow-hidden">
-            <div className="absolute inset-0 bg-primary/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
             <div className="relative z-10 flex flex-col items-center text-center">
               <span className="text-sm font-bold text-sidebar-foreground/70 uppercase tracking-widest mb-1">
                 {format(parseISO(event.date.substring(0, 10)), "MMM yyyy")}
@@ -280,7 +279,7 @@ function EventRow({ event, live = false, upcoming = false }: { event: ListEvent;
                   </span>
                 )}
               </div>
-              <h3 className="text-2xl font-heading font-bold group-hover:text-primary transition-colors leading-tight mb-2">
+              <h3 className="text-2xl font-heading font-bold leading-tight mb-2">
                 {event.name}
               </h3>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-muted-foreground">
@@ -301,7 +300,7 @@ function EventRow({ event, live = false, upcoming = false }: { event: ListEvent;
 
             <div className="sm:text-right shrink-0">
               {/* Not a <button>: the whole card is already the link. */}
-              <Button asChild variant="outline" className="border-2 border-input text-[#333] bg-white group-hover:bg-[#242424] group-hover:border-[#242424] group-hover:text-white transition-all">
+              <Button asChild variant="outline" className="text-[#333] bg-white">
                 <span>{action} <ChevronRight size={18} className="ml-1" /></span>
               </Button>
             </div>
