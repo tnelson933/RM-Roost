@@ -1,5 +1,6 @@
 import { localDateString } from "@/lib/eventDates";
 import { confirmAction } from "@/components/ConfirmHost";
+import { RunElsewhereNotice, type RunElsewhere } from "@/components/organizer/RunElsewhereNotice";
 import { startPracticeEndingRace } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { useState, useEffect, useRef, useCallback } from "react";
@@ -53,6 +54,8 @@ type PracticeSession = {
   durationMs?: number | null;
   /** Time left when the server sent this (the race clock ends the session at 0). */
   timeRemainingMs?: number | null;
+  /** Set while another computer is running it: only that one can end or change it. */
+  runElsewhere?: RunElsewhere | null;
 };
 
 type PracticeRiderRow = {
@@ -296,7 +299,7 @@ export default function StandalonePractice() {
     if (!(await confirmAction({ title: "Delete this practice session?", description: "Its lap times will be removed. This can't be undone.", confirmLabel: "Delete", destructive: true }))) return;
     try {
       const res = await fetch(`/api/practice/${id}`, { method: "DELETE", credentials: "include" });
-      if (!res.ok) throw new Error();
+      if (!res.ok) throw new Error(responseErrorMessage(res.status, await res.json().catch(() => null)));
       setSessions(prev => prev.filter(s => s.id !== id));
       if (selectedId === id) {
         const remaining = sessions.filter(s => s.id !== id);
@@ -593,7 +596,7 @@ export default function StandalonePractice() {
                       <PracticeClock msLeft={timeLeft} className="text-2xl font-bold text-white" />
                     </div>
                   )}
-                  {selectedSession.status === "active" && selectedSession.durationMs != null && (
+                  {selectedSession.status === "active" && !selectedSession.runElsewhere && selectedSession.durationMs != null && (
                     <Button variant="outline" size="sm" className="h-10 text-xs bg-transparent border-white/40 text-white hover:bg-white/10 hover:text-white" onClick={() => addFiveMinutes(selectedSession)}>
                       +5 min
                     </Button>
@@ -607,7 +610,7 @@ export default function StandalonePractice() {
                   >
                     <Monitor size={14} className="mr-1.5" /> TV screen
                   </Button>
-                  {selectedSession.status === "active" && (
+                  {selectedSession.status === "active" && !selectedSession.runElsewhere && (
                     <Button
                       variant="outline"
                       size="sm"
@@ -631,6 +634,10 @@ export default function StandalonePractice() {
                   )}
                 </div>
               </div>
+
+              {selectedSession.runElsewhere && (
+                <RunElsewhereNotice practice motoId={selectedSession.id} motoName={selectedSession.name} running runner={selectedSession.runElsewhere} onTakenOver={() => void loadSessions()} />
+              )}
 
               {/* Board */}
               <div className="flex-1 overflow-y-auto p-4 md:p-6">

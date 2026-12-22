@@ -385,6 +385,10 @@ Whoever starts a race runs it: the website, or one desktop app. Until its result
 - If two laptops start the same race while offline, the first one online keeps it. The other one's laps are listed as possible missed laps.
 - **Restart** frees the race, so any computer can start it. Once results are official, the website can change them without taking over.
 
+### Practice and time checks on several computers
+- **Practice:** whoever starts a practice runs it, and only that computer can end or change it, or start another one, until it ends. The Practice page says **Run on the desktop app (name)** with **Take over**. Laps read on any computer count: they're put in time order, and one pass seen by two computers counts once.
+- **Time checks** aren't locked to one computer, so a helper at a far check and the timing laptop can both enter arrivals. If two people enter the same rider at the same check, the newest entry is kept, even if an older one syncs later. The same goes for removals and for the time check setup.
+
 ### Reads not counted (possible missed laps)
 RM Roost keeps every read that arrives but isn't counted, for 7 days, on the website and in the desktop app (each keeps its own list). When one looks like a missed lap (read while the race was on, by a rider in it, with no lap already at that moment), the race's card shows **1 possible missed lap** → **Review**. In the race's full-size view (⤢) the list shows each read's time, rider and reason:
 - **Add lap** → confirm puts the lap in at the time it was read; laps, places and points are worked out again. It works on running and finished races.

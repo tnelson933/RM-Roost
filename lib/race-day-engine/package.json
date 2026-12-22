@@ -28,6 +28,8 @@
     "./club-settings-input": "./src/clubSettingsInput.ts",
     "./signature-drawing": "./src/signatureDrawing.ts",
     "./race-charge": "./src/raceCharge.ts",
+    "./practice-laps": "./src/practiceLaps.ts",
+    "./newest-entry": "./src/newestEntry.ts",
     "./waiver-signer": "./src/waiverSigner.ts",
     "./privacy-mask": "./src/privacyMask.ts"
   }

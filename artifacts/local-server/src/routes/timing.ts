@@ -750,7 +750,7 @@ function getActiveMotoForAnyEvent(): any {
 
 function getActivePracticeSession(): any {
   // The latest running practice, while it started within the last 12 hours (as on the website).
-  const session = getDb().prepare("SELECT * FROM practice_sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1").get() as any;
+  const session = getDb().prepare("SELECT * FROM practice_sessions WHERE status = 'active' ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, id DESC LIMIT 1").get() as any;
   return session && practiceStillLive(storedTime(session.started_at ?? session.created_at), Date.now()) ? session : null;
 }
 

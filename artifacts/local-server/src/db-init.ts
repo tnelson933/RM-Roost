@@ -1368,9 +1368,73 @@ export function initDb() {
   // and never collide with cloud-assigned sequential IDs (1, 2, 3...).
   // An already-elevated sequence is never lowered. (practice_sessions has no
   // AUTOINCREMENT, so its row is inert; kept for older databases.)
+  ensurePracticeAndCheckSync(db);
   raiseAutoincrementFloor(db, "events", 9999999);
   raiseAutoincrementFloor(db, "practice_sessions", 9999999);
   raiseAutoincrementFloor(db, "tracks", 9999999);
+}
+
+/**
+ * One computer runs each practice, and the newest time check entry wins (cloud
+ * migration 0064). Triggers cover every way these are changed; downloads from the
+ * website (the pull guard) don't count as changes.
+ */
+function ensurePracticeAndCheckSync(db: ReturnType<typeof getDb>): void {
+  const columns = (table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name));
+  const practice = columns("practice_sessions");
+  if (!practice.has("run_by")) db.exec("ALTER TABLE practice_sessions ADD COLUMN run_by TEXT");
+  if (!practice.has("run_epoch")) db.exec("ALTER TABLE practice_sessions ADD COLUMN run_epoch INTEGER NOT NULL DEFAULT 0");
+  if (!practice.has("sync_uid")) db.exec("ALTER TABLE practice_sessions ADD COLUMN sync_uid TEXT");
+  if (!columns("enduro_checkpoint_arrivals").has("changed_at")) {
+    db.exec("ALTER TABLE enduro_checkpoint_arrivals ADD COLUMN changed_at TEXT");
+    db.exec("INSERT OR IGNORE INTO _cloud_pull_guard VALUES(1); UPDATE enduro_checkpoint_arrivals SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at); DELETE FROM _cloud_pull_guard;");
+  }
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", self = "(SELECT id FROM _computers WHERE is_self = 1)", local = "NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)";
+  db.exec(`
+    -- What a removed row was, for the website: its number alone can be another row there.
+    CREATE TABLE IF NOT EXISTS _sync_deletes (
+      table_name TEXT NOT NULL, record_id INTEGER NOT NULL, detail TEXT NOT NULL, deleted_at TEXT NOT NULL,
+      PRIMARY KEY (table_name, record_id)
+    );
+    DELETE FROM _sync_deletes WHERE deleted_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-60 days');
+    CREATE TABLE IF NOT EXISTS _enduro_setup_saved (event_id INTEGER PRIMARY KEY, saved_at TEXT NOT NULL);
+
+    CREATE TRIGGER IF NOT EXISTS _practice_new AFTER INSERT ON practice_sessions
+    WHEN ${local}
+    BEGIN
+      UPDATE practice_sessions SET
+        sync_uid  = COALESCE(NEW.sync_uid, lower(hex(randomblob(16)))),
+        run_by    = CASE WHEN NEW.status = 'active' THEN ${self} ELSE NEW.run_by END,
+        run_epoch = CASE WHEN NEW.status = 'active' THEN NEW.run_epoch + 1 ELSE NEW.run_epoch END
+      WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS _practice_take_charge AFTER UPDATE OF status ON practice_sessions
+    WHEN NEW.status = 'active' AND OLD.status IS NOT 'active' AND ${local}
+     AND NOT (NEW.run_epoch > 0 AND NEW.run_by IS ${self})
+    BEGIN
+      UPDATE practice_sessions SET run_by = ${self}, run_epoch = NEW.run_epoch + 1 WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS _wq_practice_sessions_delete AFTER DELETE ON practice_sessions
+    WHEN ${local}
+    BEGIN
+      INSERT OR REPLACE INTO _sync_deletes VALUES ('practice_sessions', OLD.id,
+        json_object('sync_uid', OLD.sync_uid, 'run_by', OLD.run_by, 'run_epoch', OLD.run_epoch), ${now});
+      INSERT INTO _write_queue (table_name, record_id, operation) VALUES ('practice_sessions', OLD.id, 'delete');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS _arrival_new AFTER INSERT ON enduro_checkpoint_arrivals
+    WHEN ${local}
+    BEGIN UPDATE enduro_checkpoint_arrivals SET changed_at = ${now} WHERE id = NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS _arrival_changed AFTER UPDATE OF arrival_time, recorded_by ON enduro_checkpoint_arrivals
+    WHEN ${local}
+    BEGIN UPDATE enduro_checkpoint_arrivals SET changed_at = ${now} WHERE id = NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS _arrival_removed AFTER DELETE ON enduro_checkpoint_arrivals
+    WHEN ${local}
+    BEGIN
+      INSERT OR REPLACE INTO _sync_deletes VALUES ('enduro_checkpoint_arrivals', OLD.id,
+        json_object('event_id', OLD.event_id, 'time_check_id', OLD.time_check_id, 'rider_id', OLD.rider_id), ${now});
+    END;
+  `);
 }
 
 /**

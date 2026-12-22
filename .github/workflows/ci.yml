@@ -177,6 +177,10 @@ jobs:
         run: >-
           node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
           scripts/ci/race-in-charge.mts
+      - name: Practice and time checks across the website and two desktops
+        run: >-
+          node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
+          scripts/ci/practice-and-checks.mts
 
   local-server-tests:
     name: Offline server tests (SQLite)

@@ -10,15 +10,20 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
  * sending changes for. Desktops from before this send none.
  */
 export async function readPushedCharge(tx: Tx, clubId: number, body: unknown, refusedOut: Map<number, { runBy: string | null; runEpoch: number }>) {
-  const raw = (body as { _charge?: { computer?: { id?: unknown; name?: unknown }; races?: unknown } } | null)?._charge;
+  const raw = (body as { _charge?: { computer?: { id?: unknown; name?: unknown }; races?: unknown; practices?: unknown; sentAt?: unknown } } | null)?._charge;
   const computerId = typeof raw?.computer?.id === "string" && /^[\w-]{8,64}$/.test(raw.computer.id) ? raw.computer.id : null;
   const name = typeof raw?.computer?.name === "string" && raw.computer.name.trim() ? raw.computer.name.trim().slice(0, 60) : "desktop";
-  const pushed = new Map<number, PushedCharge>();
-  if (computerId) {
-    for (const r of Array.isArray(raw?.races) ? (raw.races as Array<{ id?: unknown; runBy?: unknown; runEpoch?: unknown }>).slice(0, 2_000) : []) {
+  const claimsOf = (list: unknown) => {
+    const claims = new Map<number, PushedCharge>();
+    for (const r of computerId && Array.isArray(list) ? (list as Array<{ id?: unknown; runBy?: unknown; runEpoch?: unknown }>).slice(0, 2_000) : []) {
       const id = Number(r?.id), runEpoch = Number(r?.runEpoch);
-      if (id > 0 && Number.isInteger(runEpoch) && runEpoch >= 0) pushed.set(id, { runBy: typeof r.runBy === "string" ? r.runBy : null, runEpoch });
+      if (id > 0 && Number.isInteger(runEpoch) && runEpoch >= 0) claims.set(id, { runBy: typeof r.runBy === "string" ? r.runBy : null, runEpoch });
     }
+    return claims;
+  };
+  const pushed = claimsOf(raw?.races);
+  const sentAt = typeof raw?.sentAt === "string" && !isNaN(Date.parse(raw.sentAt)) ? new Date(raw.sentAt) : null;
+  if (computerId) {
     await tx.insert(clubComputersTable).values({ id: computerId, clubId, name })
       .onConflictDoUpdate({ target: [clubComputersTable.clubId, clubComputersTable.id], set: { name, lastSeenAt: new Date() } });
   }
@@ -42,6 +47,10 @@ export async function readPushedCharge(tx: Tx, clubId: number, body: unknown, re
   }
 
   return {
+    computerId,
+    practices: claimsOf(raw?.practices),
+    /** The desktop's clock as it sent this (newest-entry.ts). */
+    sentAt,
     refused: (motoId: number) => refusedOut.has(motoId),
     /** A race this push creates: whoever is running it on the desktop is in charge. */
     forNewRace: (localId: number) => {

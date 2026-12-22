@@ -1,3 +1,4 @@
+import { raceRunners, websiteTakesPractice } from "../lib/raceCharge";
 import { tagEquals } from "../lib/tagMatch";
 import { riderAccountForMobileToken } from "../lib/riderMobileTokens";
 import { checkOneOf } from "../lib/validateInput";
@@ -15,7 +16,7 @@ import {
   registrationsTable,
   riderAccountsTable,
 } from "@workspace/db";
-import { eq, and, desc, asc, or, inArray, ne, isNull, isNotNull, gt } from "drizzle-orm";
+import { eq, and, desc, asc, or, inArray, ne, isNull, isNotNull, gt, sql } from "drizzle-orm";
 import { PRACTICE_DURATION_ERROR, practiceDurationMs, practiceEndsAt, practiceTimeUp } from "@workspace/race-day-engine/practice-clock";
 import { managedRiderIds } from "../lib/riderAccess";
 import { riderIdForTransponder } from "../lib/riderTransponders";
@@ -317,7 +318,8 @@ router.post("/practice/active/crossing", async (req, res) => {
       eq(practiceSessionsTable.clubId, clubId),
       eq(practiceSessionsTable.status, "active"),
     ))
-    .orderBy(desc(practiceSessionsTable.id))
+    // One the website is running comes before one a desktop is.
+    .orderBy(sql`(${practiceSessionsTable.runBy} is null) desc`, desc(practiceSessionsTable.id))
     .limit(1);
 
   if (!session) {
@@ -359,7 +361,13 @@ router.get("/practice", async (req, res) => {
   const sessions = await db.select().from(practiceSessionsTable)
     .where(isSuperAdmin ? undefined : eq(practiceSessionsTable.clubId, clubId!))
     .orderBy(desc(practiceSessionsTable.createdAt));
-  return res.json(sessions.map(practiceSessionJson));
+  // Where each one is being run, when that isn't here.
+  const runners = new Map<number, { name: string; lastSeenAt: string | null }>();
+  const running = sessions.filter(s => s.runBy !== null && s.status === "active");
+  for (const club of new Set(running.map(s => s.clubId))) {
+    for (const [id, runner] of await raceRunners(running.filter(s => s.clubId === club), club)) runners.set(id, runner);
+  }
+  return res.json(sessions.map(s => ({ ...practiceSessionJson(s), runElsewhere: runners.get(s.id) ?? null })));
 });
 
 // GET /practice/:id
@@ -395,10 +403,10 @@ router.post("/practice", async (req, res) => {
   // Auto-end any previously active sessions for this club before starting a new one
   const previouslyActive = await db.select({ id: practiceSessionsTable.id })
     .from(practiceSessionsTable)
-    .where(and(eq(practiceSessionsTable.clubId, clubId), eq(practiceSessionsTable.status, "active")));
+    .where(and(eq(practiceSessionsTable.clubId, clubId), eq(practiceSessionsTable.status, "active"), isNull(practiceSessionsTable.runBy)));
   await db.update(practiceSessionsTable)
     .set({ status: "ended", endedAt: new Date() })
-    .where(and(eq(practiceSessionsTable.clubId, clubId), eq(practiceSessionsTable.status, "active")));
+    .where(and(eq(practiceSessionsTable.clubId, clubId), eq(practiceSessionsTable.status, "active"), isNull(practiceSessionsTable.runBy)));
   for (const prev of previouslyActive) {
     sendConnectorCommand(clubId, { type: "stop_moto", motoId: prev.id, eventId: null });
   }
@@ -414,6 +422,7 @@ router.post("/practice", async (req, res) => {
     trackId,
     course,
     status: "active",
+    runEpoch: 1,
     startedAt: new Date(),
     durationMs,
     debounceMs: Number.isInteger(Number(debounceMs)) && Number(debounceMs) >= 0 && Number(debounceMs) <= 600_000 && debounceMs !== undefined && debounceMs !== null && debounceMs !== ""
@@ -469,7 +478,7 @@ router.patch("/practice/:id", async (req, res) => {
     if (invalidStatus) return res.status(400).json({ error: invalidStatus });
     updates.status = req.body.status;
     // Resuming an ended session starts it fresh so it outranks older motos.
-    if (req.body.status === "active" && existing.status !== "active") updates.startedAt = new Date();
+    if (req.body.status === "active" && existing.status !== "active") Object.assign(updates, { startedAt: new Date(), ...websiteTakesPractice() });
     if (req.body.status === "ended") updates.endedAt = new Date();
   }
 
@@ -489,6 +498,7 @@ router.patch("/practice/:id", async (req, res) => {
         eq(practiceSessionsTable.clubId, existing.clubId),
         eq(practiceSessionsTable.status, "active"),
         ne(practiceSessionsTable.id, id),
+        isNull(practiceSessionsTable.runBy),
       ))
       .returning({ id: practiceSessionsTable.id });
     for (const prev of others) {
@@ -534,7 +544,7 @@ router.patch("/practice/:id", async (req, res) => {
  */
 export async function endExpiredPracticeSessions(nowMs = Date.now()): Promise<void> {
   const active = await db.select().from(practiceSessionsTable)
-    .where(and(eq(practiceSessionsTable.status, "active"), isNotNull(practiceSessionsTable.durationMs)));
+    .where(and(eq(practiceSessionsTable.status, "active"), isNotNull(practiceSessionsTable.durationMs), isNull(practiceSessionsTable.runBy)));
   for (const s of active) {
     if (!practiceTimeUp(s, nowMs)) continue;
     const [ended] = await db.update(practiceSessionsTable)
@@ -546,6 +556,22 @@ export async function endExpiredPracticeSessions(nowMs = Date.now()): Promise<vo
     await broadcastPracticeBoard(ended.id);
   }
 }
+
+// POST /practice/:id/take-over — the website runs this practice from here.
+router.post("/practice/:id/take-over", async (req, res) => {
+  const id = Number(req.params.id);
+  if (!(req.session as any).userId) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  const { clubId, isSuperAdmin } = await getCallerInfo(req);
+  const [existing] = await db.select().from(practiceSessionsTable).where(eq(practiceSessionsTable.id, id));
+  if (!existing) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  if (!isSuperAdmin && existing.clubId !== clubId) return res.status(403).json({ error: "Your account doesn't have access to this. If it should, ask your club's owner to check your role on the Team page." });
+  if (existing.runBy !== null) {
+    await db.update(practiceSessionsTable).set(websiteTakesPractice()).where(eq(practiceSessionsTable.id, id));
+    req.log.info({ practiceSessionId: id, from: existing.runBy }, "practice taken over by the website");
+    if (existing.status === "active") sendConnectorCommand(existing.clubId, { type: "start_moto", motoId: id, motoName: existing.name, motoType: "practice", eventId: null });
+  }
+  return res.json({ ok: true });
+});
 
 // DELETE /practice/:id
 router.delete("/practice/:id", async (req, res) => {

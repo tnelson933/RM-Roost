@@ -1,4 +1,5 @@
 import { pgTable, serial, integer, text, timestamp, jsonb, uniqueIndex } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
 import { clubsTable } from "./clubs";
 import { ridersTable } from "./riders";
 
@@ -17,8 +18,13 @@ export const practiceSessionsTable = pgTable("practice_sessions", {
   durationMs: integer("duration_ms"),
   startedAt: timestamp("started_at", { withTimezone: true }),
   endedAt: timestamp("ended_at", { withTimezone: true }),
+  /** The desktop running this practice; null = the website, or nobody yet (as motos.run_by). */
+  runBy: text("run_by"),
+  runEpoch: integer("run_epoch").notNull().default(0),
+  /** The practice's own id on every computer: two laptops offline can pick the same number. */
+  syncUid: text("sync_uid").notNull().default(sql`gen_random_uuid()::text`),
   createdAt: timestamp("created_at").defaultNow().notNull(),
-});
+}, (table) => [uniqueIndex("practice_sessions_club_sync_uid_idx").on(table.clubId, table.syncUid)]);
 
 export const practiceCrossingsTable = pgTable("practice_crossings", {
   id: serial("id").primaryKey(),

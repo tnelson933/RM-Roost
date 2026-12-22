@@ -27,3 +27,28 @@ test("a race run on another computer says so, and can be taken over", async ({ p
   expect(takeOvers).toBe(1);
   expect(pageErrors).toEqual([]);
 });
+
+test("a practice run on another computer can't be ended here until it's taken over", async ({ page }, info) => {
+  const pageErrors: Error[] = [];
+  page.on("pageerror", error => pageErrors.push(error));
+  let runElsewhere: unknown = { name: "the desktop app (TIMING-LAPTOP)", lastSeenAt: new Date().toISOString() };
+  await page.route("**/api/**", async route => {
+    const { pathname } = new URL(route.request().url());
+    if (pathname === "/api/auth/me") return route.fulfill({ json: { id: 1, email: "organizer@example.test", firstName: "Test", lastName: "Organizer", role: "club_organizer", clubId: 1, tourCompleted: true, permissions: [] } });
+    if (pathname === "/api/practice") return route.fulfill({ json: [{ id: 5, name: "Open practice", status: "active", debounceMs: 10_000, venueName: "Test Track", startedAt: new Date().toISOString(), endedAt: null, createdAt: new Date().toISOString(), durationMs: 1_800_000, timeRemainingMs: 1_500_000, runElsewhere }] });
+    if (pathname === "/api/practice/5/take-over") { runElsewhere = null; return route.fulfill({ json: { ok: true } }); }
+    return route.fulfill({ json: [] });
+  });
+  await page.goto("/practice");
+  const notice = page.getByText("Run on the desktop app (TIMING-LAPTOP)");
+  await expect(notice).toBeVisible({ timeout: 30_000 }); // the first page load can be slow
+  const end = page.getByRole("button", { name: "End Session" });
+  await expect(end).toBeHidden();
+  await page.screenshot({ path: info.outputPath("practice-elsewhere.png") });
+  await page.getByRole("button", { name: "Take over" }).click();
+  await expect(page.getByText(/laps it reads still count/)).toBeVisible();
+  await page.getByRole("button", { name: "Take over" }).last().click();
+  await expect(notice).toBeHidden();
+  await expect(end).toBeVisible();
+  expect(pageErrors).toEqual([]);
+});

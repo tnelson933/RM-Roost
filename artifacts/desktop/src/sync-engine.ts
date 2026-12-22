@@ -1,3 +1,4 @@
+import { findPass, renumberPractice } from "../../../lib/race-day-engine/src/practiceLaps";
 import Database from "better-sqlite3";
 import type { SyncState, SyncStatus } from "./ipc-types";
 import {
@@ -805,6 +806,19 @@ export class SyncEngine {
         .run(errMsg, ...rows.map((r) => r.id));
     };
 
+    if (this.tracksPractice()) {
+      // What removed rows were: their numbers alone can be other rows on the website.
+      const detail = this.db.prepare("SELECT detail, deleted_at FROM _sync_deletes WHERE table_name = ? AND record_id = ?");
+      const riderFor = this.db.prepare("SELECT cloud_rider_id FROM _rider_cloud_map WHERE local_rider_id = ?");
+      const gone = ["practice_sessions", "enduro_checkpoint_arrivals"].flatMap((table) => (deletesByTable[table] ?? []).flatMap((id) => {
+        const row = detail.get(table, id) as { detail: string; deleted_at: string } | undefined;
+        if (!row) return [];
+        const was = JSON.parse(row.detail) as Record<string, unknown>;
+        const cloudRider = was.rider_id != null ? (riderFor.get(Number(was.rider_id)) as { cloud_rider_id: number | null } | undefined)?.cloud_rider_id : null;
+        return [{ table, id, deleted_at: row.deleted_at, ...was, ...(cloudRider != null ? { rider_id: cloudRider } : {}) }];
+      }));
+      if (gone.length > 0) payload["_deleted"] = gone;
+    }
     const charge = this.buildCharge(payload);
     if (charge) payload["_charge"] = charge;
 
@@ -843,6 +857,9 @@ export class SyncEngine {
       skipped?: Record<string, Array<{ id: number | null; reason: string }>>;
       /** Races someone else is running: what was sent for them wasn't taken. */
       refusedRaces?: Array<{ id: number; runBy: string | null; runEpoch: number }>;
+      refusedPractices?: Array<{ id: number; runBy: string | null; runEpoch: number }>;
+      /** Time check entries older than the website's: its newer ones are taken. */
+      olderEntries?: number;
     };
     let pushResponse: PushResponse | null = null;
     try { pushResponse = JSON.parse(body) as PushResponse; } catch { /* ignore */ }
@@ -923,6 +940,10 @@ export class SyncEngine {
     if (motoRemaps.length > 0) {
       this.applyMotoIdRemaps(motoRemaps);
     }
+    const practiceRemaps = pushResponse?.idRemaps?.practice_sessions ?? [];
+    if (practiceRemaps.length > 0) this.applyPracticeIdRemaps(practiceRemaps);
+    if ((pushResponse?.refusedPractices?.length ?? 0) > 0) this.giveUpRaces(pushResponse!.refusedPractices!, "practice_sessions");
+    if ((pushResponse?.olderEntries ?? 0) > 0) this.downloadAgain();
     for (const table of ORG_TABLES) {
       const remaps = pushResponse?.idRemaps?.[table];
       if (Array.isArray(remaps) && remaps.length > 0) this.applyOrgIdRemaps(table, remaps);
@@ -1196,6 +1217,7 @@ export class SyncEngine {
         id: eventId,
         event_id: eventId,
         enduro_penalty_config: penaltyConfig,
+        saved_at: this.tracksPractice() ? (this.db.prepare("SELECT saved_at FROM _enduro_setup_saved WHERE event_id = ?").get(eventId) as { saved_at: string } | undefined)?.saved_at ?? null : null,
         time_checks: this.db
           .prepare("SELECT * FROM enduro_time_checks WHERE event_id = ? ORDER BY check_number, id")
           .all(eventId),
@@ -1547,6 +1569,9 @@ export class SyncEngine {
     this.pullSkippedPending = 0;
 
     const { mirror, arrived } = this.splitByCharge(data);
+    const practicesSent = Array.isArray(data.practiceSessions);
+    const practiceUids = new Map((data.practiceSessions ?? []).map((s) => [Number(s["id"]), s["syncUid"] == null ? null : String(s["syncUid"])]));
+    const practiceKinds = this.splitPractices(data);
 
     // The big tables, in small batches: only rows that changed since they were
     // last applied, with a pause between batches so tag reads and the race server
@@ -1590,7 +1615,11 @@ export class SyncEngine {
           for (let i = 0; i < fresh.length; i += PULL_BATCH_ROWS) {
             const batch = fresh.slice(i, i + PULL_BATCH_ROWS);
             const skipped = new Set<unknown>();
-            guarded(() => { totalChanged += this.upsertPulled(table, batch, skipped); });
+            guarded(() => {
+              totalChanged += table === "practice_crossings" && this.tracksPractice()
+                ? this.mergePracticeLaps(batch, practiceKinds, practiceUids, skipped)
+                : this.upsertPulled(table, table === "enduro_checkpoint_arrivals" ? this.clearSameArrival(batch, skipped) : batch, skipped);
+            });
             this.rememberApplied(table, batch.filter((r) => !skipped.has(r["id"])));
             await new Promise<void>((resolve) => setImmediate(resolve));
             if (!this.db.open) return totalChanged > 0; // the app is closing
@@ -1615,6 +1644,7 @@ export class SyncEngine {
           totalChanged += this.applyPulledTransponders(data.riders ?? [], data.riderTransponders);
         }
         this.pruneEnduroRows(data);
+        if (practicesSent) totalChanged += this.prunePractices(practiceKinds, new Set(practiceUids.keys()), data.practiceCrossings ?? [], data.practiceSplitCrossings);
         // Laps of a race just taken over are in: the offline server works it out again.
         for (const motoId of arrived) this.db.prepare("INSERT OR IGNORE INTO _rescore_motos (moto_id) VALUES (?)").run(motoId);
         // A tag linked on the website: laps this computer read before that find their rider.
@@ -2090,25 +2120,180 @@ export class SyncEngine {
       for (const row of (payload[table] as Record<string, unknown>[] | undefined) ?? []) if (row[key] != null) ids.add(Number(row[key]));
     }
     const race = this.db.prepare("SELECT id, run_by AS runBy, COALESCE(run_epoch, 0) AS runEpoch FROM motos WHERE id = ?");
-    return { computer, races: [...ids].map((id) => race.get(id)).filter(Boolean) };
+    const practice = this.tracksPractice() ? this.db.prepare("SELECT id, run_by AS runBy, COALESCE(run_epoch, 0) AS runEpoch FROM practice_sessions WHERE id = ?") : null;
+    const practices = practice ? ((payload["practice_sessions"] as Array<{ id: number }> | undefined) ?? []).map((s) => practice.get(s.id)).filter(Boolean) : [];
+    return { computer, races: [...ids].map((id) => race.get(id)).filter(Boolean), practices, sentAt: new Date().toISOString() };
   }
 
   /** The website says someone else runs these: this computer's version goes, and the next download brings theirs. */
-  private giveUpRaces(races: Array<{ id: number; runBy: string | null; runEpoch: number }>): void {
+  private giveUpRaces(races: Array<{ id: number; runBy: string | null; runEpoch: number }>, table: "motos" | "practice_sessions" = "motos"): void {
     if (!this.tracksCharge()) return;
     this.db.transaction(() => {
       this.db.prepare("INSERT OR IGNORE INTO _cloud_pull_guard VALUES(1)").run();
       try {
-        const set = this.db.prepare("UPDATE motos SET run_by = ?, run_epoch = ? WHERE id = ?");
+        const set = this.db.prepare(`UPDATE ${table} SET run_by = ?, run_epoch = ? WHERE id = ?`);
         for (const r of races) set.run(r.runBy ?? null, Number(r.runEpoch) || 0, Number(r.id));
       } finally {
         this.db.prepare("DELETE FROM _cloud_pull_guard").run();
       }
     })();
+    this.downloadAgain();
+    console.warn(`[sync] ${races.length} race(s) or practice(s) are being run somewhere else; taking that version`);
+  }
+
+  /** The website's version of something won: the next download applies every row again. */
+  private downloadAgain(): void {
     this.appliedRows.clear();
     this.lastPullHash = null;
     this.lastPullEtag = null;
-    console.warn(`[sync] ${races.length} race(s) are being run somewhere else; taking that version`);
+  }
+
+  // ── Practice: one computer runs it, laps from every computer count ─────────────
+  // (race-day-engine practiceLaps.ts; the website's side is api-server lib/desktopPractice.ts)
+
+  private tracksPractice(): boolean {
+    return this.tracksCharge() && this.localColumns("practice_sessions").has("sync_uid") && this.localColumns("_sync_deletes").has("detail");
+  }
+
+  /** A practice started offline whose number was already taken on the website. */
+  private applyPracticeIdRemaps(remaps: Array<{ localId: number; cloudId: number }>): void {
+    this.db.transaction(() => {
+      this.db.prepare("INSERT OR IGNORE INTO _cloud_pull_guard VALUES(1)").run();
+      try {
+        const taken = this.db.prepare("SELECT 1 FROM practice_sessions WHERE id = ?");
+        const free = this.db.prepare("SELECT MAX(id) + 1 AS id FROM practice_sessions");
+        const move = (from: number, to: number) => {
+          this.db.prepare("UPDATE practice_sessions SET id = ? WHERE id = ?").run(to, from);
+          for (const child of ["practice_crossings", "practice_split_crossings"]) this.db.prepare(`UPDATE ${child} SET session_id = ? WHERE session_id = ?`).run(to, from);
+          this.db.prepare("UPDATE _write_queue SET record_id = ? WHERE table_name = 'practice_sessions' AND record_id = ? AND synced_at IS NULL").run(to, from);
+        };
+        for (const { localId, cloudId } of remaps) {
+          if (localId === cloudId) continue;
+          // Another practice started here holds that number: it moves, and gets its own when it syncs.
+          if (taken.get(cloudId)) move(cloudId, (free.get() as { id: number }).id);
+          move(localId, cloudId);
+        }
+      } finally {
+        this.db.prepare("DELETE FROM _cloud_pull_guard").run();
+      }
+    }).immediate();
+    this.downloadAgain();
+  }
+
+  /** The practices this computer runs aren't overwritten by the download; the rest are made to match it. */
+  private splitPractices(data: { practiceSessions?: Record<string, unknown>[] }): Map<number, "mine" | "mirror"> {
+    const kinds = new Map<number, "mine" | "mirror">();
+    if (!this.tracksPractice()) return kinds;
+    const self = (this.db.prepare("SELECT id FROM _computers WHERE is_self = 1").get() as { id: string } | undefined)?.id;
+    const local = this.db.prepare("SELECT run_by, COALESCE(run_epoch, 0) AS run_epoch FROM practice_sessions WHERE id = ?");
+    for (const s of data.practiceSessions ?? []) {
+      const here = local.get(Number(s["id"])) as { run_by: string | null; run_epoch: number } | undefined;
+      const epoch = Number(s["runEpoch"]) || 0;
+      if (here && self && here.run_by === self && here.run_epoch >= epoch) kinds.set(Number(s["id"]), "mine");
+      else if (epoch > 0 && !(here && here.run_epoch > epoch)) kinds.set(Number(s["id"]), "mirror");
+    }
+    data.practiceSessions = (data.practiceSessions ?? []).filter((s) => kinds.get(Number(s["id"])) !== "mine");
+    return kinds;
+  }
+
+  /**
+   * Adds the website's practice laps, matched by tag and moment (the same lap can
+   * have another number here). In a practice this computer runs, laps from other
+   * computers are added and the riders' laps numbered again.
+   */
+  private mergePracticeLaps(rows: Record<string, unknown>[], kinds: Map<number, "mine" | "mirror">, sessionUids: Map<number, string | null>, skipped: Set<unknown>): number {
+    let changed = 0;
+    const bySession = new Map<number, Record<string, unknown>[]>();
+    for (const row of rows) bySession.set(Number(row["sessionId"]), [...(bySession.get(Number(row["sessionId"])) ?? []), row]);
+    const idTaken = this.db.prepare("SELECT 1 FROM practice_crossings WHERE id = ?");
+    const localRider = this.db.prepare("SELECT local_rider_id FROM _rider_cloud_map WHERE cloud_rider_id = ? ORDER BY local_rider_id LIMIT 1");
+    for (const [sessionId, laps] of bySession) {
+      const session = this.db.prepare("SELECT sync_uid, debounce_ms FROM practice_sessions WHERE id = ?").get(sessionId) as { sync_uid: string | null; debounce_ms: number } | undefined;
+      // Not here yet, or this number is still another practice's here.
+      if (!session || (session.sync_uid && sessionUids.get(sessionId) && session.sync_uid !== sessionUids.get(sessionId))) {
+        for (const lap of laps) skipped.add(lap["id"]);
+        this.pullSkippedPending++;
+        continue;
+      }
+      const mine = kinds.get(sessionId) === "mine";
+      const passes = (this.db.prepare("SELECT id, rfid_number AS tag, crossing_time, rider_id, lap_number AS lapNumber, lap_time_ms AS lapTimeMs FROM practice_crossings WHERE session_id = ?").all(sessionId) as Array<{ id: number; tag: string; crossing_time: string; rider_id: number | null; lapNumber: number; lapTimeMs: number | null }>)
+        .map((p) => ({ ...p, time: new Date(p.crossing_time).getTime() }));
+      let added = false;
+      for (const lap of laps) {
+        const tag = String(lap["rfidNumber"]), at = new Date(String(lap["crossingTime"]));
+        const riderId = lap["riderId"] == null ? null : (localRider.get(Number(lap["riderId"])) as { local_rider_id: number } | undefined)?.local_rider_id ?? Number(lap["riderId"]);
+        const rider = [riderId, lap["riderName"] ?? null, lap["bibNumber"] ?? null];
+        const found = findPass(passes, tag, at.getTime(), session.debounce_ms, mine);
+        if (found) {
+          if (!found.exact || (mine && found.pass.rider_id != null)) continue;
+          const numbers = mine ? [found.pass.lapNumber, found.pass.lapTimeMs] : [lap["lapNumber"], lap["lapTimeMs"] ?? null];
+          changed += this.db.prepare("UPDATE practice_crossings SET rider_id = ?, rider_name = ?, bib_number = ?, lap_number = ?, lap_time_ms = ? WHERE id = ? AND (rider_id IS NOT ? OR rider_name IS NOT ? OR bib_number IS NOT ? OR lap_number IS NOT ? OR lap_time_ms IS NOT ?)")
+            .run(...rider, ...numbers, found.pass.id, ...rider, ...numbers).changes;
+          continue;
+        }
+        const id = Number(this.db.prepare("INSERT INTO practice_crossings (id, session_id, rfid_number, rider_id, rider_name, bib_number, crossing_time, lap_number, lap_time_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(idTaken.get(lap["id"]) ? null : lap["id"], sessionId, tag, ...rider, at.toISOString(), lap["lapNumber"] ?? 0, lap["lapTimeMs"] ?? null).lastInsertRowid);
+        passes.push({ id, tag, time: at.getTime(), crossing_time: at.toISOString(), rider_id: riderId, lapNumber: Number(lap["lapNumber"]) || 0, lapTimeMs: lap["lapTimeMs"] == null ? null : Number(lap["lapTimeMs"]) });
+        added = true;
+        changed++;
+      }
+      if (!mine || !added) continue;
+      const splits = (this.db.prepare("SELECT id, rfid_number AS tag, split_sequence AS splitSequence, lap_number AS lapNumber, crossing_time FROM practice_split_crossings WHERE session_id = ?").all(sessionId) as Array<{ id: number; tag: string; splitSequence: number; lapNumber: number; crossing_time: string }>)
+        .map((s) => ({ ...s, time: new Date(s.crossing_time).getTime() }));
+      const fix = renumberPractice(passes, splits);
+      for (const lap of fix.laps) this.db.prepare("UPDATE practice_crossings SET lap_number = ?, lap_time_ms = ? WHERE id = ?").run(lap.lapNumber, lap.lapTimeMs, lap.id);
+      for (const id of fix.repeatedSplits) this.db.prepare("DELETE FROM practice_split_crossings WHERE id = ?").run(id);
+      for (const s of fix.splits) this.db.prepare("UPDATE practice_split_crossings SET lap_number = ? WHERE id = ?").run(-s.id, s.id);
+      for (const s of fix.splits) this.db.prepare("UPDATE practice_split_crossings SET lap_number = ? WHERE id = ?").run(s.lapNumber, s.id);
+    }
+    return changed;
+  }
+
+  /**
+   * A rider has one arrival per check, but the same one can have another number on
+   * the website. The website's replaces it, unless this computer's hasn't been sent.
+   */
+  private clearSameArrival(rows: Record<string, unknown>[], skipped: Set<unknown>): Record<string, unknown>[] {
+    const pending = this.pendingIds("enduro_checkpoint_arrivals");
+    const find = this.db.prepare(`SELECT id FROM enduro_checkpoint_arrivals WHERE time_check_id = ? AND id != ?
+      AND rider_id IN (SELECT ? UNION SELECT local_rider_id FROM _rider_cloud_map WHERE cloud_rider_id = ?)`);
+    return rows.filter((row) => {
+      for (const { id } of find.all(row["timeCheckId"], row["id"], row["riderId"], row["riderId"]) as Array<{ id: number }>) {
+        if (pending.has(id)) { skipped.add(row["id"]); this.pullSkippedPending++; return false; }
+        this.db.prepare("DELETE FROM enduro_checkpoint_arrivals WHERE id = ?").run(id);
+      }
+      return true;
+    });
+  }
+
+  /** Removes practices, laps and split reads the website no longer has. */
+  private prunePractices(kinds: Map<number, "mine" | "mirror">, onWebsite: Set<number>, laps: Record<string, unknown>[], splits: Record<string, unknown>[] | undefined): number {
+    if (!this.tracksPractice()) return 0;
+    let removed = 0;
+    const lapKeys = new Set(laps.map((c) => `${c["sessionId"]}/${String(c["rfidNumber"]).toLowerCase()}/${new Date(String(c["crossingTime"])).getTime()}`));
+    const splitKeys = splits && new Set(splits.map((c) => `${c["sessionId"]}/${String(c["rfidNumber"]).toLowerCase()}/${c["splitSequence"]}/${c["lapNumber"]}`));
+    const pendingLaps = this.pendingIds("practice_crossings"), pendingSplits = this.pendingIds("practice_split_crossings"), pendingSessions = this.pendingIds("practice_sessions");
+    const lapsOf = this.db.prepare("SELECT id, rfid_number, crossing_time FROM practice_crossings WHERE session_id = ?");
+    const splitsOf = this.db.prepare("SELECT id, rfid_number, split_sequence, lap_number FROM practice_split_crossings WHERE session_id = ?");
+    for (const [id, kind] of kinds) {
+      if (kind !== "mirror") continue;
+      for (const c of lapsOf.all(id) as Array<{ id: number; rfid_number: string; crossing_time: string }>) {
+        if (!pendingLaps.has(c.id) && !lapKeys.has(`${id}/${c.rfid_number.toLowerCase()}/${new Date(c.crossing_time).getTime()}`)) removed += this.db.prepare("DELETE FROM practice_crossings WHERE id = ?").run(c.id).changes;
+      }
+      for (const c of (splitKeys ? splitsOf.all(id) : []) as Array<{ id: number; rfid_number: string; split_sequence: number; lap_number: number }>) {
+        if (!pendingSplits.has(c.id) && !splitKeys!.has(`${id}/${c.rfid_number.toLowerCase()}/${c.split_sequence}/${c.lap_number}`)) removed += this.db.prepare("DELETE FROM practice_split_crossings WHERE id = ?").run(c.id).changes;
+      }
+    }
+    // Deleted on the website.
+    for (const { id } of this.db.prepare("SELECT id FROM practice_sessions WHERE club_id = ? AND run_epoch > 0").all(Number(this.clubId)) as Array<{ id: number }>) {
+      if (onWebsite.has(id) || pendingSessions.has(id)) continue;
+      for (const child of ["practice_crossings", "practice_split_crossings"]) {
+        this.db.prepare(`DELETE FROM _write_queue WHERE synced_at IS NULL AND table_name = '${child}' AND record_id IN (SELECT id FROM ${child} WHERE session_id = ?)`).run(id);
+        this.db.prepare(`DELETE FROM ${child} WHERE session_id = ?`).run(id);
+      }
+      removed += this.db.prepare("DELETE FROM practice_sessions WHERE id = ?").run(id).changes;
+    }
+    return removed;
   }
 
   /**
