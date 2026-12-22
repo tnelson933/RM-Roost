@@ -168,7 +168,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "20"
-      - run: pnpm rebuild better-sqlite3
+      - run: pnpm -r rebuild better-sqlite3
       - name: Laps survive delayed reads, busy databases and website changes
         run: >-
           node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"

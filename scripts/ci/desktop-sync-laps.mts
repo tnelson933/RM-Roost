@@ -49,6 +49,7 @@ const sqliteFile = path.join(dir, "desktop.db");
 const pg = new Client({ connectionString: databaseUrl });
 await pg.connect();
 const apiLog = fs.openSync(path.join(dir, "api.log"), "w");
+const localLog = fs.openSync(path.join(dir, "local.log"), "w");
 const children: ChildProcess[] = [];
 let engine: any, desk: any;
 let failed = false;
@@ -92,12 +93,12 @@ try {
     cwd: dir, env: { ...plainEnv, PORT: String(apiPort), NODE_ENV: "development", SESSION_SECRET: randomBytes(32).toString("hex") }, stdio: ["ignore", apiLog, apiLog],
   }));
   children.push(spawn(process.execPath, [...process.execArgv, path.join(root, "artifacts/local-server/src/index.ts")], {
-    cwd: dir, env: { ...process.env, PORT: String(localPort), SQLITE_FILE: sqliteFile, CLOUD_URL: api, CLUB_ID: "", CLOUD_EMAIL: "", CLOUD_PASSWORD: "", SYNC_TOKEN: "" }, stdio: "ignore",
+    cwd: dir, env: { ...process.env, PORT: String(localPort), SQLITE_FILE: sqliteFile, CLOUD_URL: api, CLUB_ID: "", CLOUD_EMAIL: "", CLOUD_PASSWORD: "", SYNC_TOKEN: "" }, stdio: ["ignore", localLog, localLog],
   }));
-  for (const url of [api, local]) {
+  for (const [name, url] of [["API", api], ["offline server", local]]) {
     const deadline = Date.now() + 60_000;
     while (!(await fetch(`${url}/api/healthz`).then((r) => r.ok, () => false))) {
-      if (Date.now() > deadline) throw new Error(`${url} did not start`);
+      if (Date.now() > deadline) throw new Error(`the ${name} did not start:\n${fs.readFileSync(path.join(dir, name === "API" ? "api.log" : "local.log"), "utf8").slice(-2500)}`);
       await sleep(200);
     }
   }
@@ -191,6 +192,7 @@ try {
   await pg.end();
   await sleep(300);
   fs.closeSync(apiLog);
+  fs.closeSync(localLog);
   fs.rmSync(dir, { recursive: true, force: true });
 }
 process.exit(failed ? 1 : 0);
