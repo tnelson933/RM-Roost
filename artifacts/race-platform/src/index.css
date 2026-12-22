@@ -777,3 +777,15 @@ tr.confirm-pulse, .confirm-flash {
     font-size: 16px;
   }
 }
+
+/* Fields on dark pages: keep the browser's autofill from painting its own
+   light/blue fill and font inside the pill. */
+.autofill-dark input:-webkit-autofill,
+.autofill-dark input:-webkit-autofill:hover,
+.autofill-dark input:-webkit-autofill:focus {
+  -webkit-text-fill-color: #FFFFFF;
+  caret-color: #FFFFFF;
+  -webkit-box-shadow: 0 0 0 1000px #1c1c1c inset;
+  box-shadow: 0 0 0 1000px #1c1c1c inset;
+  transition: background-color 9999s ease-out 0s;
+}

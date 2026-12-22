@@ -17,7 +17,7 @@ function Field({ icon, label, htmlFor, children }: { icon: ReactNode; label: str
   return (
     <div>
       <label htmlFor={htmlFor} className="block mb-1.5 text-[14px] font-bold text-[#C8C8C8]">{label}</label>
-      <div className="flex items-center gap-2.5 rounded-xl border border-[#3A3A3A] bg-[#1c1c1c] px-4 min-h-[56px] focus-within:border-[#FAFAFA]">
+      <div className="autofill-dark flex items-center gap-2.5 rounded-full border border-[#3A3A3A] bg-[#1c1c1c] px-5 min-h-[56px] focus-within:border-[#FAFAFA]">
         <span aria-hidden className="text-[#A8A8A8] shrink-0">{icon}</span>
         {children}
       </div>
@@ -187,7 +187,7 @@ export default function RiderLogin() {
           ))}
         </div>
 
-        <div className="mt-7 w-full rounded-2xl border border-[#3A3A3A] bg-[#242424]/95 p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+        <div className="mt-7 w-full rounded-2xl bg-[#242424]/95 p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
           {needsVerification && account ? (
             <VerifyEmailStep
               email={account.email}

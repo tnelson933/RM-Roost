@@ -8,7 +8,7 @@ import { CheckCircle2, AlertCircle, Lock, Eye, EyeOff, Loader2 } from "lucide-re
 
 function Field({ children }: { children: ReactNode }) {
   return (
-    <div className="flex items-center gap-2.5 rounded-xl border border-[#3A3A3A] bg-[#1c1c1c] px-4 min-h-[56px] focus-within:border-[#FAFAFA]">
+    <div className="autofill-dark flex items-center gap-2.5 rounded-full border border-[#3A3A3A] bg-[#1c1c1c] px-4 min-h-[56px] focus-within:border-[#FAFAFA]">
       <span className="text-[#A8A8A8] shrink-0"><Lock size={16} /></span>
       {children}
     </div>
