@@ -22,6 +22,7 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { useAiConsent } from "@/context/AiConsentContext";
 import { useRiderAuth } from "@/context/AuthContext";
 import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
@@ -100,6 +101,7 @@ export default function MaintenanceScreen() {
   const { riderId: riderIdParam } = useLocalSearchParams<{ riderId: string }>();
   const riderId = parseInt(riderIdParam ?? "", 10);
   const { riderFetch, profiles, bikeInfoMap } = useRiderAuth();
+  const { ensureAllowed } = useAiConsent();
 
   const profile = profiles.find(p => p.id === riderId);
   const bikeStr = riderBikeLabel(profile);
@@ -143,6 +145,7 @@ export default function MaintenanceScreen() {
   }
 
   async function handleGenerate() {
+    if (!(await ensureAllowed())) return;
     setGenerating(true);
     await Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
     const bikeHours = bikeInfoMap[riderId]?.bikeHours;

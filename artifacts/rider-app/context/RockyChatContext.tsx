@@ -8,6 +8,7 @@ import React, {
   useState,
 } from "react";
 
+import { useAiConsent } from "@/context/AiConsentContext";
 import { useRiderAuth } from "@/context/AuthContext";
 import { riderBike, riderBikeLabel } from "@/lib/bike";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
@@ -86,6 +87,7 @@ function buildGreeting(
 
 export function RockyChatProvider({ children }: { children: React.ReactNode }) {
   const { activeProfiles, bikeInfoMap, riderFetch } = useRiderAuth();
+  const { ensureAllowed, isAllowed } = useAiConsent();
   const primaryProfile = activeProfiles[0] ?? null;
 
   // The main garage bike, or the bike saved on the profile (Edit profile / registration).
@@ -322,6 +324,8 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
     async (text?: string) => {
       const trimmed = (text ?? inputText).trim();
       if (!trimmed || isTyping) return;
+      // Nothing goes to the AI without the rider's OK. On "Not now" their question stays in the box.
+      if (!(await ensureAllowed())) return;
 
       if (!text) setInputText("");
       setError(null);
@@ -376,6 +380,7 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
 
         // Fire-and-forget: summarise this exchange into a memory entry
         const pid = primaryProfile?.id ?? null;
+        if (!isAllowed()) return; // turned off while Rocky was answering
         riderFetch("/api/rider/mechanic-memory-update", {
           method: "POST",
           body: JSON.stringify({
@@ -403,7 +408,7 @@ export function RockyChatProvider({ children }: { children: React.ReactNode }) {
         setIsTyping(false);
       }
     },
-    [isTyping, inputText, riderFetch, primaryProfile?.id, appendMemoryEntry],
+    [isTyping, inputText, riderFetch, primaryProfile?.id, appendMemoryEntry, ensureAllowed, isAllowed],
   );
 
   return (
