@@ -43,7 +43,6 @@ migration**. It does not modify the running application or shut anything down.
 | `artifacts/local-server` | Offline/local Express + SQLite API and synchronization |
 | `artifacts/desktop` | RM Tracker Electron desktop application |
 | `artifacts/connector` | RM Connect Electron timing hardware bridge |
-| `artifacts/mockup-sandbox` | Design experiments; not the production app |
 | `lib` | Database models, API specification, generated clients, integration libraries |
 | `scripts` | Validation, import/sync, benchmark, and export utilities |
 | `.github/workflows` | Desktop and connector installer release automation |
