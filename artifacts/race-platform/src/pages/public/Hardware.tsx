@@ -95,11 +95,11 @@ export default function Hardware() {
       <section className="container mx-auto px-4 mt-14" aria-labelledby="hw-modes">
         <h2 id="hw-modes" className="font-heading font-bold uppercase text-[22px] sm:text-[26px] text-[#242424] mb-5">With or without internet</h2>
         <div className="grid md:grid-cols-2 gap-4">
-          <div className="rounded-[12px] bg-[#F2F2F2] p-5">
+          <div className="rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5">
             <h3 className="font-heading font-bold uppercase text-[17px] text-[#242424] flex items-center gap-2"><Smartphone size={18} className="text-primary" aria-hidden /> Track has internet</h3>
             <p className="text-sm text-[#333] mt-2">The desktop app sends every crossing to RM Roost within seconds. Riders, families and fans follow live on their phones and the website.</p>
           </div>
-          <div className="rounded-[12px] bg-[#F2F2F2] p-5">
+          <div className="rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5">
             <h3 className="font-heading font-bold uppercase text-[17px] text-[#242424] flex items-center gap-2"><CloudOff size={18} className="text-primary" aria-hidden /> No signal at the track</h3>
             <p className="text-sm text-[#333] mt-2">The desktop app keeps running the whole race day on the laptop by itself. Results sync to RM Roost when you're back online.</p>
           </div>
@@ -116,7 +116,7 @@ export default function Hardware() {
             ["RM TrackR Reader", "One per track."],
             ["A laptop", "Windows or Mac, running the free RM Roost Desktop Scoring App."],
           ].map(([t, d]) => (
-            <li key={t} className="rounded-[12px] bg-[#F2F2F2] p-4">
+            <li key={t} className="rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-4">
               <div className="font-heading font-bold uppercase text-[15px] text-[#242424]">{t}</div>
               <p className="text-sm text-[#555] mt-1 [text-wrap:pretty]">{d}</p>
             </li>
@@ -127,7 +127,7 @@ export default function Hardware() {
 
       {/* CTA */}
       <section className="container mx-auto px-4 mt-14">
-        <div className="rounded-[12px] bg-[#242424] text-white border-b-[3px] border-primary p-6 sm:p-10 flex flex-col md:flex-row md:items-center gap-6 justify-between">
+        <div className="rounded-[14px] bg-[#242424] text-white p-6 sm:p-10 flex flex-col md:flex-row md:items-center gap-6 justify-between">
           <div>
             <h2 className="font-heading font-extrabold uppercase text-[24px] sm:text-[30px] leading-tight">Ready to time your races?</h2>
             <p className="text-white/85 mt-2 max-w-xl">Tell us about your club or track. We'll help you choose the hardware and get set up on RM Roost.</p>

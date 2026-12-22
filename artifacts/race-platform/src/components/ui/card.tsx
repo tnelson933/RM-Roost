@@ -5,7 +5,7 @@ import { cn } from "@/lib/utils"
 // The soft drop shadow already draws a card's edge, so a card has no border.
 // A border stays only where it carries meaning or is the only edge: a flat card
 // (shadow-none), or one outlined in a status color, dashed, or with its own width.
-const BORDER_KEPT = /\bshadow-none\b|\bborder-(?:primary|destructive|secondary|amber|green|red|orange|yellow|blue|dashed|2|4)\b/;
+const BORDER_KEPT = /(?:^|\s)shadow-none(?:\s|$)|(?:^|\s)border-(?:primary|destructive|secondary|amber|green|red|orange|yellow|blue|dashed|2|4)(?=[\s\/]|$)/;
 function cardKeepsBorder(className?: string) {
   return !!className && BORDER_KEPT.test(className);
 }

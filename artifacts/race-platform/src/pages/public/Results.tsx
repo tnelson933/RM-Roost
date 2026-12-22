@@ -118,7 +118,7 @@ export default function Results() {
             onChange={e => setQuery(e.target.value)}
             placeholder="Search event, city, state"
             aria-label="Search races by event name, track, city, state or club"
-            className="w-full h-[52px] pl-11 pr-11 rounded-full border-2 border-[#8C8C8C] bg-white text-base text-[#333] placeholder:text-[#707070] focus:outline-none focus:border-[#242424] transition-colors [&::-webkit-search-cancel-button]:hidden"
+            className="w-full h-[52px] pl-11 pr-11 rounded-full border-2 border-input bg-white text-base text-[#333] placeholder:text-[#707070] focus:outline-none focus:border-[#242424] transition-colors [&::-webkit-search-cancel-button]:hidden"
           />
           {searching && (
             <button
@@ -144,7 +144,7 @@ export default function Results() {
                 aria-selected={active}
                 onClick={() => setPickedSide(k)}
                 className={`flex-1 inline-flex items-center justify-center gap-2 rounded-full border-2 py-2 font-heading font-bold uppercase tracking-[1px] text-[15px] transition-colors ${
-                  active ? "border-[#242424] bg-[#242424] text-white" : "border-[#8C8C8C] bg-white text-[#333] hover:border-[#242424]"
+                  active ? "border-[#242424] bg-[#242424] text-white" : "border-input bg-white text-[#333] hover:border-[#242424]"
                 }`}
               >
                 {k === "live" && <span className={`inline-block h-2 w-2 rounded-full ${live.length > 0 ? "bg-[#EF4444]" : "bg-[#8C8C8C]"}`} />}
@@ -243,7 +243,7 @@ function EventRow({ event, live = false, upcoming = false }: { event: ListEvent;
     <Link href={href}>
       <Card className="hover-elevate cursor-pointer hover:border-primary transition-all group overflow-hidden">
         <CardContent className="p-0 flex flex-col sm:flex-row">
-          <div className="bg-[#242424] p-6 flex flex-col justify-center items-center text-white sm:w-48 shrink-0 relative overflow-hidden border-b-[3px] sm:border-b-0 sm:border-r-[3px] border-primary">
+          <div className="bg-[#242424] p-6 flex flex-col justify-center items-center text-white sm:w-48 shrink-0 relative overflow-hidden">
             <div className="absolute inset-0 bg-primary/20 opacity-0 group-hover:opacity-100 transition-opacity"></div>
             <div className="relative z-10 flex flex-col items-center text-center">
               <span className="text-sm font-bold text-sidebar-foreground/70 uppercase tracking-widest mb-1">
@@ -301,7 +301,7 @@ function EventRow({ event, live = false, upcoming = false }: { event: ListEvent;
 
             <div className="sm:text-right shrink-0">
               {/* Not a <button>: the whole card is already the link. */}
-              <Button asChild variant="outline" className="border-2 border-[#8C8C8C] text-[#333] bg-white group-hover:bg-[#242424] group-hover:border-[#242424] group-hover:text-white transition-all">
+              <Button asChild variant="outline" className="border-2 border-input text-[#333] bg-white group-hover:bg-[#242424] group-hover:border-[#242424] group-hover:text-white transition-all">
                 <span>{action} <ChevronRight size={18} className="ml-1" /></span>
               </Button>
             </div>

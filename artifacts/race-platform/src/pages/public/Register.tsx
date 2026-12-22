@@ -1767,8 +1767,8 @@ export default function Register() {
             )}
 
             {paymentCancelled && (
-              <div className="bg-amber-500/10 border border-amber-500/30 text-amber-700 rounded-md px-4 py-3 text-sm flex items-center gap-2">
-                <AlertCircle size={16} className="shrink-0" />
+              <div className="bg-muted text-foreground rounded-md px-4 py-3 text-sm flex items-center gap-2">
+                <AlertCircle size={16} className="shrink-0 text-primary" />
                 Payment was cancelled, so you're not registered yet. Your details are still here: check them and submit again when you're ready.
               </div>
             )}
@@ -2197,7 +2197,7 @@ export default function Register() {
                                   const alreadyIn = alreadyRegisteredClasses.has(cls);
                                   const isFull = !alreadyIn && (event.fullClasses ?? []).includes(cls) && !(field.value ?? []).includes(cls);
                                   return (
-                                  <div key={cls} className={`flex items-center gap-3 rounded-[14px] border-2 px-4 min-h-[56px] transition-colors ${alreadyIn || isFull ? "bg-muted/60 border-[#ECECEC] opacity-60 cursor-not-allowed" : (field.value ?? []).includes(cls) ? "bg-background border-primary" : "bg-background border-[#ECECEC] hover:border-[#8C8C8C]"}`}>
+                                  <div key={cls} className={`flex items-center gap-3 rounded-[14px] border-2 px-4 min-h-[56px] transition-colors ${alreadyIn || isFull ? "bg-muted/60 border-[#ECECEC] opacity-60 cursor-not-allowed" : (field.value ?? []).includes(cls) ? "bg-background border-primary" : "bg-background border-[#ECECEC] hover:border-input"}`}>
                                     <FormControl>
                                       <Checkbox
                                         id={`class-${cls}`}

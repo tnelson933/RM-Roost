@@ -155,7 +155,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               ))}
               <div className="pt-4 pb-3 flex flex-col gap-3">
                 <Link href={riderHref} onClick={close}>
-                  <Button variant="outline" className="w-full border-2 border-[#8C8C8C] bg-white">{riderLabel}</Button>
+                  <Button variant="outline" className="w-full border-2 border-input bg-white">{riderLabel}</Button>
                 </Link>
                 <Link href={isAuthenticated ? "/dashboard" : "/login"} onClick={close}>
                   <Button className="w-full">{isAuthenticated ? "Dashboard" : "Organizer Login"}</Button>

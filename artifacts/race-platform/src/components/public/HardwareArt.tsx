@@ -15,7 +15,7 @@ const src = (key: HardwareKey, small = false) => `${import.meta.env.BASE_URL}har
 /** A hardware picture at 4:3, on a white panel (the images have white backgrounds). */
 export function HardwareImage({ k, alt }: { k: HardwareKey; alt: string }) {
   return (
-    <div className="w-full aspect-[4/3] rounded-[12px] bg-white border-2 border-[#ECECEC] overflow-hidden">
+    <div className="w-full aspect-[4/3] rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] overflow-hidden">
       <img
         src={src(k)}
         srcSet={`${src(k, true)} 480w, ${src(k)} 1152w`}
@@ -46,7 +46,7 @@ export function HardwareFlow({ compact = false }: { compact?: boolean }) {
     <ol className="flex flex-col lg:flex-row items-stretch gap-2 lg:gap-0" aria-label="How a lap gets from the bike to live results">
       {FLOW_STEPS.map(({ key, title, text }, i) => (
         <li key={key} className="contents">
-          <div className="flex-1 flex lg:flex-col items-center gap-4 lg:gap-2 rounded-[12px] bg-white border-2 border-[#ECECEC] p-3 lg:p-4 lg:text-center">
+          <div className="flex-1 flex lg:flex-col items-center gap-4 lg:gap-2 rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-3 lg:p-4 lg:text-center">
             <img
               src={src(key, true)}
               alt=""

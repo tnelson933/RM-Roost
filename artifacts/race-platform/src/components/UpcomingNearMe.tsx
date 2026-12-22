@@ -253,7 +253,7 @@ export function UpcomingNearMe() {
           ))}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="py-14 text-center bg-muted/40 rounded-lg border border-dashed">
+        <div className="py-14 text-center bg-white rounded-[14px] shadow-[0_3px_6px_rgba(0,0,0,0.16)]">
           <CheckCircle className="mx-auto mb-3 text-muted-foreground opacity-30" size={40} />
           <p className="font-heading font-bold uppercase text-muted-foreground">
             {emptyStateLabel}

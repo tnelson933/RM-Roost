@@ -64,7 +64,7 @@ export function GetTheAppDialog({ open, onOpenChange }: { open: boolean; onOpenC
 /** A small card under the confirmation, so the links stay after the popup is closed. */
 export function GetTheAppCard() {
   return (
-    <div className="rounded-[14px] border bg-card p-5 text-left space-y-3">
+    <div className="rounded-[14px] bg-card shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5 text-left space-y-3">
       <div className="flex items-center gap-2">
         <Radio size={16} className="text-primary" />
         <span className="font-heading font-bold uppercase">Get the free rider app</span>

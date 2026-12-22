@@ -167,7 +167,7 @@ function ResultTable({
   const clickable = !!onRiderClick;
   const hasPenalties = !!penaltyMap && Object.keys(penaltyMap).length > 0;
   return (
-    <div className="border rounded-[14px] overflow-hidden bg-card shadow-[0_3px_6px_rgba(0,0,0,0.16)]">
+    <div className="rounded-[14px] overflow-hidden bg-card shadow-[0_3px_6px_rgba(0,0,0,0.16)]">
       <Table>
         <TableHeader className="bg-[#1A1A1A] text-white">
           <TableRow className="hover:bg-[#1A1A1A] border-0">
@@ -198,7 +198,7 @@ function ResultTable({
                 data-result-rider={result.riderId}
                 data-highlighted={highlighted || undefined}
                 className={`transition-colors ${
-                  highlighted ? "bg-amber-50 shadow-[inset_4px_0_0_#B30000] hover:bg-amber-100/70 dark:bg-amber-950/30" : clickable ? "cursor-pointer hover:bg-primary/5" : "hover:bg-muted/50"
+                  highlighted ? "bg-muted shadow-[inset_4px_0_0_#B30000] hover:bg-muted" : clickable ? "cursor-pointer hover:bg-primary/5" : "hover:bg-muted/50"
                 } ${clickable ? "cursor-pointer" : ""}`}
                 tabIndex={clickable ? 0 : undefined}
                 onKeyDown={clickable ? activateOnKey : undefined}
@@ -692,7 +692,7 @@ export default function EventResults() {
                 {event.name}
               </h1>
               {(results ?? []).length > 0 && (
-                <OfficialResultsBadge className="mb-4 bg-white/90" official={(results ?? []).every(r => (r as any).official)} />
+                <OfficialResultsBadge className="mb-4" official={(results ?? []).every(r => (r as any).official)} />
               )}
               <div className="flex flex-wrap gap-x-8 gap-y-3 text-sidebar-foreground/80">
                 <div className="flex items-center gap-2">
@@ -827,7 +827,7 @@ export default function EventResults() {
               const clsResults = results?.filter(r => r.raceClass === cls) || [];
               const clsMotoIds = racesIn(clsResults);
               return (
-                <TabsContent key={cls} value={`class-${i}`} className="m-0 bg-card border rounded-b-lg shadow-sm">
+                <TabsContent key={cls} value={`class-${i}`} className="m-0 bg-card rounded-b-[14px] shadow-[0_3px_6px_rgba(0,0,0,0.16)]">
                   <div className="p-4 sm:p-6 md:p-8">
                     <div className="flex items-center justify-between mb-8">
                       <h3 className="text-2xl font-heading font-bold uppercase flex items-center gap-3">
@@ -873,7 +873,7 @@ export default function EventResults() {
 
             {/* Race Schedule tab */}
             {!liveMode && raceMotosList.length > 0 && (
-              <TabsContent value="__schedule__" className="m-0 bg-card border rounded-b-lg shadow-sm">
+              <TabsContent value="__schedule__" className="m-0 bg-card rounded-b-[14px] shadow-[0_3px_6px_rgba(0,0,0,0.16)]">
                 <div className="p-4 sm:p-6 md:p-8">
                   <h3 className="text-2xl font-heading font-bold uppercase mb-6 flex items-center gap-3">
                     <Clock className="text-primary" aria-hidden /> Race Schedule
