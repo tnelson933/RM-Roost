@@ -59,7 +59,8 @@ export async function signInAdminToCloud(
       body: JSON.stringify({ email, password, rememberMe }),
       signal: AbortSignal.timeout(15_000),
     });
-    await res.body?.cancel().catch(() => {});
+    // To the end: the website has saved the session only once its reply finishes.
+    await res.text();
     if (res.status === 401 || res.status === 403) return { result: "rejected" };
     const cookie = res.ok ? sessionCookieFrom(res) : null;
     return cookie ? { result: "ok", session: { cookie, baseUrl, lastMe: null } } : { result: "unreachable" };
