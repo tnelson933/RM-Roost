@@ -7,15 +7,16 @@ import { RoostLogo } from "@/components/RoostLogo";
 
 const RM_RED = "#B30000";
 const BLACK = "#000000";
-/** How large the logo is in the native splash image (assets/images/splash-full.png), relative to its resting size. */
+/** How large the logo is when it first appears, relative to its resting size. */
 const START_ZOOM = 2.17;
 /** Asked once, as the app loads, so the animation can start the instant the launch image goes away. */
 const reduceMotion = AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
 
 /**
  * The opening animation, drawn over the app once the native splash image goes away.
- * The logo starts oversized, where the native image left it, over a dark gray track
- * photo and a spotlight. It pulls back to its resting size as a red stripe sweeps
+ * That image (assets/images/splash-full.png) is only the dark gray track photo and a
+ * spotlight, with no logo, so the logo is never seen standing still: it appears
+ * oversized and already pulling back to its resting size as a red stripe sweeps
  * across, and the whole thing fades to reveal the app. With Reduce Motion on, it only fades.
  */
 export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; hold?: boolean }) {
@@ -25,9 +26,11 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
   const stripe = useRef(new Animated.Value(0)).current;
   const logo = useRef(new Animated.Value(0)).current;
   const overlay = useRef(new Animated.Value(1)).current;
+  // The logo is not in the native image; it fades in as it starts to move.
+  const logoIn = useRef(new Animated.Value(0)).current;
 
   useEffect(() => {
-    // While the app is still loading, sit on the first frame (the same picture as the native splash image).
+    // While the app is still loading, sit on the first frame (the same picture as the native splash image, no logo).
     if (hold) return;
     let cancelled = false;
     const finish = () => {
@@ -42,11 +45,13 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
         if (reduce) {
           stripe.setValue(1);
           logo.setValue(1);
+          logoIn.setValue(1);
           Animated.timing(overlay, { toValue: 0, duration: 250, delay: 500, useNativeDriver: true }).start(finish);
           return;
         }
         Animated.sequence([
           Animated.parallel([
+            Animated.timing(logoIn, { toValue: 1, duration: 160, useNativeDriver: true }),
             Animated.timing(stripe, {
               toValue: 1,
               duration: 520,
@@ -73,7 +78,7 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
     return () => {
       cancelled = true;
     };
-  }, [hold, logo, onDone, overlay, stripe]);
+  }, [hold, logo, logoIn, onDone, overlay, stripe]);
 
   if (gone) return null;
 
@@ -122,9 +127,10 @@ export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; 
           },
         ]}
       />
-      {/* Starts oversized and cropped by the screen, exactly as the native splash image shows it, then pulls back to its resting size. */}
+      {/* Appears oversized and cropped by the screen, already pulling back to its resting size. */}
       <Animated.View
         style={{
+          opacity: logoIn,
           transform: [
             { scale: logo.interpolate({ inputRange: [0, 1], outputRange: [START_ZOOM, 1] }) },
             { scale: overlay.interpolate({ inputRange: [0, 1], outputRange: [1.1, 1] }) },
