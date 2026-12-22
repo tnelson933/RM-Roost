@@ -484,7 +484,7 @@ export function AIAssistant({ eventId }: { eventId?: number }) {
 
               {/* Input */}
               <div className="px-3 pb-3 pt-2 border-t border-border shrink-0">
-                <div className="flex items-end gap-2 rounded-xl border border-border bg-background px-3 py-2 focus-within:border-primary/50 transition-colors">
+                <div className="flex items-end gap-2 rounded-xl border border-border bg-background px-3 py-2 focus-within:border-foreground/50 transition-colors">
                   <Textarea
                     ref={textareaRef}
                     value={input}

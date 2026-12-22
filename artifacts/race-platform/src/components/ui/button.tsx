@@ -29,7 +29,7 @@ const buttonVariants = cva(
         // Brand form field (combobox / select-like triggers): a pill with a 2px #999999
         // border and a normal-case Roboto label. Matches Input and SelectTrigger.
         field:
-          "rounded-full border-2 border-input bg-transparent justify-between px-4 font-normal normal-case tracking-normal text-sm text-foreground shadow-sm hover:bg-transparent focus-visible:border-primary aria-expanded:border-primary",
+          "rounded-full border-2 border-input bg-transparent justify-between px-4 font-normal normal-case tracking-normal text-sm text-foreground shadow-sm hover:bg-transparent focus-visible:border-foreground aria-expanded:border-foreground",
       },
       size: {
         // Brand: pill buttons, bold uppercase labels (RM ATV/MC Design System Button)

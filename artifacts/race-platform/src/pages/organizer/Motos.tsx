@@ -3757,7 +3757,7 @@ export default function Motos() {
                             : "Enter rider # to record a lap"}
                           value={bibInputs[moto.id] ?? ""}
                           onChange={e => setBibInputs(prev => ({ ...prev, [moto.id]: e.target.value }))}
-                          className="h-7 w-28 pl-6 pr-2 rounded border border-border bg-background text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-muted-foreground/60"
+                          className="h-7 w-28 pl-6 pr-2 rounded border border-border bg-background text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-foreground placeholder:text-muted-foreground/60"
                         />
                       </div>
                     </form>
@@ -4205,7 +4205,7 @@ export default function Motos() {
                           : "Enter rider # to record a lap"}
                         value={bibInputs[moto.id] ?? ""}
                         onChange={e => setBibInputs(prev => ({ ...prev, [moto.id]: e.target.value }))}
-                        className="h-8 w-44 pl-7 pr-2 rounded border border-border bg-background text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-muted-foreground/50"
+                        className="h-8 w-44 pl-7 pr-2 rounded border border-border bg-background text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-foreground placeholder:text-muted-foreground/50"
                       />
                     </div>
                   </form>
