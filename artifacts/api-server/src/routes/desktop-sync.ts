@@ -808,6 +808,33 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
     results["motos"] = motosUpserted;
     total += motosUpserted;
 
+    // ── which riders this push may attach to the club's entries ──────────────
+    // A check-in, registration, tag, lap, result or arrival may only name a rider already tied to
+    // this club (clubRiderAccess) or a brand-new rider this push creates. An id
+    // that exists in the cloud but belongs elsewhere (an offline id collision, or
+    // a forged id) is refused: otherwise the entry would tie another club's rider
+    // to this club and expose or change their profile.
+    const pushRiderIds = new Set<number>();
+    for (const table of ["checkins", "registrations", "rfid_assignments", "lap_crossings", "split_crossings", "race_results", "enduro_checkpoint_arrivals"]) {
+      for (const row of (payload[table] ?? []) as Array<{ rider_id?: unknown }>) {
+        const id = Number(row?.rider_id);
+        if (Number.isInteger(id) && id > 0) pushRiderIds.add(id);
+      }
+    }
+    const pushTiedRiderIds = await ridersTiedToClub(pushRiderIds, clubId);
+    const newPushRiderIds = new Set<number>();
+    {
+      const payloadRiderIds = ((payload["riders"] ?? []) as Array<{ id?: unknown }>)
+        .map((r) => Number(r?.id)).filter((id) => Number.isInteger(id) && id > 0);
+      if (payloadRiderIds.length) {
+        const existingRows = await tx.select({ id: ridersTable.id }).from(ridersTable)
+          .where(inArray(ridersTable.id, payloadRiderIds));
+        const existingIds = new Set(existingRows.map((r) => r.id));
+        for (const id of payloadRiderIds) if (!existingIds.has(id)) newPushRiderIds.add(id);
+      }
+    }
+    const pushRiderAllowed = (riderId: number) => pushTiedRiderIds.has(riderId) || newPushRiderIds.has(riderId);
+
     // ── lap_crossings ─────────────────────────────────────────────────────────
     const crossings = (payload["lap_crossings"] ?? []) as Array<{
       id?: unknown;
@@ -909,6 +936,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
         }
       }
       previousImportedCrossing.set(crossingKey, crossingTime);
+      // Another club's rider: the lap is kept, without a name.
+      if (c.rider_id != null && !pushRiderAllowed(Number(c.rider_id))) c.rider_id = null;
       if (c.rider_id != null) {
         const riderKey = `${motoId}:${Number(c.rider_id)}`;
         const riderLaps = repairedImportedLaps.get(riderKey) ?? [];
@@ -975,7 +1004,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       let riderId: number | null = c.rider_id != null && Number(c.rider_id) > 0 ? Number(c.rider_id) : null;
       if (riderId) {
         const [rider] = await tx.select({ id: ridersTable.id }).from(ridersTable).where(eq(ridersTable.id, riderId));
-        if (!rider) riderId = null;
+        if (!rider || !pushRiderAllowed(riderId)) riderId = null;
       }
       const requestedId = c.id != null && Number(c.id) > 0 ? Number(c.id) : undefined;
       const clientId = requestedId && await idIsFree(splitCrossingsTable, requestedId) ? requestedId : undefined;
@@ -1036,6 +1065,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
             eq(raceResultsTable.riderId, riderId),
           ),
         );
+
+      if (!existing && !pushRiderAllowed(riderId)) { skip("race_results", r, "rider not linked to this club"); continue; }
 
       let lapTimes: number[] = [];
       try {
@@ -1154,33 +1185,6 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       motosDeleted++;
     }
     if (motosDeleted > 0) { results["motos_deleted"] = motosDeleted; total += motosDeleted; }
-
-    // ── which riders this push may attach to the club's entries ──────────────
-    // A check-in, registration or tag row may only name a rider already tied to
-    // this club (clubRiderAccess) or a brand-new rider this push creates. An id
-    // that exists in the cloud but belongs elsewhere (an offline id collision, or
-    // a forged id) is refused: otherwise the entry would tie another club's rider
-    // to this club and expose or change their profile.
-    const pushRiderIds = new Set<number>();
-    for (const table of ["checkins", "registrations", "rfid_assignments"]) {
-      for (const row of (payload[table] ?? []) as Array<{ rider_id?: unknown }>) {
-        const id = Number(row?.rider_id);
-        if (Number.isInteger(id) && id > 0) pushRiderIds.add(id);
-      }
-    }
-    const pushTiedRiderIds = await ridersTiedToClub(pushRiderIds, clubId);
-    const newPushRiderIds = new Set<number>();
-    {
-      const payloadRiderIds = ((payload["riders"] ?? []) as Array<{ id?: unknown }>)
-        .map((r) => Number(r?.id)).filter((id) => Number.isInteger(id) && id > 0);
-      if (payloadRiderIds.length) {
-        const existingRows = await tx.select({ id: ridersTable.id }).from(ridersTable)
-          .where(inArray(ridersTable.id, payloadRiderIds));
-        const existingIds = new Set(existingRows.map((r) => r.id));
-        for (const id of payloadRiderIds) if (!existingIds.has(id)) newPushRiderIds.add(id);
-      }
-    }
-    const pushRiderAllowed = (riderId: number) => pushTiedRiderIds.has(riderId) || newPushRiderIds.has(riderId);
 
     // ── checkins ──────────────────────────────────────────────────────────────
     const checkins = (payload["checkins"] ?? []) as Array<{
@@ -1802,6 +1806,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       const arrivalTime = toDate(a.arrival_time);
       if (!eventId || !timeCheckId || !riderId || !arrivalTime) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "missing arrival fields"); continue; }
       if (!await isClubEvent(eventId)) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "event not found for this club"); continue; }
+      if (!pushRiderAllowed(riderId)) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "rider not linked to this club"); continue; }
       const [check] = await tx.select({ id: enduroTimeChecksTable.id }).from(enduroTimeChecksTable)
         .where(and(eq(enduroTimeChecksTable.id, timeCheckId), eq(enduroTimeChecksTable.eventId, eventId)));
       if (!check) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "time check not found for this event"); continue; }
@@ -2235,12 +2240,14 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   // so the desktop's rider list and rider page match the website's.
   // Also riders who were checked in or have a result at a club event without an
   // entry, so results and standings never show "Rider #7" offline.
-  const regRiderIds = [...new Set([
+  const clubRiderIds = new Set([
     ...registrations.map((r) => r.riderId), ...directRiderIds,
-    ...checkins.map((c) => c.riderId), ...raceResults.map((r) => r.riderId),
+    ...checkins.map((c) => c.riderId),
     // Group race team mates: their saved numbers pre-fill the team screen.
     ...teamMembers.map((t) => t.riderId),
-  ].filter((id): id is number => id != null))];
+  ].filter((id): id is number => id != null));
+  const regRiderIds = [...clubRiderIds];
+  const resultRiderIds = [...new Set(raceResults.map((r) => r.riderId))].filter((id) => !clubRiderIds.has(id));
   const ridersWithEmail =
     regRiderIds.length > 0
       ? await db
@@ -2284,9 +2291,16 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   // needs) but not date of birth or street address (owner decision 2026-12-09,
   // audit S-9). They are sent as null rather than left out, so copies an older
   // pull left on a staff laptop are cleared; a push never sends them back.
-  const riders = canReceivePasswordHashes(user)
+  const clubRiders = canReceivePasswordHashes(user)
     ? ridersWithEmail
     : ridersWithEmail.map((r) => ({ ...r, dateOfBirth: null, streetAddress: null }));
+  // A rider the club knows only from a result: the name and number, nothing private.
+  // Until 2026-12-22 a result was enough to be sent any rider's address and birth date.
+  const resultRiders = resultRiderIds.length === 0 ? [] : await db.select({
+    id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName, bibNumber: ridersTable.bibNumber, createdAt: ridersTable.createdAt,
+  }).from(ridersTable).where(inArray(ridersTable.id, resultRiderIds));
+  const privateFields = { email: null, phone: null, dateOfBirth: null, emergencyContact: null, emergencyPhone: null, streetAddress: null, city: null, homeState: null, zip: null };
+  const riders = [...clubRiders, ...resultRiders.map((r) => ({ ...r, ...privateFields }))];
   // Every transponder these riders own (several RM TrackRs / stickers per rider),
   // so the offline server times any of them. The desktop replaces each pulled
   // rider's list with this one unless it has an unpushed edit of its own.

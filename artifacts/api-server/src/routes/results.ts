@@ -1,3 +1,4 @@
+import { RIDER_NOT_IN_CLUB_ERROR, ridersTiedToClub } from "../lib/clubRiderAccess";
 import { teamNamesByRider } from "../lib/teams";
 import { Router } from "express";
 import { computeEventOverall, eventLowerIsBetter } from "../lib/eventOverall";
@@ -187,6 +188,14 @@ router.post("/events/:eventId/results", async (req, res) => {
     lapsCompleted: Array.isArray(r.lapTimes) ? r.lapTimes.length : 0,
   })), settings, motoType);
 
+  // Only this club's riders, or one already in this race's results: otherwise a club
+  // could put results on any rider.
+  const riderIds = (riderResults as any[]).map(r => Number(r?.riderId));
+  const [owner] = await db.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId));
+  const known = await ridersTiedToClub(riderIds, owner?.clubId ?? 0);
+  for (const r of await db.select({ riderId: raceResultsTable.riderId }).from(raceResultsTable).where(eq(raceResultsTable.motoId, moto.id))) known.add(r.riderId);
+  if (riderIds.some(id => !known.has(id))) return res.status(403).json({ error: RIDER_NOT_IN_CLUB_ERROR });
+
   // ── Delete existing results for this moto then re-insert (atomic) ────────
   const inserted: Record<string, unknown>[] = [];
   // Under the moto's lock so a late crossing can't rewrite a rider's laps mid-save.
@@ -202,7 +211,7 @@ router.post("/events/:eventId/results", async (req, res) => {
         .map(lapTimeToMs)
         .filter((ms): ms is number => ms != null);
       const [result] = await tx.insert(raceResultsTable).values({
-        eventId, motoId, riderId: r.riderId, raceClass: classFor(r),
+        eventId, motoId, riderId: Number(r.riderId), raceClass: classFor(r),
         position:  r.position,
         totalTime: r.totalTime || null,
         lapTimes:  cappedLaps,

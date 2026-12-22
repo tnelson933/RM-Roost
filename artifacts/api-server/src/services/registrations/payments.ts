@@ -6,6 +6,7 @@ import { registrationsTable, checkinsTable } from "@workspace/db";
 import { eq, and, sql, ne, inArray } from "drizzle-orm";
 import { markRmTrackrPurchased } from "../../lib/rmTrackr";
 import { confirmAddonPayment } from "../../lib/addonPayments";
+import { logger } from "../../lib/logger";
 import { autoLinkTransponder } from "./entries";
 
 /**
@@ -52,6 +53,12 @@ export async function confirmRegistrationSession(
   if (regIds.length === 0) return [];
 
   const regs = await db.select().from(registrationsTable).where(inArray(registrationsTable.id, regIds));
+  // One payment pays for one event's entries. A club writes the details of payments on
+  // its own Stripe account, so a list reaching into another club's event is refused.
+  if (new Set(regs.map(r => r.eventId)).size > 1) {
+    logger.warn({ sessionId: session.id, registrationIds: regIds }, "Payment lists entries from more than one event; ignored");
+    return [];
+  }
   // Each entry's own charge when it was stored at checkout; otherwise split the
   // total, with any leftover cent on the last entry so the parts add up.
   // RM Roost's service fee (in the metadata) isn't the club's money.
