@@ -1,3 +1,4 @@
+import { RoostLogo } from "@/components/RoostLogo";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -24,7 +25,7 @@ const NAV = [
 function Lockup({ onClick }: { onClick?: () => void }) {
   return (
     <Link href="/" className="flex items-center gap-3 shrink-0" onClick={onClick}>
-      <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-11 md:h-14 w-auto" />
+      <RoostLogo color="#FFFFFF" className="h-12 md:h-[60px] w-auto shrink-0" />
     </Link>
   );
 }

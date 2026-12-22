@@ -1,3 +1,4 @@
+import { RoostLogo } from "@/components/RoostLogo";
 import { useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
@@ -169,8 +170,8 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
 
   const SidebarContent = () => (
     <>
-      <div className="h-16 flex items-center px-4 gap-3 border-b border-sidebar-border/50 shrink-0">
-        <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-11 w-auto shrink-0" />
+      <div className="h-20 flex items-center px-4 gap-3 border-b border-sidebar-border/50 shrink-0">
+        <RoostLogo height={58} color="#FFFFFF" className="shrink-0" />
         {/* Close button — mobile only */}
         <button
           className="ml-auto md:hidden p-1 rounded hover:bg-sidebar-accent text-sidebar-foreground/70"
@@ -429,7 +430,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
           >
             <Menu size={22} />
           </button>
-          <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-8 w-auto" />
+          <RoostLogo height={38} color="#FFFFFF" className="shrink-0" />
           <div className="ml-auto">
             <LocalSyncBadge />
           </div>
