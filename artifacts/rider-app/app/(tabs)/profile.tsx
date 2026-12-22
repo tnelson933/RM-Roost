@@ -26,6 +26,7 @@ import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
 import { useColors } from "@/hooks/useColors";
+import { useStoreOffer } from "@/hooks/useStoreOffer";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useTheme, type ThemePreference } from "@/context/ThemeContext";
 import { BrandBar } from "@/components/BrandBar";
@@ -157,6 +158,7 @@ function ProfileList() {
     bikeInfoMap, setBikeInfo, riderFetch,
     changePassword, enableBiometric, disableBiometric, biometricEnabled,
   } = useRiderAuth();
+  const storeOffer = useStoreOffer();
   const [loggingOut, setLoggingOut] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [expandedGarageId, setExpandedGarageId] = useState<number | null>(null);
@@ -891,6 +893,19 @@ function ProfileList() {
             <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
           </Pressable>
         <View style={s.settingDivider} />
+        {storeOffer?.enabled ? (
+          <>
+            <Pressable onPress={() => router.push("/store-credit" as any)} style={({ pressed }) => [s.settingRow, { opacity: pressed ? 0.75 : 1 }]}>
+              <View style={s.settingIcon}><Feather name="gift" size={15} color={colors.primaryText} /></View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.settingLabel}>Store credit</Text>
+                <Text style={s.settingSub}>What you've earned at Rocky Mountain ATV/MC</Text>
+              </View>
+              <Feather name="chevron-right" size={16} color={colors.mutedForeground} />
+            </Pressable>
+            <View style={s.settingDivider} />
+          </>
+        ) : null}
         <View style={s.settingRow}>
           <View style={s.settingIcon}><Feather name={themePref === "dark" ? "moon" : "sun"} size={15} color={colors.primaryText} /></View>
           <Text style={[s.settingLabel, { flex: 1 }]}>Appearance</Text>

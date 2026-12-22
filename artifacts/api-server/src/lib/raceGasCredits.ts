@@ -1,6 +1,9 @@
 import { createHmac } from "node:crypto";
 import { db, clubsTable, eventsTable, motosTable, raceGasCreditsTable, raceGasSettingsTable, raceResultsTable, ridersTable } from "@workspace/db";
-import { and, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { getAppUrl } from "./appUrl";
+import { sendEmail } from "./email";
+import { brandedEmailHtml, esc } from "./emailLayout";
 import { logger } from "./logger";
 
 /**
@@ -12,7 +15,13 @@ import { logger } from "./logger";
  * One credit per rider per event, however many races they run. Riders are
  * gathered as their races finish (a rider counts once they've started a
  * finished, non-practice race), then sent to the CRM endpoint set on the
- * admin's Race Gas page. A rider missing a required field waits as "missing info".
+ * admin's Race Gas page, or downloaded as the Excel file. Only riders who agreed
+ * to share their details are included (lib/storeCredit.ts); the rest wait as
+ * "needs_consent" with no details copied. A rider missing a required field waits
+ * as "missing info".
+ *
+ * A credit goes out one way only: downloading the file claims its credits
+ * ("in_file"), so turning on automatic sending later can't send them again.
  *
  * The CRM issues a credit for everything it receives, so RM Roost sends each
  * credit exactly once: a send claims its credits first ("sending"), so two
@@ -23,6 +32,12 @@ import { logger } from "./logger";
  * answered with an error or rejected a credit, or couldn't be reached at all)
  * retry by themselves.
  */
+
+/** With the store, or possibly: never gathered, sent or put in a file again without an admin's say. */
+export const HANDED_OVER = ["sent", "sending", "unconfirmed", "in_file"];
+
+/** The rider agreed, checked again at the moment details leave RM Roost. */
+const riderAgreed = () => inArray(raceGasCreditsTable.riderId, db.select({ id: ridersTable.id }).from(ridersTable).where(eq(ridersTable.storeCreditConsent, "yes")));
 
 export const RACE_GAS_FIELDS = [
   ["firstName", "First name"],
@@ -55,14 +70,14 @@ export function raceGasFileName(clubName: string, eventName: string, date: strin
 
 export async function raceGasSettings() {
   const [row] = await db.select().from(raceGasSettingsTable).where(eq(raceGasSettingsTable.id, 1));
-  return row ?? { id: 1, enabled: false, endpointUrl: null, apiKey: null, amount: "15", updatedAt: new Date() };
+  return row ?? { id: 1, enabled: false, showToRiders: false, endpointUrl: null, apiKey: null, amount: "15", updatedAt: new Date() };
 }
 
 /**
- * Add (or refresh) a credit for every rider who has raced this event so far.
- * Sent credits are never changed. Returns how many riders have a credit.
+ * Add (or refresh) a credit for every rider who has raced this event so far
+ * (or just one of them). Sent credits are never changed. Returns how many riders have a credit.
  */
-export async function gatherRaceGasCredits(eventId: number): Promise<number> {
+export async function gatherRaceGasCredits(eventId: number, onlyRiderId?: number): Promise<number> {
   const [event] = await db.select({ status: eventsTable.status }).from(eventsTable).where(eq(eventsTable.id, eventId));
   if (!event || event.status === "draft") return 0;
 
@@ -75,31 +90,34 @@ export async function gatherRaceGasCredits(eventId: number): Promise<number> {
       eq(motosTable.status, "completed"),
       ne(motosTable.type, "practice"),
       eq(raceResultsTable.dns, false),
+      onlyRiderId ? eq(raceResultsTable.riderId, onlyRiderId) : undefined,
     ));
   if (raced.length === 0) return 0;
 
   const riders = await db.select({
     id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName,
     streetAddress: ridersTable.streetAddress, city: ridersTable.city, state: ridersTable.homeState,
-    zip: ridersTable.zip, email: ridersTable.email,
+    zip: ridersTable.zip, email: ridersTable.email, consent: ridersTable.storeCreditConsent,
   }).from(ridersTable).where(inArray(ridersTable.id, raced.map(r => r.riderId)));
 
   const { amount } = await raceGasSettings();
   for (const r of riders) {
-    const fields: RaceGasFields = {
+    const agreed = r.consent === "yes";
+    const fields: RaceGasFields = !agreed ? { firstName: null, lastName: null, streetAddress: null, city: null, state: null, zip: null, email: null } : {
       firstName: r.firstName?.trim() || null, lastName: r.lastName?.trim() || null,
       streetAddress: r.streetAddress?.trim() || null, city: r.city?.trim() || null,
       state: r.state?.trim().toUpperCase() || null, zip: r.zip?.trim() || null, email: r.email?.trim().toLowerCase() || null,
     };
-    const missing = missingRaceGasFields(fields);
-    const status = missing.length ? "missing_info" : "ready";
+    const missing = agreed ? missingRaceGasFields(fields) : [];
+    const status = !agreed ? "needs_consent" : missing.length ? "missing_info" : "ready";
     await db.insert(raceGasCreditsTable)
       .values({ eventId, riderId: r.id, ...fields, amount: String(amount), status, missingFields: missing })
       .onConflictDoUpdate({
         target: [raceGasCreditsTable.eventId, raceGasCreditsTable.riderId],
-        // Profile fixes are picked up; a sent credit is left alone.
+        // Profile fixes and a changed answer are picked up; a credit with the store is left alone.
+        setWhere: notInArray(raceGasCreditsTable.status, HANDED_OVER),
         set: { ...fields, missingFields: missing, updatedAt: new Date(),
-          status: sql`case when ${raceGasCreditsTable.status} in ('sent', 'sending', 'unconfirmed') then ${raceGasCreditsTable.status} when ${missing.length > 0} then 'missing_info' when ${raceGasCreditsTable.status} = 'failed' then 'failed' else 'ready' end` },
+          status: status === "ready" ? sql`case when ${raceGasCreditsTable.status} = 'failed' then 'failed' else 'ready' end` : status },
       });
   }
   return riders.length;
@@ -140,7 +158,7 @@ export async function sendRaceGasCredits(eventId: number): Promise<{ sent: numbe
   // Claim the credits for this send, so a send running at the same time can't take them too.
   const pending = await db.update(raceGasCreditsTable)
     .set({ status: "sending", updatedAt: new Date() })
-    .where(and(eq(raceGasCreditsTable.eventId, eventId), inArray(raceGasCreditsTable.status, ["ready", "failed"])))
+    .where(and(eq(raceGasCreditsTable.eventId, eventId), inArray(raceGasCreditsTable.status, ["ready", "failed"]), riderAgreed()))
     .returning();
   if (pending.length === 0) return { sent: 0, failed: 0 };
 
@@ -195,6 +213,7 @@ export async function sendRaceGasCredits(eventId: number): Promise<{ sent: numbe
         .where(eq(raceGasCreditsTable.id, c.id));
       if (!error) sent++;
     }
+    void emailCreditsAdded(eventId);
     logger.info({ eventId, sent, failed: pending.length - sent }, "[race-gas] credits sent");
     return { sent, failed: pending.length - sent };
   } catch (err: any) {
@@ -218,8 +237,71 @@ export async function resolveUnconfirmedRaceGas(eventId: number, action: "sent" 
       : { status: "ready", lastError: null, updatedAt: new Date() })
     .where(and(eq(raceGasCreditsTable.eventId, eventId), eq(raceGasCreditsTable.status, "unconfirmed")))
     .returning({ id: raceGasCreditsTable.id });
+  if (action === "sent") void emailCreditsAdded(eventId);
   if (action === "resend" && rows.length) await sendRaceGasCredits(eventId);
   return rows.length;
+}
+
+/**
+ * The rows for the Excel file. New ones are claimed ("in_file") so they're never
+ * also sent automatically; `again` returns the ones already in a file instead.
+ */
+export async function takeRaceGasFile(eventId: number, again: boolean) {
+  if (again) return db.select().from(raceGasCreditsTable).where(and(eq(raceGasCreditsTable.eventId, eventId), eq(raceGasCreditsTable.status, "in_file")));
+  return db.update(raceGasCreditsTable).set({ status: "in_file", lastError: null, updatedAt: new Date() })
+    .where(and(eq(raceGasCreditsTable.eventId, eventId), inArray(raceGasCreditsTable.status, ["ready", "failed"]), riderAgreed()))
+    .returning();
+}
+
+/** The file's credits: the store added them ("sent"), or the file wasn't used ("back"). */
+export async function resolveRaceGasFile(eventId: number, action: "sent" | "back"): Promise<number> {
+  const rows = await db.update(raceGasCreditsTable)
+    .set(action === "sent" ? { status: "sent", sentAt: new Date(), updatedAt: new Date() } : { status: "ready", updatedAt: new Date() })
+    .where(and(eq(raceGasCreditsTable.eventId, eventId), eq(raceGasCreditsTable.status, "in_file")))
+    .returning({ id: raceGasCreditsTable.id });
+  // Back to ready: a changed answer or profile applies again.
+  if (action === "back") await gatherRaceGasCredits(eventId);
+  else void emailCreditsAdded(eventId);
+  return rows.length;
+}
+
+/** Riders of an older event who were credited outside RM Roost: never credit them again. No emails. */
+export async function markAlreadyCredited(eventId: number): Promise<number> {
+  const rows = await db.update(raceGasCreditsTable)
+    .set({ status: "sent", sentAt: new Date(), notifiedAt: new Date(), lastError: null, updatedAt: new Date() })
+    .where(and(eq(raceGasCreditsTable.eventId, eventId), inArray(raceGasCreditsTable.status, ["ready", "failed", "missing_info", "needs_consent"])))
+    .returning({ id: raceGasCreditsTable.id });
+  return rows.length;
+}
+
+/** Tells each rider, once, that the store has their credit. Never throws. */
+async function emailCreditsAdded(eventId: number): Promise<void> {
+  try {
+    if (!(await raceGasSettings()).showToRiders) return;
+    const [event] = await db.select({ name: eventsTable.name }).from(eventsTable).where(eq(eventsTable.id, eventId));
+    const credits = await db.update(raceGasCreditsTable).set({ notifiedAt: new Date() })
+      .where(and(eq(raceGasCreditsTable.eventId, eventId), eq(raceGasCreditsTable.status, "sent"), isNull(raceGasCreditsTable.notifiedAt), riderAgreed()))
+      .returning();
+    for (const c of credits) {
+      if (!c.email || !event) continue;
+      const amount = `$${Number(c.amount).toFixed(2).replace(/\.00$/, "")}`;
+      const result = await sendEmail(c.email, `${amount} store credit for racing ${event.name}`, brandedEmailHtml({
+        appUrl: getAppUrl(),
+        preheader: `Rocky Mountain ATV/MC has your ${amount} credit.`,
+        eyebrow: "Store credit",
+        heading: `${amount} for racing`,
+        paragraphs: [
+          `Hi ${esc(c.firstName ?? "rider")},`,
+          `Thanks for racing <strong>${esc(event.name)}</strong>. We've passed your <strong>${amount}</strong> credit to Rocky Mountain ATV/MC. Sign in at the store with this email address to use it.`,
+        ],
+        button: { label: "Shop Rocky Mountain ATV/MC", url: `${getAppUrl()}/api/public/store?from=credit_email` },
+        note: "You're getting this because you agreed to share your details for store credits. You can change that on the Store credit page of your RM Roost profile.",
+      }));
+      if (!result.ok) logger.warn({ eventId, riderId: c.riderId }, "[race-gas] credit email not sent");
+    }
+  } catch (err: any) {
+    logger.warn({ eventId, err: err?.message }, "[race-gas] credit emails failed");
+  }
 }
 
 /** Gather then send; for the race-finished and results-official hooks. Never throws. */

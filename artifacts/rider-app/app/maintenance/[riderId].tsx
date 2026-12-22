@@ -26,6 +26,7 @@ import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { EmptyState } from "@/components/EmptyState";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
+import { webUrl } from "@/lib/apiBase";
 import { goBack } from "@/lib/navigation";
 import { openInApp } from "@/lib/inAppBrowser";
 import { riderBikeLabel } from "@/lib/bike";
@@ -209,7 +210,7 @@ export default function MaintenanceScreen() {
     // The store's current search address, with the bike so results fit it (QA APP-PRO-X26).
     const part = item.itemName.replace(/\b(change|replace(ment)?|service|inspect(ion)?|check|adjust(ment)?|clean(ing)?)\b/gi, "").replace(/\s+/g, " ").trim();
     const q = `${part || item.itemName} ${bikeStr ?? ""}`.trim();
-    const url = `https://www.rockymountainatvmc.com/search/go?w=${encodeURIComponent(q)}`;
+    const url = webUrl(`/api/public/store?from=maintenance&to=${encodeURIComponent(`/search/go?w=${encodeURIComponent(q)}`)}`);
     void openInApp(url);
   }
 

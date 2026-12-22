@@ -39,7 +39,7 @@ const EXACT: Record<string, string> = {
   "/rider/new-profile": "New Rider Profile",
   "/rider/following": "Following",
   "/rider/portal": "Rider Profiles",
-  "/rider/rm-cash": "RM Cash",
+  "/rider/store-credit": "Store credit",
   "/gate": "Gate Schedule",
   "/gate-mobile": "Gate Schedule",
   "/no-access": "No Access",

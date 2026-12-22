@@ -23,7 +23,6 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
-import { RmCashWidget } from "@/components/RmCashWidget";
 import { EventLiveButton } from "@/components/LiveNowBanner";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 import { EmptyState } from "@/components/EmptyState";
@@ -466,7 +465,6 @@ export default function EventDetailScreen() {
             <Feather name="chevron-left" size={20} color={colors.primaryText} />
             <Text style={s.backText}>Events</Text>
           </PressableScale>
-          <RmCashWidget />
         </View>
 
         {/* This event is streaming right now */}

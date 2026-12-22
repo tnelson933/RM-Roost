@@ -21,6 +21,7 @@ import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useRockyChat, type ChatMessage } from "@/context/RockyChatContext";
 import { resolveFollowUpChips } from "@/utils/rockyFollowUps";
+import { webUrl } from "@/lib/apiBase";
 import { goBack } from "@/lib/navigation";
 import { ROCKY_QUICK_QUESTIONS, RockyAvatar } from "@/components/RockyAvatar";
 import { ROCKY_HINT_PENDING_KEY, ROCKY_INTRO_SEEN_KEY } from "@/components/RockyLauncher";
@@ -62,7 +63,7 @@ function LinkedText({
             <Text
               key={i}
               style={{ color: linkColor, textDecorationLine: "underline" }}
-              onPress={() => void openInApp(part)}
+              onPress={() => void openInApp(/^https:\/\/www\.rockymountainatvmc\.com\//i.test(part) ? webUrl(`/api/public/store?from=mechanic&to=${encodeURIComponent(part)}`) : part)}
               accessibilityRole="link"
             >
               {part}

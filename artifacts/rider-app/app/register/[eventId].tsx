@@ -16,6 +16,8 @@ import { PdfViewer } from "@/components/PdfViewer";
 import { SignatureImage, WaiverSignModal, type WaiverSigning } from "@/components/WaiverSignModal";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useColors } from "@/hooks/useColors";
+import { useStoreOffer } from "@/hooks/useStoreOffer";
+import { creditAmount, storeCreditAgreement } from "@/lib/storeCredit";
 import { API_BASE_URL } from "@/lib/apiBase";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
 import { goBack } from "@/lib/navigation";
@@ -42,7 +44,7 @@ interface Form {
   email: string; firstName: string; lastName: string; phone: string; dateOfBirth: string;
   bibNumber: string; amaNumber: string; clubIdNumber: string;
   streetAddress: string; city: string; homeState: string; zip: string;
-  emergencyContact: string; emergencyPhone: string; statsEmailOptIn: boolean;
+  emergencyContact: string; emergencyPhone: string; statsEmailOptIn: boolean; storeCreditConsent: boolean;
   classes: string[];
   trackrChoice: TrackrChoice; transponder: string; rfidSticker: boolean; options: string[];
   bikeBrand: string; bikeModel: string; bikeYear: string; sponsors: string;
@@ -51,7 +53,7 @@ interface Form {
 
 const EMPTY_FORM: Form = {
   email: "", firstName: "", lastName: "", phone: "", dateOfBirth: "", bibNumber: "", amaNumber: "", clubIdNumber: "",
-  streetAddress: "", city: "", homeState: "", zip: "", emergencyContact: "", emergencyPhone: "", statsEmailOptIn: false,
+  streetAddress: "", city: "", homeState: "", zip: "", emergencyContact: "", emergencyPhone: "", statsEmailOptIn: false, storeCreditConsent: false,
   classes: [], trackrChoice: "", transponder: "", rfidSticker: false, options: [],
   bikeBrand: "", bikeModel: "", bikeYear: "", sponsors: "", teamName: "", members: [], gear: [],
 };
@@ -244,6 +246,8 @@ export default function RegisterScreen() {
   // Landed past finished steps (returning rider): show where the details came from.
   const [jumped, setJumped] = useState(false);
   const [isMinor, setIsMinor] = useState(false);
+  const storeOffer = useStoreOffer();
+  const [sharesForCredit, setSharesForCredit] = useState(false);
   const [editInfo, setEditInfo] = useState(false);
   // What the saved profile lacked ("an address"): that card opens by itself, at the top.
   const [contactFirst, setContactFirst] = useState("");
@@ -292,6 +296,7 @@ export default function RegisterScreen() {
     setPicking(false);
     setPrefilled(!!p);
     setIsMinor(!!p?.isMinor);
+    setSharesForCredit(!!p?.storeCreditConsent);
     setRegisteredClasses(p?.registeredClasses ?? []);
     setFieldErrors({});
     setStepError(null);
@@ -413,6 +418,10 @@ export default function RegisterScreen() {
   }) : null, [info, f.classes, f.trackrChoice, f.rfidSticker, f.options, f.gear, comp]);
 
   const minorNow = isMinor || (ageOf(f.dateOfBirth) ?? 99) < 18;
+  // Store credit for racing: offered when RM Roost has it on and this rider hasn't agreed already.
+  const offerCredit = !!storeOffer?.enabled && !sharesForCredit;
+  // The words agreed to differ for a parent: a changed birth date asks again.
+  useEffect(() => { setF(prev => (prev.storeCreditConsent ? { ...prev, storeCreditConsent: false } : prev)); }, [minorNow]);
 
   // ── Validation per step ──
   const validate = (id: StepId, form: Form = f, ev: RegisterInfo | null = info): { error: string | null; fields: Record<string, string> } => {
@@ -591,6 +600,8 @@ export default function RegisterScreen() {
         bibNumber: f.bibNumber.trim(), amaNumber: f.amaNumber.trim(), clubIdNumber: f.clubIdNumber.trim(),
         bikeBrand: f.bikeBrand.trim(), bikeModel: f.bikeModel.trim(), bikeYear: f.bikeYear.trim(), sponsors: f.sponsors.trim(),
         statsEmailOptIn: f.statsEmailOptIn,
+        storeCreditConsent: offerCredit && f.storeCreditConsent,
+        storeCreditGuardian: minorNow,
         rentTransponder: !group && f.trackrChoice === "rent",
         purchaseRfidSticker: !group && f.rfidSticker,
         myLapsTransponderNumber: soloTx,
@@ -880,6 +891,10 @@ export default function RegisterScreen() {
           </>
         )}
         <Check colors={colors} checked={f.statsEmailOptIn} onPress={() => set("statsEmailOptIn", !f.statsEmailOptIn)} label="Email me my race stats" sub="Lap times and results after the race." />
+        {offerCredit ? (
+          <Check colors={colors} checked={f.storeCreditConsent} onPress={() => set("storeCreditConsent", !f.storeCreditConsent)}
+            label={`Get ${creditAmount(storeOffer!.amount)} store credit for racing (optional)`} sub={storeCreditAgreement(`${f.firstName} ${f.lastName}`, minorNow)} />
+        ) : null}
       </>
     );
   };
