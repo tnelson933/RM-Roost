@@ -24,6 +24,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { BottomTabBarHeightContext } from "expo-router/js-tabs";
 
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
+import { bikeChoiceProblem, NO_BIKE } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/BikePicker";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
@@ -169,7 +171,7 @@ function ProfileList() {
   const [garageEdit, setGarageEdit] = useState<{ rideExperience: string; bikeHours: string; raceTypes: string[] }>({ rideExperience: "", bikeHours: "", raceTypes: [] });
   const [garageSaving, setGarageSaving] = useState(false);
   const [showAddBike, setShowAddBike] = useState<number | null>(null);
-  const [addBikeForm, setAddBikeForm] = useState({ manufacturer: "", model: "", year: "" });
+  const [addBikeForm, setAddBikeForm] = useState(NO_BIKE);
   const [addBikeSaving, setAddBikeSaving] = useState(false);
 
   // Security / Change password state
@@ -623,31 +625,10 @@ function ProfileList() {
                       })}
                       {showAddBike === profile.id ? (
                         <View style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 10, padding: 12, gap: 8, backgroundColor: colors.background }}>
-                          <TextInput accessibilityLabel="Bike year"
-                            placeholder="Year (e.g. 2024)"
-                            placeholderTextColor={colors.fieldHint}
-                            value={addBikeForm.year}
-                            onChangeText={v => setAddBikeForm(f => ({ ...f, year: v }))}
-                            keyboardType="numeric"
-                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
-                          />
-                          <TextInput accessibilityLabel="Bike make"
-                            placeholder="Make (e.g. KTM)"
-                            placeholderTextColor={colors.fieldHint}
-                            value={addBikeForm.manufacturer}
-                            onChangeText={v => setAddBikeForm(f => ({ ...f, manufacturer: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
-                          />
-                          <TextInput accessibilityLabel="Bike model"
-                            placeholder="Model (e.g. 450 SX-F)"
-                            placeholderTextColor={colors.fieldHint}
-                            value={addBikeForm.model}
-                            onChangeText={v => setAddBikeForm(f => ({ ...f, model: v }))}
-                            style={{ borderWidth: 2, borderColor: colors.outline, borderRadius: 999, paddingHorizontal: 16, paddingVertical: 8, fontSize: 14, backgroundColor: colors.field, color: colors.fieldInk, fontFamily: "Roboto_400Regular" }}
-                          />
+                          <BikePicker value={addBikeForm} onChange={setAddBikeForm} disabled={addBikeSaving} />
                           <View style={{ flexDirection: "row", gap: 8 }}>
                             <Pressable accessibilityRole="button"
-                              onPress={() => { setShowAddBike(null); setAddBikeForm({ manufacturer: "", model: "", year: "" }); }}
+                              onPress={() => { setShowAddBike(null); setAddBikeForm(NO_BIKE); }}
                               style={({ pressed }) => ({ flex: 1, alignItems: "center", paddingVertical: 9, borderRadius: 999, backgroundColor: colors.muted, opacity: pressed ? 0.7 : 1 })}
                             >
                               <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>Cancel</Text>
@@ -655,17 +636,18 @@ function ProfileList() {
                             <Pressable accessibilityRole="button"
                               disabled={addBikeSaving}
                               onPress={async () => {
-                                const bike = { bikeManufacturer: addBikeForm.manufacturer.trim() || null, bikeModel: addBikeForm.model.trim() || null, bikeYear: addBikeForm.year.trim() || null };
-                                if (!bike.bikeManufacturer && !bike.bikeModel) {
-                                  Alert.alert("Add a bike", "Enter the bike's make or model.");
+                                const problem = bikeChoiceProblem(addBikeForm);
+                                if (problem) {
+                                  Alert.alert("Add a bike", problem);
                                   return;
                                 }
+                                const bike = { bikeManufacturer: addBikeForm.make.trim(), bikeModel: addBikeForm.model.trim(), bikeYear: addBikeForm.year.trim(), notListed: addBikeForm.notListed };
                                 setAddBikeSaving(true);
                                 try {
                                   // The form closes only once the bike is really saved.
                                   if (!(await bikeRequest(`/api/rider/profiles/${profile.id}/bikes`, { method: "POST", body: JSON.stringify(bike) }, "Bike not added"))) return;
                                   setShowAddBike(null);
-                                  setAddBikeForm({ manufacturer: "", model: "", year: "" });
+                                  setAddBikeForm(NO_BIKE);
                                   await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
                                 } finally {
                                   setAddBikeSaving(false);
@@ -679,7 +661,7 @@ function ProfileList() {
                         </View>
                       ) : (
                         <Pressable accessibilityRole="button"
-                          onPress={() => { setShowAddBike(profile.id); setAddBikeForm({ manufacturer: "", model: "", year: "" }); }}
+                          onPress={() => { setShowAddBike(profile.id); setAddBikeForm(NO_BIKE); }}
                           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 6, paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10, borderWidth: 2, borderColor: colors.outline, borderStyle: "dashed", opacity: pressed ? 0.7 : 1, backgroundColor: colors.background })}
                         >
                           <Feather name="plus" size={14} color={colors.mutedForeground} />

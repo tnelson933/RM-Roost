@@ -65,6 +65,7 @@ const EXACT: Record<string, string> = {
   "/admin/race-gas": "Admin · Race Gas",
   "/admin/content-reports": "Admin · Reports",
   "/admin/organizer-inquiries": "Admin · Organizer Inquiries",
+  "/admin/bikes": "Admin · Bikes",
   "/admin/trackr-registry": "Admin · RM TrackR Registry",
   "/admin/tag-programmer": "Admin · Tag Programmer",
 };

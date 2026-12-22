@@ -23,20 +23,11 @@ import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { DirtBackground } from "@/components/DirtBackground";
 import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
+import { bikeChoiceProblem, NO_BIKE } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/BikePicker";
 import { useRiderAuth } from "@/context/AuthContext";
 import { goBack } from "@/lib/navigation";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
-
-const BIKE_BRANDS = [
-  { name: "KTM",       color: "#FF6600", text: "#ffffff" },
-  { name: "Honda",     color: "#CC0000", text: "#ffffff" },
-  { name: "Gas Gas",   color: "#E30613", text: "#ffffff" },
-  { name: "Husqvarna", color: "#F5C222", text: "#000000" },
-  { name: "Yamaha",    color: "#003087", text: "#ffffff" },
-  { name: "Kawasaki",  color: "#3D9B35", text: "#ffffff" },
-  { name: "Suzuki",    color: "#FFDE00", text: "#000000" },
-  { name: "Beta",      color: "#E8220D", text: "#ffffff" },
-] as const;
 
 export default function NewRiderScreen() {
   const router = useRouter();
@@ -52,12 +43,10 @@ export default function NewRiderScreen() {
     dateOfBirth: "",
     bibNumber: "",
     amaNumber: "",
-    bikeManufacturer: "",
-    bikeModel: "",
-    bikeYear: "",
     sponsors: "",
     homeState: "",
   });
+  const [bike, setBike] = useState(NO_BIKE);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -76,6 +65,13 @@ export default function NewRiderScreen() {
       setError(dobProblem.startsWith("Enter the birth date") ? "Enter the birth date as MM/DD/YYYY, for example 04/30/2012." : dobProblem);
       return;
     }
+    // The bike is optional, but a half-chosen one isn't saved.
+    const hasBike = !!(bike.year || bike.make.trim() || bike.model.trim());
+    const bikeProblem = hasBike ? bikeChoiceProblem(bike) : null;
+    if (bikeProblem) {
+      setError(bikeProblem);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
@@ -88,9 +84,10 @@ export default function NewRiderScreen() {
           dateOfBirth: birthDateToStored(form.dateOfBirth) || null,
           bibNumber: form.bibNumber.trim() || null,
           amaNumber: form.amaNumber.trim() || null,
-          bikeManufacturer: form.bikeManufacturer.trim() || null,
-          bikeModel: form.bikeModel.trim() || null,
-          bikeYear: form.bikeYear.trim() || null,
+          bikeManufacturer: bike.make.trim() || null,
+          bikeModel: bike.model.trim() || null,
+          bikeYear: bike.year.trim() || null,
+          bikeNotListed: hasBike && bike.notListed,
           sponsors: form.sponsors.trim() || null,
           homeState: form.homeState.trim() || null,
         }),
@@ -209,40 +206,6 @@ export default function NewRiderScreen() {
     twoCol: { flexDirection: "row" },
     twoColField: { flex: 1, paddingHorizontal: 16, paddingVertical: 13 },
     twoColDivider: { width: 2, backgroundColor: colors.outline },
-    brandGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      paddingHorizontal: 16,
-      paddingBottom: 12,
-    },
-    brandBtn: {
-      borderRadius: 999,
-      paddingHorizontal: 14,
-      paddingVertical: 9,
-      borderWidth: 2,
-      minWidth: 72,
-      alignItems: "center",
-    },
-    brandBtnText: {
-      fontSize: 12,
-      fontWeight: "800",
-      fontFamily: "Roboto_700Bold",
-      letterSpacing: 0.4,
-    },
-    brandOtherInput: {
-      fontSize: 14,
-      color: colors.fieldInk,
-      fontFamily: "Roboto_400Regular",
-      borderWidth: 2,
-      borderColor: colors.outline,
-      borderRadius: 999,
-      paddingHorizontal: 16,
-      paddingVertical: 9,
-      backgroundColor: colors.field,
-      marginHorizontal: 16,
-      marginBottom: 14,
-    },
     errorBanner: {
       backgroundColor: colors.errorFill,
       borderRadius: 10,
@@ -417,80 +380,10 @@ export default function NewRiderScreen() {
               </View>
             </View>
 
-            {/* Bike brand */}
-            <View style={{ borderBottomWidth: 2, borderBottomColor: colors.outline }}>
-              <View style={{ paddingHorizontal: 16, paddingTop: 13, paddingBottom: 8 }}>
-                <Text style={s.fieldLabel}>Bike Brand</Text>
-              </View>
-              <View style={s.brandGrid}>
-                {BIKE_BRANDS.map((brand) => {
-                  const selected = form.bikeManufacturer === brand.name;
-                  return (
-                    <PressableScale accessibilityRole="button" accessibilityState={{ selected: selected }}
-                      key={brand.name}
-                      style={[
-                        s.brandBtn,
-                        {
-                          backgroundColor: selected ? brand.color : colors.muted,
-                          borderColor: colors.outline,
-                        },
-                      ]}
-                      onPress={() =>
-                        setField("bikeManufacturer", selected ? "" : brand.name)
-                      }
-                    >
-                      <Text
-                        style={[
-                          s.brandBtnText,
-                          { color: selected ? brand.text : colors.foreground },
-                        ]}
-                      >
-                        {brand.name}
-                      </Text>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-              <TextInput accessibilityLabel="Other bike brand"
-                style={s.brandOtherInput}
-                value={
-                  BIKE_BRANDS.some((b) => b.name === form.bikeManufacturer)
-                    ? ""
-                    : form.bikeManufacturer
-                }
-                onChangeText={(v) => setField("bikeManufacturer", v)}
-                placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                placeholderTextColor={colors.fieldHint}
-                autoCorrect={false}
-              />
-            </View>
-
-            <View style={[s.twoCol, { borderBottomWidth: 2, borderBottomColor: colors.outline }]}>
-              <View style={s.twoColField}>
-                <Text style={s.fieldLabel}>Bike Model</Text>
-                <TextInput accessibilityLabel="Bike Model"
-                  style={s.fieldInput}
-                  value={form.bikeModel}
-                  onChangeText={(v) => setField("bikeModel", v)}
-                  placeholder="e.g. EXC 450"
-                  placeholderTextColor={colors.fieldHint}
-                  autoCorrect={false}
-                  autoCapitalize="none"
-                />
-              </View>
-              <View style={s.twoColDivider} />
-              <View style={s.twoColField}>
-                <Text style={s.fieldLabel}>Bike Year</Text>
-                <TextInput accessibilityLabel="Bike Year"
-                  style={s.fieldInput}
-                  value={form.bikeYear}
-                  onChangeText={(v) => setField("bikeYear", v)}
-                  placeholder="e.g. 2024"
-                  placeholderTextColor={colors.fieldHint}
-                  keyboardType="numeric"
-                  maxLength={4}
-                />
-              </View>
+            {/* Bike */}
+            <View style={{ borderBottomWidth: 2, borderBottomColor: colors.outline, paddingHorizontal: 16, paddingVertical: 13, gap: 8 }}>
+              <Text style={s.fieldLabel}>Bike</Text>
+              <BikePicker value={bike} onChange={setBike} disabled={saving} />
             </View>
 
             <View style={s.fieldRowLast}>

@@ -1150,6 +1150,7 @@ Riders use the **RM Roost** app (iPhone and Android) and the public website:
 - **Change Class ›** on the event page while registration is open (the fee isn't recalculated; a full class is refused). Cancelling is on the website rider portal, not the app.
 - **Registering from the app:** event → **Register now** / **Add another class** opens the app's own registration: **Who's racing?** (skipped with one profile; **Change rider** switches), everything filled in from the profile and last race, usual classes ticked, returning riders land on the first step that needs them or on **Review & pay**. Payment is Stripe's in-app payment sheet (card or Google Pay).
 - **Families:** **Profile → My Profiles** lists every rider on the email; **Add Rider Profile** adds one; **Stats & managers → Who can manage this profile** lets the owner add a second parent or coach by email.
+- **Adding a bike (My Garage, app and website):** riders pick the **Year**, then **Make**, then **Model** from RM Roost's bike list. If theirs isn't there: **Bike not shown** → type the year, make and model. It saves to their garage right away, and RM Roost's team is asked to add it to the list. Only RM Roost manages the list; clubs can't.
 - **Follow** riders from **Find riders**; followers get **Results are in** when the event's results are all official.
 - **Rocky**, an AI mechanic and riding coach; **Train** builds workout plans; **Maintenance** tracks bike service.
 

@@ -15,6 +15,8 @@ import { RiderLayout } from "@/components/layout/RiderLayout";
 import { useRiderAuth } from "@/contexts/RiderAuthContext";
 import { useActiveRiders } from "@/lib/rider-active";
 import { riderApi, type RiderBike, type RiderProfile } from "@/lib/rider-api";
+import { bikeChoiceProblem, NO_BIKE } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/rider/BikePicker";
 import { RiderTranspondersCard, useRiderTransponders } from "@/components/rider/RiderTransponders";
 
 // The rider app's Profile tab (rider-app/app/(tabs)/profile.tsx and
@@ -166,13 +168,12 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
 }
 
 const bikeName = (b: RiderBike) => [b.bikeYear, b.bikeManufacturer, b.bikeModel].filter(Boolean).join(" ") || "Unnamed bike";
-const smallInput = "w-full rounded-lg border border-[#3A3A3A] bg-[#242424] px-3 py-2 text-[15px] text-white placeholder:text-[#8A8A8A] outline-none focus:border-[#FAFAFA]";
 
 /** One rider in My Garage: their bikes, pick the main one, add or remove. */
 function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: boolean; onToggle: () => void }) {
   const qc = useQueryClient();
   const [adding, setAdding] = useState(false);
-  const [form, setForm] = useState({ year: "", make: "", model: "" });
+  const [form, setForm] = useState(NO_BIKE);
   const [error, setError] = useState<string | null>(null);
   const bikes = profile.bikes ?? [];
   const main = bikes.find(b => b.isDefault) ?? bikes[0];
@@ -185,9 +186,9 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
     mutationFn: (op: { kind: "default" | "delete"; bikeId: number } | { kind: "add" }): Promise<unknown> =>
       op.kind === "default" ? riderApi.setDefaultBike(profile.id, op.bikeId)
       : op.kind === "delete" ? riderApi.deleteBike(profile.id, op.bikeId)
-      : riderApi.addBike(profile.id, { bikeYear: form.year.trim() || null, bikeManufacturer: form.make.trim() || null, bikeModel: form.model.trim() || null }),
+      : riderApi.addBike(profile.id, { bikeYear: form.year.trim() || null, bikeManufacturer: form.make.trim() || null, bikeModel: form.model.trim() || null, notListed: form.notListed }),
     onSuccess: (_r, op) => {
-      if (op.kind === "add") { setAdding(false); setForm({ year: "", make: "", model: "" }); }
+      if (op.kind === "add") { setAdding(false); setForm(NO_BIKE); }
       done();
     },
     onError: (e: Error) => setError(e.message),
@@ -236,14 +237,12 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
 
           {adding ? (
             <form className="space-y-2 rounded-xl border border-[#3A3A3A] bg-[#1c1c1c] p-3"
-              onSubmit={e => { e.preventDefault(); if (form.make.trim() || form.model.trim() || form.year.trim()) change.mutate({ kind: "add" }); }}>
-              <input aria-label="Year" inputMode="numeric" placeholder="Year (e.g. 2024)" className={smallInput} value={form.year} onChange={e => setForm(f => ({ ...f, year: e.target.value }))} />
-              <input aria-label="Make" placeholder="Make (e.g. KTM)" className={smallInput} value={form.make} onChange={e => setForm(f => ({ ...f, make: e.target.value }))} />
-              <input aria-label="Model" placeholder="Model (e.g. 450 SX-F)" className={smallInput} value={form.model} onChange={e => setForm(f => ({ ...f, model: e.target.value }))} />
+              onSubmit={e => { e.preventDefault(); if (!bikeChoiceProblem(form)) change.mutate({ kind: "add" }); }}>
+              <BikePicker value={form} onChange={setForm} disabled={change.isPending} />
               <div className="flex gap-2 pt-1">
-                <button type="button" onClick={() => { setAdding(false); setForm({ year: "", make: "", model: "" }); }}
+                <button type="button" onClick={() => { setAdding(false); setForm(NO_BIKE); }}
                   className="min-h-[44px] flex-1 rounded-full bg-[#2E2E2E] text-[14px] font-bold uppercase tracking-[0.5px] text-[#A8A8A8] hover:text-white">Cancel</button>
-                <button type="submit" disabled={change.isPending || !(form.make.trim() || form.model.trim() || form.year.trim())}
+                <button type="submit" disabled={change.isPending || !!bikeChoiceProblem(form)}
                   className="flex min-h-[44px] flex-1 items-center justify-center gap-1.5 rounded-full bg-[#B30000] text-[14px] font-bold uppercase tracking-[0.5px] text-white hover:bg-[#990000] disabled:opacity-45">
                   {change.isPending ? <Loader2 size={15} className="animate-spin" /> : null} Add bike
                 </button>
