@@ -26,10 +26,10 @@ export function FollowingFeed({ limit }: { limit?: number }) {
   // De-duplicate before dropping your own riders, so a followed copy of your own rider stays out too.
   const items = dedupeFeedItems(data?.items ?? []).filter(i => !i.isMine).slice(0, limit ?? 30);
   if (items.length === 0) {
-    return <p className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-6 text-center text-sm text-[#A8A8A8]">Follow friends and rivals to see their results here.</p>;
+    return <p className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-sm text-[#A8A8A8]">Follow friends and rivals to see their results here.</p>;
   }
   return (
-    <div className="divide-y divide-[#3A3A3A] rounded-xl border border-[#3A3A3A] bg-[#242424]">
+    <div className="divide-y divide-[#3A3A3A] rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
       {items.map(i => (
         <Link key={`${i.riderId}-${i.eventId}-${i.raceClass}`} href={`/rider/racer/${i.riderId}`} className="flex items-center gap-3 px-4 py-3 hover:bg-[#2E2E2E]">
           <PosBadge position={i.bestPosition} size="sm" />
@@ -75,7 +75,7 @@ export default function RiderFollowing() {
             <Input id="rider-search" value={q} onChange={e => setQ(e.target.value)} placeholder="Search by name" className="pl-9" />
           </div>
           {term.length >= 2 && (
-            <div className="divide-y divide-[#3A3A3A] rounded-xl border border-[#3A3A3A] bg-[#242424]">
+            <div className="divide-y divide-[#3A3A3A] rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
               {(found?.riders ?? []).length === 0 ? (
                 <p className="p-4 text-sm text-[#A8A8A8]">{isFetching ? "Searching…" : "No riders with results match that name."}</p>
               ) : found!.riders.map(r => (
@@ -100,7 +100,7 @@ export default function RiderFollowing() {
           {(follows?.following ?? []).length === 0 ? (
             <p className="text-sm text-[#A8A8A8]">You're not following anyone yet. Search above, or open a rider from results.</p>
           ) : (
-            <div className="divide-y divide-[#3A3A3A] rounded-xl border border-[#3A3A3A] bg-[#242424]">
+            <div className="divide-y divide-[#3A3A3A] rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
               {follows!.following.map(f => (
                 <div key={f.riderId} className="flex items-center gap-3 px-4 py-3">
                   <RiderAvatar url={f.avatarUrl} name={f.name} size={36} />
@@ -125,7 +125,7 @@ export default function RiderFollowing() {
         ] as Array<[string, SuggestedRider[] | undefined]>).filter(([, list]) => (list?.length ?? 0) > 0).map(([title, list]) => (
           <section key={title} className="space-y-3">
             <h2 className="font-heading font-bold uppercase tracking-[1.2px] text-[14px] text-[#A8A8A8]">{title}</h2>
-            <div className="divide-y divide-[#3A3A3A] rounded-xl border border-[#3A3A3A] bg-[#242424]">
+            <div className="divide-y divide-[#3A3A3A] rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
               {list!.map(r => (
                 <div key={r.id} className="flex items-center gap-3 px-4 py-3">
                   <RiderAvatar url={r.avatarUrl} name={r.name} size={36} />

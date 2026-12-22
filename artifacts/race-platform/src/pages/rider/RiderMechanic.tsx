@@ -164,7 +164,7 @@ function Bubble({ msg }: { msg: ChatMessage }) {
   return (
     <div className={`flex items-end gap-2 ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser && <RockyAvatar size={30} online={false} />}
-      <div className={`rounded-2xl px-3.5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? "bg-[#B30000] text-white max-w-[78%] rounded-br-md" : "bg-[#242424] border border-[#3A3A3A] text-[#FAFAFA] max-w-[82%] rounded-bl-md"}`}>
+      <div className={`rounded-2xl px-3.5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? "bg-[#B30000] text-white max-w-[78%] rounded-br-md" : "bg-[#242424] shadow-[0_3px_6px_rgba(0,0,0,0.4)] text-[#FAFAFA] max-w-[82%] rounded-bl-md"}`}>
         <LinkedText text={isUser ? msg.content : plainText(msg.content)} onRed={isUser} />
       </div>
     </div>
@@ -180,7 +180,7 @@ function MemoryPanel({ memory, onClear }: { memory: string[]; onClear: () => voi
     return () => clearTimeout(t);
   }, [confirming]);
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424]">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 px-4 min-h-[44px]">
         <span className="flex items-center gap-1.5">
           <Cpu size={14} className="text-white" />
@@ -407,7 +407,7 @@ export default function RiderMechanic() {
     <RiderLayout hideRocky>
       <div className="mx-auto max-w-[760px] pt-4 flex flex-col gap-3">
         {/* Header */}
-        <div className="flex items-center gap-3 rounded-2xl border border-[#3A3A3A] bg-[#242424] px-3 py-3">
+        <div className="flex items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-3 py-3">
           <button type="button" onClick={minimize} aria-label="Minimize Rocky" className="shrink-0 w-10 h-10 rounded-full bg-[#2E2E2E] flex items-center justify-center text-[#FAFAFA] hover:bg-[#3A3A3A]">
             <ChevronLeft size={20} />
           </button>
@@ -431,7 +431,7 @@ export default function RiderMechanic() {
         </div>
 
         {bikeStr && (
-          <div className="flex items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] px-3 py-2 text-[13px] font-medium text-[#FAFAFA]">
+          <div className="flex items-center gap-1.5 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#2E2E2E] px-3 py-2 text-[13px] font-medium text-[#FAFAFA]">
             <Settings size={12} className="text-[#A8A8A8]" />
             {bikeStr}
             {experience && <><span className="w-1 h-1 rounded-full bg-[#A8A8A8]" /><span className="capitalize">{experience}</span></>}
@@ -478,7 +478,7 @@ export default function RiderMechanic() {
           {isTyping && (
             <div className="flex items-end gap-2">
               <RockyAvatar size={30} online={false} />
-              <div className="rounded-2xl rounded-bl-md bg-[#242424] border border-[#3A3A3A] px-4 py-3">
+              <div className="rounded-2xl rounded-bl-md bg-[#242424] shadow-[0_3px_6px_rgba(0,0,0,0.4)] px-4 py-3">
                 <Loader2 size={16} className="animate-spin text-[#A8A8A8]" aria-label="Rocky is typing" />
               </div>
             </div>

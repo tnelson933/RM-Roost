@@ -92,7 +92,7 @@ export function RaceEventCard({ event, href, live, extra }: { event: EventCardEv
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-2xl bg-[#242424] p-3 transition-colors hover:bg-[#2A2A2A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${live ? "border-[1.5px] border-[#ef4444]" : "border border-[#3A3A3A]"}`}
+      className={`flex items-center gap-3 rounded-2xl bg-[#242424] p-3 transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${live ? "border-[1.5px] border-[#ef4444]" : "shadow-[0_3px_6px_rgba(0,0,0,0.4)]"}`}
     >
       <DateBlock iso={event.date} />
       <div className="flex-1 min-w-0 space-y-1.5">

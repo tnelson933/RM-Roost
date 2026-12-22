@@ -173,7 +173,7 @@ export function RaceReportCard({ event, defaultOpen, renderMotoTable }: {
             </div>
           )}
           <MotoCharts moto={moto} raceStyle={event.raceStyle} />
-          <div className="rounded-xl border border-[#3A3A3A] bg-[#242424]">
+          <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
             <button type="button" onClick={() => setShowTable(s => !s)} aria-expanded={showTable}
               className="flex w-full items-center justify-between px-4 py-3 font-heading font-bold uppercase tracking-[1px] text-[14px] text-white">
               All laps and splits {showTable ? <ChevronUp size={16} /> : <ChevronDown size={16} />}

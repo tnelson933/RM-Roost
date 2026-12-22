@@ -86,7 +86,7 @@ function SeriesCard({ series, onOpen }: { series: PublicSeries; onOpen: () => vo
     <button
       type="button"
       onClick={onOpen}
-      className="w-full text-left flex items-start gap-3 rounded-xl border border-[#3A3A3A] bg-[#242424] p-3.5 hover:bg-[#2A2A2A] transition-colors"
+      className="w-full text-left flex items-start gap-3 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3.5 hover:bg-[#2A2A2A] transition-colors"
     >
       <span className="shrink-0 w-11 h-11 rounded-[10px] bg-[#B30000]/20 flex items-center justify-center">
         <Award size={18} className="text-white" />
@@ -155,7 +155,7 @@ function SeriesStandings({ series, onBack }: { series: PublicSeries; onBack: () 
             const open = expanded.has(cls);
             const shown = open ? classRows : classRows.slice(0, 10);
             return (
-              <section key={cls} className="rounded-2xl border border-[#3A3A3A] bg-[#242424] overflow-hidden">
+              <section key={cls} className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden">
                 <header className="flex items-center justify-between gap-2 px-4 py-3 bg-[#2E2E2E]/60 border-b border-[#3A3A3A]">
                   <h3 className="font-heading font-bold uppercase tracking-[0.8px] text-[15px] text-[#FAFAFA]">{cls}</h3>
                   <span className="text-[12px] text-[#A8A8A8]">{classRows.length} rider{classRows.length === 1 ? "" : "s"}</span>
@@ -269,7 +269,7 @@ export default function RiderResults() {
             options={[{ key: "races", label: "Race Events", icon: Flag }, { key: "series", label: "Series", icon: Award }]}
           />
 
-          <label className="flex items-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] px-3 focus-within:border-[#A8A8A8]">
+          <label className="autofill-dark flex items-center gap-2 rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-4 focus-within:border-[#A8A8A8]">
             <Search size={16} className="shrink-0 text-[#A8A8A8]" />
             <span className="sr-only">{tab === "races" ? "Search races" : "Search series"}</span>
             <input
