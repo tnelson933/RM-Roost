@@ -18,6 +18,7 @@
  * the existing HTTP ingest endpoint (POST /api/timing/readers/:token/crossing)
  * so all routing/parity logic stays in one place.
  */
+import { upgradeUrl } from "./upgradeUrl";
 import { WebSocketServer, WebSocket } from "ws";
 import { liveMotoForClub } from "./liveSession";
 import type { IncomingMessage, Server } from "http";
@@ -152,7 +153,9 @@ export function attachConnectorWebSocket(httpServer: Server): void {
     const url = req.url ?? "";
     if (!url.startsWith("/api/connector/ws")) return;
 
-    const token = new URL(url, "http://localhost").searchParams.get("token");
+    const parsed = upgradeUrl(req, socket);
+    if (!parsed) return;
+    const token = parsed.searchParams.get("token");
     if (!token) {
       socket.write("HTTP/1.1 401 Unauthorized\r\n\r\n");
       socket.destroy();

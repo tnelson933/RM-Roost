@@ -48,7 +48,7 @@ const cleanup = async () => {
   await pg.query("DELETE FROM practice_crossings WHERE session_id IN (SELECT id FROM practice_sessions WHERE club_id = $1)", [CLUB]);
   await pg.query("DELETE FROM practice_sessions WHERE club_id = $1", [CLUB]);
   for (const t of ["event_reader_assignments", "enduro_checkpoint_arrivals", "enduro_time_checks"]) await pg.query(`DELETE FROM ${t} WHERE event_id BETWEEN $1 AND $2`, range);
-  for (const t of ["race_gas_credits", "lap_crossings", "race_results", "checkins", "motos", "registrations", "rfid_assignments", "event_publication"]) await pg.query(`DELETE FROM ${t} WHERE event_id BETWEEN $1 AND $2`, range);
+  for (const t of ["race_gas_credits", "split_crossings", "lap_crossings", "race_results", "checkins", "motos", "registrations", "rfid_assignments", "event_publication"]) await pg.query(`DELETE FROM ${t} WHERE event_id BETWEEN $1 AND $2`, range);
   await pg.query("DELETE FROM events WHERE id BETWEEN $1 AND $2", range);
   await pg.query("DELETE FROM riders WHERE id BETWEEN $1 AND $2", range);
   for (const t of ["refused_reads", "club_computers", "users"]) await pg.query(`DELETE FROM ${t} WHERE club_id = $1`, [CLUB]);
@@ -78,7 +78,7 @@ export interface Desktop {
 }
 type Client = Awaited<ReturnType<typeof client>>;
 
-export async function twoDesktops(run: (t: { web: Client; a: Desktop; b: Desktop }) => Promise<void>): Promise<never> {
+export async function twoDesktops(run: (t: { site: string; web: Client; a: Desktop; b: Desktop }) => Promise<void>): Promise<never> {
   let failed = false;
   try {
     await cleanup();
@@ -116,7 +116,7 @@ export async function twoDesktops(run: (t: { web: Client; a: Desktop; b: Desktop
         waiting: () => (db.prepare("SELECT COUNT(*) AS n FROM _write_queue WHERE synced_at IS NULL").get() as any).n as number,
       };
     };
-    await run({ web: await client(site), a: await desktop("laptop-a"), b: await desktop("laptop-b") });
+    await run({ site, web: await client(site), a: await desktop("laptop-a"), b: await desktop("laptop-b") });
   } catch (err) {
     failed = true;
     console.error("not ok -", err);
