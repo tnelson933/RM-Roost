@@ -196,7 +196,7 @@ export function RiderLayout({
     <div className="rider-theme rider-portal relative isolate min-h-screen flex flex-col">
       {/* The app's track photo, faint over black, behind every rider page (rider-app DirtBackground). */}
       <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-black">
-        <img src="/brand/rider-dirt-background.jpg" alt="" className="h-full w-full object-cover opacity-40" />
+        <img src="/brand/rider-dirt-background.jpg" alt="" className="h-full w-full object-cover object-[center_24%] opacity-40" />
       </div>
       <header className="sticky top-0 z-30 overflow-hidden bg-black">
         {/* The app header's red stripe, leaning in from the right (rider-app BrandBar). */}

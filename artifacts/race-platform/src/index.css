@@ -794,15 +794,16 @@ tr.confirm-pulse, .confirm-flash {
    blurred, darkened track photo; no outline. */
 .glass,
 .rider-theme .bg-card {
-  /* The app's 10% white film, over the dark tint its blur lays down, so the
-     photo's brown reads as neutral smoked glass. */
-  background-color: transparent;
-  background-image: linear-gradient(rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1)), linear-gradient(rgba(22, 22, 22, 0.3), rgba(22, 22, 22, 0.3));
-  -webkit-backdrop-filter: blur(22px) saturate(0.7);
-  backdrop-filter: blur(22px) saturate(0.7);
+  /* The app's values: a 10% white film (cardOverlay) over a light blur with a
+     slight darkening (GlassBlur, intensity 22, dark), so the track photo still
+     shows through the card. */
+  background-color: rgba(255, 255, 255, 0.1);
+  background-image: none;
+  -webkit-backdrop-filter: blur(10px) brightness(0.82);
+  backdrop-filter: blur(10px) brightness(0.82);
   /* The app's glassEdge: a faint light rim all the way around, drawn inside the
-     box so it follows the rounded corners, plus a soft drop shadow. */
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14), 0 3px 6px rgba(0, 0, 0, 0.4);
+     box so it follows the rounded corners. */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.14);
 }
 
 /* Rider portal fields: white on the dark ground with black text, as in the rider app. */
