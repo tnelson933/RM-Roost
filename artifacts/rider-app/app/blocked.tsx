@@ -5,6 +5,9 @@ import React, { useCallback, useState } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { setBlocked } from "@/components/ReportBlockSheet";
 import { useRiderAuth } from "@/context/AuthContext";
 import { useBottomSpace } from "@/hooks/useBottomSpace";
@@ -49,11 +52,15 @@ export default function BlockedRidersScreen() {
   const s = styles(colors, bottomSpace);
   return (
     <View style={s.root}>
-      <View style={[s.header, { paddingTop: insets.top + 8 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </Pressable>
-        <Text style={s.headerTitle}>Blocked riders</Text>
+      <DirtBackground />
+      <View style={[s.header, { paddingTop: brandBarTop(insets.top) }]}>
+        <BrandBar />
+        <View style={s.headerRow}>
+          <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </Pressable>
+          <Text style={s.headerTitle}>Blocked riders</Text>
+        </View>
       </View>
       <ScrollView contentContainerStyle={s.content}>
         <Text style={s.muted}>
@@ -61,22 +68,23 @@ export default function BlockedRidersScreen() {
         </Text>
         {error ? (
           <View style={{ gap: 6, alignItems: "flex-start" }}>
-            <Text style={[s.muted, { color: colors.destructive }]}>{error}</Text>
+            <Text style={s.muted}>{error}</Text>
             <PressableDim onPress={() => void load()} hitSlop={10} style={{ paddingVertical: 4 }}>
-              <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Try again</Text>
+              <Text style={{ fontSize: 14, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Try again</Text>
             </PressableDim>
           </View>
         ) : null}
-        {riders === null && !error ? <ActivityIndicator color={colors.primary} style={{ marginTop: 24 }} /> : null}
+        {riders === null && !error ? <ActivityIndicator color={colors.onGroundAccent} style={{ marginTop: 24 }} /> : null}
         {riders?.length === 0 ? <Text style={[s.muted, { marginTop: 12 }]}>You haven't blocked anyone.</Text> : null}
         {riders?.map(r => (
           <View key={r.id} style={s.row}>
+            <GlassBlur />
             <PressableDim style={{ flex: 1 }} onPress={() => router.push(`/racer/${r.id}` as any)} accessibilityRole="button">
               <Text style={s.name}>{r.name}</Text>
             </PressableDim>
             <Pressable onPress={() => { void unblock(r); }} disabled={busyId === r.id} accessibilityRole="button" accessibilityLabel={`Unblock ${r.name}`}
               style={({ pressed }) => [s.pill, { opacity: pressed || busyId === r.id ? 0.6 : 1 }]}>
-              {busyId === r.id ? <ActivityIndicator size="small" color={colors.foreground} /> : <Text style={s.pillText}>Unblock</Text>}
+              {busyId === r.id ? <ActivityIndicator size="small" color={colors.onControl} /> : <Text style={s.pillText}>Unblock</Text>}
             </Pressable>
           </View>
         ))}
@@ -86,14 +94,16 @@ export default function BlockedRidersScreen() {
 }
 
 const styles = (colors: ReturnType<typeof useColors>, bottom: number) => StyleSheet.create({
-  root: { flex: 1, backgroundColor: colors.background },
-  header: { flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border, gap: 12 },
-  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted, alignItems: "center", justifyContent: "center" },
-  headerTitle: { flex: 1, fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+  root: { flex: 1, backgroundColor: colors.ground },
+  // The same logo header as the tabs, with the back button and title under it on the photo.
+  header: { paddingHorizontal: 20, paddingBottom: 12 },
+  headerRow: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
+  backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary, alignItems: "center", justifyContent: "center" },
+  headerTitle: { flex: 1, fontSize: 17, color: colors.onGround, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 },
   content: { padding: 16, paddingBottom: bottom, gap: 10 },
-  muted: { fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 18 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14 },
+  muted: { fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", lineHeight: 18 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, backgroundColor: colors.cardOverlay, ...colors.glassEdge, borderRadius: 14, padding: 14 },
   name: { fontSize: 15, color: colors.foreground, fontFamily: "Roboto_500Medium" },
-  pill: { borderWidth: 1, borderColor: colors.border, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, minWidth: 84, alignItems: "center" },
-  pillText: { fontSize: 13, color: colors.foreground, fontFamily: "Roboto_600SemiBold" },
+  pill: { backgroundColor: colors.controlInset, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 7, minWidth: 84, alignItems: "center" },
+  pillText: { fontSize: 13, color: colors.onControl, fontFamily: "Roboto_700Bold" },
 });

@@ -1,3 +1,4 @@
+import { isMinorOn, waiverCoverage } from "@workspace/race-day-engine/waiver-signer";
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { checkinsTable, ridersTable, rfidAssignmentsTable, registrationsTable, eventsTable, motosTable, liabilityWaiverSignaturesTable, teamMembersTable } from "@workspace/db";
@@ -44,6 +45,7 @@ router.get("/events/:eventId/checkins", async (req, res) => {
     lastName: ridersTable.lastName,
     email: ridersTable.email,
     phone: ridersTable.phone,
+    dateOfBirth: ridersTable.dateOfBirth,
   }).from(registrationsTable)
     .leftJoin(ridersTable, eq(registrationsTable.riderId, ridersTable.id))
     .where(and(eq(registrationsTable.eventId, eventId), ne(registrationsTable.status, "void")))
@@ -77,11 +79,8 @@ router.get("/events/:eventId/checkins", async (req, res) => {
     .from(liabilityWaiverSignaturesTable)
     .where(eq(liabilityWaiverSignaturesTable.eventId, eventId));
   const riderOfReg = new Map(regs.map(r => [r.registrationId, r.riderId]));
-  const signedRiders = new Set(sigRows.filter(s => s.registrationId != null).map(s => riderOfReg.get(s.registrationId!)).filter((id): id is number => id != null));
-  const unlinked = sigRows.filter(s => s.registrationId == null);
-  const signedEmails = new Set(unlinked.filter(s => s.signerType !== "guardian").map(s => s.signerEmail.toLowerCase()));
-  const normName = (n: string) => n.toLowerCase().replace(/\s+/g, " ").trim();
-  const signedMinors = new Set(unlinked.filter(s => s.signerType === "guardian" && s.minorRiderName).map(s => normName(s.minorRiderName!)));
+  const today = new Date().toISOString().slice(0, 10);
+  const waiverSigned = waiverCoverage(sigRows.map(s => ({ ...s, registrationRiderId: s.registrationId != null ? riderOfReg.get(s.registrationId) ?? null : null })).filter(s => s.registrationId == null || s.registrationRiderId != null), today);
 
   // RFID stickers assigned for this event. An event can use RM TrackR loops and
   // RFID readers together, so a rider may have a transponder and a sticker.
@@ -163,9 +162,9 @@ router.get("/events/:eventId/checkins", async (req, res) => {
       rfidTag,
       numbersFlaggedAt: flaggedByRider.get(r.riderId)?.toISOString() ?? null,
       ownedTransponders: (ownedByRider.get(r.riderId) ?? []).map(t => ({ number: t.number, kind: t.kind, label: t.label })),
-      waiverSigned: signedRiders.has(r.riderId)
-        || (!!riderEmail && signedEmails.has(riderEmail))
-        || signedMinors.has(normName(`${r.firstName ?? ""} ${r.lastName ?? ""}`)),
+      waiverSigned: waiverSigned({ id: r.riderId, name: `${r.firstName ?? ""} ${r.lastName ?? ""}`, email: r.email, dateOfBirth: r.dateOfBirth }),
+      // Under 18: check-in asks for a parent's or guardian's signature.
+      isMinor: isMinorOn(r.dateOfBirth, today),
     };
   }));
 });

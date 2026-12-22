@@ -4,6 +4,7 @@
  * Riders under 18 are private unless a parent or manager makes them public.
  */
 import { Feather } from "@expo/vector-icons";
+import { GlassBlur } from "@/components/GlassBlur";
 import { PressableDim } from "@/components/PressableDim";
 import { useRouter } from "expo-router";
 import React, { useState } from "react";
@@ -68,17 +69,18 @@ export function RacerProfileSettings({
     }
   }
 
-  const label = { fontSize: 13, color: colors.mutedForeground, fontFamily: fonts.display, textTransform: "uppercase" as const, letterSpacing: 1.1 };
+  const label = { fontSize: 13, color: colors.mutedForeground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" as const, letterSpacing: 1.1 };
   const isPublic = fields.effectiveVisibility === "public";
 
   return (
-    <View style={{ backgroundColor: colors.card, borderRadius: 14, borderWidth: 1, borderColor: colors.border, padding: 14, gap: 14, marginBottom: 16 }}>
+    <View style={{ backgroundColor: colors.cardOverlay, borderRadius: 14, ...colors.glassEdge, padding: 14, gap: 14, marginBottom: 16 }}>
+      <GlassBlur />
       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
-        <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" }}>Racer profile</Text>
+        <Text style={{ fontSize: 18, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>Racer profile</Text>
         <Pressable onPress={() => router.push(`/racer/${riderId}` as any)} accessibilityRole="button"
           style={({ pressed }) => ({ flexDirection: "row", alignItems: "center", gap: 4, opacity: pressed ? 0.6 : 1 })}>
-          <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: fonts.semibold }}>View</Text>
-          <Feather name="chevron-right" size={16} color={colors.primaryText} />
+          <Text style={{ fontSize: 14, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>View</Text>
+          <Feather name="chevron-right" size={16} color={colors.accentText} />
         </Pressable>
       </View>
 
@@ -89,7 +91,7 @@ export function RacerProfileSettings({
       {/* Who can see it */}
       <View style={{ gap: 8 }}>
         <Text style={label}>Who can see the photos, bio and home state</Text>
-        <View style={{ flexDirection: "row", borderRadius: 999, borderWidth: 1, borderColor: colors.border, padding: 3 }} accessibilityRole="radiogroup">
+        <View style={{ flexDirection: "row", borderRadius: 999, backgroundColor: colors.controlInset, padding: 3 }} accessibilityRole="radiogroup">
           {(["public", "private"] as const).map(v => {
             const on = fields.effectiveVisibility === v;
             return (
@@ -99,9 +101,9 @@ export function RacerProfileSettings({
                 disabled={saving != null}
                 accessibilityRole="radio"
                 accessibilityState={{ selected: on }}
-                style={{ flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999, backgroundColor: on ? colors.foreground : "transparent" }}
+                style={{ flex: 1, alignItems: "center", paddingVertical: 8, borderRadius: 999, backgroundColor: on ? colors.primary : "transparent" }}
               >
-                <Text style={{ fontSize: 14, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1, color: on ? colors.background : colors.foreground }}>
+                <Text style={{ fontSize: 14, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1, color: on ? colors.onMark : colors.onControl }}>
                   {v === "public" ? "Everyone" : "Only us"}
                 </Text>
               </PressableDim>
@@ -130,7 +132,7 @@ export function RacerProfileSettings({
                 accessibilityRole="radio"
                 accessibilityLabel={`${c} plate`}
                 accessibilityState={{ selected: on }}
-                style={{ borderRadius: 8, borderWidth: 2, borderColor: on ? colors.foreground : "transparent", padding: 2 }}
+                style={{ borderRadius: 10, borderWidth: 2, borderColor: on ? colors.foreground : "transparent", padding: 2 }}
               >
                 {fields.bibNumber
                   ? <NumberPlate number={fields.bibNumber} color={c} size={26} />
@@ -148,10 +150,10 @@ export function RacerProfileSettings({
           value={bio}
           onChangeText={t => setBio(t.slice(0, BIO_MAX))}
           placeholder="e.g. 250 B rider out of Boise. Chasing the Snake River title."
-          placeholderTextColor={colors.mutedForeground}
+          placeholderTextColor={colors.fieldHint}
           multiline
           maxLength={BIO_MAX}
-          style={{ minHeight: 64, borderWidth: 2, borderColor: colors.border, borderRadius: 4, padding: 10, color: colors.foreground, fontFamily: fonts.regular, fontSize: 15, textAlignVertical: "top" }}
+          style={{ minHeight: 64, backgroundColor: colors.field, borderRadius: 20, padding: 12, paddingHorizontal: 16, color: colors.fieldInk, fontFamily: fonts.regular, fontSize: 15, textAlignVertical: "top" }}
           accessibilityLabel="Bio"
         />
         <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
@@ -165,15 +167,15 @@ export function RacerProfileSettings({
               opacity: bio === (fields.bio ?? "") ? 0.4 : pressed ? 0.7 : 1,
             })}
           >
-            {saving === "bio" ? <ActivityIndicator color="#fff" size="small" /> : (
-              <Text style={{ color: "#FFFFFF", fontFamily: fonts.display, fontSize: 14, textTransform: "uppercase", letterSpacing: 1 }}>Save bio</Text>
+            {saving === "bio" ? <ActivityIndicator color={colors.primaryForeground} size="small" /> : (
+              <Text style={{ color: colors.primaryForeground, fontFamily: "Barlow_600SemiBold", fontSize: 14, textTransform: "uppercase", letterSpacing: 1 }}>Save bio</Text>
             )}
           </Pressable>
         </View>
       </View>
 
-      {saving && saving !== "bio" ? <ActivityIndicator color={colors.primaryText} size="small" /> : null}
-      {error ? <Text style={{ fontSize: 13, color: colors.destructive, fontFamily: fonts.medium }}>{error}</Text> : null}
+      {saving && saving !== "bio" ? <ActivityIndicator color={colors.accentText} size="small" /> : null}
+      {error ? <Text style={{ fontSize: 13, color: colors.errorText, backgroundColor: colors.errorFill, borderRadius: 6, padding: 10, overflow: "hidden", fontFamily: fonts.medium }}>{error}</Text> : null}
     </View>
   );
 }

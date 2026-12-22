@@ -63,6 +63,8 @@ export interface RiderPrefill {
   bibNumber: string; amaNumber: string; clubIdNumber: string;
   bikeBrand: string; bikeModel: string; bikeYear: string; sponsors: string;
   transponderNumber: string; rfidNumber: string; statsEmailOptIn: boolean;
+  /** Already shares details for store credits. Older servers omit it. */
+  storeCreditConsent?: boolean;
   /** All the rider's own RM TrackRs (one per bike), lower-case. Older servers omit it. */
   transponderOptions?: string[];
   isMinor: boolean; avatarUrl: string | null;

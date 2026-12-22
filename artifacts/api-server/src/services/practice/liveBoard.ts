@@ -123,7 +123,7 @@ export function buildLiveBoard(crossings: (typeof practiceCrossingsTable.$inferS
   return riders;
 }
 
-export function practiceSessionJson(s: typeof practiceSessionsTable.$inferSelect) {
+export function practiceSessionJson({ runBy: _runBy, runEpoch: _runEpoch, syncUid: _syncUid, ...s }: typeof practiceSessionsTable.$inferSelect) {
   return {
     ...s,
     durationMs: s.durationMs ?? null,

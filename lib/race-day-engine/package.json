@@ -22,9 +22,15 @@
     "./sectors": "./src/sectors.ts",
     "./leaderboard": "./src/leaderboard.ts",
     "./crossings": "./src/crossings.ts",
+    "./refused-reads": "./src/refusedReads.ts",
+    "./ingest-errors": "./src/ingestErrors.ts",
     "./trackr-registry": "./src/trackrRegistry.ts",
     "./club-settings-input": "./src/clubSettingsInput.ts",
     "./signature-drawing": "./src/signatureDrawing.ts",
+    "./race-charge": "./src/raceCharge.ts",
+    "./practice-laps": "./src/practiceLaps.ts",
+    "./newest-entry": "./src/newestEntry.ts",
+    "./waiver-signer": "./src/waiverSigner.ts",
     "./privacy-mask": "./src/privacyMask.ts"
   }
 }

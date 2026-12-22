@@ -1,4 +1,5 @@
 import http from "http";
+import type { ReadLog } from "./read-log";
 
 // Sends tag and transponder reads to the desktop's local timing server.
 // No Electron imports: shared by the main process and plain Node tests.
@@ -69,7 +70,7 @@ const RETRY_BASE_MS = 1_000;
 const RETRY_MAX_MS = 10_000;
 const RETRY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
 const RETRY_MAX_ENTRIES = 5_000;
-const RETRY_MAX_SERVER_ERRORS = 20;
+const REQUEUE_AFTER_SERVER_ERRORS = 5;
 
 interface QueuedPost {
   target: CrossingPostTarget;
@@ -78,13 +79,36 @@ interface QueuedPost {
   queuedAt: number;
   attempts: number;
   serverErrors: number;
+  /** Its line in the on-disk read log. */
+  logId?: string;
 }
 
-type SendOutcome = { kind: "done" } | { kind: "retry"; serverError: boolean; message: string };
+type SendOutcome = { kind: "done"; answer: string } | { kind: "retry"; serverError: boolean; message: string };
 
 const queue: QueuedPost[] = [];
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let draining = false;
+
+let readLog: ReadLog<LocalCrossing> | null = null;
+
+/** Write every read to disk before sending it (see read-log.ts). */
+export function useReadLog(log: ReadLog<LocalCrossing> | null): void {
+  readLog = log;
+}
+
+/**
+ * Sends again the reads that were never answered before the app stopped (crash,
+ * dead battery). One that did get through is recognised by its time and ignored.
+ */
+export function resendUnansweredReads(target: CrossingPostTarget, callbacks: CrossingPostCallbacks = {}): number {
+  const reads = readLog?.unanswered(RETRY_MAX_AGE_MS) ?? [];
+  for (const { id, at, read } of reads) {
+    const crossing = { ...read, crossingTime: new Date(read.crossingTime ?? at) };
+    queue.push({ target, crossing, callbacks, queuedAt: at, attempts: 0, serverErrors: 0, logId: id });
+  }
+  if (reads.length > 0) scheduleDrain(0);
+  return reads.length;
+}
 
 /** Reads waiting to reach the local timing server (for status displays and tests). */
 export function pendingCrossingCount(): number {
@@ -103,15 +127,23 @@ async function drain(): Promise<void> {
     while (queue.length > 0) {
       const entry = queue[0];
       const label = entry.crossing.readerName || "The reader";
-      if (Date.now() - entry.queuedAt > RETRY_MAX_AGE_MS || entry.serverErrors >= RETRY_MAX_SERVER_ERRORS) {
+      if (Date.now() - entry.queuedAt > RETRY_MAX_AGE_MS) {
         queue.shift();
+        if (entry.logId) readLog?.done(entry.logId, "too old");
         entry.callbacks.onFailure?.(`${label} read a real crossing, but the local timing server never accepted it, so it was dropped.`);
         continue;
       }
       const outcome = await sendOnce(entry.target, entry.crossing, entry.callbacks);
-      if (outcome.kind === "done") { queue.shift(); continue; }
+      if (outcome.kind === "done") {
+        queue.shift();
+        if (entry.logId) readLog?.done(entry.logId, outcome.answer);
+        continue;
+      }
       entry.attempts++;
       if (outcome.serverError) entry.serverErrors++;
+      // One read the server keeps failing on goes to the back instead of holding up
+      // the rest. It's never dropped for that: its time is kept, so late is fine.
+      if (outcome.serverError && entry.serverErrors % REQUEUE_AFTER_SERVER_ERRORS === 0) queue.push(queue.shift()!);
       const delay = Math.min(RETRY_MAX_MS, RETRY_BASE_MS * 2 ** Math.min(entry.attempts - 1, 4));
       draining = false;
       scheduleDrain(delay);
@@ -153,18 +185,18 @@ function sendOnce(target: CrossingPostTarget, crossing: LocalCrossing, callbacks
           // (nothing running, the rider's moto is over, a resent read from before
           // the start, an unknown tag). That is not a connection problem, so it
           // must not turn the reader status red.
-          if (statusCode === 404 || statusCode === 409) return finish({ kind: "done" });
+          if (statusCode === 404 || statusCode === 409) return finish({ kind: "done", answer: `not counted (${statusCode}): ${rejection.slice(0, 200)}` });
           const message = `${label} read a real crossing, but the local timing server rejected it (HTTP ${statusCode}${rejection ? `: ${rejection}` : ""}).`;
           if (statusCode >= 500 || statusCode === 429) {
             return finish({ kind: "retry", serverError: true, message: `${message} Retrying…` });
           }
           callbacks.onFailure?.(message);
-          finish({ kind: "done" });
+          finish({ kind: "done", answer: `not counted (${statusCode}): ${rejection.slice(0, 200)}` });
         });
         res.on("error", () => finish({ kind: "retry", serverError: false, message: `${label} read a real crossing, but the answer from the local timing server was cut off. Retrying…` }));
       } else {
         res.resume();
-        finish({ kind: "done" });
+        finish({ kind: "done", answer: "received" });
       }
     },
   );
@@ -193,16 +225,21 @@ export function postCrossingToLocalServer(
 ): void {
   // Pin the crossing time now, so a retried read keeps the moment it was made.
   const pinned: LocalCrossing = { ...crossing, crossingTime: crossing.crossingTime ?? new Date() };
+  // On disk before it goes anywhere.
+  const logId = readLog?.add(pinned);
   if (queue.length > 0 || draining) {
-    queue.push({ target, crossing: pinned, callbacks, queuedAt: Date.now(), attempts: 0, serverErrors: 0 });
+    queue.push({ target, crossing: pinned, callbacks, queuedAt: Date.now(), attempts: 0, serverErrors: 0, logId });
     if (queue.length > RETRY_MAX_ENTRIES) queue.splice(0, queue.length - RETRY_MAX_ENTRIES);
     scheduleDrain(0);
     return;
   }
   void sendOnce(target, pinned, callbacks).then((outcome) => {
-    if (outcome.kind === "done") return;
+    if (outcome.kind === "done") {
+      if (logId) readLog?.done(logId, outcome.answer);
+      return;
+    }
     callbacks.onFailure?.(outcome.message);
-    queue.unshift({ target, crossing: pinned, callbacks, queuedAt: Date.now(), attempts: 1, serverErrors: outcome.serverError ? 1 : 0 });
+    queue.unshift({ target, crossing: pinned, callbacks, queuedAt: Date.now(), attempts: 1, serverErrors: outcome.serverError ? 1 : 0, logId });
     scheduleDrain(RETRY_BASE_MS);
   });
 }

@@ -16,7 +16,9 @@
  *                    (expecting a finish toggle)
  *   time_check     → records an arrival note (split time) against the check
  */
+import { ingestErrorStatus } from "@workspace/race-day-engine/ingest-errors";
 import { teamTagRider } from "../lib/teams";
+import { tagsFromPayload } from "../lib/readerPayload";
 import { gateTrackrRead } from "../lib/trackrRegistry";
 import { riderIdForTransponder } from "../lib/riderTransponders";
 import express, { Router } from "express";
@@ -33,7 +35,7 @@ import {
 } from "@workspace/db/schema";
 import { eq, and, count, ilike, or, desc, isNotNull, inArray } from "drizzle-orm";
 import { pickEnduroGate } from "@workspace/api-zod";
-import { processCrossing, handleFacilityCrossing, handlePing, buildLeaderboard, sseBroadcast, motoForRider, RiderMotoFinishedError, EnduroCrossingRejected } from "./timing";
+import { processCrossing, handleFacilityCrossing, handlePing, buildLeaderboard, sseBroadcast, motoForRider, publicIngestError, RiderMotoFinishedError, EnduroCrossingRejected } from "./timing";
 import { withMotoLock } from "../services/timing/motoLock";
 import { recordSplitCrossing, splitForReader } from "../lib/sectors";
 import { processPracticeCrossing } from "./practice";
@@ -160,31 +162,6 @@ async function isSplitReader(readerId: number): Promise<boolean> {
   return !!row;
 }
 
-/** Tag reads in any payload format the facility URL accepts. */
-function tagsFromPayload(body: any): Array<{ rfidNumber: string; time: unknown }> {
-  if (Array.isArray(body?.events)) {
-    return body.events
-      .filter((e: any) => e?.type === "tagInventoryEvent" && e?.tagInventoryEvent?.epcHex)
-      .map((e: any) => ({ rfidNumber: String(e.tagInventoryEvent.epcHex).toUpperCase(), time: e.tagInventoryEvent.firstSeenTime }));
-  }
-  if (Array.isArray(body)) {
-    return body
-      .filter((e: any) => e?.eventType === "tagInventory" && e?.tagInventoryEvent?.epc)
-      .map((e: any) => ({
-        rfidNumber: Buffer.from(String(e.tagInventoryEvent.epc).replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("hex").toUpperCase(),
-        time: e.tagInventoryEvent.lastSeenTime ?? e.timestamp,
-      }));
-  }
-  const zebra: any[] = Array.isArray(body?.data?.tags) ? body.data.tags : Array.isArray(body?.tags) ? body.tags : [];
-  if (zebra.length) {
-    return zebra
-      .map(t => ({ rfidNumber: String(t.idHex || t.epc || "").toUpperCase(), time: t.firstSeenTimestamp }))
-      .filter(t => t.rfidNumber);
-  }
-  const id = body?.rfidNumber ?? body?.transponder ?? body?.transponderId ?? body?.id;
-  return id ? [{ rfidNumber: String(id), time: body?.crossingTime ?? body?.passingTime ?? body?.timestamp ?? body?.passTime }] : [];
-}
-
 function markReaderSeen(readerId: number) {
   db.update(readersTable)
     .set({ lastSeenAt: new Date() })
@@ -204,6 +181,7 @@ router.post("/timing/readers/:token/active/crossing", async (req, res) => {
   const reader = await findReaderByToken(req.params.token);
   if (!reader) return res.status(404).json({ ok: false, message: "Unknown reader token" });
   markReaderSeen(reader.id);
+  res.locals.ingestClubId = reader.clubId;
   const moto = await liveMotoForClub(reader.clubId);
   const split = moto && moto.type !== "enduro_test" ? await splitForReader(moto.eventId, reader.id) : null;
   if (!moto) {
@@ -244,6 +222,7 @@ router.post("/timing/readers/:token/ping", async (req, res) => {
   const reader = await findReaderByToken(req.params.token);
   if (!reader) return res.status(404).json({ ok: false, message: "Unknown reader token" });
   markReaderSeen(reader.id);
+  res.locals.ingestClubId = reader.clubId;
   return handlePing(req, res, reader.clubId);
 });
 
@@ -305,6 +284,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
 
   // 2. Update last-seen (fire-and-forget)
   markReaderSeen(reader.id);
+  res.locals.ingestClubId = reader.clubId;
 
   // RM TrackR registry, before any routing or rider lookup.
   const gate = await gateTrackrRead(reader.clubId, { tag: String(body.rfidNumber), source: body.source ?? body.timeSource, machineId: (body as any).machineId, readerType: reader.type, where: reader.name }, { paired: true });
@@ -471,7 +451,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
         if (result.debounced) return res.json({ ok: true, message: "Duplicate read ignored" });
         return res.json({ ok: true, message: `Lap ${result.lapNumber} recorded` });
       } catch (err: any) {
-        return res.status(409).json({ ok: false, message: err?.message ?? "Processing error" });
+        return res.status(ingestErrorStatus(err)).json({ ok: false, message: publicIngestError(err) });
       }
     }
     if (courseAssignment.role === "split" && !hasTestGate) {
@@ -502,7 +482,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
           })
           .onConflictDoUpdate({
             target: [enduroCheckpointArrivalsTable.timeCheckId, enduroCheckpointArrivalsTable.riderId],
-            set: { arrivalTime: crossingTime, recordedBy: "rfid" },
+            set: { arrivalTime: crossingTime, recordedBy: "rfid", changedAt: new Date() },
           })
           .catch(() => {});
         // Recompute enduro standings asynchronously so penalties/DQ reflect immediately.
@@ -587,7 +567,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
           })
           .onConflictDoUpdate({
             target: [enduroCheckpointArrivalsTable.timeCheckId, enduroCheckpointArrivalsTable.riderId],
-            set: { arrivalTime: crossingTime, recordedBy: "rfid" },
+            set: { arrivalTime: crossingTime, recordedBy: "rfid", changedAt: new Date() },
           })
           .catch(() => {});
         // Recompute enduro standings asynchronously so penalties/DQ reflect immediately.

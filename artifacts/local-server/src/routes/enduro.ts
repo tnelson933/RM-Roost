@@ -44,6 +44,8 @@ function authEvent(req: any, res: any, eventId: number): boolean {
 
 /** Queue this event's time checks + penalty config + reader assignments for push. */
 export function queueEnduroSetup(db: Database.Database, eventId: number): void {
+  // The newest save wins on the website (cloud migration 0064).
+  db.prepare("INSERT OR REPLACE INTO _enduro_setup_saved (event_id, saved_at) VALUES (?, ?)").run(eventId, new Date().toISOString());
   const pending = db
     .prepare(
       `SELECT 1 FROM _write_queue

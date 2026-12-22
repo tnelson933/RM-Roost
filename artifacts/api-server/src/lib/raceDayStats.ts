@@ -1,8 +1,10 @@
-import { db, eventsTable, motosTable, raceResultsTable, registrationsTable, ridersTable } from "@workspace/db";
+import { db, eventsTable, motosTable, raceGasCreditsTable, raceResultsTable, registrationsTable, ridersTable } from "@workspace/db";
 import { and, eq, inArray, ne } from "drizzle-orm";
 import { brandedEmailHtml, esc } from "./emailLayout";
 import { sendEmail } from "./email";
 import { logger } from "./logger";
+import { raceGasSettings } from "./raceGasCredits";
+import { riderCreditState } from "./storeCredit";
 import { computeMotoSectors, type MotoSectors } from "./sectors";
 import { claimNotification, pendingResultNotifications, releaseNotification } from "./resultsNotify";
 
@@ -100,6 +102,18 @@ function longDate(date: string): string {
   return new Date(Date.UTC(y, m - 1, d, 12)).toLocaleDateString("en-US", { weekday: "long", year: "numeric", month: "long", day: "numeric", timeZone: "UTC" });
 }
 
+/** The store credit this race earned, and what (if anything) the rider still has to do. */
+export function creditNoteHtml(credit: { amount: string; status: string } | undefined, site: string): string {
+  if (!credit) return "";
+  const amount = `$${Number(credit.amount).toFixed(2).replace(/\.00$/, "")}`;
+  const link = (path: string, label: string) => `<a href="${site}${path}" style="color:#B30000;font-weight:600;">${label}</a>`;
+  const state = riderCreditState(credit.status);
+  const text = state === "needs_ok" ? `Racing this event earned you a <strong>${amount}</strong> Rocky Mountain ATV/MC store credit. ${link("/rider/store-credit", "Tell us it's OK to send it")}.`
+    : state === "needs_info" ? `Racing this event earned you a <strong>${amount}</strong> Rocky Mountain ATV/MC store credit, but your profile is missing something the store needs. ${link("/rider/store-credit", "See what's missing")}.`
+    : `Racing this event earned you a <strong>${amount}</strong> Rocky Mountain ATV/MC store credit${state === "added" ? "" : ". It's on its way to the store"}. ${link("/api/public/store?from=results_email", "Visit the store")}.`;
+  return `<p style="margin:0 0 16px;font-size:16px;line-height:1.6;color:#5c5c5c;">${text}</p>`;
+}
+
 /**
  * Send the stats emails for an event whose results just became official.
  * Claims the event first, so a second trigger (or finalizing again after a
@@ -174,6 +188,9 @@ export async function sendRaceDayStats(eventId: number): Promise<number> {
     return { names: moto.names, laps: mine.laps.filter(l => l.complete).map(l => ({ lapNumber: l.lapNumber, sectorsMs: l.sectorsMs })), bestMs: mine.best, fieldBestMs: moto.fieldBest };
   };
 
+  const creditSettings = await raceGasSettings();
+  const credits = new Map(!creditSettings.showToRiders ? [] : (await db.select({ riderId: raceGasCreditsTable.riderId, amount: raceGasCreditsTable.amount, status: raceGasCreditsTable.status })
+    .from(raceGasCreditsTable).where(and(eq(raceGasCreditsTable.eventId, eventId), inArray(raceGasCreditsTable.riderId, [...riders.keys()])))).map(c => [c.riderId, c] as const));
   const resultsUrl = `${appUrl()}/results/${eventId}`;
   const date = longDate(claimed.date);
   let sent = 0;
@@ -208,7 +225,7 @@ export async function sendRaceDayStats(eventId: number): Promise<number> {
         `Hi ${esc(rider.name || "rider")},`,
         `${isUpdate ? "Your results were corrected after they were first sent. Here are your updated official results" : "Here are your official results"} from <strong>${esc(claimed.name)}</strong> on ${esc(date)}. Your best lap in each race is highlighted${rows.some(r => r.sectors) ? ", with your split times on each lap" : ""}.`,
       ],
-      extraHtml: statsTableHtml(rows),
+      extraHtml: statsTableHtml(rows) + (isUpdate ? "" : creditNoteHtml(credits.get(riderId), appUrl())),
       button: { label: "View full event results", url: resultsUrl },
       note: "You're getting this because you checked \"Send me my race day stats\" when you registered for this event.",
     });

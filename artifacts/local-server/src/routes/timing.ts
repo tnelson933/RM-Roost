@@ -1,8 +1,10 @@
+import { assertRunHere, raceRunner } from "../lib/race-charge";
 import { teamTagRider } from "../lib/group-teams";
 import { clearRegistryAlerts, gateTrackrRead, registryAlerts, verifyReader } from "../lib/trackr-registry";
 import { recordTagsInPayload, scannerOpen } from "../lib/recentTags";
 import { Router } from "express";
 import { pickEnduroGate } from "@workspace/api-zod";
+import { ingestErrorStatus, SAVE_FAILED } from "@workspace/race-day-engine/ingest-errors";
 import { flagTimeFor, type ScoringMoto } from "@workspace/race-day-engine/lap-scoring";
 import {
   BURST_DUPLICATE_MS,
@@ -462,9 +464,11 @@ export function tickRaceClock(nowMs = Date.now()): void {
     console.warn("[race-clock] practice countdown:", err instanceof Error ? err.message : err);
   }
   const db = getDb();
+  scoreArrivedLaps();
   const motos = db.prepare("SELECT * FROM motos WHERE status = 'in_progress' AND time_limit_ms IS NOT NULL AND started_at IS NOT NULL").all() as any[];
   for (const moto of motos) {
-    if (moto.type === "enduro_test") continue;
+    // A race someone else is running is on their clock.
+    if (moto.type === "enduro_test" || raceRunner(moto)) continue;
     try {
       if (!moto.time_expired_at) {
         const flag = flagTimeFor({
@@ -488,6 +492,37 @@ export function tickRaceClock(nowMs = Date.now()): void {
       completeTimedMotoIfFinished(moto.id, nowMs);
     } catch (err) {
       console.warn(`[race-clock] moto ${moto.id}:`, err instanceof Error ? err.message : err);
+    }
+  }
+}
+
+/**
+ * Races to work out again after a sync: one just taken over, whose earlier laps
+ * arrived from the website, or one with laps from a tag that was linked to a rider there.
+ */
+function scoreArrivedLaps(): void {
+  const db = getDb();
+  for (const { moto_id: motoId } of db.prepare("SELECT moto_id FROM _rescore_motos").all() as Array<{ moto_id: number }>) {
+    try {
+      db.transaction(() => {
+        db.prepare("DELETE FROM _rescore_motos WHERE moto_id = ?").run(motoId);
+        const moto = db.prepare("SELECT * FROM motos WHERE id = ?").get(motoId) as any;
+        if (!moto) return;
+        for (const { tag } of db.prepare("SELECT DISTINCT rfid_number AS tag FROM lap_crossings WHERE moto_id = ? AND rider_id IS NULL").all(motoId) as Array<{ tag: string }>) {
+          const riderId = resolveRider(tag, moto.event_id, moto.type);
+          if (riderId) db.prepare("UPDATE lap_crossings SET rider_id = ? WHERE moto_id = ? AND rider_id IS NULL AND rfid_number = ?").run(riderId, motoId, tag);
+        }
+        const riders = db.prepare("SELECT rider_id, MIN(rfid_number) AS tag FROM lap_crossings WHERE moto_id = ? GROUP BY rider_id, CASE WHEN rider_id IS NULL THEN rfid_number END").all(motoId) as Array<{ rider_id: number | null; tag: string }>;
+        for (const r of riders) {
+          if (moto.type !== "enduro_test") rescoreRider(moto, r.rider_id, r.tag);
+          else if (r.rider_id) rescoreEnduroRider(moto, r.rider_id);
+        }
+        if (moto.type === "enduro_test") rerankEnduroTest(motoId);
+      }).immediate();
+      const snapshot = buildLeaderboard(motoId);
+      if (snapshot) sseBroadcast(motoId, snapshot);
+    } catch (err) {
+      console.warn(`[race-clock] scoring moto ${motoId}:`, err instanceof Error ? err.message : err);
     }
   }
 }
@@ -526,6 +561,10 @@ export function processCrossing(opts: {
     | { debounced: true; crossing: null; lapNumber: null; lapTimeMs: null }
     | { debounced: false; crossing: { id: number }; lapNumber: number; lapTimeMs: number; enduroAction?: "started" | "finished"; elapsedMs?: number };
 
+  {
+    const target = db.prepare("SELECT * FROM motos WHERE id = ?").get(motoId) as any;
+    if (target) assertRunHere(target);
+  }
   // Enduro tests have no Start button: riders start individually. The first
   // crossing aimed at a scheduled test activates it and anchors its start time.
   // As on the cloud, the test stays active even if this crossing is then
@@ -631,7 +670,9 @@ export function processCrossing(opts: {
     const crossing = { id: Number(insResult.lastInsertRowid) };
     const lap = rescoreRider(moto, riderId, tagNumber, crossing.id);
     return { debounced: false, crossing, lapNumber: lap.lapNumber ?? 0, lapTimeMs: lap.lapTimeMs ?? 0 };
-  })();
+  // Takes the write lock first: a sync write landing between this read and its
+  // write would otherwise fail at once instead of waiting its turn.
+  }).immediate();
 
   if (accepted.debounced) return { ...accepted, motoId };
   // Live screens of the race the read was stored on (a staggered-start read can
@@ -643,11 +684,51 @@ export function processCrossing(opts: {
   return { ...accepted, motoId };
 }
 
-// ── Helpers: find active moto ─────────────────────────────────────────────────
+/**
+ * Answers a read that wasn't recorded: 409 for a refusal (final), 503 when saving
+ * failed, so the desktop keeps the read and sends it again.
+ */
+function failedRead(res: Response, err: unknown) {
+  const status = ingestErrorStatus(err);
+  if (status === 409) return res.status(409).json({ error: (err as Error).message });
+  console.error("[timing] couldn't save a read; it will be sent again:", err);
+  return res.status(503).json({ error: SAVE_FAILED });
+}
+
+/**
+ * Adds a lap at a past moment to a race that's running or finished: a read that
+ * arrived but wasn't counted at the time (same as the cloud's addPastCrossing).
+ * Null when there's already a lap at that moment.
+ */
+export function addPastCrossing(opts: { motoId: number; rfidNumber: string; riderId: number | null; at: Date; readerName: string | null }): { lapNumber: number; lapTimeMs: number } | null {
+  const db = getDb();
+  const tag = normalizeTag(opts.rfidNumber);
+  const lap = db.transaction(() => {
+    const moto = db.prepare("SELECT * FROM motos WHERE id = ?").get(opts.motoId) as any;
+    assertRunHere(moto);
+    const mine = (opts.riderId
+      ? db.prepare("SELECT * FROM lap_crossings WHERE moto_id = ? AND rider_id = ?").all(moto.id, opts.riderId)
+      : db.prepare("SELECT * FROM lap_crossings WHERE moto_id = ? AND rider_id IS NULL AND rfid_number = ? COLLATE NOCASE").all(moto.id, tag)) as any[];
+    if (isBurstDuplicate(opts.at, mine.map(effectiveTime))) return null;
+    const { lastInsertRowid } = db.prepare(`
+      INSERT INTO lap_crossings (event_id, moto_id, rider_id, rfid_number, crossing_time, lap_number, lap_time_ms, reader_id)
+      VALUES (?, ?, ?, ?, ?, 0, 0, ?)
+    `).run(moto.event_id, moto.id, opts.riderId, tag, opts.at.toISOString(), opts.readerName ?? "RECOVERED");
+    const scored = rescoreRider(moto, opts.riderId, tag, Number(lastInsertRowid));
+    return { completed: moto.status === "completed", lapNumber: scored.lapNumber ?? 0, lapTimeMs: scored.lapTimeMs ?? 0 };
+  }).immediate();
+  if (!lap) return null;
+  if (lap.completed) scoreMotoPoints(opts.motoId);
+  const snapshot = buildLeaderboard(opts.motoId);
+  if (snapshot) sseBroadcast(opts.motoId, { ...snapshot, correction: true });
+  return { lapNumber: lap.lapNumber, lapTimeMs: lap.lapTimeMs };
+}
+
+// ── Helpers: find active moto (one this computer is running comes first) ─────────────────────────────────────────────────
 function getActiveMotoForEvent(eventId: number): any {
   return (
     getDb()
-      .prepare("SELECT * FROM motos WHERE event_id = ? AND status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
+      .prepare("SELECT * FROM motos WHERE event_id = ? AND status = 'in_progress' ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, started_at DESC LIMIT 1")
       .get(eventId) ?? null
   );
 }
@@ -657,7 +738,7 @@ function getActiveMotoForEvent(eventId: number): any {
 // within the live window and no practice was started after it.
 function getActiveMotoForAnyEvent(): any {
   const moto = getDb()
-    .prepare("SELECT * FROM motos WHERE status = 'in_progress' ORDER BY started_at DESC LIMIT 1")
+    .prepare("SELECT * FROM motos WHERE status = 'in_progress' ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, started_at DESC LIMIT 1")
     .get() as any;
   if (!moto?.started_at) return null;
   const started = new Date(moto.started_at).getTime();
@@ -669,7 +750,7 @@ function getActiveMotoForAnyEvent(): any {
 
 function getActivePracticeSession(): any {
   // The latest running practice, while it started within the last 12 hours (as on the website).
-  const session = getDb().prepare("SELECT * FROM practice_sessions WHERE status = 'active' ORDER BY id DESC LIMIT 1").get() as any;
+  const session = getDb().prepare("SELECT * FROM practice_sessions WHERE status = 'active' ORDER BY (COALESCE(run_epoch, 0) = 0 OR run_by IS (SELECT id FROM _computers WHERE is_self = 1)) DESC, id DESC LIMIT 1").get() as any;
   return session && practiceStillLive(storedTime(session.started_at ?? session.created_at), Date.now()) ? session : null;
 }
 
@@ -1086,7 +1167,7 @@ router.post("/timing/crossing", rejectForeignBrowserIngest, (req, res) => {
     if (result.debounced) return res.json({ ok: true, debounced: true });
     return res.json({ ok: true, crossingId: result.crossing!.id, lapNumber: result.lapNumber, lapTime: formatLapTime(result.lapTimeMs!), lapTimeMs: result.lapTimeMs });
   } catch (err: any) {
-    return res.status(409).json({ error: err.message });
+    return failedRead(res, err);
   }
 });
 
@@ -1221,7 +1302,7 @@ router.post("/timing/active/crossing", rejectForeignBrowserIngest, (req, res) =>
       if (result.debounced) return res.json({ ok: true, debounced: true, motoId: moto.id });
       return res.json({ ok: true, motoId: moto.id, crossingId: result.crossing?.id, lapNumber: result.lapNumber, lapTime: result.lapTimeMs != null ? formatLapTime(result.lapTimeMs) : null, lapTimeMs: result.lapTimeMs });
     } catch (err: any) {
-      return res.status(409).json({ error: err.message });
+      return failedRead(res, err);
     }
   }
 
@@ -1261,7 +1342,7 @@ router.post("/timing/transponder-crossing", rejectForeignBrowserIngest, (req, re
     if (result.debounced) return res.json({ ok: true, debounced: true, motoId: moto.id });
     return res.json({ ok: true, motoId: moto.id, crossingId: result.crossing?.id, lapNumber: result.lapNumber, lapTime: result.lapTimeMs != null ? formatLapTime(result.lapTimeMs) : null, lapTimeMs: result.lapTimeMs });
   } catch (err: any) {
-    return res.status(409).json({ error: err.message });
+    return failedRead(res, err);
   }
 });
 

@@ -81,7 +81,8 @@ async function login(): Promise<string> {
     const body = await res.text().catch(() => "");
     throw new Error(`Login failed (${res.status}): ${body}`);
   }
-  await res.body?.cancel().catch(() => {});
+  // To the end: the website has saved the session only once its reply finishes.
+  await res.text();
   const cookie = cookieHeaderFrom(res);
   if (!cookie) throw new Error("Login succeeded but no session cookie received");
   return cookie;

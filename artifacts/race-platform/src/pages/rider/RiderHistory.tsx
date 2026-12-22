@@ -33,7 +33,8 @@ import { FormTrend, NextRaceHero, RecentForm } from "@/components/rider/Overview
 import { CareerStatsPanel } from "@/components/rider/CareerStatsPanel";
 import { SessionLapChart, TrackProgressChart } from "@/components/rider/PracticeCharts";
 import { ProfileManagers, RacerProfileSettings } from "@/components/rider/ProfileSettings";
-import { BikeBrandChips } from "@/components/BikeBrandChips";
+import { bikeChoiceProblem, makeKey, NO_BIKE } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/rider/BikePicker";
 import { RiderTranspondersCard, useRiderTransponders } from "@/components/rider/RiderTransponders";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
@@ -363,23 +364,26 @@ function GarageCard({ riderId }: { riderId: number }) {
   } as any);
 
   const [showAdd, setShowAdd] = useState(false);
-  const [addForm, setAddForm] = useState({ manufacturer: "", model: "", year: "" });
+  const [addForm, setAddForm] = useState(NO_BIKE);
   const [addSaving, setAddSaving] = useState(false);
   const [addError, setAddError] = useState<string | null>(null);
 
   async function handleAdd() {
+    const problem = bikeChoiceProblem(addForm);
+    if (problem) { setAddError(problem); return; }
     setAddSaving(true);
     setAddError(null);
     try {
       await riderApi.addBike(riderId, {
-        bikeManufacturer: addForm.manufacturer.trim() || null,
+        bikeManufacturer: addForm.make.trim() || null,
         bikeModel: addForm.model.trim() || null,
         bikeYear: addForm.year.trim() || null,
+        notListed: addForm.notListed,
       });
       queryClient.invalidateQueries({ queryKey: ["rider-bikes", riderId] });
       queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
       setShowAdd(false);
-      setAddForm({ manufacturer: "", model: "", year: "" });
+      setAddForm(NO_BIKE);
     } catch (e) {
       setAddError(e instanceof Error && e.message ? e.message : "Couldn't add bike. Please try again.");
     } finally {
@@ -444,7 +448,7 @@ function GarageCard({ riderId }: { riderId: number }) {
       <div className="space-y-2">
         {(bikes as any[]).map((bike: any) => {
           const label = [bike.bikeYear, bike.bikeManufacturer, bike.bikeModel].filter(Boolean).join(" ") || "Unnamed bike";
-          const brand = BIKE_BRANDS.find(b => b.name === bike.bikeManufacturer);
+          const brand = BIKE_BRANDS.find(b => makeKey(b.name) === makeKey(bike.bikeManufacturer));
           return (
             <div key={bike.id} className={`flex items-center gap-3 rounded-lg border px-4 py-3 transition-colors ${bike.isDefault ? "border-primary/50 bg-primary/15" : "border-border bg-card"}`}>
               <button
@@ -481,40 +485,10 @@ function GarageCard({ riderId }: { riderId: number }) {
       {showAdd && (
         <div className="rounded-lg border border-border bg-card p-4 space-y-3">
           <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Add a bike</p>
-          <div className="grid grid-cols-3 gap-3">
-            <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Year</Label>
-              <Input
-                value={addForm.year}
-                onChange={e => setAddForm(f => ({ ...f, year: e.target.value }))}
-                placeholder="2024"
-                className="h-9 text-sm"
-                maxLength={4}
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Make</Label>
-              <Input
-                value={addForm.manufacturer}
-                onChange={e => setAddForm(f => ({ ...f, manufacturer: e.target.value }))}
-                placeholder="KTM"
-                className="h-9 text-sm"
-              />
-            </div>
-            <div className="space-y-1">
-              <Label className="text-xs text-muted-foreground">Model</Label>
-              <Input
-                value={addForm.model}
-                onChange={e => setAddForm(f => ({ ...f, model: e.target.value }))}
-                placeholder="450 SX-F"
-                className="h-9 text-sm"
-              />
-            </div>
-          </div>
-          <BikeBrandChips brands={BIKE_BRANDS} value={addForm.manufacturer} onChange={v => setAddForm(f => ({ ...f, manufacturer: v }))} dark />
+          <BikePicker value={addForm} onChange={c => { setAddForm(c); setAddError(null); }} disabled={addSaving} />
           {addError && <p className="text-xs text-destructive">{addError}</p>}
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => { setShowAdd(false); setAddForm({ manufacturer: "", model: "", year: "" }); setAddError(null); }}>
+            <Button size="sm" variant="outline" onClick={() => { setShowAdd(false); setAddForm(NO_BIKE); setAddError(null); }}>
               Cancel
             </Button>
             <Button size="sm" onClick={handleAdd} disabled={addSaving}>

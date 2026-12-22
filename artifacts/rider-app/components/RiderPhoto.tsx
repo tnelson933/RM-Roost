@@ -8,7 +8,6 @@ import React from "react";
 import { Image, StyleSheet, Text, View, type StyleProp, type ViewStyle } from "react-native";
 
 import { StockBackdrop } from "@/components/StockBackdrop";
-import { fonts } from "@/constants/fonts";
 import { API_BASE_URL } from "@/lib/apiBase";
 
 /** Full URL for a stored photo path (paths are relative to the API). */
@@ -33,7 +32,7 @@ export function RiderAvatar({ url, name, size, background = "#3A3A3A", color = "
     >
       {uri
         ? <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="cover" accessibilityIgnoresInvertColors />
-        : <Text style={{ color, fontFamily: fonts.displayHeavy, fontSize: size * 0.34 }}>{initialsOf(name)}</Text>}
+        : <Text style={{ color, fontFamily: "Barlow_600SemiBold", fontSize: size * 0.34 }}>{initialsOf(name)}</Text>}
     </View>
   );
 }

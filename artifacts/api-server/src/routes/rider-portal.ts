@@ -30,7 +30,7 @@ import { MAX_TRAINING_PLAN_IMAGES, riderAiQuota } from "../lib/riderAiQuota";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { randomBytes, randomUUID } from "crypto";
-import { endRiderSessions, regenerateSession } from "../lib/accountSecurity";
+import { endRiderSessions, regenerateSession, saveSession } from "../lib/accountSecurity";
 import { deleteMobileToken, generateMobileToken, insertMobileToken, revokeMobileTokens } from "../lib/riderMobileTokens";
 import { writeFile, mkdir } from "fs/promises";
 import { join } from "path";
@@ -86,6 +86,7 @@ import { buildRegistrationPrefill } from "../lib/registrationPrefill";
 import { teamMembersTable, riderTranspondersTable } from "@workspace/db";
 import { addRiderTransponder, listRiderTransponders, listTranspondersForRiders, parseTransponderInput, removeRiderTransponder } from "../lib/riderTransponders";
 import { requireRiderAuth } from "../middleware/riderAuth";
+import { requestBike, resolveTypedBike } from "../lib/bikeLibrary";
 
 const router = Router();
 
@@ -308,6 +309,7 @@ router.post("/rider/auth/register", riderSignupLimit, async (req, res) => {
   }
   (req.session as any).riderAccountId = account.id;
   req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+  await saveSession(req);
 
   const mobileToken = generateMobileToken();
   await insertMobileToken(account.id, mobileToken);
@@ -431,6 +433,7 @@ router.post("/rider/auth/login", async (req, res) => {
   }
   (req.session as any).riderAccountId = account.id;
   req.session.cookie.maxAge = 30 * 24 * 60 * 60 * 1000;
+  await saveSession(req);
 
   const mobileToken = generateMobileToken();
   await insertMobileToken(account.id, mobileToken);
@@ -1547,11 +1550,20 @@ router.patch("/rider/profiles/:riderId", requireRiderAuth, async (req, res) => {
     return res.status(400).json({ error: "Nothing was changed. Edit a field, then save." });
   }
 
+  // "My bike isn't listed" on the profile form, like the garage's.
+  const typedBike = req.body.bikeNotListed === true && patch.bikeYear && patch.bikeManufacturer && patch.bikeModel
+    ? await resolveTypedBike({ year: patch.bikeYear, make: patch.bikeManufacturer, model: patch.bikeModel }) : null;
+  if (typedBike) { patch.bikeManufacturer = typedBike.bike.make; patch.bikeModel = typedBike.bike.model; }
+
   const [updated] = await db
     .update(ridersTable)
     .set(patch as any)
     .where(eq(ridersTable.id, riderId))
     .returning();
+  if (typedBike && !typedBike.listed) {
+    await requestBike({ ...typedBike.bike, riderAccountId, riderId })
+      .catch(err => req.log?.error({ err: err?.message }, "[bike-library] request not saved"));
+  }
 
   return res.json({
     ...updated,
@@ -1637,15 +1649,29 @@ router.post("/rider/profiles/:riderId/bikes", requireRiderAuth, async (req, res)
   const blank = (v: unknown) => typeof v !== "string" || !v.trim();
   if (blank(bikeManufacturer) && blank(bikeModel)) return res.status(400).json({ error: "Enter the bike's make or model." });
   { const badField = checkRiderFields({ bikeManufacturer, bikeModel, bikeYear }); if (badField) return res.status(400).json({ error: badField }); }
+  const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  let bike = { year: text(bikeYear), make: text(bikeManufacturer), model: text(bikeModel) };
+  // "My bike isn't listed": saved as typed, and sent to the admins to add to the library.
+  // Older apps send no flag and still save whatever was typed.
+  const notListed = req.body.notListed === true;
+  let listed = false;
+  if (notListed) {
+    if (!bike.year || !bike.make || !bike.model) return res.status(400).json({ error: "Enter the bike's year, make and model." });
+    ({ bike, listed } = await resolveTypedBike(bike));
+  }
   const existing = await db.select({ id: riderBikesTable.id }).from(riderBikesTable).where(eq(riderBikesTable.riderId, riderId));
   const isFirst = existing.length === 0;
   const [newBike] = await db.insert(riderBikesTable).values({
     riderId,
-    bikeManufacturer: typeof bikeManufacturer === "string" ? bikeManufacturer.trim() || null : null,
-    bikeModel: typeof bikeModel === "string" ? bikeModel.trim() || null : null,
-    bikeYear: typeof bikeYear === "string" ? bikeYear.trim() || null : null,
+    bikeManufacturer: bike.make || null,
+    bikeModel: bike.model || null,
+    bikeYear: bike.year || null,
     isDefault: isFirst,
   }).returning();
+  if (notListed && !listed) {
+    await requestBike({ ...bike, riderAccountId, riderId })
+      .catch(err => req.log?.error({ err: err?.message }, "[bike-library] request not saved"));
+  }
   return res.status(201).json(newBike);
 });
 
@@ -1813,6 +1839,9 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
     return res.status(400).json({ error: "Enter the rider's first and last name." });
   }
 
+  const typedBike = req.body.bikeNotListed === true && text(bikeYear) && text(bikeManufacturer) && text(bikeModel)
+    ? await resolveTypedBike({ year: text(bikeYear)!, make: text(bikeManufacturer)!, model: text(bikeModel)! }) : null;
+
   const [rider] = await db.insert(ridersTable).values({
     firstName: firstName.trim(),
     lastName: lastName.trim(),
@@ -1821,9 +1850,9 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
     dateOfBirth: dateOfBirth?.trim() || null,
     bibNumber: bibNumber?.trim() || null,
     amaNumber: amaNumber?.trim() || null,
-    bikeManufacturer: bikeManufacturer?.trim() || null,
+    bikeManufacturer: typedBike?.bike.make ?? text(bikeManufacturer),
     // The app's "Add rider" form sends these too; they used to be dropped.
-    bikeModel: text(bikeModel),
+    bikeModel: typedBike?.bike.model ?? text(bikeModel),
     bikeYear: text(bikeYear),
     sponsors: sponsors?.trim() || null,
     streetAddress: streetAddress?.trim() || null,
@@ -1832,6 +1861,10 @@ router.post("/rider/profiles", requireRiderAuth, async (req, res) => {
     zip: zip?.trim() || null,
     mylapsTransponderId: myLapsTransponderNumber?.trim() || null,
   }).returning();
+  if (typedBike && !typedBike.listed) {
+    await requestBike({ ...typedBike.bike, riderAccountId, riderId: rider.id })
+      .catch(err => req.log?.error({ err: err?.message }, "[bike-library] request not saved"));
+  }
 
   return res.status(201).json({ id: rider.id });
 });

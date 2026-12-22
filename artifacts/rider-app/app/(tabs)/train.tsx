@@ -4,7 +4,7 @@ import { PressableDim } from "@/components/PressableDim";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { SessionLapChart, TrackProgressChart } from "@/components/PracticeCharts";
 import { fmtLapShort } from "@/lib/raceReport";
-import { Feather } from "@expo/vector-icons";
+import { Feather, MaterialCommunityIcons } from "@expo/vector-icons";
 import { useRouter } from "expo-router";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -24,16 +24,20 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useScreenVisible } from "@/hooks/useVisibleInterval";
 import { useRiderAuth } from "@/context/AuthContext";
 import { DirtBikeIcon } from "@/components/DirtBikeIcon";
-import { BrandBar } from "@/components/BrandBar";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
 import { NoProfileLinked } from "@/components/NoProfileLinked";
 import { EmptyState } from "@/components/EmptyState";
 import { StatTile } from "@/components/RaceStats";
 import { displayDate } from "@/lib/format";
 import { NETWORK_ERROR_MESSAGE } from "@/lib/friendlyErrors";
+
+const ACCENT = "#B30000";
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -180,10 +184,10 @@ function ChipBar({ items, selected, onSelect, colors }: {
       {items.map(item => {
         const active = item.key === selected;
         return (
-          <PressableScale key={item.key} onPress={() => onSelect(item.key)} style={{
-            paddingHorizontal: 14, paddingVertical: 8, borderRadius: 20,
-            backgroundColor: active ? colors.primary : colors.muted,
-            borderWidth: active ? 0 : StyleSheet.hairlineWidth, borderColor: colors.border,
+          <PressableScale accessibilityState={{ selected: active }} key={item.key} onPress={() => onSelect(item.key)} style={{
+            paddingHorizontal: 14, paddingVertical: 8, borderRadius: 999,
+            backgroundColor: active ? ACCENT : colors.muted,
+            borderWidth: active ? 0 : 2, borderColor: colors.outline,
           }}>
             <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#fff" : colors.foreground, fontFamily: "Roboto_700Bold" }}>{item.label}</Text>
             {item.sub ? <Text style={{ fontSize: 10, color: active ? "#fff" : colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 }}>{item.sub}</Text> : null}
@@ -208,8 +212,8 @@ function LapTable({
   const validLaps = laps.filter(l => (l.lapTimeMs ?? 0) > 0);
   if (validLaps.length === 0) return (
     <View style={{ padding: 24, alignItems: "center", gap: 6 }}>
-      <Feather name="clock" size={28} color={colors.mutedForeground} />
-      <Text style={{ fontVariant: ["tabular-nums"], fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>No lap times recorded yet.</Text>
+      <Feather name="clock" size={28} color={colors.onGroundMuted} />
+      <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>No lap times recorded yet.</Text>
     </View>
   );
   const eligibleLaps = validLaps.filter(l => isLapEligible(l.lapNumber, raceStyle));
@@ -217,11 +221,11 @@ function LapTable({
     ? Math.min(...eligibleLaps.map(l => l.lapTimeMs!))
     : null;
   return (
-    <View style={{ borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: "hidden", backgroundColor: colors.card }}>
-      <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.muted + "80", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
-        <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
-        <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
-        <Text style={{ fontVariant: ["tabular-nums"], width: 70, fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap</Text>
+    <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, overflow: "hidden", backgroundColor: colors.cardOverlay }}><GlassBlur />
+      <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingVertical: 8, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
+        <Text style={{ width: 36, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Lap</Text>
+        <Text style={{ flex: 1, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>Time</Text>
+        <Text style={{ width: 70, fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, textAlign: "right" }}>Gap</Text>
       </View>
       {validLaps.map((lap, i) => {
         const isBest = isLapEligible(lap.lapNumber, raceStyle) && bestMs != null && lap.lapTimeMs === bestMs;
@@ -229,11 +233,11 @@ function LapTable({
           ? lapDelta(lap.lapTimeMs!, bestMs)
           : "";
         return (
-          <View key={i} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < validLaps.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: colors.border, backgroundColor: isBest ? colors.primary + "10" : "transparent" }}>
+          <View key={i} style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < validLaps.length - 1 ? 2 : 0, borderBottomColor: colors.outline, backgroundColor: isBest ? colors.tint(ACCENT, "10") : "transparent" }}>
             <Text style={{ fontVariant: ["tabular-nums"], width: 36, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{lap.lapNumber}</Text>
-            <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "400", color: isBest ? colors.primaryText : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_400Regular" }}>{fmtLap(lap.lapTimeMs)}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], flex: 1, fontSize: 15, fontWeight: isBest ? "800" : "400", color: isBest ? colors.accentText : colors.foreground, fontFamily: isBest ? "Roboto_700Bold" : "Roboto_400Regular" }}>{fmtLap(lap.lapTimeMs)}</Text>
             <View style={{ width: 70, alignItems: "flex-end", flexDirection: "row", justifyContent: "flex-end", gap: 4 }}>
-              {isBest ? (<><Feather name="zap" size={11} color={colors.primaryText} /><Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>BEST</Text></>) : delta ? (<Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{delta}</Text>) : null}
+              {isBest ? (<><Feather name="zap" size={11} color={colors.accentText} /><Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentText, fontFamily: "Roboto_700Bold" }}>BEST</Text></>) : delta ? (<Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{delta}</Text>) : null}
             </View>
           </View>
         );
@@ -247,23 +251,23 @@ function LapTable({
 function Leaderboard({ entries, colors }: { entries: LeaderboardEntry[]; colors: ReturnType<typeof useColors> }) {
   if (entries.length === 0) return null;
   return (
-    <View style={{ borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, overflow: "hidden", backgroundColor: colors.card }}>
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.muted + "80", borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, overflow: "hidden", backgroundColor: colors.cardOverlay }}><GlassBlur />
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 14, paddingVertical: 10, backgroundColor: colors.tint(colors.muted, "80"), borderBottomWidth: 2, borderBottomColor: colors.outline }}>
         <Feather name="list" size={12} color={colors.mutedForeground} />
-        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.8, flex: 1 }}>Gate Pick Order</Text>
-        <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Best Lap</Text>
+        <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, flex: 1 }}>Gate Pick Order</Text>
+        <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Best Lap</Text>
       </View>
       {entries.map((e, i) => (
-        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < entries.length - 1 ? StyleSheet.hairlineWidth : 0, borderBottomColor: colors.border, backgroundColor: e.isMe ? colors.primary + "0d" : "transparent" }}>
-          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: e.rank === 1 ? colors.primary : e.isMe ? colors.primary + "30" : colors.muted, alignItems: "center", justifyContent: "center" }}>
-            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontWeight: "700", color: e.rank === 1 ? "#fff" : e.isMe ? colors.primaryText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{e.rank}</Text>
+        <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 14, paddingVertical: 10, borderBottomWidth: i < entries.length - 1 ? 2 : 0, borderBottomColor: colors.outline, backgroundColor: e.isMe ? colors.tint(ACCENT, "0d") : "transparent" }}>
+          <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: e.rank === 1 ? ACCENT : e.isMe ? colors.tint(ACCENT, "30") : colors.muted, alignItems: "center", justifyContent: "center" }}>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 12, fontWeight: "700", color: e.rank === 1 ? "#fff" : e.isMe ? colors.accentText : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{e.rank}</Text>
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: e.isMe ? "700" : "400", color: colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>{e.riderName}{e.isMe ? " (you)" : ""}</Text>
-            {e.bibNumber && <Text style={{ fontVariant: ["tabular-nums"], fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>#{e.bibNumber}</Text>}
+            <Text style={{ fontSize: 14, fontWeight: e.isMe ? "700" : "400", color: colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_400Regular" }}>{e.riderName}{e.isMe ? " (you)" : ""}</Text>
+            {e.bibNumber && <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>#{e.bibNumber}</Text>}
           </View>
           <View style={{ alignItems: "flex-end", gap: 1 }}>
-            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "600", color: e.isMe ? colors.primaryText : colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_500Medium" }}>{fmtLap(e.bestLapMs)}</Text>
+            <Text style={{ fontVariant: ["tabular-nums"], fontSize: 14, fontWeight: "600", color: e.isMe ? colors.accentText : colors.foreground, fontFamily: e.isMe ? "Roboto_700Bold" : "Roboto_500Medium" }}>{fmtLap(e.bestLapMs)}</Text>
             <Text style={{ fontVariant: ["tabular-nums"], fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{e.lapCount} lap{e.lapCount !== 1 ? "s" : ""}</Text>
           </View>
         </View>
@@ -297,7 +301,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
       : ex.equipmentSetup ?? ex.progressionTip ?? null);
 
   return (
-    <View style={{ borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden" }}><GlassBlur />
       {/* Illustration banner — shown when imageUrl is present and loaded */}
       {ex.imageUrl && !imgError ? (
         <Image
@@ -312,7 +316,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
         onPress={() => setExpanded(v => !v)}
         style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}
       >
-        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: phaseColor + "20", alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.chipStrong, alignItems: "center", justifyContent: "center" }}>
           <Feather name={equipmentIcon(ex.equipment)} size={18} color={phaseColor} />
         </View>
         <View style={{ flex: 1 }}>
@@ -325,24 +329,24 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
       {/* Metrics + MX hint row — always visible */}
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 12, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
         {metricsStr ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: phaseColor + "20" }}>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chipStrong }}>
             <Text style={{ fontSize: 12, fontWeight: "700", color: phaseColor, fontFamily: "Roboto_700Bold" }}>{metricsStr}</Text>
           </View>
         ) : null}
         {restStr ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: colors.muted }}>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{restStr}</Text>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chip }}>
+            <Text style={{ fontSize: 12, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{restStr}</Text>
           </View>
         ) : null}
         {ex.intensity ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: colors.muted }}>
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{ex.intensity}</Text>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chip }}>
+            <Text style={{ fontSize: 11, color: colors.onChip, fontFamily: "Roboto_400Regular" }}>{ex.intensity}</Text>
           </View>
         ) : null}
         {ex.mxBenefit ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: colors.primary + "12" }}>
-            <DirtBikeIcon size={11} color={colors.primaryText} />
-            <Text style={{ fontSize: 11, color: colors.primaryText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{ex.mxBenefit}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
+            <DirtBikeIcon size={11} color={colors.accentText} />
+            <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{ex.mxBenefit}</Text>
           </View>
         ) : null}
       </View>
@@ -352,7 +356,7 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
           {/* Form cues — dot bullets */}
           {ex.formTips?.length > 0 && (
             <View style={{ marginHorizontal: 14, marginBottom: 10 }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 }}>Form Cues</Text>
+              <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 }}>Form Cues</Text>
               {ex.formTips.map((tip, i) => (
                 <View key={i} style={{ flexDirection: "row", gap: 8, marginBottom: 3, alignItems: "flex-start" }}>
                   <Text style={{ fontSize: 13, color: phaseColor, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>·</Text>
@@ -366,8 +370,8 @@ function ExerciseCard({ ex, phaseColor, index: _index, colors }: {
           {ex.muscleGroups?.length > 0 && (
             <View style={{ marginHorizontal: 14, marginBottom: 10, flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {ex.muscleGroups.map((m, i) => (
-                <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.muted, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
-                  <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{m}</Text>
+                <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.chip, borderWidth: 2, borderColor: colors.outline }}>
+                  <Text style={{ fontSize: 11, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{m}</Text>
                 </View>
               ))}
             </View>
@@ -397,9 +401,9 @@ function DrillCard({ drill, phaseColor, colors }: {
 }) {
   const [expanded, setExpanded] = useState(false);
   return (
-    <View style={{ borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, backgroundColor: colors.card, overflow: "hidden", borderLeftWidth: 3, borderLeftColor: phaseColor }}>
+    <View style={{ borderRadius: 14, borderWidth: 2, ...colors.glassEdge, backgroundColor: colors.cardOverlay, overflow: "hidden" }}><GlassBlur />
       <PressableDim onPress={() => setExpanded(v => !v)} style={{ flexDirection: "row", alignItems: "center", gap: 12, padding: 14, paddingBottom: 10 }}>
-        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: phaseColor + "20", alignItems: "center", justifyContent: "center" }}>
+        <View style={{ width: 40, height: 40, borderRadius: 10, backgroundColor: colors.chipStrong, alignItems: "center", justifyContent: "center" }}>
           <Feather name="flag" size={18} color={phaseColor} />
         </View>
         <View style={{ flex: 1 }}>
@@ -410,25 +414,25 @@ function DrillCard({ drill, phaseColor, colors }: {
       </PressableDim>
 
       <View style={{ flexDirection: "row", paddingHorizontal: 14, paddingBottom: 12, gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-        <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: phaseColor + "20" }}>
+        <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chipStrong }}>
           <Text style={{ fontSize: 12, fontWeight: "700", color: phaseColor, fontFamily: "Roboto_700Bold" }}>{drill.durationMinutes} min</Text>
         </View>
         {drill.reps > 0 ? (
-          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: colors.muted }}>
-            <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{drill.reps} reps/set</Text>
+          <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, backgroundColor: colors.chip }}>
+            <Text style={{ fontSize: 12, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{drill.reps} reps/set</Text>
           </View>
         ) : null}
         {drill.mxFocus ? (
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: colors.primary + "12" }}>
-            <DirtBikeIcon size={11} color={colors.primaryText} />
-            <Text style={{ fontSize: 11, color: colors.primaryText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{drill.mxFocus}</Text>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.chip }}>
+            <DirtBikeIcon size={11} color={colors.accentText} />
+            <Text style={{ fontSize: 11, color: colors.accentText, fontFamily: "Roboto_500Medium", flexShrink: 1 }} numberOfLines={3}>{drill.mxFocus}</Text>
           </View>
         ) : null}
       </View>
 
       {expanded && drill.cues?.length > 0 && (
         <View style={{ marginHorizontal: 14, marginBottom: 13 }}>
-          <Text style={{ fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 }}>Technique Cues</Text>
+          <Text style={{ fontSize: 10, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 }}>Technique Cues</Text>
           {drill.cues.map((cue, i) => (
             <View key={i} style={{ flexDirection: "row", gap: 8, marginBottom: 3, alignItems: "flex-start" }}>
               <Text style={{ fontSize: 13, color: phaseColor, fontFamily: "Roboto_700Bold", lineHeight: 18 }}>·</Text>
@@ -461,11 +465,11 @@ function TipCard({ icon, label, labelColor, text, colors }: {
 }) {
   const bullets = splitTipSentences(text);
   return (
-    <View style={{ borderRadius: 12, backgroundColor: colors.card, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, padding: 14 }}>
+    <View style={{ borderRadius: 14, backgroundColor: colors.cardOverlay, borderWidth: 2, ...colors.glassEdge, padding: 14 }}><GlassBlur />
       <View style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
         <Feather name={icon} size={18} color={labelColor} style={{ marginTop: 1 }} />
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: 13, fontWeight: "700", color: labelColor, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 5 }}>{label}</Text>
+          <Text style={{ fontSize: 12, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 6 }}>{label}</Text>
           {bullets.length > 1 ? (
             <View style={{ gap: 3 }}>
               {bullets.map((b, i) => (
@@ -484,12 +488,29 @@ function TipCard({ icon, label, labelColor, text, colors }: {
   );
 }
 
+/** Flat, single-color mark for a workout type; replaces the emoji. */
+function WorkoutTypeIcon({ type, size, color }: { type: WorkoutType; size: number; color: string }) {
+  if (type === "bike") return <DirtBikeIcon size={size * 1.5} color={color} />;
+  return <MaterialCommunityIcons name="dumbbell" size={size * 1.15} color={color} />;
+}
+
 const WORKOUT_TYPE_META: Record<WorkoutType, { label: string; icon: keyof typeof Feather.glyphMap }> = {
   gym:  { label: "Gym Workout",  icon: "activity" },
   bike: { label: "On the Bike",  icon: "wind" },
 };
 
 // ─── Coach: Plan Screen ───────────────────────────────────────────────────────
+
+const planStyles = {
+  /** Small all-caps label over a group inside the plan header. */
+  eyebrow: (color: string) => ({
+    fontSize: 11,
+    color,
+    fontFamily: "Roboto_700Bold",
+    textTransform: "uppercase" as const,
+    letterSpacing: 1,
+  }),
+};
 
 function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
   plan: WorkoutPlan;
@@ -503,75 +524,93 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
   return (
     <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 16, gap: 16, paddingBottom: bottomSpace }}>
       {/* Plan header */}
-      <View style={{ borderRadius: 14, overflow: "hidden", borderWidth: 1.5, borderColor: colors.primary + "44" }}>
-        <View style={{ padding: 16, backgroundColor: colors.primary + "12" }}>
-          <View style={{ flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 8 }}>
-            <Text style={{ flex: 1, fontSize: 20, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold", letterSpacing: -0.5, lineHeight: 24 }}>
+      <View style={{ borderRadius: 14, backgroundColor: colors.cardOverlay, ...colors.glassEdge }}><GlassBlur />
+        <View style={{ padding: 18, gap: 16 }}>
+          {/* Title, then type and length as one quiet line */}
+          <View style={{ gap: 8 }}>
+            <Text style={{ fontSize: 22, color: colors.foreground, fontFamily: "Barlow_600SemiBold", letterSpacing: -0.4, lineHeight: 27 }}>
               {plan.planTitle}
             </Text>
-            <View style={{ paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: colors.primary, marginLeft: 10 }}>
-              <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{plan.totalMinutes} min</Text>
+            <View style={{ flexDirection: "row", alignItems: "center", gap: 14 }}>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <WorkoutTypeIcon type={workoutType} size={14} color={colors.accentText} />
+                <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{typeMeta.label}</Text>
+              </View>
+              <View style={{ flexDirection: "row", alignItems: "center", gap: 6 }}>
+                <Feather name="clock" size={14} color={colors.accentText} />
+                <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: "Roboto_500Medium" }}>{plan.totalMinutes} min</Text>
+              </View>
             </View>
           </View>
-          {/* Workout type badge */}
-          <View style={{ alignSelf: "flex-start", flexDirection: "row", alignItems: "center", gap: 5, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20, backgroundColor: colors.primary + "22", marginBottom: 10 }}>
-            <Feather name={typeMeta.icon} size={12} color={colors.primaryText} />
-            <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>{typeMeta.label}</Text>
-          </View>
-          {/* Focus tags */}
-          <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
-            {(plan.focus ?? []).map((f, i) => (
-              <View key={i} style={{ paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6, backgroundColor: colors.primary + "25" }}>
-                <Text style={{ fontSize: 11, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>{f}</Text>
+
+          {/* Focus */}
+          {(plan.focus ?? []).length > 0 && (
+            <View style={{ gap: 8 }}>
+              <Text style={planStyles.eyebrow(colors.mutedForeground)}>Focus</Text>
+              <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
+                {(plan.focus ?? []).map((f, i) => (
+                  <View key={i} style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.chip }}>
+                    <Text style={{ fontSize: 12, color: colors.onChip, fontFamily: "Roboto_500Medium" }}>{f}</Text>
+                  </View>
+                ))}
               </View>
-            ))}
+            </View>
+          )}
+
+          {/* How this helps on race day */}
+          <View style={{ gap: 8 }}>
+            <Text style={planStyles.eyebrow(colors.mutedForeground)}>On race day</Text>
+            {Array.isArray(plan.mxRelevance) ? (
+              <View style={{ gap: 6 }}>
+                {(plan.mxRelevance as string[]).map((bullet, i) => (
+                  <View key={i} style={{ flexDirection: "row", gap: 10, alignItems: "flex-start" }}>
+                    <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.mutedForeground, marginTop: 7 }} />
+                    <Text style={{ flex: 1, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", lineHeight: 20 }}>{bullet}</Text>
+                  </View>
+                ))}
+              </View>
+            ) : (
+              <Text style={{ fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular", lineHeight: 20 }}>{plan.mxRelevance as string}</Text>
+            )}
           </View>
-          {/* MX relevance — bullet list */}
-          {Array.isArray(plan.mxRelevance) ? (
-            <View style={{ gap: 3 }}>
-              {(plan.mxRelevance as string[]).map((bullet, i) => (
-                <View key={i} style={{ flexDirection: "row", gap: 7, alignItems: "flex-start" }}>
-                  <Text style={{ fontSize: 13, color: colors.primaryText, fontFamily: "Roboto_700Bold", lineHeight: 19 }}>·</Text>
-                  <Text style={{ flex: 1, fontSize: 13, color: colors.foreground, fontFamily: "Roboto_400Regular", lineHeight: 19 }}>{bullet}</Text>
+
+          {/* Session outline: one row per phase */}
+          <View style={{ gap: 8 }}>
+            <Text style={planStyles.eyebrow(colors.mutedForeground)}>Session outline</Text>
+            <View>
+              {(plan.phases ?? []).map((phase, i) => (
+                <View key={i} style={{ flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 9, borderTopWidth: i === 0 ? 0 : StyleSheet.hairlineWidth, borderTopColor: colors.border }}>
+                  <Text style={{ width: 18, fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>{i + 1}</Text>
+                  <Text style={{ flex: 1, fontSize: 14, color: colors.foreground, fontFamily: "Roboto_500Medium", lineHeight: 19 }}>{phase.name}</Text>
+                  <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{phase.duration} min</Text>
                 </View>
               ))}
             </View>
-          ) : (
-            <Text style={{ fontSize: 13, color: colors.foreground, fontFamily: "Roboto_400Regular", lineHeight: 19 }}>{plan.mxRelevance as string}</Text>
-          )}
-        </View>
-        {/* Phase overview strip */}
-        <View style={{ flexDirection: "row", borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: colors.border + "80" }}>
-          {(plan.phases ?? []).map((phase, i) => (
-            <View key={i} style={{ flex: 1, padding: 8, alignItems: "center", borderRightWidth: i < plan.phases.length - 1 ? StyleSheet.hairlineWidth : 0, borderRightColor: colors.border + "60" }}>
-              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: phase.phaseColor, marginBottom: 3 }} />
-              <Text style={{ fontSize: 11, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", textAlign: "center" }} numberOfLines={2} adjustsFontSizeToFit minimumFontScale={0.7} textBreakStrategy="simple">{phase.name}</Text>
-              <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{phase.duration}m</Text>
-            </View>
-          ))}
+          </View>
         </View>
       </View>
 
       {/* Phases + exercises or drill blocks */}
       {(plan.phases ?? []).map((phase, pi) => (
-        <View key={pi} style={{ gap: 10 }}>
+        <View key={pi} style={{ gap: 10, marginTop: 4 }}>
           {/* Phase header */}
-          <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
-            <View style={{ width: 10, height: 10, borderRadius: 5, backgroundColor: phase.phaseColor }} />
-            <Text style={{ fontSize: 14, fontWeight: "800", color: phase.phaseColor, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 1, flex: 1 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 10, backgroundColor: colors.control, borderRadius: 10, paddingVertical: 10, paddingLeft: 14, paddingRight: 10 }}>
+            <Text style={{ fontSize: 13, fontWeight: "800", color: colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>{pi + 1}</Text>
+            <View style={{ width: 3, height: 16, borderRadius: 2, backgroundColor: ACCENT }} />
+            <Text style={{ fontSize: 13, fontWeight: "800", color: colors.onControl, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 1, flex: 1 }}>
               {phase.name}
             </Text>
-            <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, backgroundColor: phase.phaseColor + "20" }}>
-              <Text style={{ fontSize: 11, fontWeight: "700", color: phase.phaseColor, fontFamily: "Roboto_700Bold" }}>{phase.duration} min</Text>
+            <View style={{ paddingHorizontal: 10, paddingVertical: 3, borderRadius: 999, backgroundColor: ACCENT }}>
+              <Text style={{ fontSize: 12, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>{phase.duration} min</Text>
             </View>
           </View>
           {/* Exercise cards or drill blocks */}
           {Array.isArray(phase.drillBlocks) && phase.drillBlocks.length > 0
             ? phase.drillBlocks.map((drill, di) => (
-                <DrillCard key={di} drill={drill} phaseColor={phase.phaseColor} colors={colors} />
+                <DrillCard key={di} drill={drill} phaseColor={colors.accentText} colors={colors} />
               ))
             : (phase.exercises ?? []).map((ex, ei) => (
-                <ExerciseCard key={ei} ex={ex} phaseColor={phase.phaseColor} index={ei} colors={colors} />
+                <ExerciseCard key={ei} ex={ex} phaseColor={colors.accentText} index={ei} colors={colors} />
               ))
           }
         </View>
@@ -579,21 +618,21 @@ function PlanScreen({ plan, workoutType, onReset, colors, insets }: {
 
       {/* Footer tips */}
       {plan.proTip && (
-        <TipCard icon="award" label="Pro Tip" labelColor={colors.primary} text={plan.proTip} colors={colors} />
+        <TipCard icon="award" label="Pro Tip" labelColor={colors.accentText} text={plan.proTip} colors={colors} />
       )}
       {plan.nutritionTip && (
-        <TipCard icon="battery-charging" label="Nutrition" labelColor="#22c55e" text={plan.nutritionTip} colors={colors} />
+        <TipCard icon="coffee" label="Nutrition" labelColor={colors.success} text={plan.nutritionTip} colors={colors} />
       )}
       {plan.recoveryTip && (
-        <TipCard icon="moon" label="Recovery" labelColor="#8b5cf6" text={plan.recoveryTip} colors={colors} />
+        <TipCard icon="moon" label="Recovery" labelColor={colors.accentText} text={plan.recoveryTip} colors={colors} />
       )}
 
       {/* New plan button */}
-      <Pressable onPress={() => Alert.alert("Start a new plan?", "This plan will be replaced.", [
+      <Pressable accessibilityRole="button" onPress={() => Alert.alert("Start a new plan?", "This plan will be replaced.", [
         { text: "Keep this plan", style: "cancel" },
         { text: "New plan", style: "destructive", onPress: onReset },
-      ])} style={({ pressed }) => ({ marginTop: 4, borderRadius: 12, borderWidth: 1.5, borderColor: colors.primary, paddingVertical: 14, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
-        <Text style={{ fontSize: 15, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>New plan</Text>
+      ])} style={({ pressed }) => ({ marginTop: 4, borderRadius: 999, backgroundColor: ACCENT, paddingVertical: 15, alignItems: "center", opacity: pressed ? 0.7 : 1 })}>
+        <Text style={{ fontSize: 15, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" }}>Generate New Plan</Text>
       </Pressable>
     </ScrollView>
   );
@@ -619,19 +658,19 @@ function LoadingScreen({ colors, insets }: { colors: ReturnType<typeof useColors
   return (
     <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 24 }}>
       {/* Animated logo / spinner */}
-      <View style={{ width: 80, height: 80, borderRadius: 40, backgroundColor: colors.primary + "20", alignItems: "center", justifyContent: "center" }}>
-        <ActivityIndicator size="large" color={colors.primaryText} />
+      <View style={{ width: 80, height: 80, borderRadius: 40, ...colors.tintFill(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
+        <ActivityIndicator size="large" color={colors.onMark} />
       </View>
       <View style={{ alignItems: "center", gap: 8 }}>
-        <Text style={{ fontSize: 18, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
+        <Text style={{ fontSize: 18, fontWeight: "800", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>
           Building Your Plan
         </Text>
-        <Animated.Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", opacity: fadeAnim }}>
+        <Animated.Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", opacity: fadeAnim }}>
           {LOADING_MESSAGES[msgIdx]}
         </Animated.Text>
       </View>
-      <Text style={{ fontSize: 11, color: colors.mutedForeground + "80", fontFamily: "Roboto_400Regular", textAlign: "center" }}>
-        Claude is consulting professional MX training protocols…
+      <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+        Your trainer is consulting professional MX training protocols…
       </Text>
     </View>
   );
@@ -711,46 +750,46 @@ function InputScreen({ onGenerate, colors, insets }: {
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: 20, gap: 24, paddingBottom: bottomSpace }}>
         {/* Hero */}
         <View style={{ alignItems: "center", gap: 8, paddingTop: 8 }}>
-          <View style={{ width: 64, height: 64, borderRadius: 32, backgroundColor: colors.primary + "20", alignItems: "center", justifyContent: "center" }}>
-            <DirtBikeIcon size={44} color={colors.primaryText} />
+          <View style={{ width: 64, height: 64, borderRadius: 32, ...colors.tintFill(ACCENT, "20"), alignItems: "center", justifyContent: "center" }}>
+            <DirtBikeIcon size={44} color={colors.onMark} />
           </View>
-          <Text style={{ fontSize: 22, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center", letterSpacing: -0.5 }}>
+          <Text style={{ fontSize: 22, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", textAlign: "center", letterSpacing: -0.5 }}>
             MX Training Coach
           </Text>
-          <Text style={{ fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 }}>
+          <Text style={{ fontSize: 13, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 19 }}>
             AI-powered workouts built exclusively for Supercross and Motocross racers
           </Text>
         </View>
 
         {/* Goal input */}
         <View style={{ gap: 10 }}>
-          <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>
             What do you want to improve?
           </Text>
-          <TextInput
+          <TextInput accessibilityLabel="What do you want to improve?"
             value={goal}
             onChangeText={setGoal}
             placeholder="e.g. I get bad arm pump in the last 10 minutes of a moto and my grip strength falls apart in rutted corners…"
-            placeholderTextColor={colors.mutedForeground + "80"}
+            placeholderTextColor={colors.fieldHint}
             multiline
             numberOfLines={4}
             style={{
-              borderRadius: 12, borderWidth: 1.5,
-              borderColor: goal.trim().length > 0 ? colors.primary + "80" : colors.border,
-              backgroundColor: colors.card, padding: 14,
-              fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular",
+              borderRadius: 20, borderWidth: 2,
+              borderColor: goal.trim().length > 0 ? ACCENT : colors.outline,
+              ...(colors.groundField as object), padding: 14, paddingHorizontal: 16,
+              fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
               lineHeight: 20, minHeight: 110, textAlignVertical: "top",
             }}
           />
           {/* Quick suggestions */}
           <View style={{ gap: 6 }}>
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>
+            <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_500Medium" }}>
               {workoutType ? `Quick picks for ${WORKOUT_TYPE_META[workoutType].label.toLowerCase()}:` : "Quick picks:"}
             </Text>
             <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 6 }}>
               {suggestions.map((s, i) => (
-                <Pressable key={i} onPress={() => setGoal(s)} style={({ pressed }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 20, backgroundColor: colors.muted, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border, opacity: pressed ? 0.7 : 1 })}>
-                  <Text style={{ fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_500Medium" }}>{s}</Text>
+                <Pressable accessibilityRole="button" key={i} onPress={() => setGoal(s)} style={({ pressed }) => ({ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, backgroundColor: colors.control, borderWidth: 2, borderColor: colors.outline, opacity: pressed ? 0.7 : 1 })}>
+                  <Text style={{ fontSize: 12, color: colors.onControlMuted, fontFamily: "Roboto_500Medium" }}>{s}</Text>
                 </Pressable>
               ))}
             </View>
@@ -759,25 +798,25 @@ function InputScreen({ onGenerate, colors, insets }: {
 
         {/* Workout type selector */}
         <View style={{ gap: 10 }}>
-          <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>
             What kind of session?
           </Text>
           <View style={{ flexDirection: "row", gap: 8 }}>
             {WORKOUT_TYPES.map(wt => {
               const active = workoutType === wt.key;
               return (
-                <Pressable
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: active }}
                   key={wt.key}
                   onPress={() => handleSetWorkoutType(wt.key)}
                   style={({ pressed }) => ({
-                    flex: 1, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 12,
-                    backgroundColor: active ? colors.primary : colors.muted,
-                    borderWidth: active ? 0 : StyleSheet.hairlineWidth, borderColor: colors.border,
+                    flex: 1, paddingVertical: 12, paddingHorizontal: 6, borderRadius: 14,
+                    backgroundColor: active ? ACCENT : colors.control,
+                    borderWidth: active ? 0 : 2, borderColor: colors.outline,
                     alignItems: "center", gap: 4, opacity: pressed ? 0.75 : 1,
                   })}
                 >
-                  <Feather name={wt.icon} size={18} color={active ? "#fff" : colors.foreground} />
-                  <Text style={{ fontSize: 11, fontWeight: "700", color: active ? "#fff" : colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center", lineHeight: 14 }}>{wt.label}</Text>
+                  <WorkoutTypeIcon type={wt.key} size={22} color={active ? "#fff" : colors.onControl} />
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: active ? "#fff" : colors.onControl, fontFamily: "Roboto_700Bold", textAlign: "center", lineHeight: 14 }}>{wt.label}</Text>
                 </Pressable>
               );
             })}
@@ -786,21 +825,21 @@ function InputScreen({ onGenerate, colors, insets }: {
 
         {/* Duration picker */}
         <View style={{ gap: 10 }}>
-          <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" }}>
             {durationLabel}
           </Text>
           <View style={{ flexDirection: "row", gap: 8, flexWrap: "wrap" }}>
             {DURATION_OPTIONS.map(d => {
               const active = duration === d;
               return (
-                <Pressable key={d} onPress={() => setDuration(d)} style={({ pressed }) => ({
+                <Pressable accessibilityRole="button" accessibilityState={{ selected: active }} key={d} onPress={() => setDuration(d)} style={({ pressed }) => ({
                   flex: 1, minWidth: "18%", paddingVertical: 12, borderRadius: 10,
-                  backgroundColor: active ? colors.primary : colors.muted,
-                  borderWidth: active ? 0 : StyleSheet.hairlineWidth, borderColor: colors.border,
+                  backgroundColor: active ? ACCENT : colors.control,
+                  borderWidth: active ? 0 : 2, borderColor: colors.outline,
                   alignItems: "center", opacity: pressed ? 0.7 : 1,
                 })}>
-                  <Text style={{ fontSize: 14, fontWeight: "800", color: active ? "#fff" : colors.foreground, fontFamily: "Roboto_700Bold" }}>{d}</Text>
-                  <Text style={{ fontSize: 9, color: active ? "#fff" : colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.3 }}>min</Text>
+                  <Text style={{ fontSize: 14, fontWeight: "800", color: active ? "#fff" : colors.onControl, fontFamily: "Roboto_700Bold" }}>{d}</Text>
+                  <Text style={{ fontSize: 9, color: active ? "#fff" : colors.onControlMuted, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.3 }}>min</Text>
                 </Pressable>
               );
             })}
@@ -808,20 +847,20 @@ function InputScreen({ onGenerate, colors, insets }: {
         </View>
 
         {/* Generate button */}
-        <Pressable
+        <Pressable accessibilityRole="button"
           disabled={!canGenerate}
           onPress={() => onGenerate(goal.trim(), duration!, workoutType!)}
           style={({ pressed }) => ({
-            borderRadius: 14, paddingVertical: 16, alignItems: "center",
-            backgroundColor: canGenerate ? colors.primary : colors.muted,
+            borderRadius: 999, paddingVertical: 16, alignItems: "center",
+            backgroundColor: ACCENT,
             opacity: pressed ? 0.8 : 1,
           })}
         >
-          <Text style={{ fontSize: 16, fontWeight: "800", color: canGenerate ? "#fff" : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+          <Text style={{ fontSize: 16, fontWeight: "800", color: "#fff", fontFamily: "Roboto_700Bold" }}>
             Generate My Plan
           </Text>
           {!canGenerate && (
-            <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 2 }}>
+            <Text style={{ fontSize: 11, color: "#fff", fontFamily: "Roboto_400Regular", marginTop: 2 }}>
               {goal.trim().length === 0
                 ? "Describe what you want to improve"
                 : goal.trim().length <= 10
@@ -834,14 +873,14 @@ function InputScreen({ onGenerate, colors, insets }: {
         </Pressable>
 
         {/* Powered by notice */}
-        <Text style={{ fontSize: 11, color: colors.mutedForeground + "70", fontFamily: "Roboto_400Regular", textAlign: "center" }}>
-          Powered by Claude AI · Trained on professional MX/SX conditioning programs
+        <Text style={{ fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>
+          Powered by AI · Trained on professional MX/SX conditioning programs
         </Text>
 
         {/* Disclaimer */}
-        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.muted, borderRadius: 10, padding: 12, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }}>
-          <Feather name="info" size={12} color={colors.mutedForeground} style={{ marginTop: 1, flexShrink: 0 }} />
-          <Text style={{ flex: 1, fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", lineHeight: 16 }}>
+        <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 7, backgroundColor: colors.control, borderRadius: 10, padding: 12, borderWidth: 2, borderColor: colors.outline }}>
+          <Feather name="info" size={12} color={colors.onControlMuted} style={{ marginTop: 1, flexShrink: 0 }} />
+          <Text style={{ flex: 1, fontSize: 11, color: colors.onControlMuted, fontFamily: "Roboto_400Regular", lineHeight: 16 }}>
             <Text style={{ fontFamily: "Roboto_700Bold" }}>For informational purposes only.</Text>
             {" "}AI-generated training plans are suggestions and may not be suitable for your fitness level or health condition. Consult a certified personal trainer before starting any new gym program, and always ride within your ability level under the guidance of a qualified coach.
           </Text>
@@ -1252,30 +1291,27 @@ export default function TrainScreen() {
   const overallBest     = allBests.length ? Math.min(...allBests) : null;
 
   const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: colors.background },
-    header:    { paddingTop: insets.top + 16, paddingHorizontal: 20, paddingBottom: 12, backgroundColor: colors.card, borderBottomWidth: 1, borderBottomColor: colors.border },
+    container: { flex: 1, backgroundColor: colors.ground },
+    header:    { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
     statsRow:  { flexDirection: "row", gap: 10, marginTop: 14 },
-    statBox:   { flex: 1, backgroundColor: colors.muted, borderRadius: 10, padding: 12, alignItems: "center" },
-    statValue: { fontSize: 18, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" },
-    statLabel: { fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", marginTop: 2, textTransform: "uppercase", letterSpacing: 0.5 },
-    segControl: { flexDirection: "row", margin: 16, borderRadius: 999, backgroundColor: colors.muted, padding: 4, borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border },
-    segBtn:    { flex: 1, paddingVertical: 9, borderRadius: 999, alignItems: "center" },
-    pickerRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border },
-    pickerLabel: { fontSize: 12, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.8, paddingHorizontal: 16, marginBottom: 6 },
+    segControl: { flexDirection: "row", margin: 16, borderRadius: 999, backgroundColor: colors.control, padding: 3 },
+    segBtn:    { flex: 1, paddingVertical: 8, borderRadius: 999, alignItems: "center" },
+    pickerRow: { paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: colors.outline },
+    pickerLabel: { fontSize: 10, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, paddingHorizontal: 16, marginBottom: 6 },
     footer:    { height: bottomSpace },
   });
 
   if (authLoading) {
-    return <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={colors.primaryText} /></View>;
+    return <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center" }]}><ActivityIndicator color={colors.onGround} /></View>;
   }
 
   if (!isAuthenticated) {
     return (
       <View style={[styles.container, { flex: 1, alignItems: "center", justifyContent: "center", padding: 32, gap: 8 }]}>
-        <Feather name="activity" size={48} color={colors.mutedForeground} />
-        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Your training lives here</Text>
-        <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>Sign in to see your practice sessions and lap times.</Text>
-        <PressableScale style={{ marginTop: 12, backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 10 }} onPress={() => router.push("/(tabs)/profile")}>
+        <Feather name="activity" size={48} color={colors.onGroundMuted} />
+        <Text style={{ fontSize: 18, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Your training lives here</Text>
+        <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>Sign in to see your practice sessions and lap times.</Text>
+        <PressableScale style={{ marginTop: 12, backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }} onPress={() => router.push("/(tabs)/profile")}>
           <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Sign In</Text>
         </PressableScale>
       </View>
@@ -1288,20 +1324,24 @@ export default function TrainScreen() {
 
   return (
     <View style={styles.container}>
+      <DirtBackground />
       {/* ── Shared header ── */}
       <View style={styles.header}>
         <BrandBar />
-        <Text style={{ fontSize: 26, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_800ExtraBold", letterSpacing: 1, textTransform: "uppercase" }}>Train</Text>
+        <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+          <Text style={{ fontSize: 26, fontWeight: "800", color: colors.onGround, fontFamily: "Barlow_600SemiBold", letterSpacing: 0.5, textTransform: "uppercase" }}>Train</Text>
+          <MaterialCommunityIcons name="run" size={26} color={colors.onGround} accessibilityElementsHidden importantForAccessibility="no" />
+        </View>
 
         {/* Segmented control: Laps (practice lap sessions) | Workouts (AI training plan) */}
         <View style={[styles.segControl, { marginTop: 14, marginHorizontal: 0 }]}>
           {(["track", "coach"] as TabMode[]).map(mode => {
             const active = tabMode === mode;
             return (
-              <PressableScale key={mode} onPress={() => setTabMode(mode)} accessibilityRole="tab" accessibilityState={{ selected: active }} style={[styles.segBtn, { backgroundColor: active ? colors.primary : "transparent" }]}>
+              <PressableScale key={mode} onPress={() => setTabMode(mode)} accessibilityRole="tab" accessibilityState={{ selected: active }} style={[styles.segBtn, { backgroundColor: active ? colors.background : "transparent" }]}>
                 <View style={{ flexDirection: "row", alignItems: "center", gap: 5 }}>
-                  <Feather name={mode === "track" ? "activity" : "cpu"} size={13} color={active ? "#fff" : colors.mutedForeground} />
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: active ? "#fff" : colors.mutedForeground, fontFamily: "Roboto_700Bold" }}>
+                  <Feather name={mode === "track" ? "activity" : "cpu"} size={13} color={active ? colors.accentText : colors.onControlMuted} />
+                  <Text style={{ fontSize: 13, fontWeight: "700", color: active ? colors.accentText : colors.onControlMuted, fontFamily: "Roboto_700Bold" }}>
                     {mode === "track" ? "Laps" : "Workouts"}
                   </Text>
                 </View>
@@ -1324,7 +1364,7 @@ export default function TrainScreen() {
       {tabMode === "track" && (
         <>
           <ScrollView keyboardShouldPersistTaps="handled"
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.primary} />}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.onGround} />}
             contentContainerStyle={{ paddingHorizontal: 16, paddingTop: 0, gap: 16, paddingBottom: bottomSpace }}
           >
             {/* Track, date and session pickers scroll with the content, leaving room for the charts. */}
@@ -1342,20 +1382,20 @@ export default function TrainScreen() {
               </View>
             )}
             {currentDate && currentDate.sessions.length > 1 && (
-              <View style={[styles.pickerRow, { borderBottomWidth: StyleSheet.hairlineWidth }]}>
+              <View style={[styles.pickerRow, { borderBottomWidth: 2 }]}>
                 <Text style={styles.pickerLabel}>Session</Text>
                 <ChipBar items={currentDate.sessions.map(s => ({ key: s.key, label: s.label }))} selected={selectedSession} onSelect={setSelectedSession} colors={colors} />
               </View>
             )}
             </View>
             {trackLoading && !refreshing ? (
-              <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.primaryText} /></View>
+              <View style={{ marginTop: 60, alignItems: "center" }}><ActivityIndicator color={colors.onGround} /></View>
             ) : trackError ? (
               <View style={{ padding: 32, alignItems: "center", gap: 8 }}>
-                <Feather name="alert-circle" size={32} color={colors.mutedForeground} />
-                <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{trackError}</Text>
+                <Feather name="alert-circle" size={32} color={colors.onGroundMuted} />
+                <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center" }}>{trackError}</Text>
                 <PressableDim onPress={() => void loadData()} hitSlop={10} style={{ paddingVertical: 6, paddingHorizontal: 12 }}>
-                  <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: "Roboto_600SemiBold" }}>Try again</Text>
+                  <Text style={{ fontSize: 14, color: colors.onGroundAccent, fontFamily: "Roboto_700Bold" }}>Try again</Text>
                 </PressableDim>
               </View>
             ) : tracks.length === 0 ? (
@@ -1368,7 +1408,7 @@ export default function TrainScreen() {
               />
             ) : !currentSession ? (
               <View style={{ paddingTop: 48, alignItems: "center", gap: 8 }}>
-                <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Select a session above</Text>
+                <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular" }}>Select a session above</Text>
               </View>
             ) : (
               <>
@@ -1384,15 +1424,15 @@ export default function TrainScreen() {
                   const lapCount    = displayLaps.length;
                   return (
                     <Animated.View style={{
-                      borderRadius: 12,
-                      borderWidth: pbFlash ? 2 : StyleSheet.hairlineWidth,
-                      borderColor: pbFlash ? "#eab308" : colors.primary + "44",
-                      backgroundColor: colors.card,
+                      borderRadius: 14,
+                      borderWidth: pbFlash ? 2 : 2,
+                      ...(pbFlash ? { borderColor: "#eab308" } : colors.glassEdge),
+                      backgroundColor: colors.cardOverlay,
                       padding: 16,
                       opacity: pbFlash
                         ? pbAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 0.85, 1] })
                         : 1,
-                    }}>
+                    }}><GlassBlur />
                       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
                         <View style={{ flex: 1 }}>
                           <Text style={{ fontSize: 16, fontWeight: "800", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{currentSession.label}</Text>
@@ -1403,15 +1443,15 @@ export default function TrainScreen() {
                           )}
                           <View style={{ flexDirection: "row", alignItems: "center", gap: 6, marginTop: 6, flexWrap: "wrap" }}>
                             {currentSession.status === "in_progress" && (
-                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 20, backgroundColor: colors.primaryTint }}>
-                                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.primary }} />
-                                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>LIVE</Text>
+                              <View style={{ flexDirection: "row", alignItems: "center", gap: 4, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 999, backgroundColor: colors.tint(colors.live, "20") }}>
+                                <View style={{ width: 5, height: 5, borderRadius: 3, backgroundColor: colors.live }} />
+                                <Text style={{ fontSize: 10, fontWeight: "700", color: colors.live, fontFamily: "Roboto_700Bold" }}>LIVE</Text>
                               </View>
                             )}
                             {pbFlash && (
                               <Animated.View style={{
                                 flexDirection: "row", alignItems: "center", gap: 4,
-                                paddingHorizontal: 10, paddingVertical: 4, borderRadius: 20,
+                                paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999,
                                 backgroundColor: "#eab308",
                                 transform: [{ scale: pbAnim.interpolate({ inputRange: [0, 0.6, 1], outputRange: [1, 1.08, 1] }) }],
                               }}>
@@ -1422,7 +1462,7 @@ export default function TrainScreen() {
                           </View>
                         </View>
                         <View style={{ alignItems: "flex-end", gap: 2 }}>
-                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 24, fontWeight: "800", color: pbFlash ? "#ca8a04" : colors.primaryText, fontFamily: "Roboto_700Bold" }}>{fmtLap(displayBest)}</Text>
+                          <Text style={{ fontVariant: ["tabular-nums"], fontSize: 24, fontWeight: "800", color: pbFlash ? "#ca8a04" : colors.accentText, fontFamily: "Barlow_600SemiBold" }}>{fmtLap(displayBest)}</Text>
                           <Text style={{ fontSize: 10, color: colors.mutedForeground, fontFamily: "Roboto_500Medium", textTransform: "uppercase", letterSpacing: 0.5 }}>Best Lap</Text>
                           <Text style={{ fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>{lapCount} {lapCount === 1 ? "lap" : "laps"}</Text>
                         </View>
@@ -1434,7 +1474,7 @@ export default function TrainScreen() {
                 <SessionLapChart laps={liveLaps ?? currentSession.myLaps} raceStyle={currentSession.raceStyle} />
                 {currentTrack && <TrackProgressChart sessions={currentTrack.sessions} trackLabel={currentTrack.label} />}
                 <View>
-                  <Text style={{ fontSize: 13, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8 }}>Lap Times</Text>
+                  <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8 }}>Lap Times</Text>
                   <LapTable
                     laps={liveLaps ?? currentSession.myLaps}
                     colors={colors}
@@ -1443,7 +1483,7 @@ export default function TrainScreen() {
                 </View>
                 {currentSession.leaderboard && currentSession.leaderboard.length > 0 && (
                   <View>
-                    <Text style={{ fontSize: 13, fontWeight: "700", color: colors.mutedForeground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8 }}>Class Leaderboard</Text>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.onGroundMuted, fontFamily: "Roboto_700Bold", textTransform: "uppercase", letterSpacing: 0.8, marginBottom: 8 }}>Class Leaderboard</Text>
                     <Leaderboard entries={currentSession.leaderboard} colors={colors} />
                   </View>
                 )}
@@ -1467,14 +1507,14 @@ export default function TrainScreen() {
           )}
           {coachState === "error" && (
             <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 40, gap: 16 }}>
-              <Feather name="alert-circle" size={40} color={colors.destructive} />
-              <Text style={{ fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Couldn't create your plan</Text>
-              <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>{coachError}</Text>
-              <PressableScale onPress={() => { const r = lastRequest.current; if (r) void handleGenerate(r.goal, r.duration, r.workoutType); else setCoachState("input"); }} style={{ backgroundColor: colors.primary, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 10 }}>
+              <Feather name="alert-circle" size={40} color={colors.onGroundAccent} />
+              <Text style={{ fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold", textAlign: "center" }}>Couldn't create your plan</Text>
+              <Text style={{ fontSize: 14, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", textAlign: "center", lineHeight: 20 }}>{coachError}</Text>
+              <PressableScale onPress={() => { const r = lastRequest.current; if (r) void handleGenerate(r.goal, r.duration, r.workoutType); else setCoachState("input"); }} style={{ backgroundColor: ACCENT, paddingHorizontal: 28, paddingVertical: 12, borderRadius: 999 }}>
                 <Text style={{ color: "#fff", fontSize: 15, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Try again</Text>
               </PressableScale>
               <PressableDim onPress={() => setCoachState("input")} hitSlop={10}>
-                <Text style={{ color: colors.primaryText, fontSize: 14, fontFamily: "Roboto_600SemiBold" }}>Change my goal</Text>
+                <Text style={{ color: colors.onGroundAccent, fontSize: 14, fontFamily: "Roboto_700Bold" }}>Change my goal</Text>
               </PressableDim>
             </View>
           )}

@@ -235,6 +235,10 @@ function isWorking(value: string | null): boolean {
 export interface ActiveTransponderSessionHandlers {
   onPassing?: ActiveTransponderPassingCallback;
   onStatus?: ActiveTransponderStatusCallback;
+  /** Every packet: when this computer last heard from the reader. */
+  onContact?: (at: number) => void;
+  /** Last contact before the app started, so the reader resends what it read while the computer was off. */
+  previousContact?: () => number | null;
 }
 
 /** One RM TrackR: its TCP connection, loop state, dropout replay and status. */
@@ -290,6 +294,9 @@ export class ActiveTransponderSession {
   // Replay after a dropout. The RM TrackR keeps reading and storing while the
   // network is down; on reconnect the app asks it to resend that window.
   private lastContactAt: number | null = null;
+  private readonly contactCallback?: (at: number) => void;
+  /** Used once, by the first connection after the app starts. */
+  private previousContact: (() => number | null) | null = null;
   /** RM TrackR clock minus this computer's, from the last live read. */
   private deviceOffsetMs = 0;
   /** This computer's time the current gap started (earliest, across retries). */
@@ -300,6 +307,8 @@ export class ActiveTransponderSession {
 
   constructor(handlers: ActiveTransponderSessionHandlers = {}) {
     this.passingCallback = handlers.onPassing;
+    this.contactCallback = handlers.onContact;
+    this.previousContact = handlers.previousContact ?? null;
     this.statusCallback = handlers.onStatus;
   }
 
@@ -370,7 +379,8 @@ export class ActiveTransponderSession {
     // Reconnecting to the same reader replays from the dropout (or, for a
     // connection that froze without closing, from the last contact).
     const sameReader = options.sameDevice || (host === this.targetHost && port === this.targetPort);
-    const pendingGap = sameReader ? this.gapStartedAt ?? this.lastContactAt : null;
+    const pendingGap = sameReader ? this.gapStartedAt ?? this.lastContactAt : this.previousContact?.() ?? null;
+    this.previousContact = null;
     const pendingContact = sameReader ? this.lastContactAt : null;
     this.disconnect(false);
     this.gapStartedAt = pendingGap;
@@ -631,6 +641,7 @@ export class ActiveTransponderSession {
     const [packetMachineId, command, , ...parameterParts] = parts;
     if (!packetMachineId || !command) return;
     this.lastContactAt = receivedAt.getTime();
+    this.contactCallback?.(this.lastContactAt);
     if (this.machineId !== packetMachineId) {
       // First packet, or a different RM TrackR answering at this address: set it up from scratch.
       const firstPacket = this.machineId === null;

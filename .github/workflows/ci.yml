@@ -162,6 +162,29 @@ jobs:
         run: node build.mjs
       - name: Push two class entries for one rider through desktop-push
         run: node scripts/ci/desktop-sync-class-entries.mjs
+      # The desktop side runs on Electron's Node 20 (better-sqlite3 is built for it);
+      # the API keeps running on the Node it was built with.
+      - run: echo "API_NODE=$(which node)" >> "$GITHUB_ENV"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+      - run: pnpm -r rebuild better-sqlite3
+      - name: Laps survive delayed reads, busy databases and website changes
+        run: >-
+          node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
+          scripts/ci/desktop-sync-laps.mts
+      - name: One computer is in charge of each race (website and two desktops)
+        run: >-
+          node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
+          scripts/ci/race-in-charge.mts
+      - name: Practice and time checks across the website and two desktops
+        run: >-
+          node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
+          scripts/ci/practice-and-checks.mts
+      - name: One club can't reach another's riders, and no request stops the server
+        run: >-
+          node --import "$(node -p "require('url').pathToFileURL(require('path').join(require('path').dirname(require.resolve('tsx/package.json', { paths: ['./scripts'] })), 'dist/loader.mjs')).href")"
+          scripts/ci/club-isolation.mts
 
   local-server-tests:
     name: Offline server tests (SQLite)

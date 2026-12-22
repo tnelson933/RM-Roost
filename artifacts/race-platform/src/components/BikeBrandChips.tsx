@@ -1,3 +1,5 @@
+import { makeKey } from "@workspace/pricing/bikeLibrary";
+
 // Bike manufacturer picker drawn as design-system pills: 2px #8C8C8C border,
 // selected = 2px #242424 border on #F2F2F2 with the label unchanged. The
 // manufacturer's color shows as a dot so the pill itself stays on-brand.
@@ -16,7 +18,7 @@ export function BikeBrandChips({
   return (
     <div className="flex flex-wrap gap-2">
       {brands.map(brand => {
-        const selected = value === brand.name;
+        const selected = makeKey(value) === makeKey(brand.name);
         return (
           <button
             key={brand.name}

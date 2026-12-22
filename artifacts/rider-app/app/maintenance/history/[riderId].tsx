@@ -24,6 +24,9 @@ import Swipeable, { type SwipeableMethods } from "react-native-gesture-handler/R
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import { useRiderAuth } from "@/context/AuthContext";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { goBack } from "@/lib/navigation";
 import { riderBikeLabel } from "@/lib/bike";
@@ -103,21 +106,21 @@ function EditModal({
       alignSelf: "center", marginBottom: 16,
     },
     title: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold", marginBottom: 20 },
-    label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_600SemiBold", marginBottom: 6 },
+    label: { fontSize: 12, fontWeight: "600", color: colors.mutedForeground, fontFamily: "Roboto_700Bold", marginBottom: 6 },
     input: {
-      backgroundColor: colors.background, borderWidth: 1, borderColor: colors.border,
-      borderRadius: 10, paddingHorizontal: 14, paddingVertical: 11,
-      fontSize: 14, color: colors.foreground, fontFamily: "Roboto_400Regular",
+      backgroundColor: colors.field, borderWidth: 2, borderColor: colors.outline,
+      borderRadius: 999, paddingHorizontal: 16, paddingVertical: 11,
+      fontSize: 14, color: colors.fieldInk, fontFamily: "Roboto_400Regular",
     },
-    inputArea: { height: 80, textAlignVertical: "top" },
+    inputArea: { height: 80, borderRadius: 20, textAlignVertical: "top" },
     row: { flexDirection: "row", gap: 12, marginTop: 20 },
     cancelBtn: {
-      flex: 1, paddingVertical: 13, borderRadius: 12,
-      borderWidth: 1, borderColor: colors.border,
+      flex: 1, paddingVertical: 13, borderRadius: 999,
+      borderWidth: 2, borderColor: colors.outline,
       alignItems: "center",
     },
-    cancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_600SemiBold" },
-    saveBtn: { flex: 1, paddingVertical: 13, borderRadius: 12, backgroundColor: colors.primary, alignItems: "center" },
+    cancelText: { fontSize: 14, fontWeight: "600", color: colors.foreground, fontFamily: "Roboto_700Bold" },
+    saveBtn: { flex: 1, paddingVertical: 13, borderRadius: 999, backgroundColor: colors.primary, alignItems: "center" },
     saveText: { fontSize: 14, fontWeight: "700", color: "#fff", fontFamily: "Roboto_700Bold" },
   });
 
@@ -125,23 +128,23 @@ function EditModal({
     <BrandSheet visible={visible} onClose={onClose} title="Edit entry" subtitle={entry?.itemName} dismissable={!saving}>
 
           <Text style={s.label}>SERVICE DATE (YYYY-MM-DD)</Text>
-          <TextInput
+          <TextInput accessibilityLabel="Service date, year month day"
             style={s.input}
             value={servicedAt}
             onChangeText={setServicedAt}
             placeholder="2024-06-15"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             keyboardType="numbers-and-punctuation"
             maxLength={10}
           />
 
           <Text style={[s.label, { marginTop: 14 }]}>NOTES (OPTIONAL)</Text>
-          <TextInput
+          <TextInput accessibilityLabel="Notes, optional"
             style={[s.input, s.inputArea]}
             value={notes}
             onChangeText={setNotes}
             placeholder="e.g. Used Motul 10W-40"
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             multiline
             maxLength={300}
           />
@@ -170,13 +173,13 @@ function HistoryRow({
   function renderRightActions() {
     return (
       <View style={{ flexDirection: "row", marginBottom: 0 }}>
-        <PressableDim
+        <PressableDim accessibilityRole="button"
           style={{
             backgroundColor: "#525252", // neutral: not an off-palette blue
             justifyContent: "center",
             alignItems: "center",
             width: 72,
-            borderRadius: 12,
+            borderRadius: 14,
             marginLeft: 6,
           }}
           onPress={() => {
@@ -185,15 +188,15 @@ function HistoryRow({
           }}
         >
           <Feather name="edit-2" size={18} color="#fff" />
-          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_600SemiBold", marginTop: 3 }}>Edit</Text>
+          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Edit</Text>
         </PressableDim>
-        <PressableDim
+        <PressableDim accessibilityRole="button"
           style={{
-            backgroundColor: "#EF4444",
+            backgroundColor: colors.destructive,
             justifyContent: "center",
             alignItems: "center",
             width: 72,
-            borderRadius: 12,
+            borderRadius: 14,
             marginLeft: 6,
           }}
           onPress={() => {
@@ -202,7 +205,7 @@ function HistoryRow({
           }}
         >
           <Feather name="trash-2" size={18} color="#fff" />
-          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_600SemiBold", marginTop: 3 }}>Delete</Text>
+          <Text style={{ fontSize: 10, color: "#fff", fontFamily: "Roboto_700Bold", marginTop: 3 }}>Delete</Text>
         </PressableDim>
       </View>
     );
@@ -216,13 +219,13 @@ function HistoryRow({
       overshootRight={false}
       onSwipeableWillOpen={() => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light)}
     >
-      <Pressable
+      <Pressable accessibilityRole="button"
         onPress={() => onEdit(entry)}
         style={({ pressed }) => ({
           backgroundColor: pressed ? colors.muted : colors.card,
-          borderRadius: 12,
-          borderWidth: 1,
-          borderColor: colors.border,
+          borderRadius: 14,
+          borderWidth: 2,
+          borderColor: colors.outline,
           padding: 14,
           gap: 4,
         })}
@@ -346,28 +349,25 @@ export default function MaintenanceHistoryScreen() {
   }
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
-    header: {
-      flexDirection: "row", alignItems: "center", gap: 12,
-      paddingHorizontal: 16, paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth, borderBottomColor: colors.border,
-    },
+    root: { flex: 1, backgroundColor: colors.ground },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
+    header: { flexDirection: "row", alignItems: "center", gap: 12, marginTop: 8 },
     backBtn: {
-      width: 36, height: 36, borderRadius: 18, backgroundColor: colors.muted,
+      width: 36, height: 36, borderRadius: 18, backgroundColor: colors.primary,
       alignItems: "center", justifyContent: "center",
     },
     headerCenter: { flex: 1 },
-    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
-    headerSub: { fontSize: 12, color: colors.mutedForeground, fontFamily: "Roboto_400Regular", marginTop: 1 },
+    headerTitle: { fontSize: 17, fontWeight: "700", color: colors.onGround, fontFamily: "Roboto_700Bold" },
+    headerSub: { fontSize: 12, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular", marginTop: 1 },
     hint: {
-      fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
+      fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 2, opacity: 0.7,
     },
     scroll: { flex: 1 },
     content: { padding: 16, gap: 10, paddingBottom: bottomSpace },
     emptyBox: {
-      backgroundColor: colors.card, borderRadius: 14, padding: 40,
-      alignItems: "center", gap: 12, borderWidth: 1, borderColor: colors.border,
+      backgroundColor: colors.cardOverlay, borderRadius: 14, padding: 40,
+      alignItems: "center", gap: 12, borderWidth: 2, ...colors.glassEdge,
       marginTop: 16,
     },
     emptyTitle: { fontSize: 16, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" },
@@ -376,46 +376,50 @@ export default function MaintenanceHistoryScreen() {
       textAlign: "center", lineHeight: 19,
     },
     countLabel: {
-      fontSize: 11, color: colors.mutedForeground, fontFamily: "Roboto_400Regular",
+      fontSize: 11, color: colors.onGroundMuted, fontFamily: "Roboto_400Regular",
       textAlign: "center", marginBottom: 4,
     },
   });
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
-      <View style={s.header}>
-        <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </PressableScale>
-        <View style={s.headerCenter}>
-          <Text style={s.headerTitle}>Service History</Text>
-          {nameStr ? <Text style={s.headerSub}>{nameStr}</Text> : null}
+    <View style={s.root}>
+      <DirtBackground />
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
+          </PressableScale>
+          <View style={s.headerCenter}>
+            <Text style={s.headerTitle}>Service History</Text>
+            {nameStr ? <Text style={s.headerSub}>{nameStr}</Text> : null}
+          </View>
         </View>
       </View>
 
       {loading ? (
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primaryText} />
+          <ActivityIndicator color={colors.onGround} />
         </View>
       ) : (
         <ScrollView keyboardShouldPersistTaps="handled"
           style={s.scroll}
           contentContainerStyle={s.content}
           showsVerticalScrollIndicator={false}
-          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} />}
+          refreshControl={<RefreshControl refreshing={refreshing} onRefresh={handleRefresh} tintColor={colors.onGround} />}
         >
           {loadError && entries.length === 0 ? (
-            <View style={s.emptyBox}>
-              <Feather name="wifi-off" size={36} color={colors.mutedForeground + "50"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="wifi-off" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>Couldn't load your service history</Text>
               <Text style={s.emptyText}>{loadError}</Text>
               <PressableDim onPress={handleRefresh} accessibilityRole="button" hitSlop={8} style={{ marginTop: 12 }}>
-                <Text style={{ fontSize: 14, color: colors.primaryText, fontFamily: "Roboto_700Bold" }}>Try again</Text>
+                <Text style={{ fontSize: 14, color: colors.accentText, fontFamily: "Roboto_700Bold" }}>Try again</Text>
               </PressableDim>
             </View>
           ) : entries.length === 0 ? (
-            <View style={s.emptyBox}>
-              <Feather name="clock" size={36} color={colors.mutedForeground + "50"} />
+            <View style={s.emptyBox}><GlassBlur />
+              <Feather name="clock" size={36} color={colors.mutedForeground} />
               <Text style={s.emptyTitle}>No Service History</Text>
               <Text style={s.emptyText}>
                 Every time you log a service on the maintenance screen, it will appear here.

@@ -12,6 +12,9 @@ import resultsRouter from "./results";
 import seriesRouter from "./series";
 import dashboardRouter from "./dashboard";
 import timingRouter from "./timing";
+import refusedReadsRouter from "./refused-reads";
+import { captureRefusedReads } from "../lib/refusedReads";
+import { practiceChargeGuard, raceChargeGuard } from "../lib/raceCharge";
 import usersRouter from "./users";
 import stripeConnectRouter from "./stripe-connect";
 import riderPortalRouter from "./rider-portal";
@@ -53,16 +56,23 @@ import supportRouter from "./support";
 import twilioSmsRouter from "./twilio-sms";
 import cardReadersRouter from "./card-readers";
 import raceGasRouter from "./race-gas";
+import storeCreditRouter from "./store-credit";
 import trackrRegistryRouter from "./trackr-registry";
 import contentSafetyRouter from "./content-safety";
 import registrationFeeRouter from "./registration-fee";
 import appErrorsRouter from "./app-errors";
 import shareMetaRouter from "./share-meta";
 import organizerInquiriesRouter from "./organizer-inquiries";
+import bikeLibraryRouter from "./bike-library";
 import platformStatsRouter from "./platform-stats";
 
 const router: IRouter = Router();
 
+// A race a desktop is running isn't the website's to change.
+router.use(raceChargeGuard, practiceChargeGuard);
+// Keeps reads that weren't counted; before the routes that receive them.
+router.use(captureRefusedReads);
+router.use(refusedReadsRouter);
 router.use(timingRouter);
 router.use(healthRouter);
 router.use(authRouter);
@@ -117,12 +127,14 @@ router.use(supportRouter);
 router.use(twilioSmsRouter);
 router.use(cardReadersRouter);
 router.use(raceGasRouter);
+router.use(storeCreditRouter);
 router.use(trackrRegistryRouter);
 router.use(contentSafetyRouter);
 router.use(registrationFeeRouter);
 router.use(appErrorsRouter);
 router.use(shareMetaRouter);
 router.use(organizerInquiriesRouter);
+router.use(bikeLibraryRouter);
 router.use(platformStatsRouter);
 
 export default router;

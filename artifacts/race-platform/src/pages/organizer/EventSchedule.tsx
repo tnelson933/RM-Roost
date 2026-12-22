@@ -1,6 +1,7 @@
 import { inScheduleOrder } from "@/lib/scheduleOrder";
 import { eventToday } from "@workspace/api-zod";
 import { plural } from "@/lib/plural";
+import { enduroStartLineup, type EnduroStartOrder } from "@/lib/enduroStartOrder";
 import { DEFAULT_LINEUP_SOURCE, LineupOptions, lineupSourceBody, type LineupSourceValue } from "@/components/organizer/LineupOptions";
 import { localDateString } from "@/lib/eventDates";
 import { useState, useCallback, useRef, useEffect, useMemo } from "react";
@@ -1290,6 +1291,8 @@ export default function EventSchedule() {
   const [genTestNames, setGenTestNames] = useState<string[]>(["", "", ""]);
   const [genTestLaps, setGenTestLaps] = useState("1");
   const [genTestRfidStart, setGenTestRfidStart] = useState(true);
+  // Start order per class: random, or the order riders signed up for the class.
+  const [genStartOrders, setGenStartOrders] = useState<Record<string, EnduroStartOrder>>({});
 
   // Enduro time checks: event-wide checkpoints, each with a per-class expected
   // duration from race start (text "h:mm" or "mm", parsed to ms on save).
@@ -2194,16 +2197,13 @@ export default function EventSchedule() {
     const laps = genTestLaps.trim() ? parseInt(genTestLaps, 10) : undefined;
     const allClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
 
-    // Enduro sends every checked-in rider through each test (one at a time, not in waves).
-    const lineup = (checkins as any[])
-      .filter((c: any) => c.checkedIn)
-      .map((c: any, i: number) => ({
-        position: i + 1,
-        riderId: c.riderId,
-        riderName: c.riderName ?? "",
-        bibNumber: c.bibNumber ?? null,
-        rfidNumber: c.rfidNumber ?? null,
-      }));
+    // Enduro sends every checked-in rider through each test (one at a time, not in waves),
+    // class by class, each class in the start order the organizer picked.
+    const lineup = enduroStartLineup(
+      (checkins as any[]).filter((c: any) => c.checkedIn),
+      allClasses,
+      genStartOrders,
+    );
 
     if (lineup.length === 0) {
       toast({ title: "No checked-in riders", description: "Check in riders before generating tests.", variant: "destructive" });
@@ -3577,6 +3577,49 @@ export default function EventSchedule() {
                   </button>
                 </div>
               </div>
+
+              {/* Start order per class */}
+              {(() => {
+                const allClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
+                if (allClasses.length === 0) return null;
+                const orderOf = (rc: string): EnduroStartOrder => genStartOrders[rc] ?? "random";
+                const setAll = (o: EnduroStartOrder) => setGenStartOrders(Object.fromEntries(allClasses.map(rc => [rc, o])));
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2">
+                      <Label>Start Order</Label>
+                      <div className="flex gap-1">
+                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setAll("random")}>All random</Button>
+                        <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-xs" onClick={() => setAll("signup")}>All by sign-up</Button>
+                      </div>
+                    </div>
+                    <div className="rounded-lg border divide-y">
+                      {allClasses.map(rc => (
+                        <div key={rc} className="flex items-center justify-between gap-3 px-3 py-2">
+                          <span className="text-sm font-medium truncate">{rc}</span>
+                          <div role="radiogroup" aria-label={`Start order for ${rc}`} className="flex shrink-0 rounded-full border p-0.5">
+                            {([["random", "Random"], ["signup", "Sign-up order"]] as const).map(([value, label]) => (
+                              <button
+                                key={value}
+                                type="button"
+                                role="radio"
+                                aria-checked={orderOf(rc) === value}
+                                onClick={() => setGenStartOrders(prev => ({ ...prev, [rc]: value }))}
+                                className={`rounded-full px-3 py-1 text-xs font-semibold transition-colors ${orderOf(rc) === value ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}
+                              >
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      The order riders in each class go out. <strong>Sign-up order</strong>: the first rider to sign up for the class starts first, the 5th starts 5th. Classes go out in the event's class order.
+                    </p>
+                  </div>
+                );
+              })()}
 
               {/* Time checks */}
               {(() => {

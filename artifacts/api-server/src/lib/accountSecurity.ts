@@ -27,6 +27,14 @@ export function regenerateSession(req: Request): Promise<void> {
   return new Promise((resolve, reject) => req.session.regenerate((err) => (err ? reject(err) : resolve())));
 }
 
+/**
+ * Saves the session now. Call it before answering a sign-in: otherwise the reply's
+ * headers leave first, and an app that goes straight on is told it's signed out.
+ */
+export function saveSession(req: Request): Promise<void> {
+  return new Promise((resolve, reject) => req.session.save((err) => (err ? reject(err) : resolve())));
+}
+
 /** Sign an organizer out everywhere except (optionally) the given session. */
 export async function endUserSessions(userId: number, keepSessionId?: string): Promise<void> {
   await pool.query(

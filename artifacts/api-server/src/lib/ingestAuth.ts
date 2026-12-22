@@ -289,6 +289,8 @@ export async function authorizeIngest(
   hints: IngestHints = {},
 ): Promise<boolean> {
   const principal = await resolveIngestPrincipal(req, res);
+  // Whose read it is, for the list of reads that weren't counted (lib/refusedReads.ts).
+  res.locals.ingestClubId = targetClubId;
   res.locals.ingestPrincipal = principal === "invalid_bearer" ? "invalid_bearer" : principal.kind;
   const unauthenticated = principal === "invalid_bearer" || principal.kind === "none";
   const mode = unauthenticated ? await timingIngestAuthMode(targetClubId) : "off";

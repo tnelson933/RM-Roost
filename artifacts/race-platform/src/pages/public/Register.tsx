@@ -1,5 +1,7 @@
 import { eventToday, normalizeActiveTransponderIdentifier } from "@workspace/api-zod";
 import { formatMoney } from "@/lib/money";
+import { storeCreditAgreement } from "@/lib/storeCredit";
+import { useStoreOffer } from "@/hooks/use-store-offer";
 import { localDateString } from "@/lib/eventDates";
 import { useState, useEffect, useRef, useCallback } from "react";
 import { StateSelect } from "@/components/ui/StateSelect";
@@ -13,12 +15,13 @@ import { loadPdfJs, PDF_JS_WORKER_URL } from "@/lib/pdfJs";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { TitleBand } from "@/components/TitleBand";
 import { BikeBrandChips } from "@/components/BikeBrandChips";
+import { makeKey } from "@workspace/pricing/bikeLibrary";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { Calendar, MapPin, Flag, CheckCircle2, AlertCircle, CreditCard, Loader2, ExternalLink, DollarSign, Mail, Tag, X as XIcon, FileText, ShieldCheck, Users, ZoomIn, HelpCircle, ChevronLeft, ChevronRight, Pencil } from "lucide-react";
+import { Calendar, MapPin, Flag, CheckCircle2, AlertCircle, CreditCard, Loader2, ExternalLink, DollarSign, Mail, Tag, X as XIcon, FileText, ShieldCheck, Users, ZoomIn, HelpCircle, ChevronLeft, ChevronRight, Pencil, Gift } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { format, parseISO } from "date-fns";
 import { formatEventDatesFull } from "@/lib/eventDates";
@@ -182,7 +185,7 @@ const FIELD_STEPS: Record<string, StepId> = {
   email: "rider", firstName: "rider", lastName: "rider", phone: "rider", dateOfBirth: "rider",
   bibNumber: "rider", amaNumber: "rider", clubIdNumber: "rider",
   streetAddress: "contact", city: "contact", homeState: "contact", zip: "contact",
-  emergencyContact: "contact", emergencyPhone: "contact", statsEmailOptIn: "contact",
+  emergencyContact: "contact", emergencyPhone: "contact", statsEmailOptIn: "contact", storeCreditConsent: "contact",
   selectedClasses: "classes",
   myLapsTransponderNumber: "addons", rentTransponder: "addons", purchaseRfidSticker: "addons", selectedPurchaseOptions: "addons",
   bikeBrand: "bike", bikeModel: "bike", bikeYear: "bike", sponsors: "bike",
@@ -287,6 +290,7 @@ const registerSchema = z.object({
   bikeYear: z.string().optional(),
   sponsors: z.string().optional(),
   statsEmailOptIn: z.boolean().default(false),
+  storeCreditConsent: z.boolean().default(false),
   rentTransponder: z.boolean().default(false),
   purchaseRfidSticker: z.boolean().default(false),
   myLapsTransponderNumber: z.string().optional(),
@@ -407,7 +411,7 @@ interface RiderPrefill {
   streetAddress: string; city: string; homeState: string; zip: string;
   bibNumber: string; amaNumber: string; clubIdNumber: string;
   bikeBrand: string; bikeModel: string; bikeYear: string; sponsors: string;
-  transponderNumber: string; rfidNumber: string; statsEmailOptIn: boolean;
+  transponderNumber: string; rfidNumber: string; statsEmailOptIn: boolean; storeCreditConsent?: boolean;
   /** All the rider's own RM TrackRs (one per bike), lower-case. Older servers omit it. */
   transponderOptions?: string[];
   isMinor: boolean; usualClasses: string[]; registeredClasses: string[]; hasRaced: boolean;
@@ -731,9 +735,25 @@ export default function Register() {
       firstName: "", lastName: "", email: "", phone: "",
       dateOfBirth: "", emergencyContact: "", emergencyPhone: "",
       streetAddress: "", city: "", homeState: "", zip: "",
-      selectedClasses: [], bibNumber: "", amaNumber: "", clubIdNumber: "", bikeBrand: "", bikeModel: "", bikeYear: "", sponsors: "", statsEmailOptIn: false, rentTransponder: false, purchaseRfidSticker: false, myLapsTransponderNumber: "", selectedPurchaseOptions: [],
+      selectedClasses: [], bibNumber: "", amaNumber: "", clubIdNumber: "", bikeBrand: "", bikeModel: "", bikeYear: "", sponsors: "", statsEmailOptIn: false, storeCreditConsent: false, rentTransponder: false, purchaseRfidSticker: false, myLapsTransponderNumber: "", selectedPurchaseOptions: [],
     },
   });
+
+  // Store credit for racing: offered when RM Roost has it on and this rider hasn't agreed already.
+  const storeOffer = useStoreOffer();
+  const [sharesForCredit, setSharesForCredit] = useState(false);
+  const offerCredit = !!storeOffer?.enabled && !sharesForCredit;
+  const riderIsMinor = (ageOnDate(form.watch("dateOfBirth"), new Date().toISOString().slice(0, 10)) ?? 99) < 18;
+  // The words agreed to differ for a parent: a changed birth date asks again.
+  useEffect(() => { form.setValue("storeCreditConsent", false); }, [riderIsMinor, form]);
+  // A birth date changed to under 18 after signing: a parent signs instead.
+  useEffect(() => {
+    if (!riderIsMinor || liabilityWaiverSignerType === "guardian") return;
+    setLiabilityWaiverSignerType("guardian");
+    setLiabilityWaiverAccepted(false);
+    setLiabilityWaiverSignatureId(null);
+    setLiabilityWaiverSignedAt(null);
+  }, [riderIsMinor, liabilityWaiverSignerType]);
 
   // Next checks a step without submitting the form, so re-check a flagged field as
   // the rider fixes it (react-hook-form only does this by itself after a submit).
@@ -1133,7 +1153,7 @@ export default function Register() {
       streetAddress: p.streetAddress, city: p.city, homeState: p.homeState, zip: p.zip,
       amaNumber: p.amaNumber, clubIdNumber: p.clubIdNumber, bibNumber: p.bibNumber,
       bikeBrand: p.bikeBrand, bikeModel: p.bikeModel, bikeYear: p.bikeYear, sponsors: p.sponsors,
-      myLapsTransponderNumber: tx, statsEmailOptIn: p.statsEmailOptIn,
+      myLapsTransponderNumber: tx, statsEmailOptIn: p.statsEmailOptIn, storeCreditConsent: false,
       rentTransponder: false, purchaseRfidSticker: false, selectedPurchaseOptions: [],
       selectedClasses: classes,
     };
@@ -1141,6 +1161,7 @@ export default function Register() {
       form.setValue(name, value, { shouldDirty: false });
     }
     form.clearErrors();
+    setSharesForCredit(!!p.storeCreditConsent);
     setCaptainRfid(p.rfidNumber);
     setTeamGear([]);
     setDetailsHidden(false);
@@ -1183,6 +1204,7 @@ export default function Register() {
       form.setValue(name, "", { shouldDirty: false });
     }
     setDetailsHidden(false);
+    setSharesForCredit(false);
     setLookupState("new_rider");
   };
 
@@ -1274,6 +1296,8 @@ export default function Register() {
           // Show Stripe's payment form in this page instead of a new window.
           embeddedCheckout: true,
           raceClasses: selectedClasses,
+          storeCreditConsent: offerCredit && rest.storeCreditConsent,
+          storeCreditGuardian: riderIsMinor,
           ...(event?.groupRace ? {
             teamName: teamName.trim(),
             teamMembers: teamMembers.slice(0, teamSize(event.ridersPerGroup) - 1),
@@ -2116,6 +2140,32 @@ export default function Register() {
                         </FormItem>
                       )}
                     />
+                    {offerCredit && (
+                      <FormField
+                        control={form.control}
+                        name="storeCreditConsent"
+                        render={({ field }) => (
+                          <FormItem>
+                            <div className="flex items-start gap-3 rounded-[14px] border-2 border-[#ECECEC] bg-[#FAFAFA] px-5 py-4">
+                              <FormControl>
+                                <Checkbox id="store-credit" checked={field.value} onCheckedChange={field.onChange} className="mt-0.5" />
+                              </FormControl>
+                              <div className="space-y-1 leading-none">
+                                <label htmlFor="store-credit" className="flex cursor-pointer items-center gap-1.5 text-sm font-semibold">
+                                  <Gift size={16} className="shrink-0 text-[#555]" />
+                                  Get {formatMoney(storeOffer!.amount)} store credit for racing (optional)
+                                </label>
+                                <p className="text-[13px] leading-snug text-muted-foreground">
+                                  {storeCreditAgreement(`${form.watch("firstName")} ${form.watch("lastName")}`, riderIsMinor)}{" "}
+                                  <a href="/privacy" target="_blank" rel="noopener" className="underline">Privacy policy</a>
+                                </p>
+                              </div>
+                            </div>
+                            <FormMessage />
+                          </FormItem>
+                        )}
+                      />
+                    )}
                   </>
                 )}
 
@@ -2553,7 +2603,7 @@ export default function Register() {
                               <input
                                 type="text"
                                 placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                                value={BIKE_BRANDS.some(b => b.name === field.value) ? "" : (field.value ?? "")}
+                                value={BIKE_BRANDS.some(b => makeKey(b.name) === makeKey(field.value)) ? "" : (field.value ?? "")}
                                 onChange={e => field.onChange(e.target.value)}
                                 className="mt-3 w-full rounded-none border-2 border-input bg-background px-3 text-base placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
                               />
@@ -2628,8 +2678,8 @@ export default function Register() {
                               setLiabilityWaiverConsentChecked(false);
                               setLiabilityWaiverConsentGiven(false);
                               const riderName = `${form.getValues("firstName")} ${form.getValues("lastName")}`.trim();
-                              // Under 18 on race day: a parent or guardian signs (QA WEB-REG-09).
-                              const age = ageOnDate(form.getValues("dateOfBirth"), event.date);
+                              // Under 18: a parent or guardian signs (QA WEB-REG-09).
+                              const age = ageOnDate(form.getValues("dateOfBirth"), new Date().toISOString().slice(0, 10));
                               const minor = age != null && age < 18;
                               setLiabilityWaiverSignerName(minor ? "" : riderName);
                               setLiabilityWaiverSignError(null);
@@ -2768,6 +2818,7 @@ export default function Register() {
                       />
                       <ReviewRow label="Emergency Contact" value={[v.emergencyContact, v.emergencyPhone].filter(Boolean).join(" · ")} />
                       <ReviewRow label="Race Day Stats" value={v.statsEmailOptIn ? "Email them to me" : "No"} />
+                      {offerCredit && <ReviewRow label="Store credit" value={v.storeCreditConsent ? "Yes, share my details with the store" : "No"} />}
                     </ReviewSection>
 
                     {event.groupRace && (
@@ -3235,6 +3286,7 @@ export default function Register() {
                 {/* Signer type — always visible */}
                 <div className="space-y-2">
                   <p className="text-xs font-semibold text-foreground uppercase tracking-wide">Who is signing?</p>
+                  {riderIsMinor ? <p className="text-sm text-foreground">This rider is under 18, so a parent or legal guardian has to sign.</p> : (
                   <label className="flex items-start gap-2.5 cursor-pointer select-none group">
                     <input
                       type="radio"
@@ -3248,6 +3300,7 @@ export default function Register() {
                       I am 18 or older, signing for myself
                     </span>
                   </label>
+                  )}
                   <label className="flex items-start gap-2.5 cursor-pointer select-none group">
                     <input
                       type="radio"

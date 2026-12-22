@@ -103,13 +103,13 @@ export function BrandSheet({ visible, onClose, title, subtitle, children, dismis
                 <View style={{ alignSelf: "center", width: 40, height: 5, borderRadius: 3, backgroundColor: colors.border, marginTop: 8 }} />
                 <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, paddingHorizontal: 20, paddingTop: 10, paddingBottom: 12 }}>
                   <View style={{ flex: 1, gap: 2 }}>
-                    <Text accessibilityRole="header" style={{ fontSize: 22, color: colors.foreground, fontFamily: fonts.displayItalic, textTransform: "uppercase" }}>{title}</Text>
+                    <Text accessibilityRole="header" style={{ fontSize: 22, color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase" }}>{title}</Text>
                     {subtitle ? <Text style={{ fontSize: 14, color: colors.mutedForeground, fontFamily: fonts.regular }}>{subtitle}</Text> : null}
                   </View>
                   {dismissable && (
                     <PressableDim onPress={onClose} hitSlop={12} accessibilityRole="button" accessibilityLabel="Close"
-                      style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.background }}>
-                      <Feather name="x" size={18} color={colors.foreground} />
+                      style={{ width: 32, height: 32, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.chip }}>
+                      <Feather name="x" size={18} color={colors.onChip} />
                     </PressableDim>
                   )}
                 </View>
@@ -123,7 +123,7 @@ export function BrandSheet({ visible, onClose, title, subtitle, children, dismis
   );
 }
 
-/** The app's pill button: primary (brand red), secondary (outlined) or danger. */
+/** The app's pill button: primary (brand red), secondary (dark inset fill) or danger. */
 export function BrandButton({ label, onPress, variant = "primary", loading, disabled, icon, style }: {
   label: string;
   onPress: () => void;
@@ -135,21 +135,21 @@ export function BrandButton({ label, onPress, variant = "primary", loading, disa
 }) {
   const colors = useColors();
   const filled = variant !== "secondary";
-  const bg = variant === "primary" ? colors.primary : variant === "danger" ? colors.destructive : "transparent";
-  const fg = filled ? "#FFFFFF" : colors.foreground;
+  const bg = variant === "primary" ? colors.primary : variant === "danger" ? colors.destructive : colors.controlInset;
+  const fg = filled ? colors.primaryForeground : colors.onControl;
   const off = disabled || loading;
   return (
     <PressableScale onPress={onPress} disabled={off} accessibilityRole="button" accessibilityLabel={label}
       accessibilityState={{ disabled: !!off, busy: !!loading }}
       style={[{
         flex: 1, minHeight: 48, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8,
-        paddingHorizontal: 18, borderRadius: 999, backgroundColor: bg, borderWidth: filled ? 0 : 1, borderColor: colors.border,
+        paddingHorizontal: 18, borderRadius: 999, backgroundColor: bg,
         opacity: disabled && !loading ? 0.5 : 1,
       }, style]}>
       {loading ? <ActivityIndicator color={fg} /> : (
         <>
           {icon && <Feather name={icon} size={16} color={fg} />}
-          <Text style={{ color: fg, fontSize: 15, fontFamily: fonts.display, textTransform: "uppercase", letterSpacing: 1 }}>{label}</Text>
+          <Text style={{ color: fg, fontSize: 15, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 1 }}>{label}</Text>
         </>
       )}
     </PressableScale>

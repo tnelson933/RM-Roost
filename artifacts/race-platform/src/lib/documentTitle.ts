@@ -39,7 +39,7 @@ const EXACT: Record<string, string> = {
   "/rider/new-profile": "New Rider Profile",
   "/rider/following": "Following",
   "/rider/portal": "Rider Profiles",
-  "/rider/rm-cash": "RM Cash",
+  "/rider/store-credit": "Store credit",
   "/gate": "Gate Schedule",
   "/gate-mobile": "Gate Schedule",
   "/no-access": "No Access",
@@ -65,6 +65,7 @@ const EXACT: Record<string, string> = {
   "/admin/race-gas": "Admin · Race Gas",
   "/admin/content-reports": "Admin · Reports",
   "/admin/organizer-inquiries": "Admin · Organizer Inquiries",
+  "/admin/bikes": "Admin · Bikes",
   "/admin/trackr-registry": "Admin · RM TrackR Registry",
   "/admin/tag-programmer": "Admin · Tag Programmer",
 };

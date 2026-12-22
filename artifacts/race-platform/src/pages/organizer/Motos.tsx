@@ -4,6 +4,8 @@ import { startRaceEndingPractice } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { plural } from "@/lib/plural";
 import { confirmAction } from "@/components/ConfirmHost";
+import { RunElsewhereNotice } from "@/components/organizer/RunElsewhereNotice";
+import { MissedLapsNotice, RefusedReads } from "@/components/organizer/RefusedReads";
 import { ListSkeleton } from "@/components/PageSkeleton";
 import { useState, useEffect, useRef, useMemo } from "react";
 import { isQualifyingRace } from "@workspace/race-day-engine/lineups";
@@ -52,6 +54,11 @@ import {
 } from "@/lib/liveTimingAudio";
 import { responseErrorMessage, errorText } from "@/lib/friendlyErrors";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+
+/** Throws the server's own reason (say, that another computer is running this race), not a general failure. */
+async function orExplain(res: Response): Promise<void> {
+  if (!res.ok) throw new Error(responseErrorMessage(res.status, await res.json().catch(() => null)));
+}
 
 type RawCrossing = {
   id: number;
@@ -2186,8 +2193,8 @@ export default function Motos() {
 
     try {
       await Promise.all([
-        fetch(`/api/motos/${motoId}/restart`, { method: "POST" }).then(r => { if (!r.ok) throw new Error("Failed"); }),
-        ...partnerIds.map(pid => fetch(`/api/motos/${pid}/restart`, { method: "POST" }).then(r => { if (!r.ok) throw new Error("Failed"); })),
+        fetch(`/api/motos/${motoId}/restart`, { method: "POST" }).then(orExplain),
+        ...partnerIds.map(pid => fetch(`/api/motos/${pid}/restart`, { method: "POST" }).then(orExplain)),
       ]);
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: partnerIds.length > 0 ? `Group restarted — ${groupMembers.length} motos` : `Moto restarted: ${motoName}` });
@@ -2204,7 +2211,7 @@ export default function Motos() {
   const doPauseMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     try {
       const results = await Promise.all(groupOf(motoId).map(id => fetch(`/api/motos/${id}/pause`, { method: "POST" })));
-      if (results.some(r => !r.ok)) throw new Error("Failed");
+      await Promise.all(results.map(orExplain));
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       await queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: "⏸ Moto paused" });
@@ -2216,7 +2223,7 @@ export default function Motos() {
   const doResumeMoto = (motoId: number) => guardMotoAction(motoId, async () => {
     try {
       const results = await Promise.all(groupOf(motoId).map(id => fetch(`/api/motos/${id}/resume`, { method: "POST" })));
-      if (results.some(r => !r.ok)) throw new Error("Failed");
+      await Promise.all(results.map(orExplain));
       await queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) });
       await queryClient.refetchQueries({ queryKey: getListMotosQueryKey(eventId) });
       toast({ title: "▶ Moto resumed" });
@@ -3682,6 +3689,17 @@ export default function Motos() {
                   <FirstPlaceCountdown motoId={moto.id} lapCount={(moto as any).lapCount} />
                 )}
 
+                {(moto as any).runElsewhere && expandedMotoId !== moto.id && (
+                  <RunElsewhereNotice motoId={moto.id} motoName={moto.name} running={moto.status === "in_progress"} runner={(moto as any).runElsewhere}
+                    onTakenOver={() => { void queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
+                )}
+
+                {/* Kept to the last day: old races don't poll. Reads are kept 7 days. */}
+                {moto.type !== "practice" && expandedMotoId !== moto.id && (moto.status === "in_progress"
+                  || (moto.status === "completed" && !!moto.completedAt && Date.now() - new Date(moto.completedAt).getTime() < 24 * 60 * 60_000)) && (
+                  <MissedLapsNotice motoId={moto.id} running={moto.status === "in_progress"} onOpen={() => setExpandedMotoId(moto.id)} />
+                )}
+
                 {/* Live leaderboard + crossings — hidden when expanded dialog is open to prevent double pings */}
                 {expandedMotoId !== moto.id && (() => {
                   const groupMemberIds: number[] = (moto as any).staggeredGroupMembers ?? [];
@@ -4150,6 +4168,9 @@ export default function Motos() {
                           ) : (
                             <LiveLeaderboard motoId={moto.id} isElapsedTimeSport={isElapsedTimeSport} isEnduro={moto.type === "enduro_test"} lapCount={(moto as any).lapCount ?? null} penaltyMap={isEnduro ? penaltyMap : undefined} />
                           )}
+                          {moto.type !== "practice" && (
+                            <RefusedReads motoId={moto.id} running={isActive} onAdded={() => { void queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
+                          )}
                         </div>
                       )}
                       {runningPartners.map(partner => (
@@ -4166,6 +4187,10 @@ export default function Motos() {
                 })()}
               </div>
 
+              {(moto as any).runElsewhere && (
+                <RunElsewhereNotice motoId={moto.id} motoName={moto.name} running={moto.status === "in_progress"} runner={(moto as any).runElsewhere}
+                  onTakenOver={() => { void queryClient.invalidateQueries({ queryKey: getListMotosQueryKey(eventId) }); }} />
+              )}
               {/* Action bar */}
               <div className="p-3 bg-muted/30 border-t flex gap-2 items-center flex-wrap shrink-0">
                 {moto.status === "scheduled" && moto.type !== "enduro_test" && (

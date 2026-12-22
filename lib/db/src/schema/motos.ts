@@ -37,6 +37,10 @@ export const motosTable = pgTable("motos", {
   announcerLastExtraLap: integer("announcer_last_extra_lap").notNull().default(0),
   announcerSequence: integer("announcer_sequence").notNull().default(0),
   announcerFinishedAt: timestamp("announcer_finished_at", { withTimezone: true }),
+  /** The desktop computer running this race; null = the website, or nobody yet (deploy/migrations/0063). */
+  runBy: text("run_by"),
+  /** Goes up each time someone takes charge; 0 = a race from before this was tracked. */
+  runEpoch: integer("run_epoch").notNull().default(0),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 }, (table) => [
   // deploy/migrations/0048-race-day-indexes.sql

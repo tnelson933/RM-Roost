@@ -9,42 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { RiderLayout } from "@/components/layout/RiderLayout";
 import { riderApi, type CreateProfilePayload } from "@/lib/rider-api";
-
-/** Bike brand chips in the dark rider theme (the shared BikeBrandChips are light, for the public site). */
-function DarkBrandChips({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {BIKE_BRANDS.map(brand => {
-        const selected = value === brand.name;
-        return (
-          <button
-            key={brand.name}
-            type="button"
-            aria-pressed={selected}
-            onClick={() => onChange(selected ? "" : brand.name)}
-            className={`inline-flex items-center gap-2 rounded-full border px-4 min-h-[44px] text-[15px] font-bold text-white transition-colors ${
-              selected ? "border-[#B30000] bg-[#B30000]" : "border-[#3A3A3A] bg-[#2E2E2E] hover:border-[#5A5A5A]"
-            }`}
-          >
-            <span aria-hidden className="w-3 h-3 rounded-full shrink-0 ring-1 ring-white/30" style={{ backgroundColor: brand.color }} />
-            {brand.name}
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-const BIKE_BRANDS = [
-  { name: "KTM",       color: "#FF6600", text: "#ffffff" },
-  { name: "Honda",     color: "#CC0000", text: "#ffffff" },
-  { name: "Gas Gas",   color: "#E30613", text: "#ffffff" },
-  { name: "Husqvarna", color: "#F5C222", text: "#000000" },
-  { name: "Yamaha",    color: "#003087", text: "#ffffff" },
-  { name: "Kawasaki",  color: "#3D9B35", text: "#ffffff" },
-  { name: "Suzuki",    color: "#FFDE00", text: "#000000" },
-  { name: "Beta",      color: "#E8220D", text: "#ffffff" },
-] as const;
+import { bikeChoiceProblem, NO_BIKE } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/rider/BikePicker";
 
 const US_STATES = [
   "AL","AK","AZ","AR","CA","CO","CT","DE","FL","GA",
@@ -67,12 +33,13 @@ export default function RiderCreateProfile() {
     dateOfBirth: "",
     bibNumber: "",
     amaNumber: "",
-    bikeManufacturer: "",
     sponsors: "",
     city: "",
     homeState: "",
     myLapsTransponderNumber: "",
   });
+
+  const [bike, setBike] = useState(NO_BIKE);
 
   function set(key: keyof CreateProfilePayload, value: string) {
     setForm(f => ({ ...f, [key]: value }));
@@ -84,10 +51,20 @@ export default function RiderCreateProfile() {
       setError("First and last name are required");
       return;
     }
+    // The bike is optional, but a half-chosen one isn't saved.
+    const hasBike = !!(bike.year || bike.make.trim() || bike.model.trim());
+    const bikeProblem = hasBike ? bikeChoiceProblem(bike) : null;
+    if (bikeProblem) {
+      setError(bikeProblem);
+      return;
+    }
     setSaving(true);
     setError(null);
     try {
-      const newRider = await riderApi.createProfile(form);
+      const newRider = await riderApi.createProfile({
+        ...form,
+        ...(hasBike ? { bikeYear: bike.year, bikeManufacturer: bike.make, bikeModel: bike.model, bikeNotListed: bike.notListed } : {}),
+      });
       queryClient.invalidateQueries({ queryKey: ["rider-profiles"] });
       navigate(`/rider/portal/${newRider.id}?tab=profile`);
     } catch (e) {
@@ -158,17 +135,8 @@ export default function RiderCreateProfile() {
             </div>
 
             <div className="space-y-1.5">
-              <Label className="font-medium text-white">Bike Brand</Label>
-              <div className="mt-1">
-                <DarkBrandChips value={form.bikeManufacturer ?? ""} onChange={v => set("bikeManufacturer", v)} />
-              </div>
-              <input
-                type="text"
-                placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                value={BIKE_BRANDS.some(b => b.name === form.bikeManufacturer) ? "" : (form.bikeManufacturer ?? "")}
-                onChange={e => set("bikeManufacturer", e.target.value)}
-                className="mt-3 w-full rounded-none border-2 border-input bg-transparent px-3 text-base text-white placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
-              />
+              <Label className="font-medium text-white">Bike</Label>
+              <BikePicker value={bike} onChange={setBike} disabled={saving} />
             </div>
 
             <div className="space-y-1.5">

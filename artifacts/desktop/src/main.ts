@@ -38,7 +38,8 @@ import type { ActiveTransponderConfiguration } from "./active-transponder";
 import { getNetworkInfo, scanLocalNetwork, probeDevice } from "./network-discovery";
 import type { RfidHardware } from "./rfid-network";
 import { ReaderManager, type ReaderInput, type ReaderStatus, type SavedReader } from "./reader-manager";
-import { postCrossingToLocalServer } from "./crossing-post";
+import { postCrossingToLocalServer, resendUnansweredReads, useReadLog, type LocalCrossing } from "./crossing-post";
+import { ReadLog } from "./read-log";
 import { TagWriter } from "./tag-writer";
 import { cloudLoginErrorMessage, cloudLoginExceptionMessage } from "./cloud-login-errors";
 
@@ -96,6 +97,8 @@ function validateCloudUrl(raw: string): string {
 
 let mainWindow: BrowserWindow | null = null;
 let localServerProcess: ChildProcess | null = null;
+/** Set when the app is closing: the server's exit is expected. */
+let localServerStopping = false;
 // Per-launch secret that lets only this process hand the signed-in cloud
 // account to the local server (for its cloud pass-through).
 const LOCAL_CONTROL_TOKEN = crypto.randomBytes(32).toString("base64url");
@@ -158,8 +161,20 @@ function readers(): ReaderManager {
     onCrossingResponse: flushSyncSoon,
     rediscover: findMovedReader,
     log: (message) => console.log(`[readers] ${message}`),
+    readLog: readLog(),
   });
   return readerManager;
+}
+
+let readLogInstance: ReadLog<LocalCrossing> | null = null;
+
+/** Every read, on disk before it's sent: <userData>/race-reads/<day>.jsonl. */
+function readLog(): ReadLog<LocalCrossing> {
+  if (!readLogInstance) {
+    readLogInstance = new ReadLog<LocalCrossing>(path.join(app.getPath("userData"), "race-reads"));
+    useReadLog(readLogInstance);
+  }
+  return readLogInstance;
 }
 
 function sendReaderStatus(status: ReaderStatus): void {
@@ -312,8 +327,13 @@ function startLocalServer(): Promise<void> {
     }
 
     // Fail fast if the process exits before the healthcheck passes.
-    localServerProcess!.on("exit", (code) => {
-      localServerProcess = null;
+    const child = localServerProcess!;
+    child.on("exit", (code) => {
+      if (localServerProcess === child) localServerProcess = null;
+      if (settled && !localServerStopping) {
+        console.error(`[main] Local server stopped unexpectedly (code ${code ?? "null"}); restarting it`);
+        void restartLocalServer();
+      }
       if (!settled) {
         const detail = stderrLines.slice(-20).join("\n") || "(no output)";
         fail(
@@ -364,6 +384,36 @@ function startLocalServer(): Promise<void> {
   });
 }
 
+let restartingLocalServer = false;
+
+/**
+ * Brings the race server back after a crash. Reads made meanwhile wait in the
+ * retry queue (crossing-post.ts) with their original times, so nobody has to
+ * restart the app, which would lose them.
+ */
+async function restartLocalServer(): Promise<void> {
+  if (restartingLocalServer) return;
+  restartingLocalServer = true;
+  try {
+    for (let attempt = 0; !localServerStopping; attempt++) {
+      await new Promise((r) => setTimeout(r, Math.min(10_000, 500 * 2 ** attempt)));
+      if (localServerStopping) return;
+      try {
+        await startLocalServer();
+        console.log("[main] Local server is back");
+        sendCloudCredentialsToLocalServer();
+        return;
+      } catch (err) {
+        console.error("[main] Local server didn't restart:", err instanceof Error ? err.message : err);
+        // One that started but never answered would hold the port.
+        localServerProcess?.kill("SIGKILL");
+      }
+    }
+  } finally {
+    restartingLocalServer = false;
+  }
+}
+
 /**
  * Earlier builds ran the local server from the app's working directory, so
  * uploaded images landed in "<cwd>/.uploads". Copy them into the data folder
@@ -391,6 +441,7 @@ function migrateLocalUploads(dataDir: string): void {
 }
 
 function stopLocalServer(): Promise<void> {
+  localServerStopping = true;
   return new Promise((resolve) => {
     if (!localServerProcess) {
       resolve();
@@ -1177,6 +1228,9 @@ app.whenReady().then(async () => {
     await startLocalServer();
     console.log(`[main] Local server ready on :${LOCAL_PORT}`);
     sendCloudCredentialsToLocalServer();
+    readLog();
+    const resent = resendUnansweredReads({ port: LOCAL_PORT, agent: LOCAL_TIMING_HTTP_AGENT }, { onResponse: flushSyncSoon });
+    if (resent > 0) console.log(`[main] Sending ${resent} read(s) again from before the app stopped`);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     dialog.showErrorBox("Failed to start local server", msg);
@@ -1214,6 +1268,7 @@ function cleanupAndQuit(): void {
   stopSyncEngine();
   disconnectPort();
   readerManager?.dispose();
+  readLogInstance?.close();
   void stopLocalServer().finally(() => {
     app.quit();
   });

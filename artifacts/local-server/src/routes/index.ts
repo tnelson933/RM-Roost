@@ -7,6 +7,7 @@ import registrationsRouter from "./registrations";
 import rfidRouter from "./rfid";
 import motosRouter from "./motos";
 import timingRouter from "./timing";
+import refusedReadsRouter, { captureRefusedReads } from "./refused-reads";
 import statusRouter from "./status";
 import desktopRouter from "./desktop";
 import practiceRouter from "./practice";
@@ -29,6 +30,7 @@ import enduroRouter from "./enduro";
 import waiversRouter from "./waivers";
 import sellItemsRouter from "./sell-items";
 import rentalTranspondersRouter from "./rental-transponders";
+import { practiceChargeGuard, raceChargeGuard } from "../lib/race-charge";
 import { cloudPassThrough } from "../lib/cloud-proxy";
 import { adminCloudPassThrough } from "../lib/admin-cloud";
 
@@ -36,6 +38,9 @@ const router = Router();
 
 // First: a super admin works on rmroost.com live, never on this computer's club data.
 router.use(adminCloudPassThrough);
+
+// A race someone else is running isn't this computer's to change.
+router.use(raceChargeGuard, practiceChargeGuard);
 
 router.use(healthRouter);
 router.use(statusRouter);
@@ -46,6 +51,8 @@ router.use(checkinsRouter);
 router.use(registrationsRouter);
 router.use(rfidRouter);
 router.use(motosRouter);
+router.use(captureRefusedReads);
+router.use(refusedReadsRouter);
 router.use(timingRouter);
 router.use(practiceRouter);
 router.use(ridersRouter);

@@ -1,3 +1,4 @@
+import { upgradeUrl } from "./upgradeUrl";
 import { WebSocketServer, WebSocket } from "ws";
 import type { IncomingMessage, Server } from "http";
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
@@ -191,7 +192,8 @@ export function attachVideoWebSocket(httpServer: Server) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 8 * 1024 * 1024 });
 
   httpServer.on("upgrade", (req: IncomingMessage, socket, head) => {
-    const url = new URL(req.url ?? "", "http://relay");
+    const url = upgradeUrl(req, socket);
+    if (!url) return;
     const rider = url.pathname.match(/^\/api\/video\/rider\/(\d+)\/(broadcast|watch)\/?$/);
     if (rider) {
       const channel = riderChannel(parseInt(rider[1], 10));

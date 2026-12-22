@@ -8,14 +8,15 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
+import { confirmAction } from "@/components/ConfirmHost";
 import { Download, Fuel, Loader2, Send, AlertCircle, CheckCircle2 } from "lucide-react";
 
 // RM Roost admin: Race Gas — a Rocky Mountain ATV website credit for every
 // rider who races an event. Credits are gathered as races finish and sent to
 // the CRM set here, or downloaded in the Race Gas template's format.
 
-interface Settings { enabled: boolean; endpointUrl: string | null; hasApiKey: boolean; amount: number; updatedAt: string }
-interface EventRow { eventId: number; eventName: string; eventDate: string; clubName: string | null; total: number; ready: number; missing: number; sent: number; failed: number; unconfirmed: number; fileName: string }
+interface Settings { enabled: boolean; showToRiders: boolean; endpointUrl: string | null; hasApiKey: boolean; amount: number; updatedAt: string }
+interface EventRow { eventId: number; eventName: string; eventDate: string; clubName: string | null; total: number; ready: number; missing: number; sent: number; failed: number; unconfirmed: number; needsConsent: number; inFile: number; fileName: string }
 interface Credit {
   id: number; creditId: string; riderId: number; amount: number; status: string; missingFields: string[] | null; lastError: string | null; sentAt: string | null;
   firstName: string | null; lastName: string | null; streetAddress: string | null; city: string | null; state: string | null; zip: string | null; email: string | null;
@@ -36,7 +37,7 @@ async function downloadRaceGasFile(fileName: string, credits: Credit[]) {
     ["Please name and save your file out in this format: Organization - Event - Month-Day-Year  //  Example: Ridersclub-Hareandhound-04-10-2018"],
     [],
     ["First Name \n(*as listed on RM account)", "Last Name", "Mailing address", "City", "State", "Zipcode", "Email address"],
-    ...credits.filter(c => c.status !== "missing_info").map(c => [c.firstName ?? "", c.lastName ?? "", c.streetAddress ?? "", c.city ?? "", c.state ?? "", c.zip ?? "", c.email ?? ""]),
+    ...credits.map(c => [c.firstName ?? "", c.lastName ?? "", c.streetAddress ?? "", c.city ?? "", c.state ?? "", c.zip ?? "", c.email ?? ""]),
   ];
   const ws = XLSX.utils.aoa_to_sheet(rows);
   ws["!cols"] = [{ wch: 22 }, { wch: 16 }, { wch: 28 }, { wch: 16 }, { wch: 7 }, { wch: 10 }, { wch: 30 }];
@@ -45,7 +46,11 @@ async function downloadRaceGasFile(fileName: string, credits: Credit[]) {
   XLSX.writeFile(wb, `${fileName}.xlsx`);
 }
 
+const VISIT_LABEL: Record<string, string> = { store_credit: "Store credit page", maintenance: "Maintenance: shop for a part", mechanic: "Rocky, the mechanic", credit_email: "Credit email", results_email: "Results email" };
+
 const STATUS: Record<string, { label: string; tone: string }> = {
+  needs_consent: { label: "Waiting for rider's OK", tone: "bg-slate-50 text-slate-700 border-slate-200" },
+  in_file: { label: "In a file", tone: "bg-violet-50 text-violet-800 border-violet-200" },
   ready: { label: "Ready", tone: "bg-blue-50 text-blue-700 border-blue-200" },
   missing_info: { label: "Missing info", tone: "bg-amber-50 text-amber-800 border-amber-200" },
   sent: { label: "Sent", tone: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -64,6 +69,7 @@ export default function RaceGasAdmin() {
   const { data: events, isLoading: eventsLoading } = useQuery<EventRow[]>({ queryKey: ["race-gas-events"], queryFn: () => getJson("/api/admin/race-gas/events"), enabled: isAdmin });
 
   const [enabled, setEnabled] = useState(false);
+  const [showToRiders, setShowToRiders] = useState(false);
   const [endpointUrl, setEndpointUrl] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [amount, setAmount] = useState("15");
@@ -76,9 +82,12 @@ export default function RaceGasAdmin() {
   useEffect(() => {
     if (!settings) return;
     setEnabled(settings.enabled);
+    setShowToRiders(settings.showToRiders);
     setEndpointUrl(settings.endpointUrl ?? "");
     setAmount(String(settings.amount));
   }, [settings]);
+
+  const { data: visits } = useQuery<Array<{ source: string; visits: number }>>({ queryKey: ["store-visits"], queryFn: () => getJson("/api/admin/race-gas/store-visits"), enabled: isAdmin });
 
   const { data: detail } = useQuery<{ fileName: string; credits: Credit[] }>({
     queryKey: ["race-gas-event", openEvent],
@@ -91,7 +100,7 @@ export default function RaceGasAdmin() {
   const save = async () => {
     setSaving(true);
     try {
-      await getJson("/api/admin/race-gas/settings", { method: "PUT", body: JSON.stringify({ enabled, endpointUrl, amount: Number(amount), ...(apiKey.trim() ? { apiKey } : {}) }) });
+      await getJson("/api/admin/race-gas/settings", { method: "PUT", body: JSON.stringify({ enabled, showToRiders, endpointUrl, amount: Number(amount), ...(apiKey.trim() ? { apiKey } : {}) }) });
       setApiKey("");
       qc.invalidateQueries({ queryKey: ["race-gas-settings"] });
       toast({ title: "Race Gas settings saved" });
@@ -106,11 +115,18 @@ export default function RaceGasAdmin() {
     finally { setTesting(false); }
   };
 
-  const download = async (row: EventRow) => {
+  const refresh = (row: EventRow) => {
+    qc.invalidateQueries({ queryKey: ["race-gas-events"] });
+    qc.invalidateQueries({ queryKey: ["race-gas-event", row.eventId] });
+  };
+
+  const download = async (row: EventRow, again = false) => {
     setBusyEvent(row.eventId);
     try {
-      const d = await getJson<{ fileName: string; credits: Credit[] }>(`/api/admin/race-gas/events/${row.eventId}`);
-      await downloadRaceGasFile(d.fileName, d.credits);
+      const { credits } = await getJson<{ credits: Credit[] }>(`/api/admin/race-gas/events/${row.eventId}/file`, { method: "POST", body: JSON.stringify({ again }) });
+      if (credits.length === 0) toast({ title: "Nothing to download", description: "No rider at this event has a credit ready. Riders have to agree to share their details first." });
+      else await downloadRaceGasFile(row.fileName, credits);
+      refresh(row);
     } catch (e: any) { toast({ title: "Couldn't download", description: e.message, variant: "destructive" }); }
     finally { setBusyEvent(null); }
   };
@@ -122,6 +138,21 @@ export default function RaceGasAdmin() {
       toast({ title: action === "sent" ? `${r.count} marked as sent` : `${r.count} sent again` });
       qc.invalidateQueries({ queryKey: ["race-gas-events"] });
       qc.invalidateQueries({ queryKey: ["race-gas-event", row.eventId] });
+    } catch (e: any) { toast({ title: "Couldn't update", description: e.message, variant: "destructive" }); }
+    finally { setBusyEvent(null); }
+  };
+
+  const fileResult = async (row: EventRow, action: "sent" | "back" | "credited") => {
+    if (action === "credited" && !(await confirmAction({
+      title: `Were ${row.eventName}'s riders already credited?`,
+      description: "Every rider still waiting at this event is marked as credited, and RM Roost never sends them for it. Use this for events you gave the store before. This can't be undone.",
+      confirmLabel: "Mark as credited",
+    }))) return;
+    setBusyEvent(row.eventId);
+    try {
+      const r = await getJson<{ count: number }>(`/api/admin/race-gas/events/${row.eventId}/file-result`, { method: "POST", body: JSON.stringify({ action }) });
+      toast({ title: action === "back" ? `${r.count} ready again` : `${r.count} marked as credited` });
+      refresh(row);
     } catch (e: any) { toast({ title: "Couldn't update", description: e.message, variant: "destructive" }); }
     finally { setBusyEvent(null); }
   };
@@ -153,6 +184,13 @@ export default function RaceGasAdmin() {
               <p className="text-sm text-muted-foreground">When on, each rider's credit is sent as soon as their race finishes. Off: credits wait as Ready; download the Excel file below instead.</p>
             </div>
             <Switch checked={enabled} onCheckedChange={setEnabled} aria-label="Send credits automatically" />
+          </div>
+          <div className="flex items-center justify-between gap-4">
+            <div>
+              <Label className="text-base">Show credits to riders</Label>
+              <p className="text-sm text-muted-foreground">When on, riders can see their credits and are asked to share their details with the store (a parent decides for under-18s). Off: riders see nothing and nobody new can agree. No rider's details leave RM Roost without their OK, by either route.</p>
+            </div>
+            <Switch checked={showToRiders} onCheckedChange={setShowToRiders} aria-label="Show credits to riders" />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5 sm:col-span-2">
@@ -223,6 +261,8 @@ creditId never changes for a rider and event: use it so a credit is never given 
                     <div className="flex flex-wrap items-center gap-1.5 text-xs">
                       {row.sent > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.sent.tone}`}>{row.sent} sent</span>}
                       {row.ready > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.ready.tone}`}>{row.ready} ready</span>}
+                      {row.inFile > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.in_file.tone}`}>{row.inFile} in a file</span>}
+                      {row.needsConsent > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.needs_consent.tone}`}>{row.needsConsent} waiting for OK</span>}
                       {row.missing > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.missing_info.tone}`}>{row.missing} missing info</span>}
                       {row.failed > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.failed.tone}`}>{row.failed} failed</span>}
                       {row.unconfirmed > 0 && <span className={`rounded border px-2 py-0.5 ${STATUS.unconfirmed.tone}`}>{row.unconfirmed} unconfirmed</span>}
@@ -232,6 +272,16 @@ creditId never changes for a rider and event: use it so a credit is never given 
                       </Button>
                     </div>
                   </div>
+                  {row.inFile > 0 && (
+                    <div className="mt-3 rounded-md border border-violet-200 bg-violet-50 px-3 py-2 text-sm text-violet-950">
+                      <p><strong>{plural(row.inFile, "credit")} downloaded.</strong> RM Roost won't also send {row.inFile === 1 ? "it" : "them"} automatically. Once the store has added {row.inFile === 1 ? "it" : "them"}, say so and the riders are told.</p>
+                      <div className="mt-2 flex flex-wrap gap-2">
+                        <Button size="sm" variant="outline" className="h-7" disabled={busyEvent === row.eventId} onClick={() => fileResult(row, "sent")}>The store added them</Button>
+                        <Button size="sm" variant="outline" className="h-7" disabled={busyEvent === row.eventId} onClick={() => download(row, true)}>Download again</Button>
+                        <Button size="sm" variant="outline" className="h-7" disabled={busyEvent === row.eventId} onClick={() => fileResult(row, "back")}>Didn't use the file</Button>
+                      </div>
+                    </div>
+                  )}
                   {row.unconfirmed > 0 && (
                     <div className="mt-3 rounded-md border border-orange-300 bg-orange-50 px-3 py-2 text-sm text-orange-900 dark:bg-orange-950/30 dark:text-orange-200">
                       <p><strong>{row.unconfirmed} credit{row.unconfirmed === 1 ? "" : "s"} unconfirmed.</strong> The CRM may have received {row.unconfirmed === 1 ? "it" : "them"}, but its answer never came, so RM Roost won't send again on its own (that could credit riders twice). Check the CRM for this event, then:</p>
@@ -262,13 +312,26 @@ creditId never changes for a rider and event: use it so a credit is never given 
                           ))}
                         </tbody>
                       </table>
-                      <p className="px-3 py-2 text-[11px] text-muted-foreground">Missing info: the rider's profile lacks a field the credit needs. Once it's added (rider app or the rider's page), click Send now. The Excel file includes complete riders only.</p>
+                      <p className="px-3 py-2 text-[11px] text-muted-foreground">Missing info: the rider's profile lacks a field the credit needs. Once it's added (rider app or the rider's page), click Send now. The Excel file has the riders who are ready and not already in a file.</p>
+                      {row.ready + row.failed + row.missing + row.needsConsent > 0 && <button type="button" className="px-3 pb-3 text-[11px] font-semibold underline" disabled={busyEvent === row.eventId} onClick={() => fileResult(row, "credited")}>These riders were already credited</button>}
                     </div>
                   )}
                 </div>
               ))}
             </div>
           )}
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader className="border-b pb-4"><CardTitle className="font-heading uppercase text-xl">Store visits, last 30 days</CardTitle></CardHeader>
+        <CardContent className="p-6">
+          {!visits?.length ? <p className="text-sm text-muted-foreground">No visits yet. Taps on store links in RM Roost are counted here.</p> : (
+            <dl className="grid max-w-sm grid-cols-[1fr_auto] gap-y-1.5 text-sm">
+              {visits.map(v => [<dt key={`${v.source}-t`}>{VISIT_LABEL[v.source] ?? "Other"}</dt>, <dd key={v.source} className="text-right font-semibold tabular-nums">{v.visits.toLocaleString()}</dd>])}
+            </dl>
+          )}
+          <p className="mt-3 text-xs text-muted-foreground">Counts only, never who. To see what these visitors buy, look for the source "rmroost" in the store's own analytics.</p>
         </CardContent>
       </Card>
     </div>

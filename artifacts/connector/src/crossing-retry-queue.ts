@@ -41,7 +41,7 @@ interface QueueEntry {
   /** Failed sends so far; drives the backoff delay. */
   attempts: number;
   /** Failed sends the cloud answered with 5xx/429. Network errors don't count,
-   *  so a long outage never exhausts this; a persistently failing entry does. */
+   *  so only a read the server keeps failing on is moved behind the others. */
   serverErrors?: number;
   queuedAt: string;
 }
@@ -51,7 +51,7 @@ export interface CrossingRetryQueueOptions {
   /** JSON file used to persist the queue; null keeps it in memory only. */
   filePath?: string | null;
   maxEntries?: number;
-  /** Drop an entry after this many 5xx/429 answers (network errors excluded). */
+  /** Move an entry to the back after this many 5xx/429 answers (never dropped for it). */
   maxServerErrors?: number;
   maxAgeMs?: number;
   baseDelayMs?: number;
@@ -95,6 +95,8 @@ export class CrossingRetryQueue {
     this.onChange = opts.onChange ?? (() => {});
     this.log = opts.log ?? ((message) => console.warn(`[crossing-queue] ${message}`));
   }
+
+  private disposed = false;
 
   get size(): number {
     return this.entries.length;
@@ -149,8 +151,13 @@ export class CrossingRetryQueue {
     void this.drain();
   }
 
-  /** Stop the retry timer. Entries stay persisted for the next start. */
+  /**
+   * Stop for good. Entries stay persisted for the next start. A send still in
+   * progress no longer reschedules or writes the file: a new session for the same
+   * reader may own it by then (it used to retry forever, 2026-12-22).
+   */
   dispose(): void {
+    this.disposed = true;
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -163,7 +170,7 @@ export class CrossingRetryQueue {
 
   /** Schedule a drain unless one is already pending or running. */
   private schedule(delayMs: number): void {
-    if (this.draining || this.timer || this.entries.length === 0) return;
+    if (this.disposed || this.draining || this.timer || this.entries.length === 0) return;
     this.timer = setTimeout(() => {
       this.timer = null;
       void this.drain();
@@ -171,7 +178,7 @@ export class CrossingRetryQueue {
   }
 
   private async drain(): Promise<void> {
-    if (this.draining) return;
+    if (this.disposed || this.draining) return;
     this.draining = true;
     let retryDelay: number | null = null;
     try {
@@ -195,6 +202,8 @@ export class CrossingRetryQueue {
           retryable = true;
           networkError = true;
         }
+        // Still in the file; if it did get through, the resend is recognised by its time.
+        if (this.disposed) return;
 
         if (!retryable) {
           // Delivered, or a final rejection the cloud will never accept.
@@ -210,10 +219,14 @@ export class CrossingRetryQueue {
         head.attempts++;
         if (!networkError) head.serverErrors = (head.serverErrors ?? 0) + 1;
         if ((head.serverErrors ?? 0) >= this.maxServerErrors) {
-          this.entries.shift();
-          this.log(`gave up on crossing ${head.crossing.rfidNumber} @ ${head.crossing.crossingTime} after ${head.serverErrors} server errors`);
+          // Kept, but moved to the back so it can't hold up the other reads. A long
+          // server outage used to drop a lap every few minutes here (2026-12-22).
+          this.entries.push(this.entries.shift()!);
+          head.serverErrors = 0;
+          this.log(`${head.crossing.rfidNumber} @ ${head.crossing.crossingTime} keeps failing on the server; it will be tried again later`);
           this.persist();
-          continue;
+          retryDelay = this.delayFor(head.attempts);
+          break;
         }
         this.persist();
         // The cloud is still unreachable; back off before trying again.
@@ -236,7 +249,13 @@ export class CrossingRetryQueue {
       }
       fs.mkdirSync(path.dirname(this.filePath), { recursive: true });
       const tmp = `${this.filePath}.tmp`;
-      fs.writeFileSync(tmp, JSON.stringify({ version: 1, entries: this.entries }), "utf8");
+      const fd = fs.openSync(tmp, "w");
+      try {
+        fs.writeSync(fd, JSON.stringify({ version: 1, entries: this.entries }));
+        fs.fsyncSync(fd); // On the disk itself: a power cut can't leave an empty file.
+      } finally {
+        fs.closeSync(fd);
+      }
       fs.renameSync(tmp, this.filePath);
     } catch (err) {
       this.log(`could not persist queue: ${err instanceof Error ? err.message : String(err)}`);

@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { once } from "node:events";
 import { createServer } from "node:http";
+import fs from "node:fs";
 import net from "node:net";
 import test from "node:test";
 import os from "node:os";
@@ -655,6 +656,27 @@ test("retry queue delivers in order with original timestamps and never resends a
   assert.equal(sent[2].crossingTime, "2025-01-02T03:04:05.000Z");
 });
 
+test("a long server outage never drops a read, and one bad read doesn't hold up the rest", async () => {
+  let down = true;
+  const delivered = [];
+  const queue = new CrossingRetryQueue({
+    filePath: null, baseDelayMs: 1, maxDelayMs: 1, maxServerErrors: 3, log: () => {},
+    send: async (c) => {
+      if (down || (c.rfidNumber === "bad" && delivered.length < 2)) return { ok: false, status: 502 };
+      delivered.push(c.rfidNumber);
+      return { ok: true, status: 200 };
+    },
+  });
+  for (const tag of ["bad", "one", "two"]) queue.enqueue({ rfidNumber: tag, crossingTime: "2026-12-22T18:00:00.000Z" });
+  await new Promise((r) => setTimeout(r, 400));
+  assert.equal(queue.size, 3);
+  down = false;
+  for (let i = 0; i < 100 && queue.size > 0; i++) await new Promise((r) => setTimeout(r, 20));
+  assert.equal(queue.size, 0);
+  assert.deepEqual([...delivered].sort(), ["bad", "one", "two"]);
+  assert.equal(delivered[2], "bad");
+});
+
 test("retry queue persists undelivered crossings across restarts", async () => {
   const file = path.join(os.tmpdir(), `rm-connect-pending-${process.pid}.json`);
   const first = new CrossingRetryQueue({ filePath: file, baseDelayMs: 60_000, log: () => {}, send: async () => ({ ok: false, status: 502 }) });
@@ -666,6 +688,21 @@ test("retry queue persists undelivered crossings across restarts", async () => {
   for (let i = 0; i < 100 && second.size > 0; i++) await new Promise(resolve => setTimeout(resolve, 5));
   second.dispose();
   assert.deepEqual(delivered.map(c => c.crossingTime), ["2025-01-02T03:04:07.000Z"]);
+});
+
+test("a queue stopped during a send doesn't retry or touch its file again", async () => {
+  const file = path.join(os.tmpdir(), `rm-connect-stopped-${process.pid}.json`);
+  let sends = 0, fail;
+  const queue = new CrossingRetryQueue({ filePath: file, baseDelayMs: 1, maxDelayMs: 1, log: () => {}, send: () => new Promise((resolve) => { sends++; fail = () => resolve({ ok: false, status: 502 }); }) });
+  queue.enqueue({ rfidNumber: "D", crossingTime: "2026-12-22T18:00:00.000Z" }, 0);
+  await waitFor(() => sends === 1);
+  queue.dispose();
+  fs.writeFileSync(file, "the new session's file");
+  fail();
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.equal(sends, 1);
+  assert.equal(fs.readFileSync(file, "utf8"), "the new session's file");
+  fs.rmSync(file);
 });
 
 test("a restarted cloud link does not reconnect from the replaced socket", async () => {
@@ -883,7 +920,7 @@ async function fakeTrackr(machineId) {
   };
 }
 
-function session(config, cloudUrl) {
+function session(config, cloudUrl, readLogDir = null) {
   return new ReaderSession({
     config: {
       readerName: `Reader ${config.readerId}`,
@@ -891,7 +928,7 @@ function session(config, cloudUrl) {
       activeTiming: { channel: 0, power: 100, loop1Enabled: true, loop2Enabled: true },
       ...config,
     },
-    cloudUrl, clubId: 7, connectorVersion: "test", queueFile: null,
+    cloudUrl, clubId: 7, connectorVersion: "test", queueFile: null, readLogDir,
   });
 }
 
@@ -921,6 +958,44 @@ test("two readers on one laptop each send their own crossings, and a test read i
     await finish.close();
     await halfway.close();
     await cloud.close();
+  }
+});
+
+test("after a crash, RM Connect sends the reads it hadn't delivered and asks the reader for the rest", async () => {
+  assert.equal(fs.readFileSync("src/read-log.ts", "utf8"), fs.readFileSync("../desktop/src/read-log.ts", "utf8"), "keep both copies of read-log.ts the same");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "rm-connect-read-log-"));
+  const now = Date.now();
+  const day = new Date(now);
+  const file = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}.jsonl`;
+  const crossingTime = new Date(now - 90_000).toISOString();
+  // What a crash leaves: one read answered, one not, and the last contact.
+  fs.writeFileSync(path.join(dir, file), [
+    { id: "1", at: now - 95_000, read: { rfidNumber: "SENT", crossingTime } }, { id: "1", done: "received" },
+    { id: "2", at: now - 90_000, read: { rfidNumber: "UNSENT", crossingTime } },
+  ].map((l) => JSON.stringify(l)).join("\n"));
+  fs.writeFileSync(path.join(dir, "last-contact.json"), JSON.stringify({ reader: now - 90_000 }));
+  const commands = [];
+  const device = net.createServer(peer => {
+    peer.on("error", () => {});
+    peer.on("data", chunk => commands.push(chunk.toString("utf8")));
+    peer.write("unit-5@heartBeat@0001@;");
+  });
+  device.listen(0, "127.0.0.1");
+  await once(device, "listening");
+  const cloud = await fakeCloud();
+  const s = session({ readerId: 5, readerToken: "tok-5", hardwareAddress: `127.0.0.1:${device.address().port}` }, cloud.url, dir);
+  try {
+    s.start();
+    await waitFor(() => cloud.crossings.length === 1, 3_000);
+    assert.deepEqual(cloud.crossings.map(c => [c.rfidNumber, c.crossingTime]), [["UNSENT", crossingTime]]);
+    await waitFor(() => commandPackets(commands).some(p => p.command === "rewindData"), 3_000);
+    const from = parseDeviceWallTime(commandPackets(commands).find(p => p.command === "rewindData").parameters.split(",")[0]).getTime();
+    assert.ok(Math.abs(from - (now - 120_000)) < 2_000, "from 30 s before the last contact");
+  } finally {
+    s.dispose();
+    device.close();
+    await cloud.close();
+    fs.rmSync(dir, { recursive: true, force: true });
   }
 });
 

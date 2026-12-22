@@ -1,25 +1,21 @@
 import React from "react";
-import { photoUri } from "@/components/RiderPhoto";
-import { View, Text, Image, StyleSheet } from "react-native";
-import { useRouter } from "expo-router";
+import { View, Text, Image, Pressable, StyleSheet } from "react-native";
+import { useIsFocused, useRouter } from "expo-router";
+import { StatusBar } from "expo-status-bar";
 import { useColors } from "@/hooks/useColors";
-import { useTheme } from "@/context/ThemeContext";
-import { RmCashWidget } from "@/components/RmCashWidget";
+import { photoUri } from "@/components/RiderPhoto";
+import { RoostLogo } from "@/components/RoostLogo";
 import { useRiderAuth } from "@/context/AuthContext";
 
 // ─── Profile Avatars ──────────────────────────────────────────────────────────
 
-const PALETTE = [
-  // White initials stay >= 4.5:1 on every colour (matches race-platform lib/rider-active.ts).
-  "#cf152d", "#2563eb", "#15803d", "#a16207",
-  "#7c3aed", "#0e7490", "#be185d", "#b45309",
-];
+/** The logo row is black in both light and dark mode, with a white logo. */
+const BAR = "#000000";
+const ON_BAR = "#FFFFFF";
 
-function nameColor(name: string): string {
-  let h = 0;
-  for (let i = 0; i < name.length; i++) h = (h * 31 + name.charCodeAt(i)) | 0;
-  return PALETTE[Math.abs(h) % PALETTE.length];
-}
+/** Every rider gets the same gold badge: the gold the app already uses for first place. */
+const AVATAR_GOLD = "#f59e0b";
+const AVATAR_INK = "#242424";
 
 function initials(first: string, last: string): string {
   return `${first.charAt(0)}${last.charAt(0)}`.toUpperCase();
@@ -29,7 +25,6 @@ const CIRCLE = 24;
 
 function ProfileAvatars() {
   const { activeProfiles, isAuthenticated } = useRiderAuth();
-  const colors = useColors();
 
   if (!isAuthenticated || activeProfiles.length === 0) return null;
 
@@ -40,7 +35,6 @@ function ProfileAvatars() {
   return (
     <View style={pa.row}>
       {shown.map((p, idx) => {
-        const bg = nameColor(`${p.firstName}${p.lastName}`);
         const ini = initials(p.firstName, p.lastName);
         return (
           <View
@@ -48,8 +42,8 @@ function ProfileAvatars() {
             style={[
               pa.circle,
               {
-                backgroundColor: bg,
-                borderColor: colors.background,
+                backgroundColor: AVATAR_GOLD,
+                borderColor: BAR,
                 marginLeft: idx === 0 ? 0 : -7,
                 zIndex: MAX - idx,
               },
@@ -65,7 +59,7 @@ function ProfileAvatars() {
         <View
           style={[
             pa.circle,
-            { backgroundColor: colors.mutedForeground, borderColor: colors.background, marginLeft: -7, zIndex: 0 },
+            { backgroundColor: AVATAR_GOLD, borderColor: BAR, marginLeft: -7, zIndex: 0 },
           ]}
         >
           <Text style={pa.text}>+{overflow}</Text>
@@ -79,7 +73,8 @@ const pa = StyleSheet.create({
   row: {
     flexDirection: "row",
     alignItems: "center",
-    marginRight: 6,
+    // Clear of the red stripe, which leans left at the bottom.
+    marginRight: 20,
   },
   circle: {
     width: CIRCLE,
@@ -94,35 +89,65 @@ const pa = StyleSheet.create({
     fontSize: 8,
     fontWeight: "800",
     fontFamily: "Roboto_700Bold",
-    color: "#fff",
+    color: AVATAR_INK,
     letterSpacing: 0.2,
   },
 });
 
 // ─── BrandBar ─────────────────────────────────────────────────────────────────
 
-export function BrandBar() {
+/**
+ * Top padding for the container that holds the BrandBar: as high as the logo row
+ * can sit. On phones with a notch or island the status bar's clock and icons end
+ * well above the bottom of the safe-area inset, so the row tucks up under them.
+ */
+export function brandBarTop(insetTop: number) {
+  return insetTop > 40 ? insetTop - 14 : insetTop + 4;
+}
+
+/**
+ * The right side of a header: the riders' photos beside the red racing stripe. The header it
+ * sits in should clip (`overflow: "hidden"`) unless the stripe may run past its bottom edge.
+ */
+export function HeaderAccount() {
+  const colors = useColors();
+  return (
+    <View style={styles.right}>
+      <ProfileAvatars />
+      <View style={styles.stripeSpace}>
+        {/* Leans 18 degrees to the right and runs off the screen edge. */}
+        <View pointerEvents="none" style={[styles.stripe, { backgroundColor: colors.primary }]} />
+      </View>
+    </View>
+  );
+}
+
+/**
+ * The logo header. `homeLink={false}` turns off the logo's link to Home, for a flow
+ * that should not be left by accident (registration and payment).
+ */
+export function BrandBar({ homeLink = true }: { homeLink?: boolean } = {}) {
   const router = useRouter();
-  const isDark = useTheme().resolvedScheme === "dark";
+  const focused = useIsFocused();
   return (
     <View style={styles.row}>
-      <View style={styles.left}>
-        {/* White-lettered banner on dark; an inverted (black-lettered) copy on light. Red stays red. */}
-        <View style={styles.bannerBare}>
-          <Image
-            source={isDark ? require("../assets/images/brand-banner-hero.png") : require("../assets/images/brand-banner-hero-light.png")}
-            style={styles.bannerLarge}
-            resizeMode="contain"
-            accessibilityLabel="RM Roost"
-          />
-        </View>
-      </View>
+      {/* White clock and icons over the black bar, only while this screen is the one showing. */}
+      {focused ? <StatusBar style="light" /> : null}
+      {/* Black backing for the logo row: bleeds to the screen's top and side edges. */}
+      <View pointerEvents="none" style={[styles.backing, { backgroundColor: BAR }]} />
+      {/* The logo goes back to Home from anywhere. */}
+      <Pressable
+        style={styles.left}
+        disabled={!homeLink}
+        onPress={() => router.navigate("/(tabs)")}
+        accessibilityRole={homeLink ? "button" : "image"}
+        accessibilityLabel={homeLink ? "RM Roost, go to Home" : "RM Roost"}
+        hitSlop={6}
+      >
+        <RoostLogo height={46} color={ON_BAR} />
+      </Pressable>
 
-      <View style={styles.right}>
-        <ProfileAvatars />
-        {/* Renders nothing until the rider has RM Cash */}
-        <RmCashWidget onPress={() => router.push("/rm-cash")} />
-      </View>
+      <HeaderAccount />
     </View>
   );
 }
@@ -132,22 +157,43 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 10,
+    // The black row ends at the bottom edge of the red stripe.
+    paddingBottom: 4,
+    marginBottom: 12,
+  },
+  backing: {
+    position: "absolute",
+    top: -200,
+    left: -100,
+    right: -100,
+    bottom: 0,
   },
   left: {
     flexDirection: "row",
-    alignItems: "center",
+    // The logo keeps its top edge and is a little shorter than the row, which leaves
+    // clear space between it and the bottom edge of the bar.
+    height: 52,
+    alignItems: "flex-start",
     gap: 8,
   },
   right: {
     flexDirection: "row",
     alignItems: "center",
   },
-  bannerBare: {
-    marginLeft: -6,
+  stripeSpace: {
+    minWidth: 96,
+    minHeight: 37,
+    alignItems: "flex-end",
+    justifyContent: "center",
   },
-  bannerLarge: {
-    width: 150,
-    height: 47,
+  stripe: {
+    position: "absolute",
+    // Runs up past the top of the screen. The skew pivots on the box's center, so the
+    // extra 200 of height is offset by moving the left edge in by tan(18deg) * 100.
+    top: -210,
+    bottom: -11,
+    left: 14,
+    right: -260,
+    transform: [{ skewX: "-18deg" }],
   },
 });

@@ -1,3 +1,4 @@
+import { readPushedCharge } from "../lib/desktopRaceCharge";
 import { tagEquals } from "../lib/tagMatch";
 import { Router } from "express";
 import { normalizeState } from "../lib/normalizeState";
@@ -34,7 +35,9 @@ import {
   teamMembersTable,
   enduroTimeChecksTable,
   enduroCheckpointArrivalsTable,
+  enduroArrivalRemovalsTable,
   liabilityWaiverSignaturesTable,
+  clubComputersTable,
   addonPaymentsTable,
   clubSellItemsTable,
 } from "@workspace/db";
@@ -50,7 +53,9 @@ import { alertFollowersUpNext, alertFollowersMotoStarted } from "../lib/raceStar
 import { sendRaceDayStats } from "../lib/raceDayStats";
 import { queueRaceGasCredits } from "../lib/raceGasCredits";
 import { teamMemberRiderId } from "../lib/teams";
-import { practiceCourseFor, resolveTrackId } from "../lib/trackCourse";
+import { pushPractices } from "../lib/desktopPractice";
+import { enteredAt } from "@workspace/race-day-engine/newest-entry";
+import { broadcastPracticeBoard } from "../services/practice/liveBoard";
 import { rentalTranspondersTable } from "@workspace/db";
 import { ridersTiedToClub } from "../lib/clubRiderAccess";
 import { newOrgPushContext, ORG_PUSH_CAPABILITY, pushOrgAfterEvents, pushOrgBeforeEvents, usableCategoryId, usableScoringTableId, type OrgPushContext } from "../lib/desktopOrgPush";
@@ -127,6 +132,11 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
   let pushedEnduroEventIds = new Set<number>();
   // Club setup pushed from the desktop (profile, scoring tables, series, discounts, sell items, rentals).
   let org: OrgPushContext | null = null;
+  // Races someone else is running: their changes here weren't taken.
+  const refusedRaces = new Map<number, { runBy: string | null; runEpoch: number }>();
+  let practices: Awaited<ReturnType<typeof pushPractices>> | null = null;
+  // Time check entries older than the website's: the desktop takes the website's.
+  let olderEntries = 0;
   let pushedWaiverEmails: Array<{ to: string; signerName: string; eventId: number; signedAt: Date; contentHash: string; waiverSnapshot: string }> = [];
 
   await db.transaction(async (tx) => {
@@ -172,6 +182,11 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       }
       await tx.insert(lapCrossingsTable).values(values);
     };
+    // Which races this desktop may change (race-day-engine raceCharge.ts). Decided once,
+    // from what the website had before this push.
+    const charge = await readPushedCharge(tx, clubId, req.body, refusedRaces);
+    /** When a time check entry was made, by the website's clock; null from desktops too old to say. */
+    const enteredOnDesktop = (v: unknown) => { const at = toDate(v); return at && enteredAt(at, charge.sentAt, Date.now()); };
     // Order matters: events (incl. id-collision remaps) first, then motos, so child
     // rows created on the desktop in the same push find their parents and can be
     // rewritten through the remaps instead of being dropped.
@@ -635,6 +650,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           .from(motosTable)
           .innerJoin(eventsTable, eq(eventsTable.id, motosTable.eventId))
           .where(eq(motosTable.id, clientId));
+        if (byId && byId.eventClubId === clubId && charge.refused(byId.id)) continue;
         if (byId && byId.eventClubId !== clubId) {
           // Never update another club's moto. Re-use this event's moto with the same
           // number if an earlier push already remapped it; otherwise insert a new one
@@ -773,6 +789,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           totalPausedMs:    rawTotalPausedMs != null && Number.isFinite(Number(rawTotalPausedMs))
             ? Math.max(0, Math.round(Number(rawTotalPausedMs))) : 0,
           resultsFinalizedAt: rawResultsFinalizedAt == null ? null : toDate(rawResultsFinalizedAt),
+          ...charge.forNewRace(Number(m.id)),
         }).returning({ id: motosTable.id });
         if (rawResultsFinalizedAt != null) finalizeEventIds.add(eventId);
         if (clientId) explicitIdTables.add("motos");
@@ -791,6 +808,33 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
     results["motos"] = motosUpserted;
     total += motosUpserted;
 
+    // ── which riders this push may attach to the club's entries ──────────────
+    // A check-in, registration, tag, lap, result or arrival may only name a rider already tied to
+    // this club (clubRiderAccess) or a brand-new rider this push creates. An id
+    // that exists in the cloud but belongs elsewhere (an offline id collision, or
+    // a forged id) is refused: otherwise the entry would tie another club's rider
+    // to this club and expose or change their profile.
+    const pushRiderIds = new Set<number>();
+    for (const table of ["checkins", "registrations", "rfid_assignments", "lap_crossings", "split_crossings", "race_results", "enduro_checkpoint_arrivals"]) {
+      for (const row of (payload[table] ?? []) as Array<{ rider_id?: unknown }>) {
+        const id = Number(row?.rider_id);
+        if (Number.isInteger(id) && id > 0) pushRiderIds.add(id);
+      }
+    }
+    const pushTiedRiderIds = await ridersTiedToClub(pushRiderIds, clubId);
+    const newPushRiderIds = new Set<number>();
+    {
+      const payloadRiderIds = ((payload["riders"] ?? []) as Array<{ id?: unknown }>)
+        .map((r) => Number(r?.id)).filter((id) => Number.isInteger(id) && id > 0);
+      if (payloadRiderIds.length) {
+        const existingRows = await tx.select({ id: ridersTable.id }).from(ridersTable)
+          .where(inArray(ridersTable.id, payloadRiderIds));
+        const existingIds = new Set(existingRows.map((r) => r.id));
+        for (const id of payloadRiderIds) if (!existingIds.has(id)) newPushRiderIds.add(id);
+      }
+    }
+    const pushRiderAllowed = (riderId: number) => pushTiedRiderIds.has(riderId) || newPushRiderIds.has(riderId);
+
     // ── lap_crossings ─────────────────────────────────────────────────────────
     const crossings = (payload["lap_crossings"] ?? []) as Array<{
       id?: unknown;
@@ -804,7 +848,32 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       rider_id?: unknown;
       reader_id?: unknown;
       antenna_id?: unknown;
+      sync_uid?: unknown;
     }>;
+
+    // Which stored crossing is this pushed one? By its permanent ID. Rows from
+    // before 0060 (or from an older desktop) have none, so those match on the
+    // same tag at the same moment, then, as older versions did, on lap number.
+    // A crossing with an ID never matches on lap number: a delayed read shifts the
+    // numbers, and matching on them overwrote one crossing with another.
+    const findPushedCrossing = async (motoId: number, rfidNumber: string, lapNumber: number, syncUid: string | null, at: Date | null) => {
+      const columns = { id: lapCrossingsTable.id, syncUid: lapCrossingsTable.syncUid };
+      if (syncUid) {
+        const [byUid] = await tx.select(columns).from(lapCrossingsTable)
+          .where(and(eq(lapCrossingsTable.motoId, motoId), eq(lapCrossingsTable.syncUid, syncUid)));
+        if (byUid) return byUid;
+      }
+      const sameTag = and(eq(lapCrossingsTable.motoId, motoId), tagEquals(lapCrossingsTable.rfidNumber, rfidNumber));
+      if (at) {
+        const [byTime] = await tx.select(columns).from(lapCrossingsTable)
+          .where(and(sameTag, eq(lapCrossingsTable.crossingTime, at), ...(syncUid ? [isNull(lapCrossingsTable.syncUid)] : [])));
+        if (byTime) return byTime;
+      }
+      if (syncUid) return undefined;
+      const [byLap] = await tx.select(columns).from(lapCrossingsTable)
+        .where(and(sameTag, eq(lapCrossingsTable.lapNumber, lapNumber)));
+      return byLap;
+    };
 
     let crossingsUpserted = 0;
     const previousImportedCrossing = new Map<string, Date>();
@@ -827,16 +896,14 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       const lapNumber  = Number(c.lap_number);
       if (!rfidNumber || !lapNumber) { skip("lap_crossings", c, "missing rfid_number or lap_number"); continue; }
 
-      const [existing] = await tx
-        .select({ id: lapCrossingsTable.id })
-        .from(lapCrossingsTable)
-        .where(
-          and(
-            eq(lapCrossingsTable.motoId, motoId),
-            tagEquals(lapCrossingsTable.rfidNumber, rfidNumber),
-            eq(lapCrossingsTable.lapNumber, lapNumber),
-          ),
-        );
+      const syncUid = c.sync_uid ? String(c.sync_uid).slice(0, 64) : null;
+      const existing = await findPushedCrossing(motoId, rfidNumber, lapNumber, syncUid, toDate(c.crossing_time));
+      if (charge.refused(motoId)) {
+        // Not scored, not lost: listed on the race as a read not counted.
+        if (!existing) await charge.keepRead(rfidNumber, toDate(c.crossing_time));
+        crossingsUpserted++;
+        continue;
+      }
 
       const cloudReceivedAt = new Date();
       const localReceivedAt = toDate(c.created_at);
@@ -869,6 +936,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
         }
       }
       previousImportedCrossing.set(crossingKey, crossingTime);
+      // Another club's rider: the lap is kept, without a name.
+      if (c.rider_id != null && !pushRiderAllowed(Number(c.rider_id))) c.rider_id = null;
       if (c.rider_id != null) {
         const riderKey = `${motoId}:${Number(c.rider_id)}`;
         const riderLaps = repairedImportedLaps.get(riderKey) ?? [];
@@ -883,6 +952,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           .set({
             lapTimeMs:   importedLapTimeMs,
             crossingTime,
+            lapNumber,
+            ...(syncUid && !existing.syncUid ? { syncUid } : {}),
             // Always carry riderId forward so a re-sync of a manual crossing
             // does not lose the rider association (rider name would show as the
             // raw rfidNumber on the crossings feed if riderId is dropped).
@@ -901,6 +972,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           lapTimeMs:    importedLapTimeMs,
           readerId:     c.reader_id  != null ? String(c.reader_id)  : null,
           antennaId:    c.antenna_id != null ? Number(c.antenna_id) : null,
+          ...(syncUid ? { syncUid } : {}),
         }, requestedId);
       }
       crossingsUpserted++;
@@ -920,6 +992,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       if (!eventId || !motoId) { skip("split_crossings", c, "missing event_id or moto_id"); continue; }
       if (!await isClubEvent(eventId)) { skip("split_crossings", c, "event not found for this club"); continue; }
       if (!await motoInEvent(motoId, eventId)) { skip("split_crossings", c, "moto not found in this event"); continue; }
+      if (charge.refused(motoId)) continue;
       const rfidNumber = String(c.rfid_number ?? "");
       const splitSequence = Number(c.split_sequence);
       const lapNumber = Number(c.lap_number);
@@ -931,7 +1004,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       let riderId: number | null = c.rider_id != null && Number(c.rider_id) > 0 ? Number(c.rider_id) : null;
       if (riderId) {
         const [rider] = await tx.select({ id: ridersTable.id }).from(ridersTable).where(eq(ridersTable.id, riderId));
-        if (!rider) riderId = null;
+        if (!rider || !pushRiderAllowed(riderId)) riderId = null;
       }
       const requestedId = c.id != null && Number(c.id) > 0 ? Number(c.id) : undefined;
       const clientId = requestedId && await idIsFree(splitCrossingsTable, requestedId) ? requestedId : undefined;
@@ -981,6 +1054,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
 
       if (!await isClubEvent(eventId)) { skip("race_results", r, "event not found for this club"); continue; }
       if (!await motoInEvent(motoId, eventId)) { skip("race_results", r, "moto not found in this event"); continue; }
+      if (charge.refused(motoId)) continue;
 
       const [existing] = await tx
         .select({ id: raceResultsTable.id })
@@ -991,6 +1065,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
             eq(raceResultsTable.riderId, riderId),
           ),
         );
+
+      if (!existing && !pushRiderAllowed(riderId)) { skip("race_results", r, "rider not linked to this club"); continue; }
 
       let lapTimes: number[] = [];
       try {
@@ -1053,6 +1129,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       if (!motoId || !eventId || !await isClubEvent(eventId) || !await motoInEvent(motoId, eventId)) {
         skip("moto_race_snapshot", { id: snap.id }, "moto not found for this club"); continue;
       }
+      if (charge.refused(motoId)) continue;
       const keepRiders = new Set((Array.isArray(snap.result_rider_ids) ? snap.result_rider_ids : []).map(Number).filter(Boolean));
       const cloudResults = await tx.select({ id: raceResultsTable.id, riderId: raceResultsTable.riderId })
         .from(raceResultsTable).where(eq(raceResultsTable.motoId, motoId));
@@ -1076,6 +1153,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           lapTimeMs:   Number(c.lap_time_ms) || 0,
           readerId:    c.reader_id != null ? String(c.reader_id) : null,
           antennaId:   c.antenna_id != null ? Number(c.antenna_id) : null,
+          ...(c.sync_uid ? { syncUid: String(c.sync_uid).slice(0, 64) } : {}),
         }, requestedId);
       }
       snapshotsApplied++;
@@ -1093,6 +1171,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
         .from(motosTable).where(eq(motosTable.id, motoId));
       if (!moto) continue; // already gone
       if (!await isClubEvent(moto.eventId)) { skip("motos_deleted", { id: rawId }, "moto not found for this club"); continue; }
+      if (await charge.refusesDelete(motoId)) continue;
       if (moto.status === "completed") {
         const [kept] = await tx.select({ id: raceResultsTable.id }).from(raceResultsTable).where(eq(raceResultsTable.motoId, motoId)).limit(1);
         if (kept) { skip("motos_deleted", { id: rawId }, "race is finished and has results"); continue; }
@@ -1106,33 +1185,6 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       motosDeleted++;
     }
     if (motosDeleted > 0) { results["motos_deleted"] = motosDeleted; total += motosDeleted; }
-
-    // ── which riders this push may attach to the club's entries ──────────────
-    // A check-in, registration or tag row may only name a rider already tied to
-    // this club (clubRiderAccess) or a brand-new rider this push creates. An id
-    // that exists in the cloud but belongs elsewhere (an offline id collision, or
-    // a forged id) is refused: otherwise the entry would tie another club's rider
-    // to this club and expose or change their profile.
-    const pushRiderIds = new Set<number>();
-    for (const table of ["checkins", "registrations", "rfid_assignments"]) {
-      for (const row of (payload[table] ?? []) as Array<{ rider_id?: unknown }>) {
-        const id = Number(row?.rider_id);
-        if (Number.isInteger(id) && id > 0) pushRiderIds.add(id);
-      }
-    }
-    const pushTiedRiderIds = await ridersTiedToClub(pushRiderIds, clubId);
-    const newPushRiderIds = new Set<number>();
-    {
-      const payloadRiderIds = ((payload["riders"] ?? []) as Array<{ id?: unknown }>)
-        .map((r) => Number(r?.id)).filter((id) => Number.isInteger(id) && id > 0);
-      if (payloadRiderIds.length) {
-        const existingRows = await tx.select({ id: ridersTable.id }).from(ridersTable)
-          .where(inArray(ridersTable.id, payloadRiderIds));
-        const existingIds = new Set(existingRows.map((r) => r.id));
-        for (const id of payloadRiderIds) if (!existingIds.has(id)) newPushRiderIds.add(id);
-      }
-    }
-    const pushRiderAllowed = (riderId: number) => pushTiedRiderIds.has(riderId) || newPushRiderIds.has(riderId);
 
     // ── checkins ──────────────────────────────────────────────────────────────
     const checkins = (payload["checkins"] ?? []) as Array<{
@@ -1572,154 +1624,9 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
     results["rfid_assignments"] = rfidUpserted;
     total += rfidUpserted;
 
-    // ── practice_sessions (create / start / stop on desktop) ─────────────────
-    const practiceSessions = (payload["practice_sessions"] ?? []) as Array<Record<string, unknown>>;
-
-    let practiceSessionsUpserted = 0;
-    for (const s of practiceSessions) {
-      const sessionId = Number(s.id);
-      if (!sessionId) { skip("practice_sessions", s, "missing id"); continue; }
-
-      const [existing] = await tx
-        .select({ id: practiceSessionsTable.id, clubId: practiceSessionsTable.clubId })
-        .from(practiceSessionsTable)
-        .where(eq(practiceSessionsTable.id, sessionId));
-
-      if (existing) {
-        if (existing.clubId !== clubId) { skip("practice_sessions", s, "session id belongs to another club"); continue; }
-        const updateSet: Record<string, unknown> = {};
-        if (s.status      != null) updateSet.status     = String(s.status);
-        if (s.name        != null) updateSet.name        = String(s.name);
-        if (s.venue_name  != null) updateSet.venueName   = String(s.venue_name).trim() || null;
-        if (s.debounce_ms != null) updateSet.debounceMs  = Number(s.debounce_ms);
-        if ("duration_ms" in s)    updateSet.durationMs  = s.duration_ms != null ? Number(s.duration_ms) : null;
-        if (s.started_at  != null) updateSet.startedAt   = toDate(s.started_at);
-        if (s.ended_at    != null) updateSet.endedAt     = toDate(s.ended_at);
-        if (Object.keys(updateSet).length === 0) continue;
-        await tx
-          .update(practiceSessionsTable)
-          .set(updateSet as any)
-          .where(eq(practiceSessionsTable.id, sessionId));
-      } else {
-        // The library track and its course, as when a practice starts on the website.
-        const practiceTrackId = await resolveTrackId(clubId, s.track_id, s.venue_name);
-        const insertRow: Record<string, unknown> = {
-          id:         sessionId,
-          clubId,
-          trackId:    practiceTrackId,
-          course:     await practiceCourseFor(practiceTrackId),
-          name:       s.name        != null ? String(s.name)        : "Practice",
-          venueName:  s.venue_name  != null ? String(s.venue_name).trim() || null : null,
-          status:     s.status      != null ? String(s.status)      : "idle",
-          debounceMs: s.debounce_ms != null ? Number(s.debounce_ms) : 10000,
-          durationMs: s.duration_ms != null ? Number(s.duration_ms) : null,
-          startedAt:  toDate(s.started_at),
-          endedAt:    toDate(s.ended_at),
-        };
-        await tx
-          .insert(practiceSessionsTable)
-          .values(insertRow as any)
-          .onConflictDoNothing();
-        explicitIdTables.add("practice_sessions");
-      }
-      practiceSessionsUpserted++;
-    }
-    results["practice_sessions"] = practiceSessionsUpserted;
-    total += practiceSessionsUpserted;
-
-    // ── practice_crossings (RFID reads during practice — insert-only) ─────────
-    const practiceCrossingsPayload = (payload["practice_crossings"] ?? []) as Array<Record<string, unknown>>;
-
-    let practiceCrossingsUpserted = 0;
-    for (const c of practiceCrossingsPayload) {
-      const crossingId = Number(c.id);
-      const sessionId  = Number(c.session_id);
-      const rfidNumber = String(c.rfid_number ?? "");
-      if (!sessionId || !rfidNumber) { skip("practice_crossings", c, "missing session_id or rfid_number"); continue; }
-
-      // Scope check: session must belong to this club
-      const [session] = await tx
-        .select({ clubId: practiceSessionsTable.clubId })
-        .from(practiceSessionsTable)
-        .where(eq(practiceSessionsTable.id, sessionId));
-      if (!session || session.clubId !== clubId) { skip("practice_crossings", c, "session not found for this club"); continue; }
-
-      // Crossings are immutable — skip if already on cloud. Only a row in this same
-      // session counts; an id held by another club's crossing is an offline id
-      // collision, so the crossing is inserted with a fresh id instead.
-      let keepId = !!crossingId;
-      if (crossingId) {
-        const [existingCrossing] = await tx
-          .select({ id: practiceCrossingsTable.id, sessionId: practiceCrossingsTable.sessionId })
-          .from(practiceCrossingsTable)
-          .where(eq(practiceCrossingsTable.id, crossingId));
-        if (existingCrossing && existingCrossing.sessionId === sessionId) { practiceCrossingsUpserted++; continue; }
-        if (existingCrossing) keepId = false;
-      }
-      if (keepId) explicitIdTables.add("practice_crossings");
-
-      const insertRow: Record<string, unknown> = {
-        ...(keepId ? { id: crossingId } : {}),
-        sessionId,
-        rfidNumber,
-        riderId:     c.rider_id    != null ? Number(c.rider_id)    : null,
-        riderName:   c.rider_name  != null ? String(c.rider_name)  : null,
-        bibNumber:   c.bib_number  != null ? String(c.bib_number)  : null,
-        crossingTime: toDate(c.crossing_time) ?? new Date(),
-        lapNumber:   c.lap_number  != null ? Number(c.lap_number)  : 0,
-        lapTimeMs:   c.lap_time_ms != null ? Number(c.lap_time_ms) : null,
-      };
-      await tx
-        .insert(practiceCrossingsTable)
-        .values(insertRow as any)
-        .onConflictDoNothing();
-      practiceCrossingsUpserted++;
-    }
-    results["practice_crossings"] = practiceCrossingsUpserted;
-    total += practiceCrossingsUpserted;
-
-    // ── practice_split_crossings (split reads during a desktop practice) ──────
-    // Insert-only, idempotent on (session, tag, split, lap).
-    const practiceSplitRows = (payload["practice_split_crossings"] ?? []) as Array<Record<string, unknown>>;
-    let practiceSplitsUpserted = 0;
-    for (const c of practiceSplitRows) {
-      const sessionId = Number(c.session_id);
-      const rfidNumber = String(c.rfid_number ?? "");
-      const splitSequence = Number(c.split_sequence);
-      const lapNumber = Number(c.lap_number);
-      const crossingTime = toDate(c.crossing_time);
-      if (!sessionId || !rfidNumber || !Number.isInteger(splitSequence) || splitSequence < 1 || !Number.isInteger(lapNumber) || lapNumber < 1 || !crossingTime) {
-        skip("practice_split_crossings", c, "missing session_id, rfid_number, split_sequence, lap_number or crossing_time");
-        continue;
-      }
-      const [session] = await tx
-        .select({ clubId: practiceSessionsTable.clubId })
-        .from(practiceSessionsTable)
-        .where(eq(practiceSessionsTable.id, sessionId));
-      if (!session || session.clubId !== clubId) { skip("practice_split_crossings", c, "session not found for this club"); continue; }
-      let riderId: number | null = c.rider_id != null && Number(c.rider_id) > 0 ? Number(c.rider_id) : null;
-      if (riderId) {
-        const [rider] = await tx.select({ id: ridersTable.id }).from(ridersTable).where(eq(ridersTable.id, riderId));
-        if (!rider) riderId = null;
-      }
-      const requestedId = c.id != null && Number(c.id) > 0 ? Number(c.id) : undefined;
-      const clientId = requestedId && await idIsFree(practiceSplitCrossingsTable, requestedId) ? requestedId : undefined;
-      const inserted = await tx.insert(practiceSplitCrossingsTable).values({
-        ...(clientId ? { id: clientId } : {}),
-        sessionId,
-        readerId: c.reader_id != null ? Number(c.reader_id) || null : null,
-        splitSequence,
-        label: c.label != null ? String(c.label) : null,
-        riderId,
-        rfidNumber,
-        lapNumber,
-        crossingTime,
-      }).onConflictDoNothing().returning({ id: practiceSplitCrossingsTable.id });
-      if (inserted.length > 0 && clientId) explicitIdTables.add("practice_split_crossings");
-      practiceSplitsUpserted++;
-    }
-    results["practice_split_crossings"] = practiceSplitsUpserted;
-    total += practiceSplitsUpserted;
+    // ── practice sessions, their laps and split reads (lib/desktopPractice.ts) ─
+    practices = await pushPractices(tx, { clubId, payload, computerId: charge.computerId, claims: charge.practices, explicitIdTables, skip });
+    for (const [table, count] of Object.entries(practices.counts)) { results[table] = count; total += count; }
 
     // ── liability_waiver_signatures (signed at desktop check-in) ──────────────
     // Legal records: insert-only, never updated or deleted from a push. A retry
@@ -1801,6 +1708,9 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
     for (const setup of enduroSetups) {
       const eventId = mapEventId(setup.event_id ?? setup.id);
       if (!eventId || !await isClubEvent(eventId)) { skip("event_enduro_setup", { id: setup.id }, "event not found for this club"); continue; }
+      const savedAt = enteredOnDesktop(setup.saved_at);
+      const [current] = await tx.select({ savedAt: eventsTable.enduroSetupSavedAt }).from(eventsTable).where(eq(eventsTable.id, eventId)).for("update");
+      if (savedAt && current?.savedAt && current.savedAt > savedAt) { olderEntries++; continue; }
       const checks = Array.isArray(setup.time_checks) ? setup.time_checks as Array<Record<string, unknown>> : [];
       const assignments = Array.isArray(setup.reader_assignments) ? setup.reader_assignments as Array<Record<string, unknown>> : [];
 
@@ -1879,7 +1789,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       let penaltyConfig: unknown = setup.enduro_penalty_config ?? null;
       if (typeof penaltyConfig === "string") { try { penaltyConfig = JSON.parse(penaltyConfig); } catch { penaltyConfig = null; } }
       await tx.update(eventsTable)
-        .set({ enduroPenaltyConfig: (penaltyConfig && typeof penaltyConfig === "object" ? penaltyConfig : null) as any })
+        .set({ enduroPenaltyConfig: (penaltyConfig && typeof penaltyConfig === "object" ? penaltyConfig : null) as any, enduroSetupSavedAt: savedAt ?? new Date() })
         .where(eq(eventsTable.id, eventId));
       enduroEventIds.add(eventId);
     }
@@ -1896,29 +1806,54 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       const arrivalTime = toDate(a.arrival_time);
       if (!eventId || !timeCheckId || !riderId || !arrivalTime) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "missing arrival fields"); continue; }
       if (!await isClubEvent(eventId)) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "event not found for this club"); continue; }
+      if (!pushRiderAllowed(riderId)) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "rider not linked to this club"); continue; }
       const [check] = await tx.select({ id: enduroTimeChecksTable.id }).from(enduroTimeChecksTable)
         .where(and(eq(enduroTimeChecksTable.id, timeCheckId), eq(enduroTimeChecksTable.eventId, eventId)));
       if (!check) { skip("enduro_checkpoint_arrivals", a as { id?: unknown }, "time check not found for this event"); continue; }
       const recordedBy = a.recorded_by != null ? String(a.recorded_by) : "manual";
       const requestedId = a.id != null && Number(a.id) > 0 ? Number(a.id) : undefined;
-      const [existingArrival] = await tx.select({ id: enduroCheckpointArrivalsTable.id })
+      const [existingArrival] = await tx.select({ id: enduroCheckpointArrivalsTable.id, changedAt: enduroCheckpointArrivalsTable.changedAt })
         .from(enduroCheckpointArrivalsTable)
         .where(and(eq(enduroCheckpointArrivalsTable.timeCheckId, timeCheckId), eq(enduroCheckpointArrivalsTable.riderId, riderId)));
+      // The newest entry wins, whoever syncs last.
+      const entered = enteredOnDesktop(a.changed_at);
+      if (entered) {
+        const [removal] = await tx.select({ at: enduroArrivalRemovalsTable.removedAt }).from(enduroArrivalRemovalsTable)
+          .where(and(eq(enduroArrivalRemovalsTable.timeCheckId, timeCheckId), eq(enduroArrivalRemovalsTable.riderId, riderId)));
+        if ((existingArrival && existingArrival.changedAt > entered) || (removal && removal.at > entered)) { olderEntries++; continue; }
+      }
+      const changedAt = entered ?? new Date();
       if (existingArrival) {
-        await tx.update(enduroCheckpointArrivalsTable).set({ arrivalTime, recordedBy })
+        await tx.update(enduroCheckpointArrivalsTable).set({ arrivalTime, recordedBy, changedAt })
           .where(eq(enduroCheckpointArrivalsTable.id, existingArrival.id));
       } else {
         const keepId = requestedId && await idIsFree(enduroCheckpointArrivalsTable, requestedId) ? requestedId : undefined;
         if (keepId) explicitIdTables.add("enduro_checkpoint_arrivals");
         await tx.insert(enduroCheckpointArrivalsTable).values({
           ...(keepId ? { id: keepId } : {}),
-          eventId, timeCheckId, riderId, arrivalTime, recordedBy,
+          eventId, timeCheckId, riderId, arrivalTime, recordedBy, changedAt,
         });
       }
       enduroEventIds.add(eventId);
       arrivalsUpserted++;
     }
-    const arrivalDeletes = ((deletes["enduro_checkpoint_arrivals"] ?? []) as unknown[]).map(Number).filter(Boolean);
+    // Removals, by check and rider: a desktop's row number can be another arrival here.
+    const removedArrivals = (Array.isArray(payload["_deleted"]) ? payload["_deleted"] : []).filter((d) => d.table === "enduro_checkpoint_arrivals");
+    for (const d of removedArrivals) {
+      const eventId = mapEventId(d.event_id), timeCheckId = timeCheckIdMap.get(Number(d.time_check_id)) ?? Number(d.time_check_id), riderId = Number(d.rider_id);
+      const removedAt = enteredOnDesktop(d.deleted_at) ?? new Date();
+      if (!timeCheckId || !riderId || !await isClubEvent(eventId)) continue;
+      const [arrival] = await tx.select().from(enduroCheckpointArrivalsTable)
+        .where(and(eq(enduroCheckpointArrivalsTable.eventId, eventId), eq(enduroCheckpointArrivalsTable.timeCheckId, timeCheckId), eq(enduroCheckpointArrivalsTable.riderId, riderId)));
+      if (arrival && arrival.changedAt > removedAt) { olderEntries++; continue; }
+      if (arrival) await tx.delete(enduroCheckpointArrivalsTable).where(eq(enduroCheckpointArrivalsTable.id, arrival.id));
+      await tx.insert(enduroArrivalRemovalsTable).values({ eventId, timeCheckId, riderId, removedAt })
+        .onConflictDoUpdate({ target: [enduroArrivalRemovalsTable.timeCheckId, enduroArrivalRemovalsTable.riderId], set: { removedAt } });
+      enduroEventIds.add(eventId);
+      arrivalsUpserted++;
+    }
+    const removedIds = new Set(removedArrivals.map((d) => Number(d.id)));
+    const arrivalDeletes = ((deletes["enduro_checkpoint_arrivals"] ?? []) as unknown[]).map(Number).filter((id) => id > 0 && !removedIds.has(id));
     for (const arrivalId of arrivalDeletes) {
       const [row] = await tx.select({ id: enduroCheckpointArrivalsTable.id, eventId: enduroCheckpointArrivalsTable.eventId })
         .from(enduroCheckpointArrivalsTable).where(eq(enduroCheckpointArrivalsTable.id, arrivalId));
@@ -2060,6 +1995,8 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
   }
 
   // Standings follow series and scoring tables changed on the desktop, as after the website's own edits.
+  const pushedPractices = practices as Awaited<ReturnType<typeof pushPractices>> | null;
+  for (const id of pushedPractices?.changedSessionIds ?? []) broadcastPracticeBoard(id).catch(() => {});
   const pushedOrg = org as OrgPushContext | null;
   if (pushedOrg) {
     if (pushedOrg.seriesToRecalculate.size > 0) {
@@ -2078,8 +2015,12 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
   // idRemaps keys are club-setup rows saved under a different id (lib/desktopOrgPush.ts).
   return res.json({
     ok: true, results, total,
-    idRemaps: { events: eventIdRemaps, motos: motoIdRemaps, ...(pushedOrg?.remaps ?? {}) },
+    idRemaps: { events: eventIdRemaps, motos: motoIdRemaps, practice_sessions: pushedPractices?.remaps ?? [], ...(pushedOrg?.remaps ?? {}) },
     skipped,
+    // The desktop drops its own version of these and takes the website's.
+    refusedRaces: [...refusedRaces].map(([id, c]) => ({ id, ...c })),
+    refusedPractices: [...(pushedPractices?.refused ?? [])].map(([id, c]) => ({ id, ...c })),
+    olderEntries,
     capabilities: [ORG_PUSH_CAPABILITY],
   });
 });
@@ -2194,6 +2135,8 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   // RM TrackR registry: every usable transponder and reader, so the desktop
   // enforces it offline (riders bring their own units from anywhere).
   const trackrRegistry = await registrySnapshot();
+  // The club's other desktops, to say where a race is being run.
+  const computers = await db.select({ id: clubComputersTable.id, name: clubComputersTable.name }).from(clubComputersTable).where(eq(clubComputersTable.clubId, clubId));
   // The club's readers (never their tokens): the desktop matches its own reader
   // connections to them, so enduro gates and course-map splits work offline.
   const readers = await db.select({
@@ -2219,6 +2162,7 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   if (clubEvents.length === 0) {
     return res.json({
       trackrRegistry,
+      computers,
       tracks,
       clubSettings,
       clubSellItems,
@@ -2296,12 +2240,14 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   // so the desktop's rider list and rider page match the website's.
   // Also riders who were checked in or have a result at a club event without an
   // entry, so results and standings never show "Rider #7" offline.
-  const regRiderIds = [...new Set([
+  const clubRiderIds = new Set([
     ...registrations.map((r) => r.riderId), ...directRiderIds,
-    ...checkins.map((c) => c.riderId), ...raceResults.map((r) => r.riderId),
+    ...checkins.map((c) => c.riderId),
     // Group race team mates: their saved numbers pre-fill the team screen.
     ...teamMembers.map((t) => t.riderId),
-  ].filter((id): id is number => id != null))];
+  ].filter((id): id is number => id != null));
+  const regRiderIds = [...clubRiderIds];
+  const resultRiderIds = [...new Set(raceResults.map((r) => r.riderId))].filter((id) => !clubRiderIds.has(id));
   const ridersWithEmail =
     regRiderIds.length > 0
       ? await db
@@ -2345,9 +2291,16 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
   // needs) but not date of birth or street address (owner decision 2026-12-09,
   // audit S-9). They are sent as null rather than left out, so copies an older
   // pull left on a staff laptop are cleared; a push never sends them back.
-  const riders = canReceivePasswordHashes(user)
+  const clubRiders = canReceivePasswordHashes(user)
     ? ridersWithEmail
     : ridersWithEmail.map((r) => ({ ...r, dateOfBirth: null, streetAddress: null }));
+  // A rider the club knows only from a result: the name and number, nothing private.
+  // Until 2026-12-22 a result was enough to be sent any rider's address and birth date.
+  const resultRiders = resultRiderIds.length === 0 ? [] : await db.select({
+    id: ridersTable.id, firstName: ridersTable.firstName, lastName: ridersTable.lastName, bibNumber: ridersTable.bibNumber, createdAt: ridersTable.createdAt,
+  }).from(ridersTable).where(inArray(ridersTable.id, resultRiderIds));
+  const privateFields = { email: null, phone: null, dateOfBirth: null, emergencyContact: null, emergencyPhone: null, streetAddress: null, city: null, homeState: null, zip: null };
+  const riders = [...clubRiders, ...resultRiders.map((r) => ({ ...r, ...privateFields }))];
   // Every transponder these riders own (several RM TrackRs / stickers per rider),
   // so the offline server times any of them. The desktop replaces each pulled
   // rider's list with this one unless it has an unpushed edit of its own.
@@ -2406,6 +2359,7 @@ router.post("/clubs/:clubId/sync-pull", async (req, res) => {
       : [];
 
   return res.json({
+    computers,
     trackrRegistry,
     registrations, checkins, rfidAssignments, riders, riderTransponders, events,
     motos, lapCrossings, raceResults, users: clubUsers,

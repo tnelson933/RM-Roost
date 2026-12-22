@@ -9,7 +9,7 @@
   - Sidebar navigation (Dashboard, Events, Practice, Riders, Race Day Display; then a collapsible **Setup** group: Series, Points Scoring Tables, Payments, Discount Codes, Notifications, Reader Setup, Offline Mode, Admin, Staff)
   - Event tabs: Overview, Registrations, Check-In, Course Map, Schedule, Race Day Management, Cancellations, and **More** (Report, Transponder Rentals) (the old Enter Results tab is gone)
   - Schedule: Add Moto/Add Practice, minimum lap time, time + laps, staggered starts, Generate Lineups, supercross Advance to Main, enduro tests/time checks/penalties
-  - Race Day Management: start/finish, End Current & Start, live leaderboard, crossing feed, Record Lap, Restart Moto, Print, moving riders between heats, Review & finalize results (Unofficial → Official)
+  - Race Day Management: start/finish, End Current & Start, live leaderboard, crossing feed, reads not counted (add a missed lap), Record Lap, Restart Moto, Print, moving riders between heats, Review & finalize results (Unofficial → Official)
   - Timing: RFID and Active Timing Reader (RM TrackR), RM Connect (Impinj/Zebra/LLRP/RM TrackR), loop readiness, RM TrackR Transponder sales, rentals
   - Check-In: filters, bibs, tag assignment, waiver signing, add-on sales (cash/card/QR), Quick Check-In
   - Registrations: + Add Registration with payment, edit, class change, void, Export Excel
@@ -353,6 +353,8 @@ Enduro events work differently from motocross. The Schedule tab's **Generate Tes
 
 To time a rider: type their rider number into the **bib-# input at the bottom of the test card** and press Enter — this starts their time (and activates the test on the first entry). Entering the **same number again stops** their time — the manual finish if a reader misses the finish. Readers work the same way, whether they read RM TrackR transponders or RFID tags: a start crossing starts the rider and a finish crossing stops them. Each start/finish pair is one **pass** (elapsed = finish minus start). In **Generate Tests**, **Timing Mode** is **Automatic start & finish** (readers at both ends) or **Manual start, automatic finish** (type the number at the start; the finish reader stops it).
 
+**Start order:** in **Generate Tests**, **Start Order** sets, per class, the order its riders go out: **Random**, or **Sign-up order** (the first rider to sign up for the class starts first; the 5th to sign up starts 5th). **All random** / **All by sign-up** set every class at once. Classes go out one after another in the event's class order, and start numbers run through the whole lineup. It applies to the tests created that time; tests already on the schedule keep their order.
+
 **Multiple laps per test:** a lap means running every test once, and the event's lap count is how many times each rider runs each test. With 3 laps, a rider can run the same test 3 times — start/finish for pass 1, again for pass 2, again for pass 3. The toast confirms which pass started/finished. A rider can't exceed the event's lap count on a test. The live leaderboard ranks by passes completed, then total elapsed time.
 
 **Time checks (optional):** in **Generate Tests**, turn on **Add time checks**, choose how many event-wide time checks there are, and enter the expected duration each class should take to reach each one (`h:mm` or plain minutes). The targets are saved and pre-fill the dialog next time. Turning the toggle off and generating again clears them.
@@ -377,6 +379,24 @@ Each in-progress or completed moto card shows a **Live Order** panel that update
 
 ### Live Crossing Feed
 Below the leaderboard, the **Live Crossing Feed** lists the 15 most recent reads: rider, lap number, lap time, timestamp. Crossings flagged red have a lap time below the event's minimum lap time — likely a false read.
+
+
+### Which computer is running a race
+Whoever starts a race runs it: the website, or one desktop app. Until its results are official, only that one can change its clock, laps or results; everywhere else the race's card says **Run on the desktop app (name)** (or **the website**, or **another desktop**) and changes answer "This race is being run on …".
+- **Take over** on the card moves the race here, for example when the laptop timing it died. Reads have to come here from then on. Laps the other computer hadn't sent yet show up as possible missed laps once it's back online.
+- If two laptops start the same race while offline, the first one online keeps it. The other one's laps are listed as possible missed laps.
+- **Restart** frees the race, so any computer can start it. Once results are official, the website can change them without taking over.
+
+### Practice and time checks on several computers
+- **Practice:** whoever starts a practice runs it, and only that computer can end or change it, or start another one, until it ends. The Practice page says **Run on the desktop app (name)** with **Take over**. Laps read on any computer count: they're put in time order, and one pass seen by two computers counts once.
+- **Time checks** aren't locked to one computer, so a helper at a far check and the timing laptop can both enter arrivals. If two people enter the same rider at the same check, the newest entry is kept, even if an older one syncs later. The same goes for removals and for the time check setup.
+
+### Reads not counted (possible missed laps)
+RM Roost keeps every read that arrives but isn't counted, for 7 days, on the website and in the desktop app (each keeps its own list). When one looks like a missed lap (read while the race was on, by a rider in it, with no lap already at that moment), the race's card shows **1 possible missed lap** → **Review**. In the race's full-size view (⤢) the list shows each read's time, rider and reason:
+- **Add lap** → confirm puts the lap in at the time it was read; laps, places and points are worked out again. It works on running and finished races.
+- **Dismiss** takes it off the list.
+- **Reads not counted (N)** with no yellow notice means nothing looks like a missed lap (for example a rider crossing after the finish, or someone who isn't in that race). Click it to see them.
+- Reads from an unregistered RM TrackR transponder or reader can't be added, and neither can reads from before the start. On enduro tests, enter the rider's number by hand instead. Practice isn't listed.
 
 ### Deleting / correcting a crossing
 In the Live Crossing Feed, hover a row → trash icon → confirm "Yes". The crossing is deleted and that rider's later lap times are recalculated.
@@ -680,7 +700,7 @@ If a completed event still has unofficial races, the organizer sees a **Results 
 
 ### Emails that follow finalizing (automatic)
 - **Finalize reminder (to organizers):** if any finished race is still unofficial 12 hours after the event ended (its last race finished, or the end of the event day at the track), the club's organizers get one email with a **Finalize results** button that opens the event's Race Day Management page (after signing in if needed). Sent once per event, for events from the last week.
-- **Race day stats (to riders):** riders can tick **Send me my race day stats** when they register online. When every finished race at the event is finalized, each of those riders who raced gets one email with their finish, time, points and lap times per race (best lap highlighted) and a link to the full results. Each rider gets it once. If a race is corrected and finalized again, only riders whose own place or lap times changed get a new email ("Updated race day stats"); riders whose results didn't change get nothing more. Race Gas credits are sent once per rider per event and never again. Riders who didn't tick the box, or have no email on their profile, don't get it. The organizer's only step is finalizing every race.
+- **Race day stats (to riders):** riders can tick **Send me my race day stats** when they register online. When every finished race at the event is finalized, each of those riders who raced gets one email with their finish, time, points and lap times per race (best lap highlighted) and a link to the full results. Each rider gets it once. If a race is corrected and finalized again, only riders whose own place or lap times changed get a new email ("Updated race day stats"); riders whose results didn't change get nothing more. Race Gas credits are sent once per rider per event and never again. A rider's details go to the store for a credit only if they agreed (a parent or guardian for under-18s), on the registration form or their profile's **Store credit** page; clubs can't agree for them, and racing doesn't depend on it. If a rider can't see Store credit, RM Roost hasn't turned it on yet. Riders who didn't tick the box, or have no email on their profile, don't get it. The organizer's only step is finalizing every race.
 
 ### Overall standings
 **Report** tab → **Overall Standings** at the top: pick a class to see the points table combining its finished motos, ranked by total points (a tie goes to the better finish in the last moto), with an Unofficial/Official label. Practice sessions never count.
@@ -1130,6 +1150,7 @@ Riders use the **RM Roost** app (iPhone and Android) and the public website:
 - **Change Class ›** on the event page while registration is open (the fee isn't recalculated; a full class is refused). Cancelling is on the website rider portal, not the app.
 - **Registering from the app:** event → **Register now** / **Add another class** opens the app's own registration: **Who's racing?** (skipped with one profile; **Change rider** switches), everything filled in from the profile and last race, usual classes ticked, returning riders land on the first step that needs them or on **Review & pay**. Payment is Stripe's in-app payment sheet (card or Google Pay).
 - **Families:** **Profile → My Profiles** lists every rider on the email; **Add Rider Profile** adds one; **Stats & managers → Who can manage this profile** lets the owner add a second parent or coach by email.
+- **Adding a bike (My Garage, app and website):** riders pick the **Year**, then **Make**, then **Model** from RM Roost's bike list. If theirs isn't there: **Bike not shown** → type the year, make and model. It saves to their garage right away, and RM Roost's team is asked to add it to the list. Only RM Roost manages the list; clubs can't.
 - **Follow** riders from **Find riders**; followers get **Results are in** when the event's results are all official.
 - **Rocky**, an AI mechanic and riding coach; **Train** builds workout plans; **Maintenance** tracks bike service.
 

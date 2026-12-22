@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { hostname } from "node:os";
 import { getDb } from "./db";
 import { DESKTOP_ID_FLOOR, ORG_TABLES, newDesktopId } from "./lib/desktop-ids";
 import { ensureRiderTranspondersSchema } from "./lib/rider-transponders";
@@ -871,6 +873,8 @@ export function initDb() {
     ["registrations", "rental_reminder_at     TEXT"],
     // Track Library: the track's course map (JSON list of { readerId, role, sequence, label }).
     ["tracks", "course TEXT"],
+    // The crossing's permanent ID (cloud migration 0060): matches it to the website's copy.
+    ["lap_crossings", "sync_uid TEXT"],
   ];
 
   for (const [table, colDef] of migrations) {
@@ -880,6 +884,78 @@ export function initDb() {
       // Column already exists — ignore
     }
   }
+
+  // ── One computer is in charge of each race (cloud migration 0063) ────────────
+  // Starting a race here puts this computer in charge; a restart frees it. Done by
+  // triggers so every way a race starts is covered. Rules: race-day-engine raceCharge.ts.
+  {
+    const cols = new Set((db.prepare("PRAGMA table_info(motos)").all() as Array<{ name: string }>).map((c) => c.name));
+    if (!cols.has("run_by")) db.exec("ALTER TABLE motos ADD COLUMN run_by TEXT");
+    if (!cols.has("run_epoch")) db.exec("ALTER TABLE motos ADD COLUMN run_epoch INTEGER NOT NULL DEFAULT 0");
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS _computers (id TEXT PRIMARY KEY, name TEXT NOT NULL, is_self INTEGER NOT NULL DEFAULT 0);
+      -- Races whose laps arrived from the website while this computer runs them: scored again by the race clock.
+      CREATE TABLE IF NOT EXISTS _rescore_motos (moto_id INTEGER PRIMARY KEY);
+      CREATE TRIGGER IF NOT EXISTS _motos_take_charge
+      AFTER UPDATE OF status ON motos
+      WHEN NEW.status = 'in_progress' AND OLD.status IS NOT 'in_progress'
+       AND NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+       AND NOT (NEW.run_epoch > 0 AND NEW.run_by IS (SELECT id FROM _computers WHERE is_self = 1))
+      BEGIN
+        UPDATE motos SET run_by = (SELECT id FROM _computers WHERE is_self = 1), run_epoch = NEW.run_epoch + 1 WHERE id = NEW.id;
+      END;
+      CREATE TRIGGER IF NOT EXISTS _motos_release_charge
+      AFTER UPDATE OF status ON motos
+      WHEN NEW.status = 'scheduled' AND OLD.status IS NOT 'scheduled' AND NEW.run_epoch > 0
+       AND NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+      BEGIN
+        UPDATE motos SET run_by = NULL, run_epoch = NEW.run_epoch + 1 WHERE id = NEW.id;
+      END;
+    `);
+    if (!db.prepare("SELECT 1 FROM _computers WHERE is_self = 1").get()) {
+      db.prepare("INSERT INTO _computers (id, name, is_self) VALUES (?, ?, 1)").run(randomUUID(), hostname().slice(0, 60) || "desktop");
+    }
+  }
+
+  // ── Reads that weren't counted (cloud migration 0061); each side keeps its own ──
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS refused_reads (
+      id            INTEGER PRIMARY KEY AUTOINCREMENT,
+      tag           TEXT NOT NULL,
+      crossing_time TEXT NOT NULL,
+      reason        TEXT NOT NULL,
+      kind          TEXT NOT NULL,
+      reader_name   TEXT,
+      status        TEXT NOT NULL DEFAULT 'new',
+      moto_id       INTEGER,
+      handled_by    INTEGER,
+      handled_at    TEXT,
+      created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+    CREATE INDEX IF NOT EXISTS idx_refused_reads_time ON refused_reads (crossing_time);
+  `);
+
+  // ── Crossings: permanent IDs, and later changes reach the cloud ──────────
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_lap_crossings_moto_uid
+      ON lap_crossings (moto_id, sync_uid);
+    CREATE TRIGGER IF NOT EXISTS _lap_crossings_uid
+    AFTER INSERT ON lap_crossings
+    WHEN NEW.sync_uid IS NULL AND NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+    BEGIN
+      UPDATE lap_crossings SET sync_uid = lower(hex(randomblob(16))) WHERE id = NEW.id;
+    END;
+    -- A delayed read renumbers the rider's later laps, and linking a tag gives
+    -- its laps a rider: the cloud needs those changes too.
+    CREATE TRIGGER IF NOT EXISTS _wq_lap_crossings_update
+    AFTER UPDATE OF rider_id, crossing_time, lap_number, lap_time_ms ON lap_crossings
+    WHEN NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)
+     AND (OLD.rider_id IS NOT NEW.rider_id OR OLD.crossing_time IS NOT NEW.crossing_time
+       OR OLD.lap_number IS NOT NEW.lap_number OR OLD.lap_time_ms IS NOT NEW.lap_time_ms)
+    BEGIN
+      INSERT INTO _write_queue (table_name, record_id, operation) VALUES ('lap_crossings', NEW.id, 'upsert');
+    END;
+  `);
 
   // ── Race-day tables mirrored from the cloud ──────────────────────────────
   // Pulled by the desktop sync engine and pushed back through the write queue.
@@ -1292,9 +1368,73 @@ export function initDb() {
   // and never collide with cloud-assigned sequential IDs (1, 2, 3...).
   // An already-elevated sequence is never lowered. (practice_sessions has no
   // AUTOINCREMENT, so its row is inert; kept for older databases.)
+  ensurePracticeAndCheckSync(db);
   raiseAutoincrementFloor(db, "events", 9999999);
   raiseAutoincrementFloor(db, "practice_sessions", 9999999);
   raiseAutoincrementFloor(db, "tracks", 9999999);
+}
+
+/**
+ * One computer runs each practice, and the newest time check entry wins (cloud
+ * migration 0064). Triggers cover every way these are changed; downloads from the
+ * website (the pull guard) don't count as changes.
+ */
+function ensurePracticeAndCheckSync(db: ReturnType<typeof getDb>): void {
+  const columns = (table: string) => new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name));
+  const practice = columns("practice_sessions");
+  if (!practice.has("run_by")) db.exec("ALTER TABLE practice_sessions ADD COLUMN run_by TEXT");
+  if (!practice.has("run_epoch")) db.exec("ALTER TABLE practice_sessions ADD COLUMN run_epoch INTEGER NOT NULL DEFAULT 0");
+  if (!practice.has("sync_uid")) db.exec("ALTER TABLE practice_sessions ADD COLUMN sync_uid TEXT");
+  if (!columns("enduro_checkpoint_arrivals").has("changed_at")) {
+    db.exec("ALTER TABLE enduro_checkpoint_arrivals ADD COLUMN changed_at TEXT");
+    db.exec("INSERT OR IGNORE INTO _cloud_pull_guard VALUES(1); UPDATE enduro_checkpoint_arrivals SET changed_at = strftime('%Y-%m-%dT%H:%M:%fZ', created_at); DELETE FROM _cloud_pull_guard;");
+  }
+  const now = "strftime('%Y-%m-%dT%H:%M:%fZ', 'now')", self = "(SELECT id FROM _computers WHERE is_self = 1)", local = "NOT EXISTS (SELECT 1 FROM _cloud_pull_guard)";
+  db.exec(`
+    -- What a removed row was, for the website: its number alone can be another row there.
+    CREATE TABLE IF NOT EXISTS _sync_deletes (
+      table_name TEXT NOT NULL, record_id INTEGER NOT NULL, detail TEXT NOT NULL, deleted_at TEXT NOT NULL,
+      PRIMARY KEY (table_name, record_id)
+    );
+    DELETE FROM _sync_deletes WHERE deleted_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-60 days');
+    CREATE TABLE IF NOT EXISTS _enduro_setup_saved (event_id INTEGER PRIMARY KEY, saved_at TEXT NOT NULL);
+
+    CREATE TRIGGER IF NOT EXISTS _practice_new AFTER INSERT ON practice_sessions
+    WHEN ${local}
+    BEGIN
+      UPDATE practice_sessions SET
+        sync_uid  = COALESCE(NEW.sync_uid, lower(hex(randomblob(16)))),
+        run_by    = CASE WHEN NEW.status = 'active' THEN ${self} ELSE NEW.run_by END,
+        run_epoch = CASE WHEN NEW.status = 'active' THEN NEW.run_epoch + 1 ELSE NEW.run_epoch END
+      WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS _practice_take_charge AFTER UPDATE OF status ON practice_sessions
+    WHEN NEW.status = 'active' AND OLD.status IS NOT 'active' AND ${local}
+     AND NOT (NEW.run_epoch > 0 AND NEW.run_by IS ${self})
+    BEGIN
+      UPDATE practice_sessions SET run_by = ${self}, run_epoch = NEW.run_epoch + 1 WHERE id = NEW.id;
+    END;
+    CREATE TRIGGER IF NOT EXISTS _wq_practice_sessions_delete AFTER DELETE ON practice_sessions
+    WHEN ${local}
+    BEGIN
+      INSERT OR REPLACE INTO _sync_deletes VALUES ('practice_sessions', OLD.id,
+        json_object('sync_uid', OLD.sync_uid, 'run_by', OLD.run_by, 'run_epoch', OLD.run_epoch), ${now});
+      INSERT INTO _write_queue (table_name, record_id, operation) VALUES ('practice_sessions', OLD.id, 'delete');
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS _arrival_new AFTER INSERT ON enduro_checkpoint_arrivals
+    WHEN ${local}
+    BEGIN UPDATE enduro_checkpoint_arrivals SET changed_at = ${now} WHERE id = NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS _arrival_changed AFTER UPDATE OF arrival_time, recorded_by ON enduro_checkpoint_arrivals
+    WHEN ${local}
+    BEGIN UPDATE enduro_checkpoint_arrivals SET changed_at = ${now} WHERE id = NEW.id; END;
+    CREATE TRIGGER IF NOT EXISTS _arrival_removed AFTER DELETE ON enduro_checkpoint_arrivals
+    WHEN ${local}
+    BEGIN
+      INSERT OR REPLACE INTO _sync_deletes VALUES ('enduro_checkpoint_arrivals', OLD.id,
+        json_object('event_id', OLD.event_id, 'time_check_id', OLD.time_check_id, 'rider_id', OLD.rider_id), ${now});
+    END;
+  `);
 }
 
 /**

@@ -8,6 +8,7 @@ import AsyncStorage from "@react-native-async-storage/async-storage";
 import { ActivityIndicator, AppState, Linking, Text, View } from "react-native";
 import { haptics } from "@/lib/haptics";
 import { useRiderAuth } from "@/context/AuthContext";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useVisibleInterval } from "@/hooks/useVisibleInterval";
 import {
@@ -279,11 +280,15 @@ export function QuickCheckinCard() {
   const showAlertsPrompt = upcoming.length > 0 && (alertStatus === "off" || (alertStatus === "while-using" && !alwaysDismissed && ALWAYS_LOCATION_SUPPORTED));
   if (events.length === 0 && !showAlertsPrompt) return null;
 
-  const card = { marginHorizontal: 16, marginBottom: 16, borderRadius: 14, padding: 16, borderWidth: 1, gap: 10 } as const;
+  // Frosted glass on the Home photo; the rim comes from glassEdge.
+  const card = { marginHorizontal: 16, marginBottom: 16, borderRadius: 14, padding: 16, gap: 10, backgroundColor: colors.cardOverlay, ...colors.glassEdge } as const;
+  // Red pill for the main action; a quiet inset pill for the other one.
   const button = (primary: boolean) => ({
-    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, alignItems: "center" as const,
-    backgroundColor: primary ? colors.primary : colors.secondary ?? colors.card,
+    paddingHorizontal: 16, paddingVertical: 10, borderRadius: 999, alignItems: "center" as const,
+    backgroundColor: primary ? colors.primary : colors.controlInset,
   });
+  const primaryLabel = { color: colors.primaryForeground, fontWeight: "700", fontFamily: "Roboto_700Bold" } as const;
+  const secondaryLabel = { color: colors.onControl, fontWeight: "700", fontFamily: "Roboto_700Bold" } as const;
 
   return (
     <View>
@@ -291,10 +296,10 @@ export function QuickCheckinCard() {
         const pending = eventRows.filter(r => r.eligible && !r.checkedIn);
         const allDone = eventRows.every(r => r.checkedIn);
         return (
-          <View key={info.eventId} style={[card, { backgroundColor: allDone ? colors.successTint : colors.card, borderColor: allDone ? colors.success : atTrack ? colors.primary : colors.border }]}>
+          <View key={info.eventId} style={card}><GlassBlur />
             <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-              <Feather name={allDone ? "check-circle" : "map-pin"} size={18} color={allDone ? colors.success : colors.primaryText} />
-              <Text style={{ flex: 1, fontSize: 16, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_700Bold", textTransform: "uppercase", letterSpacing: 0.5 }}>
+              <Feather name={allDone ? "check-circle" : "map-pin"} size={18} color={allDone ? colors.mutedForeground : colors.accentText} />
+              <Text style={{ flex: 1, fontSize: 16, fontWeight: "800", color: colors.foreground, fontFamily: "Barlow_600SemiBold", textTransform: "uppercase", letterSpacing: 0.5 }}>
                 {allDone ? "You're checked in" : atTrack ? "You're at the track" : "Quick Check-In today"}
               </Text>
             </View>
@@ -305,7 +310,7 @@ export function QuickCheckinCard() {
             {!allDone && !atTrack && (
               locationAllowed === false ? (
                 <PressableScale onPress={turnOnAlerts} style={button(true)}>
-                  <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Allow location to check in</Text>
+                  <Text style={primaryLabel}>Allow location to check in</Text>
                 </PressableScale>
               ) : (
                 <View style={{ gap: 8 }}>
@@ -318,7 +323,7 @@ export function QuickCheckinCard() {
                   </Text>
                   {miles == null && locationFailed && (
                     <PressableScale onPress={() => void refresh()} style={button(false)}>
-                      <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Try again</Text>
+                      <Text style={secondaryLabel}>Try again</Text>
                     </PressableScale>
                   )}
                 </View>
@@ -336,14 +341,14 @@ export function QuickCheckinCard() {
                 </View>
                 {r.checkedIn ? (
                   <View style={{ flexDirection: "row", alignItems: "center", gap: 4 }}>
-                    <Feather name="check" size={16} color={colors.success} />
-                    <Text style={{ color: colors.success, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Checked in</Text>
+                    <Feather name="check" size={16} color={colors.mutedForeground} />
+                    <Text style={{ color: colors.mutedForeground, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Checked in</Text>
                   </View>
                 ) : r.eligible && atTrack ? (
                   <PressableScale disabled={busy !== null || confirming !== null} onPress={() => startCheckIn([r], r.registrationId)} style={button(true)}>
                     {busy === r.registrationId
-                      ? <ActivityIndicator color="#fff" size="small" />
-                      : <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Check In</Text>}
+                      ? <ActivityIndicator color={colors.primaryForeground} size="small" />
+                      : <Text style={primaryLabel}>Check In</Text>}
                   </PressableScale>
                 ) : null}
               </View>
@@ -354,17 +359,17 @@ export function QuickCheckinCard() {
             ))}
 
             {confirming?.eventId === info.eventId && (
-              <View testID="quick-checkin-confirm-numbers" style={{ gap: 8, padding: 12, borderRadius: 10, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background }}>
-                <Text style={{ fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
+              <View testID="quick-checkin-confirm-numbers" style={{ gap: 8, padding: 12, borderRadius: 10, backgroundColor: colors.controlInset }}>
+                <Text style={{ fontSize: 14, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>
                   Are these your timing numbers?
                 </Text>
                 {[...new Map(confirming.targets.map(r => [String(r.riderId ?? r.riderName), r])).values()].map(r => (
                   <View key={String(r.riderId ?? r.riderName)} style={{ gap: 2 }}>
                     {confirming.targets.length > 1 && (
-                      <Text style={{ fontSize: 13, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>{r.riderName}</Text>
+                      <Text style={{ fontSize: 13, fontWeight: "700", color: colors.onControl, fontFamily: "Roboto_700Bold" }}>{r.riderName}</Text>
                     )}
                     {(numbersToConfirm(r) ?? []).map(n => (
-                      <Text key={n.label} style={{ fontSize: 13, color: colors.foreground, fontFamily: "Roboto_400Regular" }}>
+                      <Text key={n.label} style={{ fontSize: 13, color: colors.onControl, fontFamily: "Roboto_400Regular" }}>
                         {n.label}: <Text style={{ fontFamily: "Roboto_700Bold", fontVariant: ["tabular-nums"] }}>{n.value ?? "None on file"}</Text>
                       </Text>
                     ))}
@@ -374,40 +379,42 @@ export function QuickCheckinCard() {
                   <PressableScale disabled={busy !== null} onPress={() => checkIn(confirming.targets, confirming.key, true)} style={[button(true), { flex: 1 }]}
                     accessibilityRole="button" accessibilityLabel="Yes, these are correct. Check in.">
                     {busy === confirming.key
-                      ? <ActivityIndicator color="#fff" size="small" />
-                      : <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Yes, check in</Text>}
+                      ? <ActivityIndicator color={colors.primaryForeground} size="small" />
+                      : <Text style={primaryLabel}>Yes, check in</Text>}
                   </PressableScale>
                   <PressableScale disabled={busy !== null} onPress={() => reportWrongNumbers(confirming.targets, confirming.key)}
-                    style={[button(false), { flex: 1, backgroundColor: "transparent", borderWidth: 1, borderColor: colors.border }]}
+                    style={[button(false), { flex: 1, backgroundColor: colors.control }]}
                     accessibilityRole="button" accessibilityLabel="No, a number is wrong">
-                    <Text style={{ color: colors.foreground, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>No, they're wrong</Text>
+                    <Text style={{ color: colors.onControl, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>No, they're wrong</Text>
                   </PressableScale>
                 </View>
                 <PressableDim disabled={busy !== null} onPress={() => setConfirming(null)} accessibilityRole="button" hitSlop={12} style={{ paddingVertical: 6 }}>
-                  <Text style={{ textAlign: "center", fontSize: 13, color: colors.mutedForeground, fontFamily: "Roboto_400Regular" }}>Cancel</Text>
+                  <Text style={{ textAlign: "center", fontSize: 13, color: colors.onControlMuted, fontFamily: "Roboto_400Regular" }}>Cancel</Text>
                 </PressableDim>
               </View>
             )}
 
             {atTrack && pending.length > 1 && !confirming && (
-              <PressableScale disabled={busy !== null} onPress={() => startCheckIn(pending, "all")} style={[button(true), { backgroundColor: colors.success }]}>
+              <PressableScale disabled={busy !== null} onPress={() => startCheckIn(pending, "all")} style={button(true)}>
                 {busy === "all"
-                  ? <ActivityIndicator color="#fff" size="small" />
-                  : <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Check In for All ({pending.length})</Text>}
+                  ? <ActivityIndicator color={colors.primaryForeground} size="small" />
+                  : <Text style={primaryLabel}>Check In for All ({pending.length})</Text>}
               </PressableScale>
             )}
 
             {message?.eventId === info.eventId && (
-              <Text style={{ fontSize: 13, color: message.ok ? colors.success : colors.destructive, fontFamily: "Roboto_600SemiBold" }}>{message.text}</Text>
+              <Text style={message.ok
+                ? { fontSize: 13, color: colors.success, fontFamily: "Roboto_700Bold" }
+                : { fontSize: 13, color: colors.errorText, backgroundColor: colors.errorFill, fontFamily: "Roboto_700Bold", paddingHorizontal: 10, paddingVertical: 8, borderRadius: 6, overflow: "hidden" }}>{message.text}</Text>
             )}
           </View>
         );
       })}
 
       {showAlertsPrompt && (
-        <View style={[card, { backgroundColor: colors.card, borderColor: colors.border }]}>
+        <View style={card}><GlassBlur />
           <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
-            <Feather name="bell" size={18} color={colors.primaryText} />
+            <Feather name="bell" size={18} color={colors.accentText} />
             <Text style={{ flex: 1, fontSize: 14, fontWeight: "700", color: colors.foreground, fontFamily: "Roboto_700Bold" }}>
               {alertStatus === "off" ? "Get a check-in alert when you arrive" : "Arrival alerts are on"}
             </Text>
@@ -418,7 +425,7 @@ export function QuickCheckinCard() {
                 {upcoming[0].eventName} has Quick Check-In. Allow notifications and location while using RM Roost and we'll alert you within {QUICK_CHECKIN_RADIUS_MILES} mile of {upcoming[0].trackName ?? "the track"} on race day, even with your phone locked, while the app is open in the background.
               </Text>
               <PressableScale onPress={turnOnAlerts} style={button(true)}>
-                <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Turn on arrival alerts</Text>
+                <Text style={primaryLabel}>Turn on arrival alerts</Text>
               </PressableScale>
             </>
           ) : (
@@ -428,10 +435,10 @@ export function QuickCheckinCard() {
               </Text>
               <View style={{ flexDirection: "row", gap: 10 }}>
                 <PressableScale onPress={allowAlways} style={[button(true), { flex: 1 }]}>
-                  <Text style={{ color: "#fff", fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Allow all the time</Text>
+                  <Text style={primaryLabel}>Allow all the time</Text>
                 </PressableScale>
-                <PressableScale onPress={dismissAlways} style={[button(false), { flex: 1, backgroundColor: "transparent", borderWidth: 1, borderColor: colors.border }]}>
-                  <Text style={{ color: colors.foreground, fontWeight: "700", fontFamily: "Roboto_700Bold" }}>Not now</Text>
+                <PressableScale onPress={dismissAlways} style={[button(false), { flex: 1 }]}>
+                  <Text style={secondaryLabel}>Not now</Text>
                 </PressableScale>
               </View>
             </>

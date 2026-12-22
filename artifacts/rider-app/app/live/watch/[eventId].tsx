@@ -1,3 +1,4 @@
+import { BackButton } from "@/components/BackButton";
 import { Feather } from "@expo/vector-icons";
 import { PressableDim } from "@/components/PressableDim";
 import { useLocalSearchParams, useRouter } from "expo-router";
@@ -6,6 +7,7 @@ import { ActivityIndicator, Linking, Platform, Pressable, StatusBar, StyleSheet,
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { WebView, type WebViewNavigation } from "react-native-webview";
 
+import { useColors } from "@/hooks/useColors";
 import { goBack } from "@/lib/navigation";
 import { fonts } from "@/constants/fonts";
 import { API_BASE_URL } from "@/lib/apiBase";
@@ -22,6 +24,7 @@ export default function LivePlayerScreen() {
   const { eventId: raw } = useLocalSearchParams<{ eventId: string }>();
   const eventId = Number(raw);
   const insets = useSafeAreaInsets();
+  const colors = useColors();
   const router = useRouter();
   const { events } = useLiveStreams();
   const event = events.find(e => e.eventId === eventId);
@@ -42,16 +45,13 @@ export default function LivePlayerScreen() {
     <View style={s.root}>
       <StatusBar barStyle="light-content" />
       <View style={[s.header, { paddingTop: insets.top + 6 }]}>
-        <Pressable onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back" hitSlop={8}
-          style={({ pressed }) => [s.backBtn, { opacity: pressed ? 0.6 : 1 }]}>
-          <Feather name="arrow-left" size={18} color="#fff" />
-        </Pressable>
+        <BackButton onPress={() => goBack(router)} style={{ alignSelf: "center" }} />
         <View style={{ flex: 1 }}>
           <Text style={s.title} numberOfLines={1}>{event?.name ?? "Live stream"}</Text>
           {!!event && <Text style={s.subtitle} numberOfLines={1}>{event.clubName}</Text>}
         </View>
         {/* Only while the event is actually streaming (it's in the live-now list). */}
-        {!!event && <View style={s.livePill}><View style={s.liveDot} /><Text style={s.liveText}>LIVE</Text></View>}
+        {!!event && <View style={[s.livePill, { backgroundColor: colors.live }]}><View style={[s.liveDot, { backgroundColor: colors.liveForeground }]} /><Text style={[s.liveText, { color: colors.liveForeground }]}>LIVE</Text></View>}
       </View>
 
       {!Number.isFinite(eventId) || eventId <= 0 ? (
@@ -96,11 +96,11 @@ const s = StyleSheet.create({
   root: { flex: 1, backgroundColor: "#161616" },
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 14, paddingBottom: 10, backgroundColor: "#242424" },
   backBtn: { width: 36, height: 36, borderRadius: 18, backgroundColor: "rgba(255,255,255,0.12)", alignItems: "center", justifyContent: "center" },
-  title: { color: "#fff", fontFamily: fonts.display, fontSize: 17 },
+  title: { color: "#fff", fontFamily: "Barlow_600SemiBold", fontSize: 17, textTransform: "uppercase", letterSpacing: 0.5 },
   subtitle: { color: "rgba(255,255,255,0.6)", fontFamily: fonts.regular, fontSize: 12 },
-  livePill: { flexDirection: "row", alignItems: "center", gap: 5, backgroundColor: "#B30000", borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
-  liveDot: { width: 6, height: 6, borderRadius: 3, backgroundColor: "#fff" },
-  liveText: { color: "#fff", fontFamily: fonts.display, fontSize: 11, letterSpacing: 1 },
+  livePill: { flexDirection: "row", alignItems: "center", gap: 5, borderRadius: 999, paddingHorizontal: 9, paddingVertical: 3 },
+  liveDot: { width: 6, height: 6, borderRadius: 3 },
+  liveText: { fontFamily: "Barlow_600SemiBold", fontSize: 11, letterSpacing: 1 },
   center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, padding: 24 },
   message: { color: "rgba(255,255,255,0.75)", fontFamily: fonts.regular, fontSize: 14, textAlign: "center", padding: 24 },
   retry: { backgroundColor: "#B30000", borderRadius: 999, paddingHorizontal: 22, paddingVertical: 10 },

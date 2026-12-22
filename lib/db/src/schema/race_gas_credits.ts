@@ -20,12 +20,14 @@ export const raceGasCreditsTable = pgTable("race_gas_credits", {
   zip: text("zip"),
   email: text("email"),
   amount: numeric("amount", { precision: 10, scale: 2 }).notNull().default("15"),
-  /** ready | missing_info | sent | failed */
+  /** needs_consent | missing_info | ready | failed | sending | unconfirmed | in_file | sent */
   status: text("status").notNull().default("ready"),
   /** Template fields missing from the rider's profile (all are required). */
   missingFields: text("missing_fields").array(),
   sentAt: timestamp("sent_at", { withTimezone: true }),
   lastError: text("last_error"),
+  /** When the rider was emailed that the credit was added (once). */
+  notifiedAt: timestamp("notified_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
 }, (table) => [
@@ -42,6 +44,8 @@ export type RaceGasCredit = typeof raceGasCreditsTable.$inferSelect;
 export const raceGasSettingsTable = pgTable("race_gas_settings", {
   id: integer("id").primaryKey(),
   enabled: boolean("enabled").notNull().default(false),
+  /** Riders see their credits and are asked to share their details only when this is on. */
+  showToRiders: boolean("show_to_riders").notNull().default(false),
   /** Where credits are POSTed (the CRM's endpoint, or a middleware such as Zapier). */
   endpointUrl: text("endpoint_url"),
   /** Sent as "Authorization: Bearer <key>" and used to sign each request (HMAC-SHA256). */

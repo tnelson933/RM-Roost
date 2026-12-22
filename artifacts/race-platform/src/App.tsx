@@ -58,7 +58,7 @@ const ResetRiderPassword = lazyPage(() => import("@/pages/rider/ResetRiderPasswo
 const RiderPortal = lazyPage(() => import("@/pages/rider/RiderPortal"));
 const RiderHistory = lazyPage(() => import("@/pages/rider/RiderHistory"));
 const RiderCreateProfile = lazyPage(() => import("@/pages/rider/RiderCreateProfile"));
-const RmCash = lazyPage(() => import("@/pages/rider/RmCash"));
+const StoreCredit = lazyPage(() => import("@/pages/rider/StoreCredit"));
 const RacerProfile = lazyPage(() => import("@/pages/rider/RacerProfile"));
 const RiderFollowing = lazyPage(() => import("@/pages/rider/RiderFollowing"));
 const RiderHome = lazyPage(() => import("@/pages/rider/RiderHome"));
@@ -87,6 +87,7 @@ const TrackrRegistryAdmin = lazyPage(() => import("@/pages/organizer/TrackrRegis
 const TagProgrammer = lazyPage(() => import("@/pages/organizer/TagProgrammer"));
 const ContentReportsAdmin = lazyPage(() => import("@/pages/organizer/ContentReportsAdmin"));
 const OrganizerInquiriesAdmin = lazyPage(() => import("@/pages/organizer/OrganizerInquiriesAdmin"));
+const BikesAdmin = lazyPage(() => import("@/pages/organizer/BikesAdmin"));
 const StripeConnect = lazyPage(() => import("@/pages/organizer/StripeConnect"));
 const StandalonePractice = lazyPage(() => import("@/pages/organizer/StandalonePractice"));
 const PracticeDisplay = lazyPage(() => import("@/pages/organizer/PracticeDisplay"));
@@ -431,9 +432,11 @@ function Router() {
       <Route path="/rider/portal">
         <RiderProtectedRoute><RiderPortal /></RiderProtectedRoute>
       </Route>
-      <Route path="/rider/rm-cash">
-        <RiderProtectedRoute><RmCash /></RiderProtectedRoute>
+      <Route path="/rider/store-credit">
+        <RiderProtectedRoute><StoreCredit /></RiderProtectedRoute>
       </Route>
+      {/* The old, always-empty RM Cash page. */}
+      <Route path="/rider/rm-cash"><Redirect to="/rider/store-credit" /></Route>
 
       {/* ── Gate Schedule — public shareable link, no login required ── */}
       <Route path="/gate">
@@ -531,6 +534,9 @@ function Router() {
       </Route>
       <Route path="/admin/organizer-inquiries">
         <SuperAdminRoute><OrganizerInquiriesAdmin /></SuperAdminRoute>
+      </Route>
+      <Route path="/admin/bikes">
+        <SuperAdminRoute><BikesAdmin /></SuperAdminRoute>
       </Route>
       <Route path="/admin/race-gas">
         <SuperAdminRoute><RaceGasAdmin /></SuperAdminRoute>

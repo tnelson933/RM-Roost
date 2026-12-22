@@ -253,6 +253,7 @@ function startSession(config: ReaderConfig): ReaderSession {
     clubId: settings.clubId,
     connectorVersion: getConnectorVersion(),
     queueFile: queueFile(config.readerId),
+    readLogDir: path.join(app.getPath("userData"), "race-reads", String(config.readerId)),
     rediscover: findMovedReader,
   });
   session.on("change", pushStatus);

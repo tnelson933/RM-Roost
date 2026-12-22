@@ -3,6 +3,8 @@ import { birthDateProblem } from "@/lib/clock";
 import { PressableScale } from "@/components/PressableScale";
 import { PressableDim } from "@/components/PressableDim";
 import { BrandSheet } from "@/components/BrandSheet";
+import { bikeChoiceProblem, makeKey } from "@workspace/pricing/bikeLibrary";
+import { BikePicker } from "@/components/BikePicker";
 import { Feather } from "@expo/vector-icons";
 import { RacerProfileSettings } from "@/components/RacerProfileSettings";
 import { ProfileManagers } from "@/components/ProfileManagers";
@@ -25,6 +27,11 @@ import {
 } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 
+import { birthDateToDisplay, birthDateToStored, maskBirthDate } from "@/utils/birthDate";
+import { KeyboardAwareScrollView } from "react-native-keyboard-controller";
+import { BrandBar, brandBarTop } from "@/components/BrandBar";
+import { DirtBackground } from "@/components/DirtBackground";
+import { GlassBlur } from "@/components/GlassBlur";
 import { useColors } from "@/hooks/useColors";
 import { useRiderAuth } from "@/context/AuthContext";
 import { goBack } from "@/lib/navigation";
@@ -110,12 +117,12 @@ function SimpleField({
     <>
       <Text style={s.fieldLabel}>{label}</Text>
       {isEdit ? (
-        <TextInput
+        <TextInput accessibilityLabel={label}
           style={s.fieldInput}
           value={editValue ?? ""}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={colors.mutedForeground}
+          placeholderTextColor={colors.fieldHint}
           keyboardType={keyboardType}
           autoCorrect={false}
           autoCapitalize={keyboardType === "default" ? "words" : "none"}
@@ -193,7 +200,7 @@ function StatePickerField({
     <>
       <Text style={s.fieldLabel}>{label}</Text>
       {isEdit ? (
-        <PressableDim
+        <PressableDim accessibilityRole="button"
           onPress={() => { setQuery(""); setOpen(true); }}
           style={[
             s.fieldInput,
@@ -211,10 +218,10 @@ function StatePickerField({
       )}
 
       <BrandSheet visible={open} onClose={() => { setOpen(false); setQuery(""); }} title="Select state" maxHeight="80%" scrollable>
-            <TextInput
-              style={{ margin: 12, padding: 10, borderRadius: 8, borderWidth: 1, borderColor: colors.border, backgroundColor: colors.background, color: colors.foreground, fontSize: 14 }}
+            <TextInput accessibilityLabel="Search state"
+              style={{ margin: 12, paddingVertical: 10, paddingHorizontal: 16, borderRadius: 999, borderWidth: 2, borderColor: colors.outline, backgroundColor: colors.field, color: colors.fieldInk, fontSize: 14 }}
               placeholder="Search state…"
-              placeholderTextColor={colors.mutedForeground}
+              placeholderTextColor={colors.fieldHint}
               value={query}
               onChangeText={setQuery}
               autoCorrect={false}
@@ -224,8 +231,8 @@ function StatePickerField({
               keyExtractor={(item) => item.code}
               keyboardShouldPersistTaps="handled"
               renderItem={({ item }) => (
-                <PressableDim
-                  style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.border }}
+                <PressableDim accessibilityRole="button"
+                  style={{ flexDirection: "row", alignItems: "center", paddingHorizontal: 16, paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: colors.outline }}
                   onPress={() => {
                     onChangeText?.(item.code);
                     setOpen(false);
@@ -235,7 +242,7 @@ function StatePickerField({
                   <Text style={{ fontFamily: Platform.OS === "ios" ? "Menlo" : "monospace", fontSize: 13, width: 32, color: colors.foreground }}>{item.code}</Text>
                   <Text style={{ fontSize: 14, color: colors.foreground, flex: 1 }}>{item.name}</Text>
                   {(editValue ?? "").toUpperCase() === item.code && (
-                    <Feather name="check" size={16} color={colors.primaryText} />
+                    <Feather name="check" size={16} color={colors.accentText} />
                   )}
                 </PressableDim>
               )}
@@ -280,22 +287,22 @@ function Field({
       <Text style={s.fieldLabel}>{label}</Text>
       {editing && form ? (
         multiline ? (
-          <TextInput
+          <TextInput accessibilityLabel={label}
             style={s.fieldInputMulti}
             value={String(form[valueKey] ?? "")}
             onChangeText={(v) => setField(valueKey, v)}
             placeholder={placeholder}
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             multiline
             numberOfLines={3}
           />
         ) : (
-          <TextInput
+          <TextInput accessibilityLabel={label}
             style={s.fieldInput}
             value={String(form[valueKey] ?? "")}
             onChangeText={(v) => setField(valueKey, v)}
             placeholder={placeholder}
-            placeholderTextColor={colors.mutedForeground}
+            placeholderTextColor={colors.fieldHint}
             keyboardType={keyboardType}
             autoCorrect={false}
             autoCapitalize={keyboardType === "default" ? "words" : "none"}
@@ -385,7 +392,7 @@ export default function RiderDetailScreen() {
       firstName: rider.firstName,
       lastName: rider.lastName,
       phone: rider.phone ?? "",
-      dateOfBirth: rider.dateOfBirth ?? "",
+      dateOfBirth: birthDateToDisplay(rider.dateOfBirth),
       emergencyContact: rider.emergencyContact ?? "",
       emergencyPhone: rider.emergencyPhone ?? "",
       rfidNumber: rider.rfidNumber ?? "",
@@ -401,6 +408,7 @@ export default function RiderDetailScreen() {
       homeState: rider.homeState ?? "",
       zip: rider.zip ?? "",
     });
+    setBikeNotListed(false);
     setSaveError(null);
     setSavedOk(false);
     setEditing(true);
@@ -411,6 +419,8 @@ export default function RiderDetailScreen() {
     setSaveError(null);
   }
 
+  // The bike was typed because the library doesn't have it.
+  const [bikeNotListed, setBikeNotListed] = useState(false);
   const setField = useCallback((key: keyof EditForm, value: string) => {
     setForm((f) => f ? { ...f, [key]: value } : f);
   }, []);
@@ -421,8 +431,20 @@ export default function RiderDetailScreen() {
       setSaveError("First and last name are required");
       return;
     }
-    const dobProblem = birthDateProblem(form.dateOfBirth);
-    if (dobProblem) { setSaveError(dobProblem); return; }
+    // The field is typed as MM/DD/YYYY; the check reads the stored YYYY-MM-DD shape.
+    const dobProblem = birthDateProblem(birthDateToStored(form.dateOfBirth ?? ""));
+    if (dobProblem) {
+      setSaveError(dobProblem.startsWith("Enter the birth date") ? "Enter the birth date as MM/DD/YYYY, for example 04/30/2012." : dobProblem);
+      return;
+    }
+    // Only a changed bike is checked: an older one saved without a year or model can't block other edits.
+    const bike = { year: form.bikeYear ?? "", make: form.bikeManufacturer ?? "", model: form.bikeModel ?? "", notListed: bikeNotListed };
+    const bikeChanged = bike.year !== (rider.bikeYear ?? "") || bike.make !== (rider.bikeManufacturer ?? "") || bike.model !== (rider.bikeModel ?? "");
+    const bikeProblem = bikeChanged && (bike.year || bike.make.trim() || bike.model.trim()) ? bikeChoiceProblem(bike) : null;
+    if (bikeProblem) {
+      setSaveError(bikeProblem);
+      return;
+    }
     setSaving(true);
     setSaveError(null);
     try {
@@ -432,7 +454,7 @@ export default function RiderDetailScreen() {
           firstName: form.firstName.trim(),
           lastName: form.lastName.trim(),
           phone: form.phone?.trim() || null,
-          dateOfBirth: form.dateOfBirth?.trim() || null,
+          dateOfBirth: birthDateToStored(form.dateOfBirth ?? "") || null,
           emergencyContact: form.emergencyContact?.trim() || null,
           emergencyPhone: form.emergencyPhone?.trim() || null,
           bibNumber: form.bibNumber?.trim() || null,
@@ -440,6 +462,7 @@ export default function RiderDetailScreen() {
           bikeManufacturer: form.bikeManufacturer?.trim() || null,
           bikeModel: form.bikeModel?.trim() || null,
           bikeYear: form.bikeYear?.trim() || null,
+          bikeNotListed: bikeChanged && bikeNotListed,
           sponsors: form.sponsors?.trim() || null,
           streetAddress: form.streetAddress?.trim() || null,
           city: form.city?.trim() || null,
@@ -471,21 +494,19 @@ export default function RiderDetailScreen() {
   // ─── Styles ──────────────────────────────────────────────────────────────
 
   const s = StyleSheet.create({
-    root: { flex: 1, backgroundColor: colors.background },
+    root: { flex: 1, backgroundColor: colors.ground },
+    headerWrap: { paddingTop: brandBarTop(insets.top), paddingHorizontal: 20, paddingBottom: 12 },
     header: {
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 16,
-      paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
       gap: 12,
+      marginTop: 8,
     },
     backBtn: {
       width: 36,
       height: 36,
       borderRadius: 18,
-      backgroundColor: colors.muted,
+      backgroundColor: colors.primary,
       alignItems: "center",
       justifyContent: "center",
     },
@@ -493,48 +514,44 @@ export default function RiderDetailScreen() {
       flex: 1,
       fontSize: 17,
       fontWeight: "700",
-      color: colors.foreground,
+      color: colors.onGround,
       fontFamily: "Roboto_700Bold",
     },
     editBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
-      backgroundColor: colors.muted,
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      backgroundColor: colors.primary,
+      borderRadius: 999,
       flexDirection: "row",
       alignItems: "center",
       gap: 5,
     },
     editBtnText: {
       fontSize: 13,
-      color: colors.foreground,
-      fontFamily: "Roboto_600SemiBold",
+      color: colors.onMark,
+      fontFamily: "Roboto_700Bold",
     },
     saveBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
       backgroundColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 999,
     },
     saveBtnText: {
       fontSize: 13,
       color: "#fff",
-      fontFamily: "Roboto_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     cancelBtn: {
       paddingHorizontal: 14,
       paddingVertical: 7,
-      backgroundColor: colors.muted,
-      borderRadius: 8,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      backgroundColor: colors.primary,
+      borderRadius: 999,
     },
     cancelBtnText: {
       fontSize: 13,
-      color: colors.foreground,
-      fontFamily: "Roboto_400Regular",
+      color: colors.onMark,
+      fontFamily: "Roboto_700Bold",
     },
     scroll: { flex: 1 },
     scrollContent: {
@@ -544,11 +561,11 @@ export default function RiderDetailScreen() {
       gap: 16,
     },
     heroCard: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 16,
       padding: 20,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderWidth: 2,
+      ...colors.glassEdge,
       alignItems: "center",
       gap: 4,
     },
@@ -556,7 +573,7 @@ export default function RiderDetailScreen() {
       width: 64,
       height: 64,
       borderRadius: 32,
-      backgroundColor: colors.primary + "15",
+      ...colors.tintFill(colors.primary, "15"),
       alignItems: "center",
       justifyContent: "center",
       marginBottom: 8,
@@ -565,7 +582,7 @@ export default function RiderDetailScreen() {
       fontSize: 22,
       fontWeight: "800",
       color: colors.foreground,
-      fontFamily: "Roboto_700Bold",
+      fontFamily: "Barlow_600SemiBold",
     },
     heroBib: {
       fontSize: 14,
@@ -579,10 +596,10 @@ export default function RiderDetailScreen() {
       marginTop: 2,
     },
     section: {
-      backgroundColor: colors.card,
+      backgroundColor: colors.cardOverlay,
       borderRadius: 14,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderWidth: 2,
+      ...colors.glassEdge,
       overflow: "hidden",
     },
     sectionHeader: {
@@ -591,9 +608,8 @@ export default function RiderDetailScreen() {
       gap: 8,
       paddingHorizontal: 16,
       paddingVertical: 12,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
-      backgroundColor: colors.muted + "60",
+      borderBottomWidth: 2,
+      borderBottomColor: colors.outline,
     },
     sectionTitle: {
       fontSize: 11,
@@ -606,8 +622,8 @@ export default function RiderDetailScreen() {
     fieldRow: {
       paddingHorizontal: 16,
       paddingVertical: 13,
-      borderBottomWidth: StyleSheet.hairlineWidth,
-      borderBottomColor: colors.border,
+      borderBottomWidth: 2,
+      borderBottomColor: colors.outline,
     },
     fieldRowLast: {
       paddingHorizontal: 16,
@@ -635,25 +651,25 @@ export default function RiderDetailScreen() {
     },
     fieldInput: {
       fontSize: 15,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.primary,
-      borderRadius: 8,
-      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: colors.outline,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
     },
     fieldInputMulti: {
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.primary,
-      borderRadius: 8,
-      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: colors.outline,
+      borderRadius: 20,
+      paddingHorizontal: 16,
       paddingVertical: 9,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       minHeight: 80,
       textAlignVertical: "top",
     },
@@ -665,42 +681,8 @@ export default function RiderDetailScreen() {
       flex: 1,
     },
     twoColDivider: {
-      width: StyleSheet.hairlineWidth,
-      backgroundColor: colors.border,
-    },
-    brandGrid: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 8,
-      paddingHorizontal: 16,
-      paddingBottom: 14,
-    },
-    brandBtn: {
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      borderWidth: 2,
-      minWidth: 72,
-      alignItems: "center",
-    },
-    brandBtnText: {
-      fontSize: 12,
-      fontWeight: "800",
-      fontFamily: "Roboto_700Bold",
-      letterSpacing: 0.4,
-    },
-    brandOtherInput: {
-      fontSize: 14,
-      color: colors.foreground,
-      fontFamily: "Roboto_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.border,
-      borderRadius: 8,
-      paddingHorizontal: 12,
-      paddingVertical: 9,
-      backgroundColor: colors.background,
-      marginHorizontal: 16,
-      marginBottom: 14,
+      width: 2,
+      backgroundColor: colors.outline,
     },
     brandDisplay: {
       flexDirection: "row",
@@ -735,35 +717,35 @@ export default function RiderDetailScreen() {
     rfidInput: {
       flex: 1,
       fontSize: 14,
-      color: colors.foreground,
+      color: colors.fieldInk,
       fontFamily: "Roboto_400Regular",
-      borderWidth: StyleSheet.hairlineWidth * 2,
-      borderColor: colors.primary,
-      borderRadius: 8,
-      paddingHorizontal: 12,
+      borderWidth: 2,
+      borderColor: colors.outline,
+      borderRadius: 999,
+      paddingHorizontal: 16,
       paddingVertical: 8,
-      backgroundColor: colors.background,
+      backgroundColor: colors.field,
       fontVariant: ["tabular-nums"],
     },
     rfidSaveBtn: {
       backgroundColor: colors.primary,
-      borderRadius: 8,
+      borderRadius: 999,
       paddingHorizontal: 12,
       paddingVertical: 8,
     },
     rfidCancelBtn: {
       backgroundColor: colors.muted,
-      borderRadius: 8,
+      borderRadius: 999,
       paddingHorizontal: 12,
       paddingVertical: 8,
-      borderWidth: StyleSheet.hairlineWidth,
-      borderColor: colors.border,
+      borderWidth: 2,
+      borderColor: colors.outline,
     },
     rfidEditBtn: {
       padding: 6,
     },
     errorBanner: {
-      backgroundColor: colors.dangerTint,
+      backgroundColor: colors.errorFill,
       borderRadius: 10,
       padding: 12,
       flexDirection: "row",
@@ -773,7 +755,7 @@ export default function RiderDetailScreen() {
     errorText: {
       flex: 1,
       fontSize: 13,
-      color: colors.destructive,
+      color: colors.errorText,
       fontFamily: "Roboto_400Regular",
     },
     savedBanner: {
@@ -787,11 +769,11 @@ export default function RiderDetailScreen() {
     savedText: {
       fontSize: 13,
       color: colors.success,
-      fontFamily: "Roboto_600SemiBold",
+      fontFamily: "Roboto_700Bold",
     },
     emailNote: {
       fontSize: 12,
-      color: colors.mutedForeground,
+      color: colors.onGroundMuted,
       fontFamily: "Roboto_400Regular",
       textAlign: "center",
       paddingHorizontal: 8,
@@ -808,15 +790,19 @@ export default function RiderDetailScreen() {
 
   if (loading) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-            <Feather name="arrow-left" size={18} color={colors.foreground} />
-          </PressableScale>
-          <Text style={s.headerTitle}>Rider Profile</Text>
+      <View style={s.root}>
+        <DirtBackground />
+        <View style={s.headerWrap}>
+          <BrandBar />
+          <View style={s.header}>
+            <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
+              <Feather name="arrow-left" size={18} color={colors.onMark} />
+            </PressableScale>
+            <Text style={s.headerTitle}>Rider Profile</Text>
+          </View>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
-          <ActivityIndicator color={colors.primaryText} />
+          <ActivityIndicator color={colors.onGround} />
         </View>
       </View>
     );
@@ -824,18 +810,22 @@ export default function RiderDetailScreen() {
 
   if (loadError || !rider) {
     return (
-      <View style={[s.root, { paddingTop: insets.top }]}>
-        <View style={s.header}>
-          <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-            <Feather name="arrow-left" size={18} color={colors.foreground} />
-          </PressableScale>
-          <Text style={s.headerTitle}>Rider Profile</Text>
+      <View style={s.root}>
+        <DirtBackground />
+        <View style={s.headerWrap}>
+          <BrandBar />
+          <View style={s.header}>
+            <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
+              <Feather name="arrow-left" size={18} color={colors.onMark} />
+            </PressableScale>
+            <Text style={s.headerTitle}>Rider Profile</Text>
+          </View>
         </View>
         <View style={{ flex: 1, alignItems: "center", justifyContent: "center", padding: 32 }}>
-          <Text style={{ color: colors.mutedForeground, textAlign: "center" }}>
+          <Text style={{ color: colors.onGroundMuted, textAlign: "center" }}>
             {loadError ?? "Could not load profile."}
           </Text>
-          <PressableScale
+          <PressableScale accessibilityRole="button"
             style={[s.editBtn, { marginTop: 16 }]}
             onPress={loadRider}
           >
@@ -846,47 +836,53 @@ export default function RiderDetailScreen() {
     );
   }
 
-  const knownBrand = BIKE_BRANDS.find((b) => b.name === rider.bikeManufacturer);
+  const knownBrand = BIKE_BRANDS.find((b) => makeKey(b.name) === makeKey(rider.bikeManufacturer));
 
   // ─── Full render ──────────────────────────────────────────────────────────
 
   return (
-    <View style={[s.root, { paddingTop: insets.top }]}>
+    <View style={s.root}>
+      <DirtBackground />
       {/* Header */}
-      <View style={s.header}>
-        <PressableScale style={s.backBtn} onPress={() => goBack(router)} accessibilityRole="button" accessibilityLabel="Back">
-          <Feather name="arrow-left" size={18} color={colors.foreground} />
-        </PressableScale>
-        <Text style={s.headerTitle} numberOfLines={1}>
-          {rider.firstName} {rider.lastName}
-        </Text>
-        {editing ? (
-          <View style={s.headerBtnRow}>
-            <PressableScale style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
-              <Text style={s.cancelBtnText}>Cancel</Text>
-            </PressableScale>
-            <PressableScale style={s.saveBtn} onPress={saveProfile} disabled={saving}>
-              {saving ? (
-                <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
-              ) : (
-                <Text style={s.saveBtnText}>Save</Text>
-              )}
-            </PressableScale>
-          </View>
-        ) : (
-          <PressableScale style={s.editBtn} onPress={startEdit}>
-            <Feather name="edit-2" size={13} color={colors.foreground} />
-            <Text style={s.editBtnText}>Edit</Text>
+      <View style={s.headerWrap}>
+        <BrandBar />
+        <View style={s.header}>
+          <PressableScale accessibilityRole="button" accessibilityLabel="Back" style={s.backBtn} onPress={() => goBack(router)}>
+            <Feather name="arrow-left" size={18} color={colors.onMark} />
           </PressableScale>
-        )}
+          <Text style={s.headerTitle} numberOfLines={1}>
+            {rider.firstName} {rider.lastName}
+          </Text>
+          {editing ? (
+            <View style={s.headerBtnRow}>
+              <PressableScale accessibilityRole="button" style={s.cancelBtn} onPress={cancelEdit} disabled={saving}>
+                <Text style={s.cancelBtnText}>Cancel</Text>
+              </PressableScale>
+              <PressableScale accessibilityRole="button" style={s.saveBtn} onPress={saveProfile} disabled={saving}>
+                {saving ? (
+                  <ActivityIndicator color="#fff" size="small" style={{ width: 50 }} />
+                ) : (
+                  <Text style={s.saveBtnText}>Save</Text>
+                )}
+              </PressableScale>
+            </View>
+          ) : (
+            <PressableScale accessibilityRole="button" style={s.editBtn} onPress={startEdit}>
+              <Feather name="edit-2" size={13} color={colors.onMark} />
+              <Text style={s.editBtnText}>Edit</Text>
+            </PressableScale>
+          )}
+        </View>
       </View>
 
       <KeyboardAvoidingView
         style={{ flex: 1 }}
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        // The scroll view below moves the focused field clear of the keyboard itself.
+        behavior={undefined}
         keyboardVerticalOffset={0}
       >
-        <ScrollView
+        <KeyboardAwareScrollView
+          bottomOffset={24}
           style={s.scroll}
           contentContainerStyle={s.scrollContent}
           showsVerticalScrollIndicator={false}
@@ -895,7 +891,7 @@ export default function RiderDetailScreen() {
           {/* Save feedback banners */}
           {saveError && (
             <View style={s.errorBanner}>
-              <Feather name="alert-circle" size={15} color={colors.destructive} />
+              <Feather name="alert-circle" size={15} color={colors.errorText} />
               <Text style={s.errorText}>{saveError}</Text>
             </View>
           )}
@@ -907,9 +903,9 @@ export default function RiderDetailScreen() {
           )}
 
           {/* Hero card */}
-          <View style={s.heroCard}>
+          <View style={s.heroCard}><GlassBlur />
             <View style={s.heroAvatar}>
-              <Feather name="user" size={28} color={colors.primaryText} />
+              <Feather name="user" size={28} color={colors.onMark} />
             </View>
             <Text style={s.heroName}>
               {editing && form
@@ -951,7 +947,7 @@ export default function RiderDetailScreen() {
           {!editing && <ProfileManagers riderId={rider.id} riderFetch={riderFetch} />}
 
           {/* ── Personal Info ─────────────────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="user" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Personal</Text>
@@ -1005,11 +1001,12 @@ export default function RiderDetailScreen() {
                   s={s}
                   colors={colors}
                   label="Date of Birth"
-                  value={rider.dateOfBirth}
+                  value={birthDateToDisplay(rider.dateOfBirth) || null}
                   isEdit={editing}
                   editValue={form?.dateOfBirth ?? ""}
-                  onChangeText={(v) => setField("dateOfBirth", v)}
-                  placeholder="YYYY-MM-DD"
+                  onChangeText={(v) => setField("dateOfBirth", maskBirthDate(v))}
+                  placeholder="MM/DD/YYYY"
+                  keyboardType="numeric"
                 />
               }
             />
@@ -1017,12 +1014,12 @@ export default function RiderDetailScreen() {
             <View style={s.fieldRow}>
               <Text style={s.fieldLabel}>Street Address</Text>
               {editing && form ? (
-                <TextInput
+                <TextInput accessibilityLabel="Street Address"
                   style={s.fieldInput}
                   value={form.streetAddress ?? ""}
                   onChangeText={(v) => setField("streetAddress", v)}
                   placeholder="123 Main St"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   autoCorrect={false}
                 />
               ) : rider.streetAddress ? (
@@ -1080,7 +1077,7 @@ export default function RiderDetailScreen() {
           </View>
 
           {/* ── Racing Info ───────────────────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="flag" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Racing Info</Text>
@@ -1116,11 +1113,25 @@ export default function RiderDetailScreen() {
               }
             />
 
+            {/* Bike */}
+            {editing && form ? (
+              <View style={[s.fieldRow, { flexDirection: "column", alignItems: "stretch", gap: 8 }]}>
+                <Text style={s.fieldLabel}>Bike</Text>
+                <BikePicker
+                  value={{ year: form.bikeYear ?? "", make: form.bikeManufacturer ?? "", model: form.bikeModel ?? "", notListed: bikeNotListed }}
+                  onChange={(b) => {
+                    setForm((f) => f ? { ...f, bikeYear: b.year, bikeManufacturer: b.make, bikeModel: b.model } : f);
+                    setBikeNotListed(b.notListed);
+                  }}
+                  disabled={saving}
+                />
+              </View>
+            ) : (
+              <>
             {/* Bike Brand */}
             <View style={s.fieldRow}>
               <Text style={s.fieldLabel}>Bike Brand</Text>
-              {!editing && (
-                knownBrand ? (
+              {knownBrand ? (
                   <View style={[s.brandBadge, { backgroundColor: knownBrand.color, alignSelf: "flex-start" }]}>
                     <Text style={[s.brandBadgeText, { color: knownBrand.text }]}>{knownBrand.name}</Text>
                   </View>
@@ -1128,55 +1139,8 @@ export default function RiderDetailScreen() {
                   <Text style={s.fieldValue}>{rider.bikeManufacturer}</Text>
                 ) : (
                   <Text style={s.fieldEmpty}>Not set</Text>
-                )
-              )}
+                )}
             </View>
-            {editing && form && (
-              <>
-                <View style={s.brandGrid}>
-                  {BIKE_BRANDS.map((brand) => {
-                    const selected = form.bikeManufacturer === brand.name;
-                    return (
-                      <PressableScale
-                        key={brand.name}
-                        style={[
-                          s.brandBtn,
-                          {
-                            backgroundColor: selected ? brand.color : "transparent",
-                            borderColor: selected ? brand.color : brand.color + "80",
-                          },
-                        ]}
-                        onPress={() =>
-                          setField("bikeManufacturer", selected ? "" : brand.name)
-                        }
-                      >
-                        <Text
-                          style={[
-                            s.brandBtnText,
-                            { color: selected ? brand.text : colors.foreground },
-                          ]}
-                        >
-                          {brand.name}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </View>
-                <TextInput
-                  style={s.brandOtherInput}
-                  value={
-                    BIKE_BRANDS.some((b) => b.name === form.bikeManufacturer)
-                      ? ""
-                      : (form.bikeManufacturer ?? "")
-                  }
-                  onChangeText={(v) => setField("bikeManufacturer", v)}
-                  placeholder="Other brand (e.g. Sherco, TM, Rieju…)"
-                  placeholderTextColor={colors.mutedForeground}
-                  autoCorrect={false}
-                />
-              </>
-            )}
-
             <TwoColFields
               s={s}
               left={
@@ -1185,10 +1149,9 @@ export default function RiderDetailScreen() {
                   colors={colors}
                   label="Bike Model"
                   value={rider.bikeModel}
-                  isEdit={editing}
-                  editValue={form?.bikeModel ?? ""}
-                  onChangeText={(v) => setField("bikeModel", v)}
-                  placeholder="e.g. EXC 450"
+                  isEdit={false}
+                  editValue=""
+                  onChangeText={() => {}}
                 />
               }
               right={
@@ -1197,25 +1160,25 @@ export default function RiderDetailScreen() {
                   colors={colors}
                   label="Bike Year"
                   value={rider.bikeYear}
-                  isEdit={editing}
-                  editValue={form?.bikeYear ?? ""}
-                  onChangeText={(v) => setField("bikeYear", v)}
-                  placeholder="e.g. 2024"
-                  keyboardType="numeric"
+                  isEdit={false}
+                  editValue=""
+                  onChangeText={() => {}}
                 />
               }
             />
+              </>
+            )}
 
             {/* Sponsors */}
             <View style={s.fieldRowLast}>
               <Text style={s.fieldLabel}>Sponsors</Text>
               {editing && form ? (
-                <TextInput
+                <TextInput accessibilityLabel="Sponsors"
                   style={s.fieldInputMulti}
                   value={form.sponsors ?? ""}
                   onChangeText={(v) => setField("sponsors", v)}
                   placeholder="e.g. Local Moto Shop, Fox Racing"
-                  placeholderTextColor={colors.mutedForeground}
+                  placeholderTextColor={colors.fieldHint}
                   multiline
                   numberOfLines={3}
                 />
@@ -1228,7 +1191,7 @@ export default function RiderDetailScreen() {
           </View>
 
           {/* ── Emergency Contact ─────────────────────────────────────────── */}
-          <View style={s.section}>
+          <View style={s.section}><GlassBlur />
             <View style={s.sectionHeader}>
               <Feather name="shield" size={13} color={colors.mutedForeground} />
               <Text style={s.sectionTitle}>Emergency Contact</Text>
@@ -1270,7 +1233,7 @@ export default function RiderDetailScreen() {
             Email address cannot be changed here — it links your race history.
             Contact your event organizer to update your email.
           </Text>
-        </ScrollView>
+        </KeyboardAwareScrollView>
       </KeyboardAvoidingView>
     </View>
   );

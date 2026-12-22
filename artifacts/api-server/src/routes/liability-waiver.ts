@@ -8,6 +8,7 @@ import { eq, and, desc } from "drizzle-orm";
 import { sendLiabilityWaiverConfirmation } from "../lib/email";
 import { clubWaiverSettings, liabilityWaiverSnapshot, waiverPdfOf } from "../lib/waiverSettings";
 import { sql } from "drizzle-orm";
+import { waiverSignerProblem } from "@workspace/race-day-engine/waiver-signer";
 import { stampEventName } from "@workspace/race-day-engine/club-settings-input";
 import { checkSignatureDrawing } from "@workspace/race-day-engine/signature-drawing";
 
@@ -45,9 +46,13 @@ router.post("/public/events/:eventId/liability-waiver/sign", waiverSignLimit, as
   // online registration links it when the registration is created.
   let linkRegistrationId: number | null = null;
   if (registrationId != null && callerOwnsClub(res, event.clubId)) {
-    const [reg] = await db.select({ id: registrationsTable.id }).from(registrationsTable)
+    const [reg] = await db.select({ id: registrationsTable.id, dateOfBirth: ridersTable.dateOfBirth }).from(registrationsTable)
+      .innerJoin(ridersTable, eq(registrationsTable.riderId, ridersTable.id))
       .where(and(eq(registrationsTable.id, Number(registrationId)), eq(registrationsTable.eventId, eventId)));
     linkRegistrationId = reg?.id ?? null;
+    // Online registration checks this when the entry is made (publicRegister.ts).
+    const problem = waiverSignerProblem([reg?.dateOfBirth], signerType, new Date().toISOString().slice(0, 10));
+    if (problem) return res.status(409).json({ error: problem });
   }
 
   const contentHash = createHash("sha256").update(waiverSnapshot, "utf8").digest("hex");
