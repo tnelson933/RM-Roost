@@ -73,8 +73,8 @@ export default function RiderAppLanding() {
       {/* Desktop visitors: scan to get it on your phone */}
       {!onPhone && getAppUrl && (
         <section className="container mx-auto px-4 -mt-px">
-          <div className="mt-10 flex flex-col sm:flex-row items-center gap-6 sm:gap-8 rounded-[14px] border-2 border-[#ECECEC] bg-white p-6 sm:p-8 max-w-3xl">
-            <div className="bg-white p-3 rounded-xl border border-[#E0E0E0] shrink-0">
+          <div className="mt-10 flex flex-col sm:flex-row items-center gap-6 sm:gap-8 rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-6 sm:p-8 max-w-3xl">
+            <div className="bg-white p-3 shrink-0">
               <QRCodeSVG value={getAppUrl} size={148} level="M" title="QR code: get the RM Roost rider app" />
             </div>
             <div className="text-center sm:text-left">
@@ -107,7 +107,7 @@ export default function RiderAppLanding() {
       </section>
 
       <section className="container mx-auto px-4 pb-16">
-        <div className="bg-[#1A1A1A] text-white rounded-[12px] border-b-[3px] border-primary p-8 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+        <div className="bg-[#242424] text-white rounded-[14px] p-8 sm:p-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
             <h2 className="font-heading font-extrabold uppercase text-[26px] sm:text-3xl mb-2">Get the free app</h2>
             <p className="text-white/75 max-w-xl">For iPhone and Android. Sign in with the same rider account you use on the website.</p>

@@ -421,11 +421,11 @@ export default function ClubsAdmin() {
                         <span className="font-medium text-foreground">{club.organizer.name}</span>
                         <span className="text-muted-foreground font-mono">{club.organizer.email}</span>
                         {club.organizer.hasPassword ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-green-500/10 text-green-600 dark:text-green-400 border border-green-500/20">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-green-600 text-white">
                             <CheckCircle size={10} /> Active
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-yellow-500/10 text-yellow-600 border border-yellow-500/20">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-bold uppercase tracking-wider bg-green-600 text-white">
                             <Clock size={10} /> Invite Pending
                           </span>
                         )}
@@ -450,7 +450,7 @@ export default function ClubsAdmin() {
                 <div className="flex flex-col items-end gap-3 shrink-0">
                   {/* Active toggle */}
                   <div className="flex items-center gap-2">
-                    <span className={`text-xs font-heading font-bold uppercase tracking-wider ${club.active ? "text-green-600 dark:text-green-400" : "text-destructive"}`}>
+                    <span className={`inline-flex items-center rounded-full px-3 py-1 text-xs font-heading font-bold uppercase tracking-wider text-white ${club.active ? "bg-green-600" : "bg-destructive"}`}>
                       {club.active ? "Active" : "Inactive"}
                     </span>
                     <Switch

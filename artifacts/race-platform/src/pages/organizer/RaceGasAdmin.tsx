@@ -9,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { useToast } from "@/hooks/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
-import { Download, Fuel, Loader2, Send, AlertCircle, CheckCircle2 } from "lucide-react";
+import { Download, Loader2, Send, AlertCircle, CheckCircle2 } from "lucide-react";
 
 // RM Roost admin: Race Gas — a Rocky Mountain ATV website credit for every
 // rider who races an event. Credits are gathered as races finish and sent to
@@ -169,9 +169,9 @@ export default function RaceGasAdmin() {
   };
 
   return (
-    <div className="space-y-6 max-w-5xl">
+    <div className="p-8 max-w-5xl mx-auto space-y-6">
       <div>
-        <h1 className="text-3xl font-heading font-bold uppercase tracking-tight flex items-center gap-2"><Fuel className="text-primary" /> Race Gas</h1>
+        <h1><img src={`${import.meta.env.BASE_URL}brand/race-gas-logo.svg`} alt="Race Gas" width={522} height={82} className="h-14 w-auto" /></h1>
         <p className="text-muted-foreground mt-1">Every rider who races an event earns one Rocky Mountain ATV website credit for that event, however many races they run. Riders are added as their races finish (not practice, not "did not start") and each is sent to your CRM once.</p>
       </div>
 

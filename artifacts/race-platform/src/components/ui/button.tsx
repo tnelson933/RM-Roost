@@ -19,17 +19,17 @@ const buttonVariants = cva(
           // @replit Shows the background color of whatever card / sidebar / accent background it is inside of.
           // Inherits the current text color. Uses shadow-xs. no shadow on active
           // No hover state
-          " border [border-color:var(--button-outline)] shadow-xs active:shadow-none ",
+          " border [border-color:var(--button-outline)] hover:[border-color:var(--button-outline-hover)] shadow-xs active:shadow-none ",
         secondary:
           // @replit border, no hover, no shadow, secondary border.
           "border bg-secondary text-secondary-foreground border border-secondary-border ",
         // @replit no hover, transparent border
         ghost: "border border-transparent",
         link: "text-primary underline-offset-4 hover:underline",
-        // Brand form field (combobox / select-like triggers): square, 2px #8C8C8C
-        // border, normal-case Roboto label. Matches Input and SelectTrigger, not a pill.
+        // Brand form field (combobox / select-like triggers): a pill with a 2px #999999
+        // border and a normal-case Roboto label. Matches Input and SelectTrigger.
         field:
-          "rounded-none border-2 border-input bg-transparent justify-between px-3 font-normal normal-case tracking-normal text-sm text-foreground shadow-sm hover:bg-transparent focus-visible:border-foreground aria-expanded:border-foreground",
+          "rounded-full border-2 border-input bg-transparent justify-between px-4 font-normal normal-case tracking-normal text-sm text-foreground hover:bg-transparent focus-visible:border-foreground aria-expanded:border-foreground",
       },
       size: {
         // Brand: pill buttons, bold uppercase labels (RM ATV/MC Design System Button)
