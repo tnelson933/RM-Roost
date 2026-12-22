@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from "react";
+import * as SplashScreen from "expo-splash-screen";
+import React, { useEffect, useState } from "react";
 import { AccessibilityInfo, Animated, Easing, StyleSheet, useWindowDimensions, View } from "react-native";
 
 import Svg, { Defs, RadialGradient, Rect, Stop } from "react-native-svg";
@@ -12,73 +13,86 @@ const START_ZOOM = 2.17;
 /** Asked once, as the app loads, so the animation can start the instant the launch image goes away. */
 const reduceMotion = AccessibilityInfo.isReduceMotionEnabled().catch(() => false);
 
-/**
- * The opening animation, drawn over the app once the native splash image goes away.
- * That image (assets/images/splash-full.png) is plain black, so nothing is seen
- * standing still: the dark gray track photo, the spotlight and the logo all come in
- * together, the logo oversized and already pulling back as a red stripe sweeps
- * across, and the whole thing fades to reveal the app. With Reduce Motion on, it only fades.
- */
-export function AnimatedSplash({ onDone, hold = false }: { onDone?: () => void; hold?: boolean }) {
-  const { width, height } = useWindowDimensions();
-  const [gone, setGone] = useState(false);
+// Shared by every copy of the splash (the one shown while fonts load and the one shown
+// after), so the animation starts once, with the app's first frame, and carries across.
+const stripe = new Animated.Value(0);
+const logo = new Animated.Value(0);
+const overlay = new Animated.Value(1);
+// Nothing but black is in the native image; the photo, spotlight and logo fade in as the move starts.
+const logoIn = new Animated.Value(0);
+/** How long the finished logo stays up before the fade, in ms. */
+const REST_MS = 520;
+let intro: Promise<{ reduce: boolean; endedAt: number }> | null = null;
+let finished = false;
 
-  const stripe = useRef(new Animated.Value(0)).current;
-  const logo = useRef(new Animated.Value(0)).current;
-  const overlay = useRef(new Animated.Value(1)).current;
-  // Nothing but black is in the native image; the photo, spotlight and logo fade in as the move starts.
-  const logoIn = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    // While the app is still loading, sit on the first frame (plain black, like the native splash image).
-    if (hold) return;
-    let cancelled = false;
-    const finish = () => {
-      if (cancelled) return;
-      setGone(true);
-      onDone?.();
-    };
-
-    reduceMotion
-      .then((reduce) => {
-        if (cancelled) return;
+/** The stripe sweep and the logo's pull-back. Starts with the app's first frame; nothing waits on loading. */
+function startIntro() {
+  intro ??= reduceMotion.then(
+    (reduce) =>
+      new Promise((resolve) => {
+        const done = () => resolve({ reduce, endedAt: Date.now() });
         if (reduce) {
           stripe.setValue(1);
           logo.setValue(1);
           logoIn.setValue(1);
-          Animated.timing(overlay, { toValue: 0, duration: 250, delay: 500, useNativeDriver: true }).start(finish);
+          done();
           return;
         }
-        Animated.sequence([
-          Animated.parallel([
-            Animated.timing(logoIn, { toValue: 1, duration: 160, useNativeDriver: true }),
-            Animated.timing(stripe, {
-              toValue: 1,
-              duration: 520,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }),
-            Animated.timing(logo, {
-              toValue: 1,
-              duration: 760,
-              easing: Easing.out(Easing.cubic),
-              useNativeDriver: true,
-            }),
-          ]),
-          Animated.delay(520),
-          Animated.timing(overlay, {
-            toValue: 0,
-            duration: 320,
-            easing: Easing.in(Easing.quad),
-            useNativeDriver: true,
-          }),
-        ]).start(finish);
-      });
+        Animated.parallel([
+          Animated.timing(logoIn, { toValue: 1, duration: 160, useNativeDriver: true }),
+          Animated.timing(stripe, { toValue: 1, duration: 520, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+          Animated.timing(logo, { toValue: 1, duration: 760, easing: Easing.out(Easing.cubic), useNativeDriver: true }),
+        ]).start(done);
+      }),
+  );
+  return intro;
+}
 
+/**
+ * The opening animation, drawn over the app from its first frame. The native splash
+ * image (assets/images/splash-full.png) is plain black and is dismissed at once, so
+ * nothing is seen standing still: the dark gray track photo, the spotlight and the
+ * logo all come in together, the logo oversized and already pulling back as a red
+ * stripe sweeps across. While `waiting` (fonts or the account still loading) the
+ * finished frame stays up; then the whole thing fades to reveal the app. With Reduce
+ * Motion on, it only fades.
+ */
+export function AnimatedSplash({ onDone, waiting = false }: { onDone?: () => void; waiting?: boolean }) {
+  const { width, height } = useWindowDimensions();
+  const [gone, setGone] = useState(finished);
+
+  useEffect(() => {
+    // The animation covers the screen from here on, so the native image can go.
+    void SplashScreen.hideAsync();
+    void startIntro();
+  }, []);
+
+  useEffect(() => {
+    if (waiting || finished) return;
+    let cancelled = false;
+    let fade: Animated.CompositeAnimation | null = null;
+    void startIntro().then(({ reduce, endedAt }) => {
+      if (cancelled) return;
+      const rest = Math.max(0, (reduce ? 500 : REST_MS) - (Date.now() - endedAt));
+      fade = Animated.timing(overlay, {
+        toValue: 0,
+        duration: reduce ? 250 : 320,
+        delay: rest,
+        easing: Easing.in(Easing.quad),
+        useNativeDriver: true,
+      });
+      fade.start(({ finished: ended }) => {
+        if (!ended || cancelled) return;
+        finished = true;
+        setGone(true);
+        onDone?.();
+      });
+    });
     return () => {
       cancelled = true;
+      fade?.stop();
     };
-  }, [hold, logo, logoIn, onDone, overlay, stripe]);
+  }, [onDone, waiting]);
 
   if (gone) return null;
 

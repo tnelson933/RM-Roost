@@ -16,7 +16,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { Stack, useRouter, useSegments } from "expo-router";
 import * as Notifications from "expo-notifications";
 import * as SplashScreen from "expo-splash-screen";
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Platform, StyleSheet, View } from "react-native";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
@@ -171,15 +171,15 @@ async function openRaceStart(router: ReturnType<typeof useRouter>, eventId: numb
 /** The launch screen stays up until the saved sign-in is back, but never longer than this. */
 const LAUNCH_SCREEN_MAX_MS = 3_000;
 
-/** The opening animation: it starts as the launch image goes away, once the account is restored. */
-function LaunchSplash() {
+/** Tells the opening animation (which sits outside the providers) when the account has been restored. */
+function AccountRestored({ onReady }: { onReady: () => void }) {
   const { isLoading } = useRiderAuth();
-  const [waited, setWaited] = useState(false);
   useEffect(() => {
-    const t = setTimeout(() => setWaited(true), LAUNCH_SCREEN_MAX_MS);
+    if (!isLoading) { onReady(); return; }
+    const t = setTimeout(onReady, LAUNCH_SCREEN_MAX_MS);
     return () => clearTimeout(t);
-  }, []);
-  return <AnimatedSplash hold={isLoading && !waited} />;
+  }, [isLoading, onReady]);
+  return null;
 }
 
 function RootLayoutNav() {
@@ -272,10 +272,15 @@ export default function RootLayout() {
     Barlow_800ExtraBold_Italic,
   });
 
-  // Until the fonts are in, show the splash's first frame, not an empty screen.
-  if (!fontsLoaded && !fontError) return <AnimatedSplash hold />;
+  const [accountReady, setAccountReady] = useState(false);
+  const onAccountReady = useCallback(() => setAccountReady(true), []);
+  const fontsReady = fontsLoaded || !!fontError;
 
+  // One copy of the opening animation, mounted with the app's first frame and kept
+  // while the fonts and the account load behind it, so it plays without waiting on either.
   return (
+    <>
+    {fontsReady && (
     <SafeAreaProvider>
       <ThemeProvider>
         <ThemedStatusBar />
@@ -286,7 +291,7 @@ export default function RootLayout() {
                 <GestureHandlerRootView>
                   <KeyboardProvider>
                     <RootLayoutNav />
-                    <LaunchSplash />
+                    <AccountRestored onReady={onAccountReady} />
                   </KeyboardProvider>
                 </GestureHandlerRootView>
               </RockyChatProvider>
@@ -295,5 +300,8 @@ export default function RootLayout() {
         </ErrorBoundary>
       </ThemeProvider>
     </SafeAreaProvider>
+    )}
+    <AnimatedSplash waiting={!fontsReady || !accountReady} />
+    </>
   );
 }
