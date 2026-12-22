@@ -1768,7 +1768,7 @@ export default function EventDetail() {
 
                     {/* Purchase Options */}
                     <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium text-foreground">Purchase Options</p>
                         <div className="flex gap-2">
                           <Button
