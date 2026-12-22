@@ -186,7 +186,7 @@ export default function RiderHome() {
 
 function ErrorBanner({ onRetry }: { onRetry: () => void }) {
   return (
-    <div role="alert" className="flex items-center gap-2.5 rounded-xl border border-[#3A3A3A] bg-[#242424] p-3">
+    <div role="alert" className="flex items-center gap-2.5 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3">
       <WifiOff size={16} className="shrink-0 text-[#A8A8A8]" />
       <p className="flex-1 text-[14px] leading-snug text-white">Couldn't load your races. Check your connection, then try again.</p>
       <button type="button" onClick={onRetry} className="shrink-0 rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-3.5 py-1.5 font-heading font-bold uppercase tracking-[0.8px] text-[13px] text-white hover:bg-[#3A3A3A]">

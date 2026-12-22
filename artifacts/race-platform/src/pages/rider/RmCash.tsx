@@ -40,7 +40,7 @@ export default function RmCash() {
             <Clock size={14} className="text-[#A8A8A8]" />
             <h2 className="m-0 font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">Transaction History</h2>
           </div>
-          <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] px-6 py-10 text-center">
+          <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-6 py-10 text-center">
             <Inbox size={32} className="text-[#A8A8A8] mx-auto mb-3 opacity-40" />
             <p className="text-[15px] text-[#A8A8A8]">Your RM Cash history will appear here once you've earned credits</p>
           </div>

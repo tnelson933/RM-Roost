@@ -48,7 +48,7 @@ export function SeasonPanel({ riderId, history, onOpenEvent }: {
     .sort((a, b) => a.position - b.position)[0] ?? null;
 
   if (rounds.length === 0) {
-    return <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-10 text-center text-sm text-[#A8A8A8]">Race once and your finishes, points and pace trends show up here.</div>;
+    return <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-10 text-center text-sm text-[#A8A8A8]">Race once and your finishes, points and pace trends show up here.</div>;
   }
 
   const xs = rounds.map((_, i) => `R${i + 1}`);
@@ -78,7 +78,7 @@ export function SeasonPanel({ riderId, history, onOpenEvent }: {
           { v: podiums, l: podiums === 1 ? "Podium" : "Podiums" },
           { v: totalPoints, l: "Points" },
         ].map(t => (
-          <div key={t.l} className="rounded-xl border border-[#3A3A3A] bg-[#242424] py-3 text-center">
+          <div key={t.l} className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] py-3 text-center">
             <div className="font-heading font-extrabold italic text-3xl text-white">{t.v}</div>
             <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">{t.l}</div>
           </div>
@@ -119,7 +119,7 @@ export function SeasonPanel({ riderId, history, onOpenEvent }: {
         )}
       </div>
 
-      <div className="divide-y divide-[#3A3A3A] rounded-xl border border-[#3A3A3A] bg-[#242424]">
+      <div className="divide-y divide-[#3A3A3A] rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
         {rounds.map((r, i) => {
           const ev = roundEvents.find(e => e.eventId === r.eventId);
           return (

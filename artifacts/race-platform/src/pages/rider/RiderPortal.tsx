@@ -79,7 +79,7 @@ function RiderCard({ profile, selected, isOnlyOne, onToggle }: {
   if (!selected) {
     return (
       <button type="button" role="checkbox" aria-checked={false} aria-label={checkLabel} onClick={onToggle}
-        className="flex w-full items-center gap-3 rounded-2xl border border-[#3A3A3A] bg-[#242424] px-3.5 py-2.5 text-left transition-colors hover:bg-[#2E2E2E]">
+        className="flex w-full items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-3.5 py-2.5 text-left transition-colors hover:bg-[#2E2E2E]">
         {ident}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-[15px] font-bold text-white">{name}</span>
@@ -194,7 +194,7 @@ function GarageRow({ profile, open, onToggle }: { profile: RiderProfile; open: b
   const name = `${profile.firstName} ${profile.lastName}`.trim();
 
   return (
-    <div className="overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424]">
+    <div className="overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
       <button type="button" onClick={onToggle} aria-expanded={open} className="flex w-full items-center gap-3 p-3.5 text-left hover:bg-[#2E2E2E]">
         <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[#2E2E2E]"><Bike size={19} className="text-white" /></span>
         <span className="min-w-0 flex-1">
@@ -324,11 +324,11 @@ export default function RiderPortal() {
               {[1, 2].map(i => <div key={i} className="h-36 skeleton-shimmer rounded-2xl bg-[#242424]" />)}
             </div>
           ) : isError ? (
-            <div className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-8 text-center text-[15px] text-[#A8A8A8]">
+            <div className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-8 text-center text-[15px] text-[#A8A8A8]">
               Your rider profiles couldn't be loaded. Refresh the page to try again.
             </div>
           ) : profiles.length === 0 ? (
-            <div className="space-y-2 rounded-2xl border border-[#3A3A3A] bg-[#242424] p-8 text-center">
+            <div className="space-y-2 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-8 text-center">
               <User size={36} className="mx-auto text-[#A8A8A8] opacity-40" />
               <h3 className="font-heading font-bold text-[17px] uppercase text-white">No Rider Profiles</h3>
               <p className="mx-auto max-w-sm text-[14px] text-[#A8A8A8]">
@@ -377,7 +377,7 @@ export default function RiderPortal() {
         {/* Settings */}
         <section className="space-y-3">
           <h2 className={sectionLabel}>Settings</h2>
-          <div className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424]">
+          <div className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
             <SettingRow href="/rider/following" icon={<Users size={16} />} label="Following" sub="Find riders and follow their results" />
             <SettingRow href="/rider/rm-cash" icon={<Zap size={16} />} label="RM Cash" sub="Your Rocky Mountain ATV/MC balance" />
             <div>
@@ -401,7 +401,7 @@ export default function RiderPortal() {
         </section>
 
         {/* Account */}
-        <section className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424]">
+        <section className="divide-y divide-[#3A3A3A] overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
           <button type="button" onClick={signOut} disabled={signingOut}
             className="flex min-h-[56px] w-full items-center gap-3 px-4 py-2.5 text-left hover:bg-[#2E2E2E] disabled:opacity-60">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(239,68,68,0.15)] text-[#ffb4b4]">

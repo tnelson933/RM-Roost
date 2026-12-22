@@ -144,7 +144,7 @@ export function ChartCard({ title, right, takeaway, children }: {
   title: string; right?: ReactNode; takeaway?: string | null; children: ReactNode;
 }) {
   return (
-    <section className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-4 flex flex-col gap-2.5">
+    <section className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4 flex flex-col gap-2.5">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-[#A8A8A8]">{title}</h2>
         {right}
