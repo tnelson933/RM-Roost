@@ -98,3 +98,63 @@ export function checkAcknowledgement(value: unknown): Result<string | null> {
   if (value.length > MAX_ACKNOWLEDGEMENT) return { ok: false, error: `Keep the acknowledgement to ${MAX_ACKNOWLEDGEMENT.toLocaleString()} characters or fewer, or upload it as a PDF.` };
   return { ok: true, value };
 }
+
+/**
+ * The club's saved classes after an event is saved: a class typed on the event
+ * that the club hasn't saved yet is added, so it can be picked next time, and
+ * rules changed on the event update the saved class. Only what this save added
+ * or changed counts, so a class removed from the saved list doesn't come back
+ * from an old event. Null when there's nothing to save.
+ */
+export function clubClassesAfterEventSave(saved: unknown, event: {
+  classes: unknown; classesBefore?: unknown;
+  details?: unknown; detailsBefore?: unknown;
+}): DefaultClass[] | null {
+  const clean = (v: unknown) => (typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "");
+  const names = (v: unknown) => (Array.isArray(v) ? v.map(clean).filter(Boolean) : []);
+  const byName = (v: unknown) => new Map(Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {})
+    .map(([name, text]) => [clean(name).toLowerCase(), typeof text === "string" ? text.trim() : ""]));
+  const had = new Set(names(event.classesBefore).map(n => n.toLowerCase()));
+  const details = byName(event.details);
+  const detailsBefore = byName(event.detailsBefore);
+
+  const out = (Array.isArray(saved) ? saved : []).map(c => ({ ...c })) as DefaultClass[];
+  let changed = false;
+  for (const name of names(event.classes)) {
+    const key = name.toLowerCase();
+    const rules = details.get(key) ?? "";
+    if (name.length > MAX_CLASS_NAME || rules.length > MAX_CLASS_DETAILS) continue;
+    const known = out.find(c => clean(c.name).toLowerCase() === key);
+    if (known) {
+      if (rules && rules !== (detailsBefore.get(key) ?? "") && rules !== known.details) { known.details = rules; changed = true; }
+    } else if (!had.has(key) && out.length < MAX_CLASSES) {
+      const id = crypto.randomUUID();
+      out.push(rules ? { id, name, details: rules } : { id, name });
+      changed = true;
+    }
+  }
+  return changed ? out : null;
+}
+
+export type LibraryTrack = { name: string; address: string | null; city: string | null; state: string | null; zip: string | null };
+
+/**
+ * The Track Library entry for a track typed on an event or practice, or null
+ * with no name. A part the library wouldn't take (too long, a bad ZIP) is left
+ * out; the city is blank for a GPS track that isn't in one.
+ */
+export function typedLibraryTrack(t: { trackName?: unknown; streetAddress?: unknown; location?: unknown; state?: unknown; zip?: unknown }): LibraryTrack | null {
+  const text = (v: unknown, max: number) => {
+    const clean = typeof v === "string" ? v.trim().replace(/\s+/g, " ") : "";
+    return clean && clean.length <= max ? clean : null;
+  };
+  const name = text(t.trackName, 120);
+  if (!name) return null;
+  const state = text(t.state, 40);
+  const zip = text(t.zip, 10);
+  return {
+    name, address: text(t.streetAddress, 200), city: text(t.location, 80),
+    state: state === "TBD" ? null : state,
+    zip: zip && /^[A-Za-z0-9 -]{3,10}$/.test(zip) && /\d/.test(zip) ? zip : null,
+  };
+}

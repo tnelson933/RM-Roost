@@ -1,3 +1,4 @@
+import { mayChangeClubLists, resolveOrAddTrack } from "../lib/library-tracks";
 import { practiceRunner, takeOverPractice } from "../lib/race-charge";
 import { Router } from "express";
 import { gateTrackrRead } from "../lib/trackr-registry";
@@ -436,6 +437,7 @@ router.post("/practice", (req, res) => {
     .run(new Date().toISOString(), clubId);
   // The library track (picked, or matched by name) and its course right now:
   // its split readers give sector times for this session (same as the cloud).
+  resolveOrAddTrack(clubId, { trackName: pickedTrackId ? null : venueName }, mayChangeClubLists(userId));
   let track = pickedTrackId != null && pickedTrackId !== ""
     ? db.prepare("SELECT id, course FROM tracks WHERE id = ? AND club_id = ?").get(Number(pickedTrackId), clubId) as { id: number; course: string | null } | undefined
     : undefined;

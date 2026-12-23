@@ -55,8 +55,15 @@ router.get("/tracks", (req, res) => {
     .prepare("SELECT * FROM tracks WHERE club_id = ? ORDER BY name ASC")
     .all(clubId) as any[];
   const usage = db.prepare("SELECT COUNT(*) AS n FROM events WHERE club_id = ? AND track_id = ?");
+  // Last used with GPS coordinates (no street address): picking it fills them in again.
+  const last = db.prepare("SELECT street_address, track_lat, track_lng FROM events WHERE club_id = ? AND track_id = ? ORDER BY id DESC LIMIT 1");
+  const gpsOf = (id: number) => {
+    const e = last.get(clubId, id) as { street_address: string | null; track_lat: number | null; track_lng: number | null } | undefined;
+    return e && !e.street_address?.trim() && e.track_lat != null && e.track_lng != null ? { lat: e.track_lat, lng: e.track_lng } : null;
+  };
   return res.json(tracks.map((t) => ({
     ...serializeTrack(t),
+    gps: gpsOf(t.id),
     eventCount: (usage.get(clubId, t.id) as { n: number }).n,
     course: parseJson<unknown[]>(t.course, []) ?? [],
   })));

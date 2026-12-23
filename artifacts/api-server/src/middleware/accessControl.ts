@@ -140,6 +140,7 @@ export async function accessControlMiddleware(req: Request, res: Response, next:
   // Handlers that reveal more to the owning club check res.locals.callerClubId.
   if (isPublic) return next();
 
+  res.locals.callerIsStaff = user.role === "staff";
   if (user.role === "staff") return applyStaffRules(user, path, method, res, next);
 
   if (user.clubId == null) {

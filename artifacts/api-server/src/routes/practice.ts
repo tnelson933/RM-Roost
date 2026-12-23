@@ -22,7 +22,7 @@ import { managedRiderIds } from "../lib/riderAccess";
 import { riderIdForTransponder } from "../lib/riderTransponders";
 import { sendConnectorCommand } from "../lib/connectorRelay";
 import { authorizeIngest, ingestCallerIsAuthenticated } from "../lib/ingestAuth";
-import { practiceCourseFor, resolveTrackId } from "../lib/trackCourse";
+import { practiceCourseFor, resolveOrAddTrack } from "../lib/trackCourse";
 import {
   addLiveViewer, boardFor, boardForClient, broadcastBoard, broadcastPracticeBoard, practiceSessionJson, removeLiveViewer,
 } from "../services/practice/liveBoard";
@@ -413,7 +413,7 @@ router.post("/practice", async (req, res) => {
 
   // The library track (picked, or matched by name) and its course right now:
   // its split readers give sector times for this session.
-  const trackId = await resolveTrackId(clubId, req.body.trackId, venueName);
+  const trackId = await resolveOrAddTrack(clubId, req.body.trackId, { trackName: venueName }, !res.locals.callerIsStaff);
   const course = await practiceCourseFor(trackId);
 
   const [session] = await db.insert(practiceSessionsTable).values({

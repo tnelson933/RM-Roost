@@ -1,8 +1,10 @@
+import { mayChangeClubLists, resolveOrAddTrack } from "../lib/library-tracks";
+import { clubClassesAfterEventSave } from "@workspace/race-day-engine/club-settings-input";
 import { parseTeamInput, saveTeamRoster, teamRegistrationId, listTeamMembers } from "../lib/group-teams";
 import { clubDefaultTimingTechnology, normalizeTimingTechnology } from "../lib/checkin-tag-requirement";
 import { trackrFieldProblem } from "../lib/trackr-registry";
 import { Router } from "express";
-import { normalizeActiveTransponderIdentifier, registrationCloseToSave } from "@workspace/api-zod";
+import { eventStateProblem, hasEventState, normalizeActiveTransponderIdentifier, registrationCloseToSave } from "@workspace/api-zod";
 import { getDb } from "../db";
 import { resolveRegistrationRider } from "../registration-rider";
 import { markRiderFieldsDirty } from "../rider-profile-dirty";
@@ -16,6 +18,16 @@ import { addRiderTransponderIfFree } from "../lib/rider-transponders";
 import { checkRiderFields } from "../lib/rider-fields";
 
 const router = Router();
+
+/** Classes typed on an event are saved to the club for its next events (same rule as the cloud). */
+function saveEventClassesToClub(clubId: number, event: Parameters<typeof clubClassesAfterEventSave>[1]) {
+  const db = getDb();
+  const row = db.prepare("SELECT default_classes FROM club_settings WHERE id = ?").get(clubId) as { default_classes: string | null } | undefined;
+  const classes = clubClassesAfterEventSave(parseJson<unknown[]>(row?.default_classes, []), event);
+  if (!classes) return;
+  db.prepare("INSERT OR IGNORE INTO club_settings (id, club_id) VALUES (?, ?)").run(clubId, clubId);
+  db.prepare("UPDATE club_settings SET default_classes = ? WHERE id = ?").run(JSON.stringify(classes), clubId);
+}
 
 function computeAutoStatus(event: any): string | null {
   const { status } = event;
@@ -342,7 +354,7 @@ router.post("/events", (req, res) => {
   // Drafts need only a name, like the cloud: date defaults to today and state to "TBD".
   const isDraftCreate = req.body.draft === true;
   if (!name) return res.status(400).json({ error: "Enter an event name." });
-  if (!isDraftCreate && (!date || !state)) {
+  if (!isDraftCreate && (!date || !hasEventState(state))) {
     return res.status(400).json({ error: "Enter the event date and choose a state." });
   }
 
@@ -400,13 +412,15 @@ router.post("/events", (req, res) => {
       rfidStickerFee ?? null,
       requireWaiver ? 1 : 0, requireLiabilityWaiver ? 1 : 0, requireTransponder ? 1 : 0,
       JSON.stringify(classDetails),
-      libraryTrack?.id ?? null,
+      libraryTrack?.id ?? resolveOrAddTrack(user.club_id, { trackName, streetAddress: req.body.streetAddress, location, state: cleanState, zip: req.body.zip }, mayChangeClubLists(session.userId)),
     );
 
   const newEventId = Number(result.lastInsertRowid);
 
   // The rest of what the Create Event wizard sends (same fields the edit form saves).
   applyExtraEventFields(db, newEventId, req.body ?? {});
+
+  if (mayChangeClubLists(session.userId)) saveEventClassesToClub(user.club_id, { classes: raceClasses, details: classDetails });
 
   // Group race (teams take turns): the same two fields the edit form saves.
   if (req.body.groupRace === true) {
@@ -453,12 +467,16 @@ router.patch("/events/:eventId", (req, res) => {
   const id = Number(req.params.eventId);
   const invalid = validateEventInput(req.body ?? {});
   if (invalid) return res.status(400).json({ error: invalid });
-  const previous = db.prepare("SELECT status, name, date, end_date, registration_open, registration_close FROM events WHERE id = ?").get(id) as
-    { status?: string; name?: string; date: string; end_date: string | null; registration_open: string | null; registration_close: string | null } | undefined;
+  const previous = db.prepare("SELECT status, name, state, track_name, race_classes, race_class_details, date, end_date, registration_open, registration_close FROM events WHERE id = ?").get(id) as
+    { status?: string; name?: string; state?: string | null; track_name: string | null; race_classes: string | null; race_class_details: string | null; date: string; end_date: string | null; registration_open: string | null; registration_close: string | null } | undefined;
   const previousStatus = previous?.status;
   if (typeof req.body?.name === "string" && req.body.name !== previous?.name && req.body.name.trim().length > 120) {
     return res.status(400).json({ error: "Keep the event name to 120 characters or fewer." });
   }
+
+  // The state is always required once out of draft (same rule as the cloud).
+  const stateProblem = previous && eventStateProblem({ sentState: req.body?.state, sentStatus: req.body?.status, storedState: previous.state, storedStatus: previousStatus });
+  if (stateProblem) return res.status(400).json({ error: stateProblem, field: "state" });
 
   // Closing or opening registration by hand moves the close time with it (same rule as the cloud).
   const closeTime = registrationCloseToSave({
@@ -598,6 +616,20 @@ router.patch("/events/:eventId", (req, res) => {
 
   const event = db.prepare("SELECT * FROM events WHERE id = ?").get(id) as any;
   if (!event) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
+  // A new track name typed here goes into the library, and the event follows that track.
+  const typedName = String(req.body?.trackName ?? "").trim().toLowerCase();
+  if (typedName && typedName !== String(previous?.track_name ?? "").trim().toLowerCase()) {
+    event.track_id = resolveOrAddTrack(event.club_id, {
+      trackName: event.track_name, streetAddress: event.street_address, location: event.location, state: event.state, zip: event.zip,
+    }, mayChangeClubLists(session.userId));
+    db.prepare("UPDATE events SET track_id = ? WHERE id = ?").run(event.track_id, id);
+  }
+  if (mayChangeClubLists(session.userId) && (req.body?.raceClasses !== undefined || req.body?.raceClassDetails !== undefined)) {
+    saveEventClassesToClub(event.club_id, {
+      classes: parseJson(event.race_classes, []), classesBefore: parseJson(previous?.race_classes, []),
+      details: parseJson(event.race_class_details, {}), detailsBefore: parseJson(previous?.race_class_details, {}),
+    });
+  }
   // A different Scoring Format: the races already finished are scored again with it.
   if (styleChanged) rescoreEvents([id]);
   // A status the organizer picked is kept (same rule as the cloud API).

@@ -1,7 +1,7 @@
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { tracksTable, trackCoursePointsTable, eventsTable, practiceSessionsTable } from "@workspace/db/schema";
-import { eq, and, inArray, count } from "drizzle-orm";
+import { eq, and, inArray, count, desc } from "drizzle-orm";
 import { normaliseCourse, propagateTrackCourse } from "../lib/trackCourse";
 import { usersTable } from "@workspace/db/schema";
 
@@ -43,8 +43,19 @@ router.get("/tracks", async (req, res) => {
   const usage = tracks.length === 0 ? [] : await db.select({ trackId: eventsTable.trackId, n: count() }).from(eventsTable)
     .where(and(eq(eventsTable.clubId, clubId), inArray(eventsTable.trackId, tracks.map(t => t.id))))
     .groupBy(eventsTable.trackId);
+  // A track last used with GPS coordinates: picking it fills them in again.
+  const lastAt = tracks.length === 0 ? [] : await db.selectDistinctOn([eventsTable.trackId], {
+    trackId: eventsTable.trackId, manual: eventsTable.trackCoordsManual, lat: eventsTable.trackLat, lng: eventsTable.trackLng,
+  }).from(eventsTable)
+    .where(and(eq(eventsTable.clubId, clubId), inArray(eventsTable.trackId, tracks.map(t => t.id))))
+    .orderBy(eventsTable.trackId, desc(eventsTable.id));
+  const gpsOf = (id: number) => {
+    const e = lastAt.find(l => l.trackId === id);
+    return e?.manual && e.lat != null && e.lng != null ? { lat: e.lat, lng: e.lng } : null;
+  };
   return res.json(tracks.map(t => ({
     ...t,
+    gps: gpsOf(t.id),
     eventCount: usage.find(u => u.trackId === t.id)?.n ?? 0,
     course: points
       .filter(p => p.trackId === t.id)

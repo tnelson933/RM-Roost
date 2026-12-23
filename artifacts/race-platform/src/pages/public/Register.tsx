@@ -1691,7 +1691,7 @@ export default function Register() {
         subtitle={
           <span className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[15px]">
             <span className="flex items-center gap-1.5"><Calendar size={16} className="text-white/70" /> {formatEventDatesFull(event.date, event.endDate)}</span>
-            {event.location && <span className="flex items-center gap-1.5"><MapPin size={16} className="text-white/70" /> {event.location}, {event.state}</span>}
+            {(event.location || event.state) && <span className="flex items-center gap-1.5"><MapPin size={16} className="text-white/70" /> {[event.location, event.state].filter(Boolean).join(", ")}</span>}
             {event.trackName && <span className="flex items-center gap-1.5"><Flag size={16} className="text-white/70" /> {event.trackName}</span>}
           </span>
         }

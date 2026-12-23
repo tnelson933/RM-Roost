@@ -378,7 +378,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
           date:                     e.date       != null ? String(e.date)       : new Date().toISOString().slice(0, 10),
           // Two-letter codes, as the website stores them ("Utah", "ut" -> "UT").
           state:                    e.state      != null ? normalizeState(String(e.state)) : "",
-          location:                 e.location   != null ? String(e.location)   : null,
+          location:                 e.location   != null ? String(e.location).trim() || null : null,
           trackName:                e.track_name != null ? String(e.track_name) : null,
           status:                   e.status     != null ? String(e.status)     : "draft",
           raceClasses,
@@ -498,7 +498,7 @@ router.post("/clubs/:clubId/desktop-push", async (req, res) => {
       if (purchaseOptions)    updateSet.purchaseOptions = purchaseOptions;
       if (e.name     != null) updateSet.name      = String(e.name);
       if (e.date     != null) updateSet.date      = String(e.date).substring(0, 10);
-      if (e.location != null) updateSet.location  = String(e.location);
+      if (e.location != null) updateSet.location  = String(e.location).trim() || null; // blank: cleared (a GPS event may have no city)
       if (e.state    != null) updateSet.state     = normalizeState(String(e.state));
       if (e.track_name != null) updateSet.trackName = String(e.track_name);
       if (e.registration_open  != null) updateSet.registrationOpen  = String(e.registration_open);
