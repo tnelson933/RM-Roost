@@ -17,7 +17,7 @@ async function apiFetch(path: string, options?: RequestInit) {
   if (!res.ok) {
     if (res.status >= 500) throw new Error(serverErrorMessage(res.status));
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || `Request failed (error ${res.status}). Please try again.`);
+    throw Object.assign(new Error(data.error || `Request failed (error ${res.status}). Please try again.`), { code: data.code as string | undefined });
   }
   return res.json();
 }
@@ -358,8 +358,8 @@ export const riderApi = {
   removeTransponder: (riderId: number, transponderId: number): Promise<RiderTransponder[]> =>
     apiFetch(`/rider/profiles/${riderId}/transponders/${transponderId}`, { method: "DELETE" }),
 
-  register: (email: string, password: string): Promise<RiderAccount> =>
-    apiFetch("/rider/auth/register", { method: "POST", body: JSON.stringify({ email, password }) }),
+  register: (email: string, password: string, birthDate: string): Promise<RiderAccount> =>
+    apiFetch("/rider/auth/register", { method: "POST", body: JSON.stringify({ email, password, birthDate }) }),
 
   login: (email: string, password: string): Promise<RiderAccount> =>
     apiFetch("/rider/auth/login", { method: "POST", body: JSON.stringify({ email, password }) }),
