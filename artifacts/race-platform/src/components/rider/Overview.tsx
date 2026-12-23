@@ -31,13 +31,13 @@ export function NextRaceHero({ events, onOpen, onFind }: {
   const place = next ? [next.eventLocation, next.eventState].filter(Boolean).join(", ") : null;
   return (
     <button type="button" onClick={() => (next ? onOpen(next) : onFind())} className="block h-full w-full text-left">
-      <PhotoHero src={eventImage(next?.eventImageUrl)} className="h-full min-h-[220px]">
+      <PhotoHero src={eventImage(next?.eventImageUrl)} clip className="h-full min-h-[220px]">
         <div className="flex h-full min-h-[220px] flex-col justify-end gap-1 p-5 text-white">
           <div className="flex items-center gap-2 font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-white/85">
             {live && <span className="inline-block h-2 w-2 rounded-full bg-[#22c55e]" />}
             {next ? `Next gate drop  ·  ${label}` : "No race booked"}
           </div>
-          <div className="font-heading font-extrabold italic uppercase text-[30px] leading-[1.05]">{next ? next.eventName : "Find your next race"}</div>
+          <div className="font-heading !font-bold uppercase text-[30px] leading-[1.05]">{next ? next.eventName : "Find your next race"}</div>
           <div className="text-[14px] text-white/85">{next ? [date, place].filter(Boolean).join("  ·  ") : "Open races near you are one click away."}</div>
           <div className="mt-2 flex items-center justify-between gap-3">
             <div className="flex flex-wrap gap-2">
@@ -59,18 +59,18 @@ export function RecentForm({ history, onOpen }: { history: EventHistory[]; onOpe
   const recent = [...history].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(-5);
   if (recent.length === 0) return null;
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-4">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4">
       <div className="mb-3 flex items-center justify-between">
-        <h2 className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">Recent form</h2>
-        <span className="text-[12px] text-[#A8A8A8]">Latest on the right</span>
+        <h2 className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#D1D1D1]">Recent form</h2>
+        <span className="text-[12px] text-[#D1D1D1]">Latest on the right</span>
       </div>
       <div className="flex gap-2">
         {recent.map(ev => (
           <button key={`${ev.eventId}-${ev.raceClass}`} type="button" onClick={() => onOpen(ev)}
             title={ev.eventName} aria-label={`${ev.eventName}: ${ev.bestPosition != null ? `best finish P${ev.bestPosition}` : "no finish"}`}
             className="flex flex-1 flex-col items-center gap-1 rounded-lg py-1 hover:bg-[#2E2E2E]">
-            {ev.bestPosition != null ? <PosBadge position={ev.bestPosition} size="sm" /> : <span className="text-[13px] font-bold text-[#A8A8A8]">DNF</span>}
-            <span className="text-[11px] text-[#A8A8A8]">{shortDate(ev.eventDate)}</span>
+            {ev.bestPosition != null ? <PosBadge position={ev.bestPosition} size="sm" /> : <span className="text-[13px] font-bold text-[#D1D1D1]">DNF</span>}
+            <span className="text-[11px] text-[#D1D1D1]">{shortDate(ev.eventDate)}</span>
           </button>
         ))}
       </div>

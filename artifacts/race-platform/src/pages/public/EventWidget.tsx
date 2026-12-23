@@ -1,3 +1,4 @@
+import { placeLine } from "@/lib/eventInfo";
 import { Calendar, MapPin, Trophy } from "lucide-react";
 import { useParams } from "wouter";
 import { useGetEvent, useListResults, useListMotos } from "@workspace/api-client-react";
@@ -69,7 +70,7 @@ export default function EventWidget() {
               {event.date && (
                 <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Calendar size={12} aria-hidden />{formatEventDates(event.date, (event as any).endDate)}</span>
               )}
-              {event.location && <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><MapPin size={12} aria-hidden />{event.location}{event.state && !event.location.trim().toUpperCase().endsWith(event.state.toUpperCase()) ? `, ${event.state}` : ""}</span>}
+              {(event.location || event.state) && <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><MapPin size={12} aria-hidden />{placeLine({ location: event.location, state: event.state })}</span>}
               {event.clubName && <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}><Trophy size={12} aria-hidden />{event.clubName}</span>}
             </div>
           </div>

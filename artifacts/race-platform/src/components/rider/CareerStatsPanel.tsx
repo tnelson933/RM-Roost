@@ -20,7 +20,7 @@ export function CareerStatsPanel({ riderId }: { riderId: number }) {
   if (error) return <p className="text-sm text-destructive">{(error as Error).message}</p>;
   const stats = data?.stats;
   if (!stats || stats.starts === 0) {
-    return <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-10 text-center text-sm text-[#A8A8A8]">No races yet. Stats appear after your first timed moto.</div>;
+    return <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-10 text-center text-sm text-[#D1D1D1]">No races yet. Stats appear after your first timed moto.</div>;
   }
   const spread = finishSpread(stats);
   return (
@@ -38,9 +38,9 @@ export function CareerStatsPanel({ riderId }: { riderId: number }) {
           { v: stats.avgFinish != null ? `P${stats.avgFinish.toFixed(1)}` : "—", l: "Avg finish" },
           { v: stats.bestLap ? fmtLapShort(stats.bestLap.ms) : "—", l: "Best lap" },
         ].map(t => (
-          <div key={t.l} className="rounded-xl border border-[#3A3A3A] bg-[#242424] py-3 text-center">
+          <div key={t.l} className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass py-3 text-center">
             <div className="font-heading font-extrabold italic text-3xl text-white">{t.v}</div>
-            <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">{t.l}</div>
+            <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">{t.l}</div>
           </div>
         ))}
       </div>
@@ -64,12 +64,12 @@ export function CareerStatsPanel({ riderId }: { riderId: number }) {
               aria-label={`Average position after lap 1 P${stats.avgLap1Position}, average finish P${stats.avgFinish}.`}>
               <div className="text-center">
                 <div className="font-heading font-extrabold italic text-4xl text-white">P{stats.avgLap1Position.toFixed(1)}</div>
-                <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">After lap 1</div>
+                <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">After lap 1</div>
               </div>
-              <ArrowRight className="text-[#A8A8A8]" />
+              <ArrowRight className="text-[#D1D1D1]" />
               <div className="text-center">
                 <div className="font-heading font-extrabold italic text-4xl text-white">P{stats.avgFinish.toFixed(1)}</div>
-                <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Finish</div>
+                <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#D1D1D1]">Finish</div>
               </div>
             </div>
           </ChartCard>
@@ -83,7 +83,7 @@ export function CareerStatsPanel({ riderId }: { riderId: number }) {
             ariaLabel={`Led ${stats.lapsLed} of ${plural(stats.totalLaps, "lap")}. Led lap 1 in ${stats.lap1Leads} of ${plural(stats.starts, "moto")}.`} />
         </ChartCard>
       </div>
-      <p className="text-[12px] text-[#A8A8A8]">From lap-by-lap timing, so laps led and lap-1 positions only count races with recorded laps.</p>
+      <p className="text-[12px] text-[#D1D1D1]">From lap-by-lap timing, so laps led and lap-1 positions only count races with recorded laps.</p>
     </div>
   );
 }

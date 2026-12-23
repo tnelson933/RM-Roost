@@ -606,7 +606,7 @@ function DiscountCodesTable() {
             ) : (
               <div className="space-y-2">
                 <Label>Code String</Label>
-                <div className="flex rounded-md border overflow-hidden">
+                <div className="segmented-pill flex rounded-full border overflow-hidden">
                   <button
                     type="button"
                     className={`flex-1 py-2 text-sm font-medium transition-colors ${form.autoGenerate ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:bg-muted"}`}
@@ -640,7 +640,7 @@ function DiscountCodesTable() {
             {/* Discount Type */}
             <div className="space-y-1.5">
               <Label>Discount Type</Label>
-              <div className="flex rounded-md border overflow-hidden">
+              <div className="segmented-pill flex rounded-full border overflow-hidden">
                 <button
                   type="button"
                   className={`flex-1 py-2 text-sm font-medium transition-colors ${form.discountType === "fixed" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:bg-muted"}`}

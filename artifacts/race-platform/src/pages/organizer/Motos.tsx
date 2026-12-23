@@ -1,3 +1,4 @@
+import { AddEventClass } from "@/components/organizer/AddEventClass";
 import { inScheduleOrder } from "@/lib/scheduleOrder";
 import { eventTimingTags, timingTagsLabel } from "@/components/organizer/timingTags";
 import { startRaceEndingPractice } from "@/lib/timingConflict";
@@ -2442,6 +2443,7 @@ export default function Motos() {
                         ))}
                       </SelectContent>
                     </Select>
+                    <AddEventClass eventId={eventId} classes={event?.raceClasses ?? []} onAdded={name => { setNewMotoClass(name); setSelectedRiderIds(new Set()); }} />
                   </div>
                 </div>
                 )}
@@ -3184,8 +3186,8 @@ export default function Motos() {
                 <div className="heat-sheet-event-name">{(event as any)?.name ?? "Event"}</div>
                 <div className="heat-sheet-meta">
                   {(event as any)?.date ? formatEventDatesFull((event as any).date, (event as any)?.endDate) : ""}
-                  {(event as any)?.location ? ` · ${(event as any).location}` : ""}
-                  {(event as any)?.state ? `, ${(event as any).state}` : ""}
+                  {[(event as any)?.location, (event as any)?.state].filter(Boolean).length > 0
+                    ? ` · ${[(event as any)?.location, (event as any)?.state].filter(Boolean).join(", ")}` : ""}
                 </div>
                 <div className="heat-sheet-title">Heat Sheet — Run Order</div>
                 <div className="heat-sheet-generated">Generated {new Date().toLocaleString()}</div>
@@ -3775,7 +3777,7 @@ export default function Motos() {
                             : "Enter rider # to record a lap"}
                           value={bibInputs[moto.id] ?? ""}
                           onChange={e => setBibInputs(prev => ({ ...prev, [moto.id]: e.target.value }))}
-                          className="h-7 w-28 pl-6 pr-2 rounded border border-border bg-background text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-muted-foreground/60"
+                          className="h-7 w-28 pl-6 pr-2 rounded border border-border bg-background text-xs font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-foreground placeholder:text-muted-foreground/60"
                         />
                       </div>
                     </form>
@@ -4230,7 +4232,7 @@ export default function Motos() {
                           : "Enter rider # to record a lap"}
                         value={bibInputs[moto.id] ?? ""}
                         onChange={e => setBibInputs(prev => ({ ...prev, [moto.id]: e.target.value }))}
-                        className="h-8 w-44 pl-7 pr-2 rounded border border-border bg-background text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-primary placeholder:text-muted-foreground/50"
+                        className="h-8 w-44 pl-7 pr-2 rounded border border-border bg-background text-sm font-mono focus:outline-none focus:ring-1 focus:ring-primary focus:border-foreground placeholder:text-muted-foreground/50"
                       />
                     </div>
                   </form>

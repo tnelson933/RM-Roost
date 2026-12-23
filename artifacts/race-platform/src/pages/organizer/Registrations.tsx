@@ -1,3 +1,4 @@
+import { AddEventClass } from "@/components/organizer/AddEventClass";
 import { makeKey } from "@workspace/pricing/bikeLibrary";
 import { useState, useRef, useEffect } from "react";
 import { useAuth } from "@/contexts/AuthContext";
@@ -941,6 +942,7 @@ export default function Registrations() {
                       {event?.raceClasses?.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                     </SelectContent>
                   </Select>
+                  <AddEventClass eventId={eventId} classes={event?.raceClasses ?? []} onAdded={field.onChange} />
                   <FormMessage />
                 </FormItem>
               )} />
@@ -1823,6 +1825,7 @@ export default function Registrations() {
                         {event?.raceClasses?.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                       </SelectContent>
                     </Select>
+                    <AddEventClass eventId={eventId} classes={event?.raceClasses ?? []} onAdded={field.onChange} />
                     <FormMessage />
                   </FormItem>
                 )} />

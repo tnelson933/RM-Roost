@@ -1,3 +1,5 @@
+import { NewClassInput } from "@/components/organizer/NewClassInput";
+import { placeLine } from "@/lib/eventInfo";
 import { EventWaivers } from "@/components/organizer/EventWaivers";
 import { FormSteps } from "@/components/organizer/FormSteps";
 import { EventLocationFields } from "@/components/organizer/EventLocationFields";
@@ -11,7 +13,7 @@ import { useAuth } from "@/contexts/AuthContext";
 import { usesDesktopData } from "@/lib/platformTeam";
 import { RM_TRACKR_OPTION_ID, RM_TRACKR_NAME, RM_TRACKR_PRICE } from "@/lib/rmTrackr";
 import { SellItemQuickAdd, useTrackrPurchaseOption } from "@/components/organizer/SellItems";
-import { useListEvents, useCreateEvent, useListClubs, useListSeries, useUpdateSeries, getListSeriesQueryKey, useListPointsTables, getListEventsQueryKey, useGetClubSettings, usePutClubSettings } from "@workspace/api-client-react";
+import { useListEvents, useCreateEvent, useListClubs, useListSeries, useUpdateSeries, getListSeriesQueryKey, useListPointsTables, getListEventsQueryKey, useGetClubSettings, getGetClubSettingsQueryKey, usePutClubSettings } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -53,7 +55,8 @@ const createEventSchema = z.object({
   multiDay: z.boolean().default(false),
   endDate: z.string().optional(),
   state: z.string().min(1, "State is required"),
-  location: z.string().refine(s => s.trim().length > 0, "City is required"),
+  // City: required with a street address, optional with GPS (some tracks aren't in one).
+  location: z.string(),
   trackName: z.string().refine(s => s.trim().length > 0, "Track name is required"),
   // Where it is: a street address (with ZIP) or GPS coordinates, one required.
   locationMode: z.enum(["address", "gps"]).default("address"),
@@ -106,6 +109,7 @@ const createEventSchema = z.object({
   if (data.locationMode === "gps") {
     if (!parseCoords(data.trackCoords)) ctx.addIssue({ code: "custom", path: ["trackCoords"], message: COORDS_INVALID });
   } else {
+    if (!data.location.trim()) ctx.addIssue({ code: "custom", path: ["location"], message: "City is required" });
     if (!data.trackAddress.trim()) ctx.addIssue({ code: "custom", path: ["trackAddress"], message: "Street address is required, or switch to GPS coordinates" });
     if (!/^\d{5}(-\d{4})?$/.test(data.trackZip.trim())) ctx.addIssue({ code: "custom", path: ["trackZip"], message: "Enter a 5-digit ZIP code" });
   }
@@ -216,7 +220,11 @@ export default function EventsList() {
   const createDialogRef = useRef<HTMLDivElement>(null);
 
   // Track library state
-  const [trackLibrary, setTrackLibrary] = useState<{ id: number; name: string; address: string | null; city: string | null; state: string | null; zip: string | null }[]>([]);
+  const [trackLibrary, setTrackLibrary] = useState<{ id: number; name: string; address: string | null; city: string | null; state: string | null; zip: string | null; gps?: { lat: number; lng: number } | null }[]>([]);
+  const loadTrackLibrary = () => fetch("/api/tracks", { credentials: "include" })
+    .then(r => r.ok ? r.json() : [])
+    .then(setTrackLibrary)
+    .catch(() => {});
   const [selectedLibraryTrackId, setSelectedLibraryTrackId] = useState<number | null>(null);
 
   // Super-admin sees all events; club_organizer and staff see only their own club's events
@@ -336,10 +344,7 @@ export default function EventsList() {
 
   // Load track library on mount
   useEffect(() => {
-    fetch("/api/tracks", { credentials: "include" })
-      .then(r => r.ok ? r.json() : [])
-      .then(setTrackLibrary)
-      .catch(() => {});
+    void loadTrackLibrary();
   }, []);
 
   // Reset track state when dialog closes
@@ -358,6 +363,10 @@ export default function EventsList() {
     setSelectedLibraryTrackId(t.id);
     setManualTrackAddress(t.address ?? "");
     setManualTrackZip(t.zip ?? "");
+    // Last used with GPS: its spot comes back too.
+    form.setValue("locationMode", t.gps ? "gps" : "address");
+    form.setValue("trackCoords", t.gps ? formatCoords(t.gps) : "");
+    form.clearErrors(["trackName", "trackAddress", "trackZip", "trackCoords", "location", "state"]);
   };
 
   const findLibraryTrack = (name: string) => {
@@ -657,67 +666,33 @@ export default function EventsList() {
       return;
     }
 
-    // Silently sync class names and notes back to club defaults
-    if (sessionClubId && !isSuperAdmin) {
-      const classes = (data.raceClasses ?? []).filter(r => r.name?.trim());
-      const existingDefaultNames = new Set(defaultClasses.map(c => c.name));
-      const newClassNames = classes.map(r => r.name.trim()).filter(n => !existingDefaultNames.has(n));
-      const hasNoteUpdates = classes.some(r => {
-        const key = r.name.trim();
-        const existing = defaultClasses.find(c => c.name === key);
-        return existing && r.details && r.details.trim() && existing.details !== r.details.trim();
-      });
-      if (newClassNames.length > 0 || hasNoteUpdates) {
-        const updated = defaultClasses.map(c => {
-          const match = classes.find(r => r.name.trim() === c.name);
-          return match && match.details && match.details.trim() ? { ...c, details: match.details.trim() } : c;
-        });
-        newClassNames.forEach(n => {
-          const match = classes.find(r => r.name.trim() === n);
-          updated.push({ id: crypto.randomUUID(), name: n, details: match?.details?.trim() || undefined });
-        });
-        putClubSettings.mutate({ clubId: sessionClubId, data: { defaultClasses: updated } });
-      }
-    }
+    // The server saves new classes (and their rules) to the club: show them next time.
+    if (sessionClubId) queryClient.invalidateQueries({ queryKey: getGetClubSettingsQueryKey(sessionClubId) });
 
-    // Save a new track to the library, or update the address on the picked one.
+    // The server adds a new track to the library; an address changed on a picked one is saved to it here.
     // The event is already created, so a failure here only warns.
     try {
-      if (data.trackName?.trim() && !selectedLibraryTrackId) {
-        const r = await fetch("/api/tracks", {
-          method: "POST",
-          credentials: "include",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            name: data.trackName.trim(),
-            address: manualTrackAddress.trim() || undefined,
-            city: data.location?.trim() || undefined,
-            state: data.state?.trim() || undefined,
-            zip: manualTrackZip.trim() || undefined,
-          }),
-        });
-        if (!r.ok) throw new Error(responseErrorMessage(r.status, await r.json().catch(() => ({}))));
-        const track = await r.json();
-        setTrackLibrary(prev => [...prev, track].sort((a, b) => a.name.localeCompare(b.name)));
-      } else if (selectedLibraryTrackId) {
+      const picked = trackLibrary.find(t => t.id === selectedLibraryTrackId);
+      const next = {
+        address: manualTrackAddress.trim() || null,
+        city: data.location?.trim() || null,
+        state: data.state?.trim() || null,
+        zip: manualTrackZip.trim() || null,
+      };
+      // Only when something changed: the track is shared by other events.
+      if (picked && (Object.keys(next) as (keyof typeof next)[]).some(k => (picked[k] ?? null) !== next[k])) {
         const r = await fetch(`/api/tracks/${selectedLibraryTrackId}`, {
           method: "PATCH",
           credentials: "include",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            address: manualTrackAddress.trim() || null,
-            city: data.location?.trim() || null,
-            state: data.state?.trim() || null,
-            zip: manualTrackZip.trim() || null,
-          }),
+          body: JSON.stringify(next),
         });
         if (!r.ok) throw new Error(responseErrorMessage(r.status, await r.json().catch(() => ({}))));
-        const track = await r.json();
-        setTrackLibrary(prev => prev.map(t => t.id === selectedLibraryTrackId ? track : t));
       }
     } catch (err: any) {
       toast({ title: "Event saved, but the track library wasn't updated", description: err?.message, variant: "destructive" });
     }
+    void loadTrackLibrary();
 
     // Link to the selected series before leaving the page. Each failure is
     // reported by updateSeriesMutation's onError toast.
@@ -1208,7 +1183,7 @@ export default function EventsList() {
                     {/* Where it is: street address + ZIP, or GPS coordinates (typed or a map pin) */}
                     <EventLocationFields
                       mode={form.watch("locationMode") ?? "address"}
-                      onModeChange={m => { form.setValue("locationMode", m); form.clearErrors(["trackAddress", "trackZip", "trackCoords"]); }}
+                      onModeChange={m => { form.setValue("locationMode", m); form.clearErrors(["trackAddress", "trackZip", "trackCoords", "location"]); }}
                       coordsText={form.watch("trackCoords") ?? ""}
                       onCoordsChange={t => { form.setValue("trackCoords", t); if (form.formState.errors.trackCoords) void form.trigger("trackCoords"); }}
                       coordsError={form.formState.errors.trackCoords?.message ?? null}
@@ -1248,7 +1223,7 @@ export default function EventsList() {
                         name="location"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>City <span className="text-destructive">*</span></FormLabel>
+                            <FormLabel>City {form.watch("locationMode") === "gps" ? <span className="text-muted-foreground font-normal text-xs">(optional)</span> : <span className="text-destructive">*</span>}</FormLabel>
                             <FormControl><Input placeholder="Denver" {...field} /></FormControl>
                             <FormMessage />
                           </FormItem>
@@ -1682,15 +1657,17 @@ export default function EventsList() {
                             )}
                           </div>
                         ))}
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full gap-2 border-dashed font-heading uppercase tracking-wider text-muted-foreground hover:text-foreground mt-1"
-                          onClick={() => append({ name: "", maxRiders: "", seriesIds: [], details: "" })}
-                        >
-                          <Plus size={14} /> Add Class
-                        </Button>
+                        {defaultClasses.length === 0 && fields.length === 0 && (
+                          <p className="text-sm text-muted-foreground">No saved classes yet. Type your first one below. It's saved to your club, so you can pick it for your next event.</p>
+                        )}
+                        <NewClassInput
+                          addOnLeave
+                          existing={(form.watch("raceClasses") ?? []).map(c => c.name ?? "")}
+                          onAdd={name => {
+                            const known = defaultClasses.find(c => c.name.trim().toLowerCase() === name.toLowerCase());
+                            append({ name: known?.name ?? name, maxRiders: "", seriesIds: [], details: known?.details ?? "" }, { shouldFocus: false });
+                          }}
+                        />
                       </div>
                     </div>
 
@@ -2222,7 +2199,7 @@ export default function EventsList() {
           </div>
         )}
 
-        <TabsContent value={filter} className="mt-6 space-y-4">
+        <TabsContent value={filter} className="mt-6 flex flex-col gap-4">
           {isLoading ? (
             <div className="space-y-4">
               {[...Array(3)].map((_, i) => <Card key={i} className="h-24 animate-pulse"></Card>)}
@@ -2232,7 +2209,7 @@ export default function EventsList() {
               <Link key={event.id} href={`/events/${event.id}`}>
                 <Card className="press-card cursor-pointer">
                   <CardContent className="p-0 flex items-center">
-                    <div className="bg-sidebar p-4 flex flex-col justify-center items-center text-sidebar-foreground w-24 shrink-0 rounded-l-md border-r">
+                    <div className="bg-sidebar p-4 flex flex-col justify-center items-center text-sidebar-foreground w-24 shrink-0 rounded-l-[14px]">
                       <span className="text-xs font-bold uppercase tracking-widest mb-1">{format(parseISO(event.date.substring(0, 10)), 'MMM')}</span>
                       {(event as any).endDate && String((event as any).endDate).substring(0, 10) !== event.date.substring(0, 10) ? (
                         <span className="text-2xl font-heading font-bold leading-none">
@@ -2246,7 +2223,7 @@ export default function EventsList() {
                       <div>
                         <h3 className="text-xl font-heading font-bold uppercase">{event.name}</h3>
                         <div className="flex items-center gap-4 text-sm text-muted-foreground mt-1">
-                          <span className="flex items-center gap-1"><MapPin size={14} /> {event.location || "TBA"}, {event.state}</span>
+                          <span className="flex items-center gap-1"><MapPin size={14} /> {placeLine({ location: event.location, state: event.state }) || "TBA"}</span>
                           {isSuperAdmin && event.clubName && (
                             <span className="text-xs bg-muted px-2 py-0.5 rounded">{event.clubName}</span>
                           )}

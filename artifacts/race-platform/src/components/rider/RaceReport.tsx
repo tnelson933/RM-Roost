@@ -43,7 +43,7 @@ function MotoCharts({ moto, raceStyle }: { moto: MotoResult; raceStyle?: string 
     const ticks = worst >= 5 ? [1, Math.round((1 + worst) / 2), worst] : worst > 1 ? [1, worst] : [1];
     cards.push(
       <ChartCard key="pos" title="Position by lap" takeaway={positionTakeaway(positions)}
-        right={<span className="text-[12px] text-[#A8A8A8]">{moto.fieldSize != null ? plural(moto.fieldSize, "rider") : null}</span>}>
+        right={<span className="text-[12px] text-[#D1D1D1]">{moto.fieldSize != null ? plural(moto.fieldSize, "rider") : null}</span>}>
         <TrendChart data={positions.map((p, i) => ({ x: `L${i + 1}`, you: p }))}
           series={[{ key: "you", name: "Position", color: CHART.you, dots: true }]}
           yMin={0.5} yMax={Math.max(worst + 0.5, 3.5)} yTicks={ticks} yFormat={v => `P${v}`} invert band={[0.5, 3.5]}
@@ -173,7 +173,7 @@ export function RaceReportCard({ event, defaultOpen, renderMotoTable }: {
             </div>
           )}
           <MotoCharts moto={moto} raceStyle={event.raceStyle} />
-          <div className="rounded-xl border border-[#3A3A3A] bg-[#242424]">
+          <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
             <button type="button" onClick={() => setShowTable(s => !s)} aria-expanded={showTable}
               className="flex w-full items-center justify-between px-4 py-3 font-heading font-bold uppercase tracking-[1px] text-[14px] text-white">
               All laps and splits {showTable ? <ChevronUp size={16} /> : <ChevronDown size={16} />}

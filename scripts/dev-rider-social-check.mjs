@@ -27,7 +27,7 @@ let failures = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "PASS" : "FAIL"}  ${name}${ok ? "" : `  -> ${detail}`}`); if (!ok) failures++; };
 
 async function register(email) {
-  const r = await fetch(`${api}/rider/auth/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: pw }) });
+  const r = await fetch(`${api}/rider/auth/register`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password: pw, birthDate: "1990-04-30" }) });
   const j = await r.json();
   if (!j.mobileToken) throw new Error(`register ${email}: ${r.status} ${JSON.stringify(j)}`);
   return j.mobileToken;

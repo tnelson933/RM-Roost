@@ -1,3 +1,4 @@
+import { typedLibraryTrack } from "@workspace/race-day-engine/club-settings-input";
 /**
  * Course maps that belong to a track.
  *
@@ -140,6 +141,19 @@ export async function resolveTrackId(clubId: number, trackId: unknown, trackName
     if (t) return t.id;
   }
   return null;
+}
+
+/**
+ * The library track for an event or practice, adding a track that was typed and
+ * isn't in the club's Track Library yet, so it can be picked next time. Staff
+ * can't change the library, so theirs is only looked up.
+ */
+export async function resolveOrAddTrack(clubId: number, trackId: unknown, typed: Parameters<typeof typedLibraryTrack>[0], mayAdd: boolean): Promise<number | null> {
+  const found = await resolveTrackId(clubId, trackId, typed.trackName);
+  const track = typedLibraryTrack(typed);
+  if (found || !mayAdd || !track) return found;
+  const [added] = await db.insert(tracksTable).values({ clubId, ...track }).returning({ id: tracksTable.id });
+  return added.id;
 }
 
 /** Advisory-lock namespace for copying a track's course into an event. */

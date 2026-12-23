@@ -1,3 +1,6 @@
+import { NewClassInput } from "@/components/organizer/NewClassInput";
+import { hasEventState } from "@workspace/api-zod";
+import { placeLine } from "@/lib/eventInfo";
 import { useState, useEffect, useMemo, useRef } from "react";
 import { removeImageBackground } from "@/lib/removeBackground";
 import { activateOnKey } from "@/lib/activateOnKey";
@@ -11,7 +14,7 @@ import { COORDS_INVALID, formatCoords, parseCoords } from "@/lib/coords";
 import { useRoute, useLocation } from "wouter";
 import { usePublicOrigin } from "@/lib/publicOrigin";
 import { EmbedWidgetCard } from "@/components/organizer/EmbedWidgetCard";
-import { useGetEvent, useUpdateEvent, useGetRaceDaySummary, useListSeries, useUpdateSeries, getListSeriesQueryKey, useListPointsTables, getGetEventQueryKey, getListEventsQueryKey, useDeleteEvent, useGetClubSettings, usePutClubSettings } from "@workspace/api-client-react";
+import { useGetEvent, useUpdateEvent, useGetRaceDaySummary, useListSeries, useUpdateSeries, getListSeriesQueryKey, useListPointsTables, getGetEventQueryKey, getListEventsQueryKey, useDeleteEvent, useGetClubSettings, getGetClubSettingsQueryKey, usePutClubSettings } from "@workspace/api-client-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useAuth } from "@/contexts/AuthContext";
 import { usesDesktopData } from "@/lib/platformTeam";
@@ -215,7 +218,11 @@ export default function EventDetail() {
   const [removeBg, setRemoveBg] = useState(false);
 
   // Track library state
-  const [trackLibrary, setTrackLibrary] = useState<{ id: number; name: string; address: string | null; city: string | null; state: string | null; zip: string | null }[]>([]);
+  const [trackLibrary, setTrackLibrary] = useState<{ id: number; name: string; address: string | null; city: string | null; state: string | null; zip: string | null; gps?: { lat: number; lng: number } | null }[]>([]);
+  const loadTrackLibrary = () => fetch("/api/tracks", { credentials: "include" })
+    .then(r => r.ok ? r.json() : [])
+    .then(setTrackLibrary)
+    .catch(() => {});
   const [selectedLibraryTrackId, setSelectedLibraryTrackId] = useState<number | null>(null);
   const [manualTrackAddress, setManualTrackAddress] = useState("");
   const [manualTrackZip, setManualTrackZip] = useState("");
@@ -514,10 +521,7 @@ export default function EventDetail() {
 
   // Load track library on mount
   useEffect(() => {
-    fetch("/api/tracks", { credentials: "include" })
-      .then(r => r.ok ? r.json() : [])
-      .then(setTrackLibrary)
-      .catch(() => {});
+    void loadTrackLibrary();
   }, []);
 
   // Reset track state when leaving edit mode
@@ -547,6 +551,10 @@ export default function EventDetail() {
     setSelectedLibraryTrackId(t.id);
     setManualTrackAddress(t.address ?? "");
     setManualTrackZip(t.zip ?? "");
+    // Last used with GPS: its spot comes back too.
+    setLocationMode(t.gps ? "gps" : "address");
+    setTrackCoordsText(t.gps ? formatCoords(t.gps) : "");
+    setLocationError(null);
   };
 
   /** Save found a problem: open the step that holds it. */
@@ -557,6 +565,12 @@ export default function EventDetail() {
   };
 
   const onSubmit = (data: FormValues) => {
+    if (data.status !== "draft" && !hasEventState(data.state)) {
+      form.setError("state", { message: "State is required" });
+      setEditStep("basics");
+      toast({ title: "Check the event details", description: "Choose the state in Event Basics.", variant: "destructive" });
+      return;
+    }
     // A street address or GPS coordinates, before the event leaves draft.
     const pinned = locationMode === "gps" ? parseCoords(trackCoordsText) : null;
     const whereProblem = locationMode === "gps"
@@ -583,28 +597,6 @@ export default function EventDetail() {
         classDetails[key] = r.details.trim();
       }
     });
-
-    // Silently sync class names and notes back to club defaults
-    if (clubId && !isAdmin) {
-      const existingDefaultNames = new Set(defaultClasses.map(c => c.name));
-      const newClassNames = data.raceClasses.map(r => r.name.trim()).filter(n => n && !existingDefaultNames.has(n));
-      const hasNoteUpdates = data.raceClasses.some(r => {
-        const key = r.name.trim();
-        const existing = defaultClasses.find(c => c.name === key);
-        return existing && r.details && r.details.trim() && existing.details !== r.details.trim();
-      });
-      if (newClassNames.length > 0 || hasNoteUpdates) {
-        const updated = defaultClasses.map(c => {
-          const match = data.raceClasses.find(r => r.name.trim() === c.name);
-          return match && match.details && match.details.trim() ? { ...c, details: match.details.trim() } : c;
-        });
-        newClassNames.forEach(n => {
-          const match = data.raceClasses.find(r => r.name.trim() === n);
-          updated.push({ id: crypto.randomUUID(), name: n, details: match?.details?.trim() || undefined });
-        });
-        putClubSettings.mutate({ clubId, data: { defaultClasses: updated } });
-      }
-    }
 
     updateMutation.mutate({
       eventId,
@@ -659,24 +651,10 @@ export default function EventDetail() {
     }, {
       onSuccess: (_, vars) => {
         queryClient.invalidateQueries({ queryKey: getGetEventQueryKey(eventId) });
-        // Auto-save new track to library, or update address on an existing one
-        const tName = (vars as any)?.data?.trackName;
-        if (tName?.trim() && !selectedLibraryTrackId) {
-          fetch("/api/tracks", {
-            method: "POST",
-            credentials: "include",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              name: tName.trim(),
-              address: manualTrackAddress.trim() || undefined,
-              city: (vars as any)?.data?.location?.trim() || undefined,
-              state: (vars as any)?.data?.state?.trim() || undefined,
-              zip: manualTrackZip.trim() || undefined,
-            }),
-          }).then(r => r.ok ? r.json() : null).then(track => {
-            if (track) setTrackLibrary(prev => [...prev, track].sort((a, b) => a.name.localeCompare(b.name)));
-          }).catch(() => {});
-        } else if (selectedLibraryTrackId) {
+        // The server saves new classes (and their rules) to the club.
+        if (clubId) queryClient.invalidateQueries({ queryKey: getGetClubSettingsQueryKey(clubId) });
+        // The server adds a new track to the library; an address changed on a picked one is saved to it here.
+        if (selectedLibraryTrackId) {
           // Update address/zip on the existing library track so it stays in sync,
           // but only when they changed: the track is shared by other events (QA WEB4-X09).
           const next = {
@@ -693,9 +671,10 @@ export default function EventDetail() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(next),
           }).then(r => r.ok ? r.json() : null).then(track => {
-            if (track) setTrackLibrary(prev => prev.map(t => t.id === selectedLibraryTrackId ? track : t));
+            if (track) void loadTrackLibrary();
           }).catch(() => {});
         }
+        void loadTrackLibrary();
         // Handle series linking changes
         const prevSeries = (seriesList ?? []).find(s => (s.eventIds as number[] ?? []).includes(eventId));
         const newSeriesId = editSeriesId !== "none" ? Number(editSeriesId) : null;
@@ -1023,6 +1002,7 @@ export default function EventDetail() {
                               onChange={(e) => { field.onChange(e); if (selectedLibraryTrackId) { setSelectedLibraryTrackId(null); setManualTrackAddress(""); setManualTrackZip(""); } }}
                             />
                           </FormControl>
+                          <p className="text-xs text-muted-foreground">Pick a track above or type a new one. A new track is saved to your track library.</p>
                           <FormMessage />
                         </FormItem>
                       )}
@@ -1033,7 +1013,7 @@ export default function EventDetail() {
                         name="location"
                         render={({ field }) => (
                           <FormItem>
-                            <FormLabel>City</FormLabel>
+                            <FormLabel>City {locationMode === "gps" && <span className="text-muted-foreground font-normal text-xs">(optional)</span>}</FormLabel>
                             <FormControl><Input {...field} /></FormControl>
                             <FormMessage />
                           </FormItem>
@@ -1493,15 +1473,17 @@ export default function EventDetail() {
                           </div>
                         ))}
                         </div>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          className="w-full gap-2 border-dashed font-heading uppercase tracking-wider text-muted-foreground hover:text-foreground mt-1"
-                          onClick={() => { append({ name: "", maxRiders: "", seriesIds: [], details: "" }); scrollClassesToBottom(); }}
-                        >
-                          <Plus size={14} /> Add Class
-                        </Button>
+                        {defaultClasses.length === 0 && fields.length === 0 && (
+                          <p className="text-sm text-muted-foreground">No saved classes yet. Type your first one below. It's saved to your club, so you can pick it for your next event.</p>
+                        )}
+                        <NewClassInput
+                          addOnLeave
+                          existing={(form.watch("raceClasses") ?? []).map(c => c.name ?? "")}
+                          onAdd={name => {
+                            const known = defaultClasses.find(c => c.name.trim().toLowerCase() === name.toLowerCase());
+                            append({ name: known?.name ?? name, maxRiders: "", seriesIds: [], details: known?.details ?? "" }, { shouldFocus: false }); scrollClassesToBottom();
+                          }}
+                        />
                       </div>
                     </div>
 
@@ -1768,7 +1750,7 @@ export default function EventDetail() {
 
                     {/* Purchase Options */}
                     <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium text-foreground">Purchase Options</p>
                         <div className="flex gap-2">
                           <Button
@@ -1972,7 +1954,7 @@ export default function EventDetail() {
                     </div>
                     <div>
                       <div className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-1">Location</div>
-                      <div className="font-medium flex items-center gap-2"><MapPin size={16} className="text-primary"/> {event.location || "TBA"}, {event.state}</div>
+                      <div className="font-medium flex items-center gap-2"><MapPin size={16} className="text-primary"/> {placeLine({ location: event.location, state: event.state }) || "TBA"}</div>
                     </div>
                     <div>
                       <div className="text-sm font-bold text-muted-foreground uppercase tracking-widest mb-1">Track</div>
@@ -2200,7 +2182,7 @@ export default function EventDetail() {
               <p className="text-xs text-muted-foreground">Create codes to give riders a complimentary or discounted entry.</p>
 
               {/* Auto vs Custom mode */}
-              <div className="flex rounded-md border overflow-hidden text-xs">
+              <div className="segmented-pill flex rounded-full border overflow-hidden text-xs">
                 <button
                   type="button"
                   className={`flex-1 py-1.5 font-medium transition-colors ${compCodeMode === "auto" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:bg-muted"}`}
@@ -2233,7 +2215,7 @@ export default function EventDetail() {
               )}
 
               {/* Discount type toggle */}
-              <div className="flex rounded-md border overflow-hidden text-xs">
+              <div className="segmented-pill flex rounded-full border overflow-hidden text-xs">
                 <button
                   type="button"
                   className={`flex-1 py-1.5 font-medium transition-colors ${compDiscountType === "fixed" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:bg-muted"}`}

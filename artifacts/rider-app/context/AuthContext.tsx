@@ -115,7 +115,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<boolean>;
   loginWithBiometric: () => Promise<boolean>;
   /** linkedProfiles: rider profiles the new account links to (-1 = unknown until the email is verified). */
-  register: (email: string, password: string) => Promise<{ linkedProfiles: number; emailVerified: boolean }>;
+  register: (email: string, password: string, birthDate: string) => Promise<{ linkedProfiles: number; emailVerified: boolean }>;
   /** Confirm the email with the emailed code; resolves with the number of linked rider profiles. */
   verifyEmail: (code: string) => Promise<number>;
   /** Email a new code (the server allows 1 a minute, 5 an hour). */
@@ -482,9 +482,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return login(email, pass);
   }
 
-  async function register(email: string, password: string): Promise<{ linkedProfiles: number; emailVerified: boolean }> {
+  async function register(email: string, password: string, birthDate: string): Promise<{ linkedProfiles: number; emailVerified: boolean }> {
     const data = await postJson(`${BASE_URL}/api/rider/auth/register`,
-      { email: email.trim().toLowerCase(), password }, "Couldn't create your account");
+      { email: email.trim().toLowerCase(), password, birthDate }, "Couldn't create your account");
     const acc: RiderAccount = { id: data.id, email: data.email, mobileToken: data.mobileToken, emailVerified: verifiedFrom(data) };
     await AsyncStorage.setItem(TOKEN_KEY, data.mobileToken);
     void rememberAccount(acc);

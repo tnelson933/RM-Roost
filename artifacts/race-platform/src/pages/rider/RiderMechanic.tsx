@@ -164,7 +164,7 @@ function Bubble({ msg }: { msg: ChatMessage }) {
   return (
     <div className={`flex items-end gap-2 ${isUser ? "justify-end" : "justify-start"}`}>
       {!isUser && <RockyAvatar size={30} online={false} />}
-      <div className={`rounded-2xl px-3.5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? "bg-[#B30000] text-white max-w-[78%] rounded-br-md" : "bg-[#242424] border border-[#3A3A3A] text-[#FAFAFA] max-w-[82%] rounded-bl-md"}`}>
+      <div className={`rounded-2xl px-3.5 py-3 text-[15px] leading-relaxed whitespace-pre-wrap break-words ${isUser ? "bg-[#B30000] text-white max-w-[78%] rounded-br-md" : "glass shadow-[0_3px_6px_rgba(0,0,0,0.4)] text-[#FAFAFA] max-w-[82%] rounded-bl-md"}`}>
         <LinkedText text={isUser ? msg.content : plainText(msg.content)} onRed={isUser} />
       </div>
     </div>
@@ -180,24 +180,24 @@ function MemoryPanel({ memory, onClear }: { memory: string[]; onClear: () => voi
     return () => clearTimeout(t);
   }, [confirming]);
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424]">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="w-full flex items-center justify-between gap-2 px-4 min-h-[44px]">
         <span className="flex items-center gap-1.5">
           <Cpu size={14} className="text-white" />
           <span className="text-[14px] font-bold text-[#FAFAFA]">Rocky's Memory</span>
           {memory.length > 0 && <span className="rounded-lg bg-[#B30000] px-1.5 text-[11px] font-bold text-white">{memory.length}</span>}
         </span>
-        {open ? <ChevronUp size={15} className="text-[#A8A8A8]" /> : <ChevronDown size={15} className="text-[#A8A8A8]" />}
+        {open ? <ChevronUp size={15} className="text-[#D1D1D1]" /> : <ChevronDown size={15} className="text-[#D1D1D1]" />}
       </button>
       {open && (
         <div className="px-3 pb-3 space-y-2">
           {memory.length === 0 ? (
-            <p className="px-1 py-1.5 text-[13px] italic text-[#A8A8A8]">No memory yet — Rocky will learn from your conversations over time.</p>
+            <p className="px-1 py-1.5 text-[13px] italic text-[#D1D1D1]">No memory yet — Rocky will learn from your conversations over time.</p>
           ) : (
             <ul className="max-h-[180px] overflow-y-auto rounded-lg border border-[#3A3A3A]">
               {memory.map((entry, i) => (
                 <li key={i} className="flex items-start gap-2 bg-[#2E2E2E] px-2.5 py-2 border-b border-[#3A3A3A] last:border-b-0">
-                  <Bookmark size={12} className="shrink-0 mt-0.5 text-[#A8A8A8]" />
+                  <Bookmark size={12} className="shrink-0 mt-0.5 text-[#D1D1D1]" />
                   <span className="text-[13px] leading-snug text-[#FAFAFA]">{entry}</span>
                 </li>
               ))}
@@ -206,7 +206,7 @@ function MemoryPanel({ memory, onClear }: { memory: string[]; onClear: () => voi
           <button
             type="button"
             onClick={() => { if (confirming) { onClear(); setConfirming(false); setOpen(false); } else setConfirming(true); }}
-            className={`inline-flex items-center gap-1.5 rounded-full border px-3 min-h-[36px] text-[13px] font-medium ${confirming ? "border-[#f87171] bg-[#f87171]/15 text-[#fca5a5]" : "border-[#3A3A3A] bg-[#2E2E2E] text-[#A8A8A8] hover:text-white"}`}
+            className={`inline-flex items-center gap-1.5 rounded-full border px-3 min-h-[36px] text-[13px] font-medium ${confirming ? "border-[#f87171] bg-[#f87171]/15 text-[#fca5a5]" : "border-[#3A3A3A] bg-black text-[#D1D1D1] hover:text-white"}`}
           >
             <Trash2 size={13} />{confirming ? "Click again to confirm" : "Clear memory"}
           </button>
@@ -407,8 +407,8 @@ export default function RiderMechanic() {
     <RiderLayout hideRocky>
       <div className="mx-auto max-w-[760px] pt-4 flex flex-col gap-3">
         {/* Header */}
-        <div className="flex items-center gap-3 rounded-2xl border border-[#3A3A3A] bg-[#242424] px-3 py-3">
-          <button type="button" onClick={minimize} aria-label="Minimize Rocky" className="shrink-0 w-10 h-10 rounded-full bg-[#2E2E2E] flex items-center justify-center text-[#FAFAFA] hover:bg-[#3A3A3A]">
+        <div className="flex items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass px-3 py-3">
+          <button type="button" onClick={minimize} aria-label="Minimize Rocky" className="shrink-0 w-10 h-10 rounded-full bg-black flex items-center justify-center text-[#FAFAFA] hover:bg-[#3A3A3A]">
             <ChevronLeft size={20} />
           </button>
           <RockyAvatar size={42} />
@@ -424,26 +424,26 @@ export default function RiderMechanic() {
             onClick={() => { if (confirmClear) { clearChat(); setConfirmClear(false); } else setConfirmClear(true); }}
             aria-label={confirmClear ? "Click again to clear the chat" : "Clear chat"}
             title="Clear chat"
-            className={`shrink-0 h-10 rounded-full px-3 flex items-center gap-1.5 text-[13px] font-bold ${confirmClear ? "bg-[#f87171]/15 text-[#fca5a5]" : "bg-[#2E2E2E] text-[#A8A8A8] hover:text-white"}`}
+            className={`shrink-0 h-10 rounded-full px-3 flex items-center gap-1.5 text-[13px] font-bold ${confirmClear ? "bg-[#f87171]/15 text-[#fca5a5]" : "bg-black text-[#D1D1D1] hover:text-white"}`}
           >
             <Trash2 size={15} />{confirmClear && "Clear chat"}
           </button>
         </div>
 
         {bikeStr && (
-          <div className="flex items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#2E2E2E] px-3 py-2 text-[13px] font-medium text-[#FAFAFA]">
-            <Settings size={12} className="text-[#A8A8A8]" />
+          <div className="flex items-center gap-1.5 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-black/45 px-3 py-2 text-[13px] font-medium text-[#FAFAFA]">
+            <Settings size={12} className="text-[#D1D1D1]" />
             {bikeStr}
             {experience && <><span className="w-1 h-1 rounded-full bg-[#A8A8A8]" /><span className="capitalize">{experience}</span></>}
           </div>
         )}
 
         {showIntro && (
-          <section aria-label="Meet Rocky" className="rounded-[20px] border-[1.5px] border-[#B30000]/70 bg-[#242424] p-5 space-y-3 shadow-[0_4px_24px_rgba(179,0,0,0.3)]">
+          <section aria-label="Meet Rocky" className="rounded-[20px] border-[1.5px] border-[#B30000]/70 glass p-5 space-y-3 shadow-[0_4px_24px_rgba(179,0,0,0.3)]">
             <div className="flex items-center gap-3">
               <RockyAvatar size={52} />
               <div>
-                <div className="text-[12px] font-heading font-bold uppercase tracking-[1.2px] text-[#A8A8A8]">Your new crew chief</div>
+                <div className="text-[12px] font-heading font-bold uppercase tracking-[1.2px] text-[#D1D1D1]">Your new crew chief</div>
                 <h2 className="font-heading font-extrabold italic uppercase text-[24px] leading-tight text-[#FAFAFA]">Meet Rocky</h2>
               </div>
             </div>
@@ -459,14 +459,14 @@ export default function RiderMechanic() {
               <button type="button" onClick={minimize} className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-full bg-[#B30000] min-h-[46px] font-heading font-bold uppercase tracking-[0.8px] text-[15px] text-white hover:bg-[#990000]">
                 <Minimize2 size={15} />Minimize Rocky
               </button>
-              <button type="button" onClick={() => { dismissIntro(); inputRef.current?.focus(); }} className="flex-1 rounded-full border border-[#3A3A3A] bg-[#2E2E2E] min-h-[46px] font-heading font-bold uppercase tracking-[0.8px] text-[15px] text-[#FAFAFA] hover:border-[#A8A8A8]">
+              <button type="button" onClick={() => { dismissIntro(); inputRef.current?.focus(); }} className="flex-1 rounded-full border border-[#3A3A3A] bg-black min-h-[46px] font-heading font-bold uppercase tracking-[0.8px] text-[15px] text-[#FAFAFA] hover:border-[#A8A8A8]">
                 Ask a question
               </button>
             </div>
           </section>
         )}
 
-        <p className="text-center text-[12px] leading-snug text-[#A8A8A8] px-2">
+        <p className="text-center text-[12px] leading-snug text-[#D1D1D1] px-2">
           Rocky's advice is for information only. Check your owner's manual, and use a qualified mechanic for safety-critical repairs.
         </p>
 
@@ -478,18 +478,18 @@ export default function RiderMechanic() {
           {isTyping && (
             <div className="flex items-end gap-2">
               <RockyAvatar size={30} online={false} />
-              <div className="rounded-2xl rounded-bl-md bg-[#242424] border border-[#3A3A3A] px-4 py-3">
-                <Loader2 size={16} className="animate-spin text-[#A8A8A8]" aria-label="Rocky is typing" />
+              <div className="rounded-2xl rounded-bl-md glass shadow-[0_3px_6px_rgba(0,0,0,0.4)] px-4 py-3">
+                <Loader2 size={16} className="animate-spin text-[#D1D1D1]" aria-label="Rocky is typing" />
               </div>
             </div>
           )}
           {!isTyping && !lastUser && (
             <div className="pt-1">
-              <div className="font-heading font-bold uppercase tracking-[1px] text-[14px] text-[#A8A8A8] mb-2 ml-0.5">Try asking</div>
+              <div className="font-heading font-bold uppercase tracking-[1px] text-[14px] text-[#D1D1D1] mb-2 ml-0.5">Try asking</div>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {QUICK_QUESTIONS.map(({ label, Icon, question }) => (
                   <button key={label} type="button" onClick={() => void send(question)} title={question}
-                    className="flex items-center gap-2 rounded-xl border border-[#3A3A3A] bg-[#242424] px-2.5 py-2.5 text-left hover:bg-[#2A2A2A] hover:border-[#A8A8A8]">
+                    className="flex items-center gap-2 rounded-xl border border-[#3A3A3A] glass px-2.5 py-2.5 text-left hover:bg-[#2A2A2A] hover:border-[#A8A8A8]">
                     <span className="w-7 h-7 shrink-0 rounded-full bg-[#B30000]/25 flex items-center justify-center"><Icon size={14} className="text-white" /></span>
                     <span className="truncate text-[14px] font-semibold text-[#FAFAFA]">{label}</span>
                   </button>
@@ -531,7 +531,7 @@ export default function RiderMechanic() {
               rows={1}
               maxLength={1000}
               disabled={isTyping}
-              className="flex-1 resize-none max-h-[120px] min-h-[46px] rounded-[23px] border border-[#3A3A3A] bg-[#2E2E2E] px-4 py-[11px] leading-snug text-[#FAFAFA] placeholder:text-[#A8A8A8] outline-none focus:border-[#A8A8A8] disabled:opacity-60 [field-sizing:content]"
+              className="flex-1 resize-none max-h-[120px] min-h-[46px] rounded-[23px] border border-[#3A3A3A] bg-black/45 px-4 py-[11px] leading-snug text-[#FAFAFA] placeholder:text-[#D1D1D1] outline-none focus:border-[#A8A8A8] disabled:opacity-60 [field-sizing:content]"
             />
             <button type="submit" aria-label="Send" disabled={!input.trim() || isTyping}
               className="shrink-0 w-[46px] h-[46px] rounded-full bg-[#B30000] text-white flex items-center justify-center hover:bg-[#990000] disabled:opacity-45 disabled:cursor-not-allowed">

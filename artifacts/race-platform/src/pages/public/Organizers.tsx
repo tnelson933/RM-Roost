@@ -119,7 +119,7 @@ export default function Organizers() {
         <h2 id="org-what" className="font-heading font-bold uppercase text-[22px] sm:text-[26px] text-[#242424] mb-5">What you get</h2>
         <ul className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {PITCH.map(({ icon: Icon, title, text }) => (
-            <li key={title} className="rounded-[12px] bg-[#F2F2F2] p-5">
+            <li key={title} className="rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5">
               <Icon className="text-primary" size={24} aria-hidden />
               <div className="font-heading font-bold uppercase text-[16px] text-[#242424] mt-2">{title}</div>
               <p className="text-sm text-muted-foreground mt-1">{text}</p>
@@ -139,7 +139,7 @@ export default function Organizers() {
       </section>
 
       <section id="inquiry" className="container mx-auto px-4 mt-12 scroll-mt-6" aria-labelledby="org-form">
-        <div className="max-w-2xl mx-auto rounded-[12px] border-2 border-[#ECECEC] bg-white p-5 sm:p-8">
+        <div className="max-w-2xl mx-auto rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5 sm:p-8">
           {sent ? (
             <div className="text-center py-6" role="status">
               <CheckCircle2 className="success-pop mx-auto text-[#2E7D32]" size={48} aria-hidden />

@@ -29,7 +29,7 @@ export function NumberPlate({ number, color, size = 32 }: { number: string; colo
 }
 
 const sectionTitle = "font-heading font-extrabold italic uppercase text-[20px] text-white";
-const label = "font-heading font-bold uppercase tracking-[1.1px] text-[13px] text-[#A8A8A8]";
+const label = "font-heading font-bold uppercase tracking-[1.1px] text-[13px] text-[#D1D1D1]";
 
 export function RacerProfileSettings({ riderId }: { riderId: number }) {
   const qc = useQueryClient();
@@ -50,7 +50,7 @@ export function RacerProfileSettings({ riderId }: { riderId: number }) {
   const plate = detail.plateColor ?? "white";
 
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-5">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-5 space-y-5">
       <div className="flex items-center justify-between">
         <h3 className={sectionTitle}>Racer profile</h3>
         <Link href={`/rider/racer/${riderId}`} className="inline-flex items-center gap-1 text-[15px] font-semibold text-white hover:underline">
@@ -72,7 +72,7 @@ export function RacerProfileSettings({ riderId }: { riderId: number }) {
             </button>
           ))}
         </div>
-        <p className="text-[13px] text-[#A8A8A8]">
+        <p className="text-[13px] text-[#D1D1D1]">
           {vis === "public"
             ? "Signed-in riders can find this profile and see the photos, bio and home state."
             : "Other riders see published results only, with initials instead of photos. The profile isn't listed in rider search."}
@@ -99,7 +99,7 @@ export function RacerProfileSettings({ riderId }: { riderId: number }) {
           onChange={e => setBio(e.target.value.slice(0, BIO_MAX))}
           placeholder="e.g. 250 B rider out of Boise. Chasing the Snake River title." />
         <div className="flex items-center justify-between">
-          <span className="text-[12px] text-[#A8A8A8]">{bioValue.length}/{BIO_MAX}</span>
+          <span className="text-[12px] text-[#D1D1D1]">{bioValue.length}/{BIO_MAX}</span>
           <Button size="sm" disabled={save.isPending || bio == null || bioValue === (detail.bio ?? "")}
             onClick={() => save.mutate({ bio: bioValue })}>
             {save.isPending ? <Loader2 size={14} className="mr-1.5 animate-spin" /> : null} Save bio
@@ -134,9 +134,9 @@ export function ProfileManagers({ riderId }: { riderId: number }) {
   if (!data) return null;
 
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-3">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-5 space-y-3">
       <h3 className={sectionTitle}>Who can manage this profile</h3>
-      <p className="text-[14px] text-[#A8A8A8]">
+      <p className="text-[14px] text-[#D1D1D1]">
         {data.isOwner
           ? "Add a second parent or a coach. They'll see this rider's races, schedule and stats in their own RM Roost account."
           : "You're a manager of this profile. Only the profile owner can add people."}
@@ -144,15 +144,15 @@ export function ProfileManagers({ riderId }: { riderId: number }) {
       <div className="divide-y divide-[#3A3A3A]">
         {data.managers.map(m => (
           <div key={m.id} className="flex items-center gap-3 py-2.5">
-            {m.joined ? <UserCheck size={16} className="text-[#A8A8A8]" /> : <Mail size={16} className="text-[#A8A8A8]" />}
+            {m.joined ? <UserCheck size={16} className="text-[#D1D1D1]" /> : <Mail size={16} className="text-[#D1D1D1]" />}
             <div className="min-w-0 flex-1">
               <div className="truncate text-[15px] font-semibold text-white">{m.email}{m.isYou ? " (you)" : ""}</div>
-              <div className="text-[12px] text-[#A8A8A8]">{m.joined ? "Has access" : "Invited: gets access after signing in with this email"}</div>
+              <div className="text-[12px] text-[#D1D1D1]">{m.joined ? "Has access" : "Invited: gets access after signing in with this email"}</div>
             </div>
             {(data.isOwner || m.isYou) && (
               <button type="button" aria-label={m.isYou ? "Stop managing this profile" : `Remove ${m.email}`}
                 onClick={async () => { if (await confirmAction(m.isYou ? { title: "Stop managing this profile?", description: "You'll lose access to it.", confirmLabel: "Stop managing", destructive: true } : { title: `Remove ${m.email}?`, description: "They'll lose access to this rider's profile.", confirmLabel: "Remove", destructive: true })) remove.mutate(m.id); }}
-                className="text-[#A8A8A8] hover:text-white">
+                className="text-[#D1D1D1] hover:text-white">
                 <XCircle size={18} />
               </button>
             )}

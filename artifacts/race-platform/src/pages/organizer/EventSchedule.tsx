@@ -1,3 +1,4 @@
+import { AddEventClass } from "@/components/organizer/AddEventClass";
 import { inScheduleOrder } from "@/lib/scheduleOrder";
 import { eventToday } from "@workspace/api-zod";
 import { plural } from "@/lib/plural";
@@ -3649,9 +3650,7 @@ export default function EventSchedule() {
                         </p>
 
                         {allClasses.length === 0 ? (
-                          <p className="text-xs text-muted-foreground">
-                            Add race classes to this event to set per-class start times and durations.
-                          </p>
+                          <AddEventClass eventId={eventId} classes={allClasses} onAdded={() => {}} />
                         ) : (
                           <>
                             {/* Per-class start times */}
@@ -3868,6 +3867,7 @@ export default function EventSchedule() {
                       ))}
                     </SelectContent>
                   </Select>
+                  {allClasses.length === 0 && <AddEventClass eventId={eventId} classes={allClasses} onAdded={() => {}} />}
                 </div>
               );
             })()}
@@ -4225,9 +4225,7 @@ export default function EventSchedule() {
                 const eventClasses: string[] = (event?.raceClasses as string[] | undefined) ?? [];
                 if (eventClasses.length === 0) {
                   return (
-                    <p className="text-xs text-muted-foreground">
-                      No classes defined on this event yet.
-                    </p>
+                    <AddEventClass eventId={eventId} classes={eventClasses} onAdded={name => setPracticeForm(f => ({ ...f, selectedClasses: [...f.selectedClasses, name] }))} />
                   );
                 }
                 return (
@@ -4269,7 +4267,7 @@ export default function EventSchedule() {
             {/* Mode toggle */}
             <div className="space-y-1.5">
               <Label>Mode</Label>
-              <div className="flex rounded-md border overflow-hidden">
+              <div className="segmented-pill flex rounded-full border overflow-hidden">
                 <button
                   type="button"
                   onClick={() => setPracticeForm(f => ({ ...f, mode: "lap_count" }))}
@@ -4417,13 +4415,14 @@ export default function EventSchedule() {
                       </SelectContent>
                     </Select>
                   ) : (
-                    <Input
-                      placeholder="e.g. 250 Amateur"
-                      value={addForm.raceClass}
-                      onChange={e => setAddForm(f => ({ ...f, raceClass: e.target.value }))}
-                    />
+                    null
                   );
                 })()}
+                <AddEventClass
+                  eventId={eventId}
+                  classes={(event?.raceClasses as string[] | undefined) ?? []}
+                  onAdded={name => { setAddForm(f => ({ ...f, raceClass: name })); setAddSelectedRiders([]); }}
+                />
               </div>
 
               {!isEnduro && (

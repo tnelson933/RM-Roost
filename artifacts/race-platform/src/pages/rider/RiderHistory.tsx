@@ -89,7 +89,7 @@ function StatTile({ value, label, position, onClick }: { value: ReactNode; label
     <button
       type="button"
       onClick={onClick}
-      className="relative overflow-hidden rounded-[14px] border bg-card px-2 py-4 text-center hover:bg-[#2A2A2A] transition-colors"
+      className="relative overflow-hidden rounded-[14px] bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] px-2 py-4 text-center transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0"
       style={{ borderColor: metal ? `${metal}66` : undefined }}
     >
       <span className="absolute top-0 left-[14px] right-[14px] h-[3px] rounded-b-[3px]" style={{ backgroundColor: metal ?? "#B30000" }} />
@@ -483,7 +483,7 @@ function GarageCard({ riderId }: { riderId: number }) {
       </div>
 
       {showAdd && (
-        <div className="rounded-lg border border-border bg-card p-4 space-y-3">
+        <div className="rounded-lg bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] p-4 space-y-3">
           <p className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">Add a bike</p>
           <BikePicker value={addForm} onChange={c => { setAddForm(c); setAddError(null); }} disabled={addSaving} />
           {addError && <p className="text-xs text-destructive">{addError}</p>}
@@ -586,7 +586,7 @@ function MotoRow({ moto, raceStyle, defaultLapsOpen }: { moto: MotoResult; raceS
           <div className="flex items-center justify-between mb-2 gap-2 flex-wrap">
             <div className="text-xs text-muted-foreground font-heading uppercase tracking-wider">Lap Times</div>
             {hasGaps && (
-              <div className="flex rounded-md border overflow-hidden">
+              <div className="segmented-pill flex rounded-full border overflow-hidden">
                 {([
                   { key: "best", label: "vs Best Lap" },
                   { key: "leader", label: "vs Leader" },
@@ -1306,7 +1306,7 @@ function NearbyEventCard({ event, riderEmail }: { event: UpcomingEvent; riderEma
   const canRegister = registrationIsOpen(event);
 
   return (
-    <div className="relative rounded-2xl border border-border bg-card overflow-hidden">
+    <div className="relative rounded-2xl bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] overflow-hidden">
       <span aria-hidden className={`absolute left-0 inset-y-0 w-1 ${canRegister ? "bg-[#22c55e]" : "bg-[#3A3A3A]"}`} />
       <div className="p-4 pl-5">
         <div className="flex items-start justify-between gap-3">
@@ -1323,7 +1323,7 @@ function NearbyEventCard({ event, riderEmail }: { event: UpcomingEvent; riderEma
               )}
               <span className="flex items-center gap-1">
                 <MapPin size={12} />
-                {event.location ?? event.state}
+                {event.location || event.state}
                 {event.location && event.state && <span className="text-muted-foreground/60">, {event.state}</span>}
               </span>
             </div>
@@ -1998,7 +1998,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
   const finished = sortedMotos.filter(m => m.status === "completed" || m.status === "cancelled");
 
   return (
-    <div className="rounded-2xl border border-border bg-card overflow-hidden">
+    <div className="rounded-2xl bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] overflow-hidden">
       {/* Event header — prominent, clickable to collapse */}
       <button
         onClick={() => setCollapsed(v => !v)}
@@ -2031,7 +2031,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
             {(event.eventLocation || event.eventState) && (
               <span className="flex items-center gap-1">
                 <MapPin size={12} />
-                {event.eventLocation ?? event.eventState}
+                {event.eventLocation || event.eventState}
               </span>
             )}
           </div>
@@ -2505,7 +2505,7 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
 
           {/* Track records */}
           {venueBestLapMs.size > 0 && (
-            <div className="rounded-2xl border border-border bg-card px-4 py-3">
+            <div className="rounded-2xl bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] px-4 py-3">
               <div className="flex items-center gap-2 mb-3 text-[15px] font-heading font-extrabold uppercase tracking-[0.5px] text-foreground">
                 <MapPin size={15} className="text-muted-foreground" /> Track Records
               </div>
@@ -2536,7 +2536,7 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
               { key: "profile", label: "Profile", Icon: Settings },
             ];
             return (
-              <div role="tablist" aria-label="My races" className="flex gap-1.5 p-2 rounded-xl border border-border bg-card overflow-x-auto hide-scrollbar">
+              <div role="tablist" aria-label="My races" className="flex gap-1.5 p-2 rounded-xl bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] overflow-x-auto hide-scrollbar">
                 {tabs.map(({ key, label, Icon, count, live }) => {
                   const on = activeTab === key;
                   return (
@@ -2546,10 +2546,10 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
                       role="tab"
                       aria-selected={on}
                       onClick={() => setActiveTab(key)}
-                      className={`flex-1 min-w-[76px] flex flex-col items-center justify-center gap-0.5 px-2 min-h-[48px] rounded-lg border text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.5px] whitespace-nowrap transition-colors shrink-0 ${
+                      className={`flex-1 min-w-[76px] flex flex-col items-center justify-center gap-0.5 px-2 min-h-[48px] rounded-lg text-[12px] sm:text-[13px] font-bold uppercase tracking-[0.5px] whitespace-nowrap transition-colors shrink-0 ${
                         on
-                          ? "bg-primary border-primary text-white"
-                          : "bg-muted border-border text-muted-foreground hover:text-white hover:bg-[#383838]"
+                          ? "bg-primary text-white"
+                          : "bg-muted text-muted-foreground hover:text-white"
                       }`}
                     >
                       <span className="flex items-center gap-1.5">
@@ -2625,7 +2625,7 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
               ) : (
                 <div className="space-y-4">
                   {upcomingEvents.map(event => (
-                    <div key={event.eventId} className="relative rounded-2xl border border-border bg-card overflow-hidden">
+                    <div key={event.eventId} className="relative rounded-2xl bg-card shadow-[0_3px_6px_rgba(0,0,0,0.4)] overflow-hidden">
                       <span aria-hidden className="absolute left-0 inset-y-0 w-1 bg-primary" />
                       <div className="p-5 pl-6">
                         <div className="flex items-start justify-between gap-4">
@@ -2644,7 +2644,7 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
                               {(event.eventLocation || event.eventState) && (
                                 <span className="flex items-center gap-1">
                                   <MapPin size={13} />
-                                  {event.eventLocation ?? event.eventState}
+                                  {event.eventLocation || event.eventState}
                                   {event.eventLocation && event.eventState && `, ${event.eventState}`}
                                 </span>
                               )}

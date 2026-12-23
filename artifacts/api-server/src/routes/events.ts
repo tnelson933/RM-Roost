@@ -1,11 +1,12 @@
+import { saveEventClassesToClub } from "../lib/clubClasses";
 import { geocodeTrack } from "../lib/geocodeTrack";
 import { EVENT_COORDS_INVALID, eventLocationProblem, readCoordsInput } from "../lib/eventLocation";
-import { copyTrackCourseToEvent, resolveTrackId } from "../lib/trackCourse";
+import { copyTrackCourseToEvent, resolveOrAddTrack } from "../lib/trackCourse";
 import { scoringTableUsable } from "../lib/scoringTables";
 import { checkEventName, validateEventInput } from "../lib/validateInput";
 import { normalizeRidersPerGroup } from "../lib/teams";
 import { advanceEventStatuses } from "../lib/eventStatus";
-import { eventToday, registrationCloseToSave } from "@workspace/api-zod";
+import { eventStateProblem, eventToday, hasEventState, registrationCloseToSave } from "@workspace/api-zod";
 import { Router } from "express";
 import { db } from "@workspace/db";
 import { eventsTable, clubsTable, registrationsTable, raceResultsTable, motosTable, eventPublicationTable, discountCategoriesTable, checkinsTable, rfidAssignmentsTable, lapCrossingsTable, splitCrossingsTable, compCodesTable, enduroTimeChecksTable, enduroCheckpointArrivalsTable, eventReaderAssignmentsTable, liabilityWaiverSignaturesTable } from "@workspace/db";
@@ -177,7 +178,7 @@ router.post("/events", async (req, res) => {
     const blocked = await cardPaymentsBlocked(clubId);
     if (blocked) return res.status(400).json({ error: blocked });
   }
-  if (!isDraftCreate && (!date || !state)) return res.status(400).json({ error: "Enter the event date and choose a state." });
+  if (!isDraftCreate && (!date || !hasEventState(state))) return res.status(400).json({ error: "Enter the event date and choose a state." });
   // Where it is: a street address or the organizer's own GPS coordinates (a draft may wait).
   const givenCoords = readCoordsInput(req.body);
   if (givenCoords.kind === "invalid") return res.status(400).json({ error: EVENT_COORDS_INVALID, field: "trackLat" });
@@ -217,7 +218,7 @@ router.post("/events", async (req, res) => {
     ? await geocodeTrack({ streetAddress, trackName, location, state: cleanState, zip })
     : null);
   const [event] = await db.insert(eventsTable).values({
-    clubId, name, date: cleanDate, state: cleanState, location, trackName,
+    clubId, name, date: cleanDate, state: cleanState, location: typeof location === "string" ? location.trim() || null : location, trackName,
     raceClasses: raceClasses || [],
     raceClassLimits: raceClassLimits || {},
     raceClassSeriesMap: raceClassSeriesMap || {},
@@ -258,9 +259,10 @@ router.post("/events", async (req, res) => {
     trackLng: trackCoords?.lng ?? null,
     trackCoordsManual: !!manualCoords,
     // The library track (picked, or matched by name): its course map comes along.
-    trackId: await resolveTrackId(clubId, req.body.trackId, trackName),
+    trackId: await resolveOrAddTrack(clubId, req.body.trackId, { trackName, streetAddress, location, state: cleanState, zip }, !res.locals.callerIsStaff),
   }).returning();
   if (event.trackId) await copyTrackCourseToEvent(event.id);
+  if (!res.locals.callerIsStaff) await saveEventClassesToClub(clubId, { classes: event.raceClasses, details: event.raceClassDetails });
 
   return res.status(201).json({
     ...event,
@@ -395,7 +397,7 @@ router.patch("/events/:eventId", async (req, res) => {
   const id = Number(req.params.eventId);
 
   // Capture previous status before update; also check club ownership for staff.
-  const [before] = await db.select({ name: eventsTable.name, status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, trackLat: eventsTable.trackLat, trackLng: eventsTable.trackLng, trackCoordsManual: eventsTable.trackCoordsManual, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
+  const [before] = await db.select({ name: eventsTable.name, raceClassDetails: eventsTable.raceClassDetails, raceClasses: eventsTable.raceClasses, status: eventsTable.status, clubId: eventsTable.clubId, date: eventsTable.date, endDate: eventsTable.endDate, registrationOpen: eventsTable.registrationOpen, registrationClose: eventsTable.registrationClose, trackName: eventsTable.trackName, location: eventsTable.location, state: eventsTable.state, quickCheckinEnabled: eventsTable.quickCheckinEnabled, streetAddress: eventsTable.streetAddress, zip: eventsTable.zip, trackLat: eventsTable.trackLat, trackLng: eventsTable.trackLng, trackCoordsManual: eventsTable.trackCoordsManual, purchaseOptions: eventsTable.purchaseOptions, paymentEnabled: eventsTable.paymentEnabled, scoringTableId: eventsTable.scoringTableId, raceClassSeriesMap: eventsTable.raceClassSeriesMap }).from(eventsTable).where(eq(eventsTable.id, id));
   const previousStatus = before?.status;
   // Name length only when the name changes, so an older long name doesn't block other edits.
   if (req.body?.name !== undefined && req.body.name !== before?.name) {
@@ -455,6 +457,10 @@ router.patch("/events/:eventId", async (req, res) => {
     if (where) return res.status(400).json({ error: where, field: "streetAddress" });
   }
 
+  // The state is always required once out of draft; the city may be blank.
+  const stateProblem = before && eventStateProblem({ sentState: req.body.state, sentStatus: req.body.status, storedState: before.state, storedStatus: before.status });
+  if (stateProblem) return res.status(400).json({ error: stateProblem, field: "state" });
+
   const patchDate = req.body.date ?? before?.date;
   if (req.body.endDate && patchDate && req.body.endDate < patchDate) {
     return res.status(400).json({ error: "The end date must be on or after the start date." });
@@ -494,6 +500,7 @@ router.patch("/events/:eventId", async (req, res) => {
   if (typeof updates.date === "string") updates.date = updates.date.substring(0, 10);
   if (typeof updates.endDate === "string") updates.endDate = updates.endDate.substring(0, 10);
   if (typeof updates.state === "string") updates.state = normalizeState(updates.state);
+  if (typeof updates.location === "string") updates.location = updates.location.trim() || null;
   if (req.body.entryFee !== undefined) updates.entryFee = req.body.entryFee ? String(req.body.entryFee) : null;
   if (req.body.earlyBirdFee !== undefined) updates.earlyBirdFee = req.body.earlyBirdFee ? String(req.body.earlyBirdFee) : null;
   if (req.body.transponderRentalFee !== undefined) updates.transponderRentalFee = req.body.transponderRentalFee ? String(req.body.transponderRentalFee) : null;
@@ -524,7 +531,7 @@ router.patch("/events/:eventId", async (req, res) => {
     const eventRow = before ?? (await db.select().from(eventsTable).where(eq(eventsTable.id, id)))[0];
     const streetAddress = (updates.streetAddress as string | undefined) ?? eventRow?.streetAddress;
     const trackName = (updates.trackName as string | undefined) ?? eventRow?.trackName;
-    const location = (updates.location as string | undefined) ?? eventRow?.location;
+    const location = updates.location !== undefined ? (updates.location as string | null) : eventRow?.location;
     const state = (updates.state as string | undefined) ?? eventRow?.state;
     const zip = (updates.zip as string | undefined) ?? eventRow?.zip;
     const coords = await geocodeTrack({ streetAddress, trackName, location, state, zip });
@@ -540,7 +547,14 @@ router.patch("/events/:eventId", async (req, res) => {
   // Changing the track links the event to that library track.
   let trackChanged = false;
   if (before && (req.body.trackId !== undefined || req.body.trackName !== undefined)) {
-    const nextTrackId = await resolveTrackId(before.clubId, req.body.trackId, req.body.trackName ?? before.trackName);
+    // A new name typed here goes into the library; saving an old event again doesn't bring back a removed track.
+    const typedName = String(req.body.trackName ?? "").trim().toLowerCase();
+    const newName = typedName !== "" && typedName !== (before.trackName ?? "").trim().toLowerCase();
+    const sent = (key: "streetAddress" | "location" | "state" | "zip") => (req.body[key] !== undefined ? req.body[key] : before[key]);
+    const nextTrackId = await resolveOrAddTrack(before.clubId, req.body.trackId, {
+      trackName: req.body.trackName ?? before.trackName,
+      streetAddress: sent("streetAddress"), location: sent("location"), state: sent("state"), zip: sent("zip"),
+    }, newName && !res.locals.callerIsStaff);
     const [current] = await db.select({ trackId: eventsTable.trackId }).from(eventsTable).where(eq(eventsTable.id, id));
     if ((current?.trackId ?? null) !== nextTrackId) {
       updates.trackId = nextTrackId;
@@ -552,6 +566,12 @@ router.patch("/events/:eventId", async (req, res) => {
   if (!event) return res.status(404).json({ error: "That item couldn't be found. It may have been deleted. Refresh the page and try again." });
   // A new track brings its course map (unless this event's course is custom).
   if (trackChanged && event.trackId) await copyTrackCourseToEvent(event.id);
+  if (before && !res.locals.callerIsStaff && (req.body.raceClasses !== undefined || req.body.raceClassDetails !== undefined)) {
+    await saveEventClassesToClub(event.clubId, {
+      classes: event.raceClasses, classesBefore: before.raceClasses,
+      details: event.raceClassDetails, detailsBefore: before.raceClassDetails,
+    });
+  }
 
   // Recompute status from the updated registration window (bidirectional),
   // unless the organizer changed the status themselves (the edit form always

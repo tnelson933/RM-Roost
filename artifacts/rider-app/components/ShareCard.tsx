@@ -144,7 +144,7 @@ export function ResultShareCard({ name, eventName, raceClass, bestPosition, moto
 const c = StyleSheet.create({
   card: { width: CARD_W, height: CARD_H, backgroundColor: "#000000", borderRadius: 16, overflow: "hidden" },
   photo: { height: 220, justifyContent: "flex-end", overflow: "hidden", backgroundColor: "#242424" },
-  banner: { position: "absolute", top: 12, left: 12, width: 132, height: 42 },
+  banner: { position: "absolute", top: 12, left: 12, width: 72, height: 50 },
   photoText: { paddingHorizontal: 18, paddingBottom: 12 },
   rule: { width: 72, height: 5, backgroundColor: RED, marginLeft: 18 },
   body: { paddingHorizontal: 18, paddingTop: 14 },

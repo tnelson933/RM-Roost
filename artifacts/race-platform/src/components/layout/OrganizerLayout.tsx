@@ -1,3 +1,5 @@
+import { RaceGasIcon } from "@/components/RaceGasIcon";
+import { RoostLogo } from "@/components/RoostLogo";
 import { useEffect, useState } from "react";
 import { toast } from "@/hooks/use-toast";
 import { confirmAction } from "@/components/ConfirmHost";
@@ -37,7 +39,6 @@ import {
   Monitor,
   Eye,
   LifeBuoy,
-  Fuel,
   Flag,
   ChevronDown,
   SlidersHorizontal, Usb } from "lucide-react";
@@ -172,8 +173,8 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
 
   const SidebarContent = () => (
     <>
-      <div className="h-16 flex items-center px-4 gap-3 border-b border-sidebar-border/50 shrink-0">
-        <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-11 w-auto shrink-0" />
+      <div className="h-20 flex items-center px-4 gap-3 border-b border-sidebar-border/50 shrink-0">
+        <RoostLogo height={58} color="#FFFFFF" className="shrink-0" />
         {/* Close button — mobile only */}
         <button
           className="ml-auto md:hidden p-1 rounded hover:bg-sidebar-accent text-sidebar-foreground/70"
@@ -223,8 +224,8 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
         {isAdmin && (
           <div className="mt-4 pt-4 border-t border-sidebar-border/40">
             <div className="flex items-center gap-2 px-3 mb-2">
-              <ShieldCheck size={12} className="text-primary" />
-              <span className="text-[10px] font-heading font-bold uppercase tracking-widest text-primary">
+              <ShieldCheck size={14} className="text-sidebar-foreground/75" />
+              <span className="text-xs font-heading font-bold uppercase tracking-widest text-sidebar-foreground/75">
                 Admin
               </span>
             </div>
@@ -307,7 +308,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
                   : "text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
               }`}
             >
-              <Fuel size={18} />
+              <RaceGasIcon size={18} />
               Race Gas
             </Link>
             <Link
@@ -433,7 +434,7 @@ export function OrganizerLayout({ children }: { children: React.ReactNode }) {
           >
             <Menu size={22} />
           </button>
-          <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-8 w-auto" />
+          <RoostLogo height={38} color="#FFFFFF" className="shrink-0" />
           <div className="ml-auto">
             {!liveCloud && <LocalSyncBadge />}
           </div>

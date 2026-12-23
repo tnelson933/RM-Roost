@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { checkAcknowledgement, checkBrands, checkDefaultClasses, checkPdfUrl, checkWaiverFields, stampEventName } from "./clubSettingsInput";
+import { checkAcknowledgement, checkBrands, checkDefaultClasses, checkPdfUrl, checkWaiverFields, stampEventName, clubClassesAfterEventSave, typedLibraryTrack } from "./clubSettingsInput";
 
 test("waiver links must be files uploaded to RM Roost", () => {
   assert.deepEqual(checkPdfUrl("/api/storage/uploads/53580b70-6d41.pdf", "waiver"), { ok: true, value: "/api/storage/uploads/53580b70-6d41.pdf" });
@@ -47,4 +47,26 @@ test("a signature keeps the event's name in its Event Name boxes only", () => {
   assert.deepEqual(stampEventName(layout, "Round 3"), [{ type: "event_name", page: 0, value: "Round 3" }, { type: "name", page: 0 }]);
   assert.deepEqual(layout[0], { type: "event_name", page: 0 });
   assert.equal(stampEventName(null, "Round 3"), null);
+});
+
+test("a class typed on an event is saved to the club for next time", () => {
+  const first = clubClassesAfterEventSave([], { classes: ["250  A", "", "250 a"], details: { "250  A": "Ages 14+" } })!;
+  assert.deepEqual(first.map(({ name, details }) => ({ name, details })), [{ name: "250 A", details: "Ages 14+" }]);
+  assert.ok(first[0].id);
+  assert.equal(clubClassesAfterEventSave(first, { classes: ["250 a"] }), null, "already saved, whatever the case");
+  assert.equal(clubClassesAfterEventSave(undefined, { classes: undefined }), null);
+});
+
+test("only what this save added or changed is kept", () => {
+  const saved = [{ id: "1", name: "450 A", details: "New rules" }];
+  // "Vet" was removed from the club's list; saving an old event that has it doesn't bring it back.
+  assert.equal(clubClassesAfterEventSave(saved, { classes: ["Vet", "450 A"], classesBefore: ["Vet", "450 A"], details: { "450 A": "Old rules" }, detailsBefore: { "450 A": "Old rules" } }), null);
+  assert.deepEqual(clubClassesAfterEventSave(saved, { classes: ["450 A"], classesBefore: ["450 A"], details: { "450 A": "Newer" }, detailsBefore: { "450 A": "Old rules" } }), [{ id: "1", name: "450 A", details: "Newer" }]);
+  assert.equal(saved[0].details, "New rules", "the input isn't changed");
+});
+
+test("a typed track becomes a library track", () => {
+  assert.deepEqual(typedLibraryTrack({ trackName: " Dry  Lake ", location: "", state: "UT" }), { name: "Dry Lake", address: null, city: null, state: "UT", zip: null });
+  assert.deepEqual(typedLibraryTrack({ trackName: "MX", streetAddress: "1 Main", location: "Erda", state: "TBD", zip: "abc" }), { name: "MX", address: "1 Main", city: "Erda", state: null, zip: null });
+  assert.equal(typedLibraryTrack({ trackName: "  " }), null);
 });

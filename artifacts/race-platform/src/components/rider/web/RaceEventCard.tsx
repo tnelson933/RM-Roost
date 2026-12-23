@@ -58,8 +58,8 @@ export function DateBlock({ iso, size = 52 }: { iso: string | null | undefined; 
 /** Small icon + text chip for date, place, club and class. */
 export function MetaChip({ icon: Icon, label }: { icon: LucideIcon; label: string }) {
   return (
-    <span className="inline-flex items-center gap-1 max-w-full rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-2 py-[3px] text-[12px] font-semibold text-[#FAFAFA]">
-      <Icon size={11} className="shrink-0 text-[#A8A8A8]" />
+    <span className="inline-flex items-center gap-1 max-w-full rounded-full border border-[#3A3A3A] bg-black px-2 py-[3px] text-[12px] font-semibold text-[#FAFAFA]">
+      <Icon size={11} className="shrink-0 text-[#D1D1D1]" />
       <span className="truncate">{label}</span>
     </span>
   );
@@ -92,7 +92,7 @@ export function RaceEventCard({ event, href, live, extra }: { event: EventCardEv
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-2xl bg-[#242424] p-3 transition-colors hover:bg-[#2A2A2A] focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${live ? "border-[1.5px] border-[#ef4444]" : "border border-[#3A3A3A]"}`}
+      className={`flex items-center gap-3 rounded-2xl glass p-3 transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${live ? "border-[1.5px] border-[#ef4444]" : "shadow-[0_3px_6px_rgba(0,0,0,0.4)]"}`}
     >
       <DateBlock iso={event.date} />
       <div className="flex-1 min-w-0 space-y-1.5">
@@ -107,7 +107,7 @@ export function RaceEventCard({ event, href, live, extra }: { event: EventCardEv
         </div>
         {extra}
       </div>
-      <ChevronRight size={18} className="shrink-0 text-[#A8A8A8]" />
+      <ChevronRight size={18} className="shrink-0 text-[#D1D1D1]" />
     </Link>
   );
 }
@@ -118,7 +118,7 @@ export function SectionLabel({ icon, children, count }: { icon: ReactNode; child
     <div className="flex items-center gap-1.5 pt-5 pb-2.5">
       {icon}
       <span className="font-heading font-bold uppercase tracking-[1px] text-[14px] text-[#FAFAFA]">{children}</span>
-      {count != null && <span className="ml-auto text-[13px] text-[#A8A8A8]">{count}</span>}
+      {count != null && <span className="ml-auto text-[13px] text-[#D1D1D1]">{count}</span>}
     </div>
   );
 }
@@ -127,9 +127,9 @@ export function SectionLabel({ icon, children, count }: { icon: ReactNode; child
 export function EmptyState({ icon: Icon, title, message, children }: { icon: LucideIcon; title: string; message?: string; children?: ReactNode }) {
   return (
     <div className="flex flex-col items-center text-center gap-2 py-14 px-6">
-      <Icon size={36} className="text-[#A8A8A8]/60" />
+      <Icon size={36} className="text-[#D1D1D1]/60" />
       <div className="text-[17px] font-bold text-[#FAFAFA]">{title}</div>
-      {message && <p className="text-[15px] text-[#A8A8A8] max-w-sm leading-snug">{message}</p>}
+      {message && <p className="text-[15px] text-[#D1D1D1] max-w-sm leading-snug">{message}</p>}
       {children}
     </div>
   );

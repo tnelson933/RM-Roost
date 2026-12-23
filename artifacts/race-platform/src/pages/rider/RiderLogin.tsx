@@ -1,7 +1,8 @@
+import { RoostLogo } from "@/components/RoostLogo";
 import { useState, useEffect, type ReactNode } from "react";
 import { Link, useLocation, useSearch } from "wouter";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Mail, Lock, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowRight, Clock, BarChart2, Bell, Loader2, KeyRound } from "lucide-react";
+import { CalendarDays, Mail, Lock, Eye, EyeOff, AlertCircle, CheckCircle2, ArrowRight, Clock, BarChart2, Bell, Loader2, KeyRound } from "lucide-react";
 import { riderApi } from "@/lib/rider-api";
 import { useRiderAuth } from "@/contexts/RiderAuthContext";
 
@@ -16,13 +17,18 @@ function Field({ icon, label, htmlFor, children }: { icon: ReactNode; label: str
   return (
     <div>
       <label htmlFor={htmlFor} className="block mb-1.5 text-[14px] font-bold text-[#C8C8C8]">{label}</label>
-      <div className="flex items-center gap-2.5 rounded-xl border border-[#3A3A3A] bg-[#1c1c1c] px-4 min-h-[56px] focus-within:border-[#FAFAFA]">
+      <div className="autofill-dark flex items-center gap-2.5 rounded-full border border-[#3A3A3A] bg-[#1c1c1c] px-5 min-h-[56px] focus-within:border-[#FAFAFA]">
         <span aria-hidden className="text-[#A8A8A8] shrink-0">{icon}</span>
         {children}
       </div>
     </div>
   );
 }
+
+// A rider refused for being under 13 isn't asked again until the tab is closed, so
+// they can't just type another date.
+const REFUSED_KEY = "rider-signup-refused";
+const savedRefusal = () => { try { return sessionStorage.getItem(REFUSED_KEY); } catch { return null; } };
 
 const inputCls = "flex-1 min-w-0 bg-transparent text-[16px] text-white placeholder:text-[#8A8A8A] outline-none py-3";
 
@@ -112,6 +118,8 @@ export default function RiderLogin() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [birthDate, setBirthDate] = useState("");
+  const [refused, setRefused] = useState(savedRefusal);
   const [showPassword, setShowPassword] = useState(false);
   const [forgotSent, setForgotSent] = useState<string | null>(null);
   // true after a successful registration: open the new rider's profile to fill in.
@@ -145,7 +153,12 @@ export default function RiderLogin() {
   const registerMutation = useMutation({
     mutationFn: () => {
       if (password !== confirm) throw new Error("The two passwords don't match. Type the same password in both boxes.");
-      return riderApi.register(email.trim(), password);
+      return riderApi.register(email.trim(), password, birthDate);
+    },
+    onError: (e: Error & { code?: string }) => {
+      if (e.code !== "UNDER_AGE") return;
+      try { sessionStorage.setItem(REFUSED_KEY, e.message); } catch { /* storage off: this page still remembers */ }
+      setRefused(e.message);
     },
     onSuccess: () => { setFromRegister(true); afterAuth(); },
   });
@@ -165,11 +178,11 @@ export default function RiderLogin() {
 
   return (
     <div className="rider-theme min-h-screen flex flex-col relative overflow-hidden">
-      {/* Race stripes behind the banner, like the app's sign-in screen. */}
-      <div aria-hidden className="pointer-events-none absolute -top-24 -left-1/4 w-[150%] h-[260px] -rotate-[8deg] bg-[linear-gradient(180deg,transparent_0,transparent_40%,rgba(179,0,0,0.55)_40%,rgba(179,0,0,0.55)_46%,transparent_46%,transparent_58%,rgba(255,255,255,0.08)_58%,rgba(255,255,255,0.08)_60%,transparent_60%)]" />
+      {/* The app splash screen's red stripe: one solid RM Red band leaning in from the right edge. */}
+      <div aria-hidden className="pointer-events-none absolute -top-[20%] h-[140%] w-[min(62vw,520px)] -right-[min(28vw,234px)] -skew-x-[18deg] bg-[#B30000]" />
 
       <main className="relative flex-1 w-full max-w-[460px] mx-auto px-5 pt-8 pb-16 flex flex-col items-center">
-        <img width={1600} height={501} src="/brand/rm-roost-hero.png" alt="RM Roost" className="w-full max-w-[400px] h-auto" />
+        <RoostLogo height={140} color="#FFFFFF" />
 
         <h1 className="mt-5 text-center font-heading font-extrabold uppercase text-[32px] sm:text-[36px] leading-[1.05] tracking-[1px] text-white">
           Race day starts here
@@ -186,7 +199,7 @@ export default function RiderLogin() {
           ))}
         </div>
 
-        <div className="mt-7 w-full rounded-2xl border border-[#3A3A3A] bg-[#242424]/95 p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
+        <div className="mt-7 w-full rounded-2xl bg-[#242424] p-5 sm:p-6 shadow-[0_12px_40px_rgba(0,0,0,0.45)]">
           {needsVerification && account ? (
             <VerifyEmailStep
               email={account.email}
@@ -258,6 +271,17 @@ export default function RiderLogin() {
                       value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
                   </Field>
                 )}
+                {mode === "register" && (
+                  <div>
+                    <Field icon={<CalendarDays size={16} />} label="Your date of birth" htmlFor="rider-birth-date">
+                      <input id="rider-birth-date" type="date" aria-describedby="rider-birth-date-note" className={`${inputCls} [color-scheme:dark]`}
+                        value={birthDate} onChange={(e) => setBirthDate(e.target.value)} required />
+                    </Field>
+                    <p id="rider-birth-date-note" className="mt-1.5 text-[14px] leading-[1.5] text-[#A8A8A8]">
+                      Enter your own birth date, not your child's. We only use it to check your age and don't save it.
+                    </p>
+                  </div>
+                )}
                 {mode === "login" && (
                   <div className="flex justify-end">
                     <button type="button" onClick={() => switchMode("forgot")} className="min-h-[36px] text-[14px] font-bold text-white underline underline-offset-2">
@@ -265,9 +289,9 @@ export default function RiderLogin() {
                     </button>
                   </div>
                 )}
-                {error && <ErrorLine message={(error as Error).message} />}
+                {(error || (mode === "register" && refused)) && <ErrorLine message={error ? (error as Error).message : refused!} />}
                 <div className="pt-1">
-                  <PrimaryButton busy={active.isPending} disabled={!email.trim() || !password || (mode === "register" && !confirm)}>
+                  <PrimaryButton busy={active.isPending} disabled={!email.trim() || !password || (mode === "register" && (!confirm || !birthDate || !!refused))}>
                     {mode === "login" ? "Let's Ride" : "Create Account"} <ArrowRight size={19} />
                   </PrimaryButton>
                 </div>
@@ -288,8 +312,6 @@ export default function RiderLogin() {
           <Link href="/rider-app" className="hover:text-white underline-offset-2 hover:underline">Get the app</Link>
         </div>
       </main>
-      {/* Checkered strip along the bottom, as on the app. */}
-      <div aria-hidden className="h-6 w-full opacity-[0.12] bg-[length:24px_24px] bg-[conic-gradient(#fff_25%,transparent_0_50%,#fff_0_75%,transparent_0)]" />
     </div>
   );
 }

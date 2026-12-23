@@ -10,3 +10,4 @@ export * from "./eventOverall";
 export * from "./combinedStarts";
 export * from "./eventPageState";
 export * from "./registrationClose";
+export * from "./eventState";

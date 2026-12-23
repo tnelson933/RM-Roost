@@ -1,3 +1,4 @@
+import { RoostLogo } from "@/components/RoostLogo";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Link, useLocation } from "wouter";
 import { useAuth } from "@/contexts/AuthContext";
@@ -24,7 +25,7 @@ const NAV = [
 function Lockup({ onClick }: { onClick?: () => void }) {
   return (
     <Link href="/" className="flex items-center gap-3 shrink-0" onClick={onClick}>
-      <img width={640} height={200} src={`${import.meta.env.BASE_URL}brand/rm-roost-banner-640.png`} alt="RM Roost" className="h-11 md:h-14 w-auto" />
+      <RoostLogo color="#FFFFFF" className="h-12 md:h-[60px] w-auto shrink-0" />
     </Link>
   );
 }
@@ -154,7 +155,7 @@ export function PublicLayout({ children }: { children: React.ReactNode }) {
               ))}
               <div className="pt-4 pb-3 flex flex-col gap-3">
                 <Link href={riderHref} onClick={close}>
-                  <Button variant="outline" className="w-full border-2 border-[#8C8C8C] bg-white">{riderLabel}</Button>
+                  <Button variant="outline" className="w-full border-2 border-input bg-white">{riderLabel}</Button>
                 </Link>
                 <Link href={isAuthenticated ? "/dashboard" : "/login"} onClick={close}>
                   <Button className="w-full">{isAuthenticated ? "Dashboard" : "Organizer Login"}</Button>

@@ -60,7 +60,7 @@ function TodayCard({ event }: { event: UpcomingEventItem }) {
       onKeyDown={e => e.key === "Enter" && navigate(`/results/${event.eventId}`)}
       className="cursor-pointer h-full"
     >
-      <Card className="hover-elevate transition-all h-full group border-red-500/40 shadow-md shadow-red-500/5 overflow-hidden">
+      <Card className="transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 h-full group overflow-hidden">
         <CardContent className="p-0">
           <div className="bg-red-600 px-4 py-2.5 flex items-center justify-between">
             <span className="flex items-center gap-2 text-white text-sm font-bold uppercase tracking-wider">
@@ -81,7 +81,7 @@ function TodayCard({ event }: { event: UpcomingEventItem }) {
             )}
           </div>
           <div className="p-4">
-            <h3 className="font-heading font-bold text-lg leading-tight mb-3 group-hover:text-primary transition-colors">
+            <h3 className="font-heading font-bold text-lg leading-tight mb-3">
               {event.name}
             </h3>
             <div className="space-y-1.5 text-sm text-muted-foreground mb-3">
@@ -92,7 +92,7 @@ function TodayCard({ event }: { event: UpcomingEventItem }) {
               {(event.location || event.trackName) && (
                 <div className="flex items-center gap-1.5">
                   <MapPin size={13} className="flex-shrink-0 text-muted-foreground/60" />
-                  {event.trackName ? `${event.trackName}, ${event.location}` : event.location}
+                  {[event.trackName, event.location].filter(Boolean).join(", ")}
                 </div>
               )}
               {event.clubName && (
@@ -134,7 +134,7 @@ function UpcomingCard({ event, distanceMi }: { event: UpcomingEventItem; distanc
         </div>
         <div className="p-4 flex flex-col flex-1">
           <Link href={`/results/${event.eventId}`} transition onClick={markMorphSource}>
-            <h3 data-morph-title className="font-heading font-bold text-lg leading-tight mb-3 hover:text-primary transition-colors cursor-pointer">
+            <h3 data-morph-title className="font-heading font-bold text-lg leading-tight mb-3 cursor-pointer">
               {event.name}
             </h3>
           </Link>
@@ -146,7 +146,7 @@ function UpcomingCard({ event, distanceMi }: { event: UpcomingEventItem; distanc
             {(event.location || event.trackName) && (
               <div className="flex items-center gap-1.5">
                 <MapPin size={13} className="flex-shrink-0 text-muted-foreground/60" />
-                {event.trackName ? `${event.trackName}, ${event.location}` : event.location}
+                {[event.trackName, event.location].filter(Boolean).join(", ")}
               </div>
             )}
             {event.clubName && (
@@ -182,11 +182,11 @@ function UpcomingCard({ event, distanceMi }: { event: UpcomingEventItem; distanc
 function PastCard({ result }: { result: RecentResultItem }) {
   return (
     <Link href={`/results/${result.eventId}`} className="block min-w-0" transition onClick={markMorphSource}>
-      <Card className="hover-elevate cursor-pointer hover:border-primary transition-colors h-full group">
+      <Card className="cursor-pointer transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 h-full group">
         <CardContent className="p-0">
           <div className="bg-muted p-4 border-b">
             <div className="flex justify-between items-start mb-2">
-              <div data-morph-title className="font-heading font-bold text-lg leading-tight group-hover:text-primary transition-colors">
+              <div data-morph-title className="font-heading font-bold text-lg leading-tight">
                 {result.eventName}
               </div>
               <div className="bg-primary/10 text-primary px-2 py-0.5 rounded text-xs font-bold uppercase tracking-wider whitespace-nowrap ml-2">
@@ -256,7 +256,7 @@ const chipClass = (selected: boolean) =>
   `shrink-0 min-h-[38px] px-[18px] rounded-full text-sm font-heading font-bold uppercase tracking-[0.5px] border-2 transition-colors ${
     selected
       ? "border-[#242424] bg-[#F2F2F2] text-[#242424]"
-      : "border-[#8C8C8C] bg-white text-[#333] hover:bg-[#F2F2F2] hover:border-[#333]"
+      : "border-input bg-white text-[#333] hover:bg-[#F2F2F2] hover:border-[#333]"
   }`;
 
 const UPCOMING_PREVIEW = 6;
@@ -273,7 +273,7 @@ function CardSkeletons({ n }: { n: number }) {
 /** A failed load is not "nothing scheduled": say what failed and offer a retry. */
 function LoadError({ what, busy, onRetry }: { what: string; busy: boolean; onRetry: () => void }) {
   return (
-    <div className="py-10 px-4 text-center bg-muted/40 rounded-lg border border-dashed" role="alert">
+    <div className="py-10 px-4 text-center bg-white rounded-[14px] shadow-[0_3px_6px_rgba(0,0,0,0.16)]" role="alert">
       <p className="font-heading font-bold uppercase text-foreground">Couldn't load {what}</p>
       <p className="text-sm text-muted-foreground mt-1">Check your connection and try again.</p>
       <Button variant="outline" size="sm" className="mt-4" disabled={busy} onClick={onRetry}>
@@ -285,7 +285,7 @@ function LoadError({ what, busy, onRetry }: { what: string; busy: boolean; onRet
 
 function EmptyNote({ icon: Icon, title, children }: { icon: typeof Clock; title: string; children?: React.ReactNode }) {
   return (
-    <div className="py-10 px-4 text-center bg-muted/40 rounded-lg border border-dashed">
+    <div className="py-10 px-4 text-center bg-white rounded-[14px] shadow-[0_3px_6px_rgba(0,0,0,0.16)]">
       <Icon className="mx-auto mb-3 text-muted-foreground opacity-30" size={36} aria-hidden />
       <p className="font-heading font-bold uppercase text-muted-foreground">{title}</p>
       {children}
@@ -296,7 +296,7 @@ function EmptyNote({ icon: Icon, title, children }: { icon: typeof Clock; title:
 function DownloadRow({ title, text, links }: { title: string; text: string; links: { macArm: string; macX64: string; windows: string } }) {
   const btn = "font-heading uppercase tracking-wider gap-1.5 h-9 px-4 text-xs";
   return (
-    <div className="rounded-[12px] border-2 border-[#ECECEC] bg-white p-5 flex flex-col gap-3">
+    <div className="rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5 flex flex-col gap-3">
       <div>
         <h3 className="font-heading font-bold uppercase text-[17px] text-[#242424] flex items-center gap-2">
           <Download size={16} className="text-primary" aria-hidden /> {title}
@@ -475,7 +475,7 @@ export default function Home() {
             onChange={e => setSearchQuery(e.target.value)}
             placeholder="Search races, tracks, states"
             aria-label="Search races by name, track, city, state or club"
-            className="w-full h-[52px] pl-11 sm:pl-12 pr-11 rounded-full border-2 border-[#8C8C8C] bg-white text-base text-[#333] placeholder:text-[#707070] focus:outline-none focus:border-[#242424] transition-colors [&::-webkit-search-cancel-button]:hidden"
+            className="w-full h-[52px] pl-11 sm:pl-12 pr-11 rounded-full border-2 border-input bg-white text-base text-[#333] placeholder:text-[#707070] focus:outline-none focus:border-[#242424] transition-colors [&::-webkit-search-cancel-button]:hidden"
           />
           {searchQuery && (
             <button
@@ -655,7 +655,7 @@ export default function Home() {
 
       {/* 4. The rider app */}
       <section className="container mx-auto px-4" aria-labelledby="home-app">
-        <div className="relative overflow-hidden bg-[#242424] text-white rounded-[12px] border-b-[3px] border-primary p-6 sm:p-10 grid lg:grid-cols-[1fr_auto] gap-6 lg:gap-10 items-center">
+        <div className="relative overflow-hidden bg-[#242424] text-white rounded-[14px] p-6 sm:p-10 grid lg:grid-cols-[1fr_auto] gap-6 lg:gap-10 items-center">
           <div>
             <span className="font-heading font-bold text-xs sm:text-sm uppercase tracking-[2px] text-[#BDBDBD]">Free for iPhone and Android</span>
             <h2 id="home-app" className="font-heading font-extrabold uppercase text-[26px] sm:text-[34px] leading-tight mt-2 mb-3">Get the rider app</h2>
@@ -688,7 +688,7 @@ export default function Home() {
       <section className="container mx-auto px-4" aria-labelledby="home-organizers">
         <SectionHeader id="home-organizers" title="For organizers" />
         <div className="grid lg:grid-cols-3 gap-4">
-          <div className="rounded-[12px] bg-[#F2F2F2] p-5 flex flex-col gap-3">
+          <div className="rounded-[14px] bg-white shadow-[0_3px_6px_rgba(0,0,0,0.16)] p-5 flex flex-col gap-3">
             <div>
               <h3 className="font-heading font-bold uppercase text-[17px] text-[#242424] flex items-center gap-2">
                 <Flag size={16} className="text-primary" aria-hidden /> Run your races on RM Roost

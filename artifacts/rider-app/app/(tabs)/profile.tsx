@@ -39,6 +39,8 @@ import { NETWORK_ERROR_MESSAGE, postJson } from "@/lib/friendlyErrors";
 import { openInApp } from "@/lib/inAppBrowser";
 import { NoProfileLinked } from "@/components/NoProfileLinked";
 import { appVersionLabel } from "@/lib/appVersion";
+import { useSignupRefusal } from "@/lib/signupAge";
+import { birthDateToStored, maskBirthDate } from "@/utils/birthDate";
 
 const BASE_URL = API_BASE_URL;
 const PRIVACY_URL = `${BASE_URL}/privacy`;
@@ -51,24 +53,28 @@ function AuthForm() {
   const colors = useColors();
   const { login, register } = useRiderAuth();
   const [mode, setMode] = useState<"login" | "register">("login");
+  const [birthDate, setBirthDate] = useState("");
+  const { refused, noteRefusal } = useSignupRefusal();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
+  const cantSubmit = !email.trim() || !password || (mode === "register" && (birthDate.length < 10 || !!refused));
 
   async function handleSubmit() {
-    if (!email.trim() || !password) return;
+    if (cantSubmit) return;
     setLoading(true);
     setError(null);
     try {
       if (mode === "login") {
         await login(email, password);
       } else {
-        await register(email, password);
+        await register(email, password, birthDateToStored(birthDate));
       }
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
     } catch (e: any) {
+      noteRefusal(e);
       setError(e.message);
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -109,7 +115,7 @@ function AuthForm() {
           {mode === "login" ? "Sign in to view your race history and profile." : "Create an account to track your races."}
         </Text>
 
-        {error && <Text style={s.error}>{error}</Text>}
+        {(error || (mode === "register" && refused)) && <Text style={s.error}>{error ?? refused}</Text>}
 
         <View style={s.inputWrapper}>
           <Feather name="mail" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
@@ -130,10 +136,26 @@ function AuthForm() {
           </PressableDim>
         </View>
 
+        {mode === "register" && (
+          <>
+            <View style={s.inputWrapper}>
+              <Feather name="calendar" size={16} color={colors.fieldHint} style={{ marginRight: 8 }} />
+              <TextInput accessibilityLabel="Your date of birth, month day year"
+                style={s.input} placeholder="Your date of birth (MM/DD/YYYY)" placeholderTextColor={colors.fieldHint}
+                value={birthDate} onChangeText={v => { setBirthDate(maskBirthDate(v)); setError(null); }}
+                keyboardType="number-pad" maxLength={10}
+              />
+            </View>
+            <Text style={[s.switchText, { textAlign: "center" }]}>
+              Enter your own birth date, not your child's. We only use it to check your age and don't save it.
+            </Text>
+          </>
+        )}
+
         <PressableScale
-          style={[s.btn, (loading || !email.trim() || !password) && s.btnDisabled]}
+          style={[s.btn, (loading || cantSubmit) && s.btnDisabled]}
           onPress={handleSubmit}
-          disabled={loading || !email.trim() || !password}
+          disabled={loading || cantSubmit}
         >
           {loading ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>{mode === "login" ? "Sign In" : "Create Account"}</Text>}
         </PressableScale>

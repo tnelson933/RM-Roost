@@ -101,6 +101,7 @@ export default function StandalonePractice() {
   const [expandedDates, setExpandedDates] = useState<Set<string>>(() => new Set([localDateString()]));
   const [tracks, setTracks] = useState<{ id: number; name: string }[]>([]);
   const [selectedVenue, setSelectedVenue] = useState("");
+  const [typingVenue, setTypingVenue] = useState(false);
   const [newDurationMin, setNewDurationMin] = useState("");
   const esRef = useRef<EventSource | null>(null);
   // The active session seen on the last poll: follow a newly started session,
@@ -146,12 +147,13 @@ export default function StandalonePractice() {
   }, []);
 
   // Load track library for picker
-  useEffect(() => {
+  const loadTracks = () => {
     fetch("/api/tracks", { credentials: "include" })
       .then(r => r.ok ? r.json() : [])
       .then(setTracks)
       .catch(() => {});
-  }, []);
+  };
+  useEffect(loadTracks, []);
 
   // SSE connection for selected session
   useEffect(() => {
@@ -191,7 +193,7 @@ export default function StandalonePractice() {
     if (creating || creatingRef.current) return;
     if (!newName.trim()) return;
     if (!selectedVenue.trim()) {
-      toast({ title: "Select a venue first", variant: "destructive" });
+      toast({ title: "Pick a track or type a new one", variant: "destructive" });
       return;
     }
     if (isSuperAdmin && !selectedClubId) {
@@ -229,6 +231,8 @@ export default function StandalonePractice() {
       setNewName("");
       setNewDurationMin("");
       setShowNewForm(false);
+      setTypingVenue(false);
+      loadTracks(); // a new track is now in the library
       setMobilePanel("board");
       toast({ title: "Practice session created" });
     } catch (err) {
@@ -416,22 +420,25 @@ export default function StandalonePractice() {
                   className="h-8 text-sm bg-sidebar-accent border-sidebar-border text-white placeholder:text-sidebar-foreground/40 w-full"
                   autoFocus
                 />
-                {tracks.length > 0 ? (
+                {tracks.length > 0 && !typingVenue ? (
                   <select
                     value={selectedVenue}
-                    onChange={e => setSelectedVenue(e.target.value)}
+                    onChange={e => { if (e.target.value === "__new__") { setTypingVenue(true); setSelectedVenue(""); } else setSelectedVenue(e.target.value); }}
                     className="h-8 w-full text-sm bg-sidebar-accent border border-sidebar-border text-white rounded-md px-2 focus:outline-none focus:ring-1 focus:ring-primary"
                   >
                     <option value="">Select track… (required)</option>
                     {tracks.map(t => (
                       <option key={t.id} value={t.name}>{t.name}</option>
                     ))}
+                    <option value="__new__">+ Type a new track…</option>
                   </select>
                 ) : (
                   <Input
                     value={selectedVenue}
                     onChange={e => setSelectedVenue(e.target.value)}
-                    placeholder="Track name (required)…"
+                    autoFocus={typingVenue}
+                    aria-label="Track name"
+                    placeholder="New track name (required)…"
                     className="h-8 text-sm bg-sidebar-accent border-sidebar-border text-white placeholder:text-sidebar-foreground/40 w-full"
                   />
                 )}

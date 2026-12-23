@@ -1,3 +1,4 @@
+import { RoostLogo } from "@/components/RoostLogo";
 import type { ReactNode } from "react";
 import { formatMoney } from "@/lib/money";
 import { Link, useLocation } from "wouter";
@@ -30,7 +31,7 @@ export function RmCashWidget({ isAuthenticated }: { isAuthenticated: boolean }) 
   return (
     <Link
       href="/rider/rm-cash"
-      className="flex items-center gap-2 rounded-lg border border-[#3A3A3A] bg-[#242424] pl-2.5 pr-3 min-h-[44px] select-none hover:bg-[#2E2E2E] transition-colors"
+      className="flex items-center gap-2 rounded-full bg-[#242424] pl-3 pr-4 min-h-[40px] select-none"
     >
       <Zap size={15} className="text-[#22c55e] shrink-0" />
       <span className="flex flex-col leading-none">
@@ -52,7 +53,7 @@ function ProfileAvatars() {
       {shown.map((p, idx) => (
         <span
           key={p.id}
-          className="w-7 h-7 rounded-full border-2 border-[#161616] flex items-center justify-center overflow-hidden text-[10px] font-bold text-white"
+          className="w-7 h-7 rounded-full border-2 border-black flex items-center justify-center overflow-hidden text-[10px] font-bold text-white"
           style={{ backgroundColor: nameColor(`${p.firstName}${p.lastName}`), marginLeft: idx === 0 ? 0 : -8, zIndex: MAX - idx }}
         >
           {p.avatarUrl
@@ -192,11 +193,17 @@ export function RiderLayout({
   };
 
   return (
-    <div className="rider-theme min-h-screen flex flex-col">
-      <header className="sticky top-0 z-30 bg-[#161616]/95 backdrop-blur border-b border-[#2E2E2E]">
-        <div className="mx-auto max-w-6xl px-4 h-[64px] flex items-center gap-4">
+    <div className="rider-theme rider-portal relative isolate min-h-screen flex flex-col">
+      {/* The app's track photo, faint over black, behind every rider page (rider-app DirtBackground). */}
+      <div aria-hidden className="pointer-events-none fixed inset-0 -z-10 bg-black">
+        <img src="/brand/rider-dirt-background.jpg" alt="" className="h-full w-full object-cover object-[center_24%] opacity-40" />
+      </div>
+      <header className="sticky top-0 z-30 overflow-hidden bg-black">
+        {/* The app header's red stripe, leaning in from the right (rider-app BrandBar). */}
+        {isAuthenticated && <div aria-hidden className="pointer-events-none absolute -inset-y-4 -right-12 w-[clamp(170px,30vw,460px)] -skew-x-[18deg] bg-[#B30000]" />}
+        <div className="relative mx-auto max-w-6xl px-4 h-[64px] flex items-center gap-4">
           <Link href="/rider/home" aria-label="RM Roost rider home" className="shrink-0">
-            <img width={1600} height={501} src="/brand/rm-roost-hero.png" alt="RM Roost" className="h-[42px] w-auto" />
+            <RoostLogo height={46} color="#FFFFFF" />
           </Link>
           <div className="flex-1 flex justify-center">
             {isAuthenticated && <TopTabs current={current} />}
@@ -210,7 +217,7 @@ export function RiderLayout({
                 onClick={handleLogout}
                 aria-label="Sign out"
                 title="Sign out"
-                className="hidden md:flex items-center justify-center w-[44px] h-[44px] rounded-lg text-[#A8A8A8] hover:text-white hover:bg-[#242424]"
+                className="hidden md:flex items-center justify-center w-[44px] h-[44px] rounded-full text-white hover:bg-black/25"
               >
                 <LogOut size={18} />
               </button>

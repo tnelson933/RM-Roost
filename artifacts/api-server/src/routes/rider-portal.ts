@@ -81,6 +81,7 @@ import {
 } from "../lib/emailVerification";
 import { EXPO_PUSH_TOKEN_RE } from "../lib/push";
 import { eventsTimingTags, type TimingTags } from "../lib/eventTimingTags";
+import { signupAgeProblem } from "../lib/signupAge";
 import { ageOn, BIO_MAX, effectiveVisibility, PLATE_COLORS } from "../lib/riderResume";
 import { buildRegistrationPrefill } from "../lib/registrationPrefill";
 import { teamMembersTable, riderTranspondersTable } from "@workspace/db";
@@ -290,6 +291,9 @@ router.post("/rider/auth/register", riderSignupLimit, async (req, res) => {
   if (!isEmail(email)) {
     return res.status(400).json({ error: "Enter a valid email address, like name@example.com" });
   }
+  // Before the "already exists" answer. The birth date is not saved.
+  const tooYoung = signupAgeProblem(req.body.birthDate, new Date().toISOString().slice(0, 10));
+  if (tooYoung) return res.status(tooYoung.code ? 403 : 400).json(tooYoung);
 
   const normalized = String(email).toLowerCase().trim();
   const existing = await db.select().from(riderAccountsTable).where(eq(riderAccountsTable.email, normalized));
