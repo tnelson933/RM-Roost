@@ -22,6 +22,7 @@ export const CHART = {
 
 /** Stock riding photo used until riders upload their own. */
 import { STOCK_PHOTO } from "./stockPhoto";
+import { ROOST_POSTER, RoostClip } from "./RoostClip";
 export { STOCK_PHOTO };
 
 /** Event images are stored as "/api/storage/..." paths, served same-origin. */
@@ -36,9 +37,9 @@ export function ChartCard({ title, right, takeaway, children, level = 4 }: {
 }) {
   const Heading = `h${level}` as "h2" | "h3" | "h4";
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4 space-y-3">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
-        <Heading className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">{title}</Heading>
+        <Heading className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#D1D1D1]">{title}</Heading>
         {right}
       </div>
       {children}
@@ -58,7 +59,7 @@ export function Takeaway({ text }: { text: string }) {
 
 export function Legend({ items }: { items: Array<{ label: string; color: string }> }) {
   return (
-    <div className="flex flex-wrap gap-3 text-[12px] text-[#A8A8A8]">
+    <div className="flex flex-wrap gap-3 text-[12px] text-[#D1D1D1]">
       {items.map(it => (
         <span key={it.label} className="inline-flex items-center gap-1.5">
           <span className="inline-block h-[3px] w-3 rounded" style={{ background: it.color }} />
@@ -134,7 +135,7 @@ export function Columns({ columns, ariaLabel }: {
           <span className="text-[12px] font-bold text-white tabular-nums">{c.valueLabel}</span>
           <div className="w-3/5 max-w-[40px] rounded-t" style={{ height: `${Math.max(3, (c.value / max) * 96)}px`, background: c.highlight ? CHART.you : CHART.field }} />
           <div className="self-stretch h-px bg-[#3A3A3A]" />
-          <span className="text-[11px] text-[#A8A8A8] truncate max-w-full">{c.label}</span>
+          <span className="text-[11px] text-[#D1D1D1] truncate max-w-full">{c.label}</span>
         </div>
       ))}
     </div>
@@ -162,15 +163,17 @@ export function HBars({ rows, max, ariaLabel }: {
 }
 
 /** A photo header with a dark fade so white text reads on any image. */
-export function PhotoHero({ src, children, className = "" }: { src?: string | null; children: ReactNode; className?: string }) {
+export function PhotoHero({ src, children, className = "", clip = false }: { src?: string | null; children: ReactNode; className?: string; /** Play the roost clip when there is no photo of its own. */ clip?: boolean }) {
+  const showClip = clip && !src;
   return (
     <div className={`relative overflow-hidden rounded-2xl bg-[#161616] ${className}`}>
       <img
-        src={src || STOCK_PHOTO}
+        src={showClip ? ROOST_POSTER : src || STOCK_PHOTO}
         onError={e => { const img = e.currentTarget; if (!img.src.endsWith(STOCK_PHOTO)) img.src = STOCK_PHOTO; }}
         alt="" aria-hidden
         className="absolute inset-0 h-full w-full object-cover object-[50%_20%]"
       />
+      {showClip && <RoostClip />}
       <div aria-hidden className="absolute inset-0 bg-gradient-to-b from-black/0 via-black/35 to-black/90" />
       <div className="relative h-full">{children}</div>
     </div>
