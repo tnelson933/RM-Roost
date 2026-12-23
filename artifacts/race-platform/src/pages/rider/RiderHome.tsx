@@ -115,7 +115,7 @@ export default function RiderHome() {
             />
           )}
 
-          <div className="grid items-start gap-5 md:grid-cols-2">
+          <div className="grid grid-cols-1 items-start gap-5 md:grid-cols-2">
             {/* Left: recent form and one trend */}
             <div className="flex flex-col gap-3">
               {allHistory.length > 0 && (
