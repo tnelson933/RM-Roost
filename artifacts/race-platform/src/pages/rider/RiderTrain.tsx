@@ -184,7 +184,7 @@ function ChipBar({ label, items, selected, onSelect }: {
 }) {
   return (
     <div className="py-2.5 border-b border-[#2E2E2E]">
-      <div className="text-[12px] font-heading font-bold uppercase tracking-[0.8px] text-[#A8A8A8] mb-1.5">{label}</div>
+      <div className="text-[12px] font-heading font-bold uppercase tracking-[0.8px] text-[#D1D1D1] mb-1.5">{label}</div>
       <div className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1" role="radiogroup" aria-label={label}>
         {items.map(item => {
           const active = item.key === selected;
@@ -195,10 +195,10 @@ function ChipBar({ label, items, selected, onSelect }: {
               role="radio"
               aria-checked={active}
               onClick={() => onSelect(item.key)}
-              className={`shrink-0 text-left rounded-[20px] px-3.5 py-2 transition-colors ${active ? "bg-[#B30000] text-white" : "bg-[#2E2E2E] border border-[#3A3A3A] text-[#FAFAFA] hover:border-[#A8A8A8]"}`}
+              className={`shrink-0 text-left rounded-[20px] px-3.5 py-2 transition-colors ${active ? "bg-[#B30000] text-white" : "bg-black/45 border border-[#3A3A3A] text-[#FAFAFA] hover:border-[#A8A8A8]"}`}
             >
               <span className="block text-[14px] font-bold whitespace-nowrap">{item.label}</span>
-              {item.sub ? <span className={`block text-[11px] whitespace-nowrap ${active ? "text-white/90" : "text-[#A8A8A8]"}`}>{item.sub}</span> : null}
+              {item.sub ? <span className={`block text-[11px] whitespace-nowrap ${active ? "text-white/90" : "text-[#D1D1D1]"}`}>{item.sub}</span> : null}
             </button>
           );
         })}
@@ -209,9 +209,9 @@ function ChipBar({ label, items, selected, onSelect }: {
 
 function StatTile({ value, label }: { value: string | number; label: string }) {
   return (
-    <div className="flex-1 rounded-[10px] bg-[#2E2E2E] p-3 text-center">
+    <div className="flex-1 rounded-[10px] bg-black/45 p-3 text-center">
       <div className="text-[20px] font-bold text-[#FAFAFA]">{value}</div>
-      <div className="text-[11px] uppercase tracking-[0.5px] text-[#A8A8A8] mt-0.5">{label}</div>
+      <div className="text-[11px] uppercase tracking-[0.5px] text-[#D1D1D1] mt-0.5">{label}</div>
     </div>
   );
 }
@@ -220,18 +220,18 @@ function LapTable({ laps, raceStyle }: { laps: PracticeLap[]; raceStyle?: string
   const valid = laps.filter(l => (l.lapTimeMs ?? 0) > 0);
   if (valid.length === 0) {
     return (
-      <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 flex flex-col items-center gap-1.5 text-center">
-        <Clock size={28} className="text-[#A8A8A8]" />
-        <p className="text-[14px] text-[#A8A8A8]">No lap times recorded yet.</p>
+      <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-6 flex flex-col items-center gap-1.5 text-center">
+        <Clock size={28} className="text-[#D1D1D1]" />
+        <p className="text-[14px] text-[#D1D1D1]">No lap times recorded yet.</p>
       </div>
     );
   }
   const best = bestOf(valid, raceStyle);
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-x-auto">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass overflow-x-auto">
       <table className="w-full text-left">
         <thead className="bg-[#2E2E2E]/60 border-b border-[#3A3A3A]">
-          <tr className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#A8A8A8]">
+          <tr className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#D1D1D1]">
             <th scope="col" className="w-12 px-3.5 py-2">Lap</th>
             <th scope="col" className="px-2 py-2">Time</th>
             <th scope="col" className="w-24 px-3.5 py-2 text-right">Gap</th>
@@ -244,12 +244,12 @@ function LapTable({ laps, raceStyle }: { laps: PracticeLap[]; raceStyle?: string
             const delta = eligible && best != null && !isBest && lap.lapTimeMs! > best ? `+${((lap.lapTimeMs! - best) / 1000).toFixed(3)}s` : "";
             return (
               <tr key={i} className={`border-b border-[#3A3A3A] last:border-b-0 ${isBest ? "bg-[#B30000]/15" : ""}`}>
-                <td className="px-3.5 py-2.5 text-[14px] text-[#A8A8A8]">{lap.lapNumber}</td>
+                <td className="px-3.5 py-2.5 text-[14px] text-[#D1D1D1]">{lap.lapNumber}</td>
                 <td className={`px-2 py-2.5 text-[15px] tabular-nums ${isBest ? "font-extrabold text-white" : "text-[#FAFAFA]"}`}>{fmtLap(lap.lapTimeMs)}</td>
                 <td className="px-3.5 py-2.5 text-right">
                   {isBest
                     ? <span className="inline-flex items-center gap-1 rounded-full bg-[#B30000] px-2 py-0.5 text-[11px] font-bold text-white"><Zap size={11} />BEST</span>
-                    : <span className="text-[13px] text-[#A8A8A8] tabular-nums">{delta}</span>}
+                    : <span className="text-[13px] text-[#D1D1D1] tabular-nums">{delta}</span>}
                 </td>
               </tr>
             );
@@ -262,22 +262,22 @@ function LapTable({ laps, raceStyle }: { laps: PracticeLap[]; raceStyle?: string
 
 function GatePickBoard({ entries }: { entries: EventPracticeLeaderboardEntry[] }) {
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass overflow-hidden">
       <div className="flex items-center gap-1.5 px-3.5 py-2.5 bg-[#2E2E2E]/60 border-b border-[#3A3A3A]">
-        <List size={13} className="text-[#A8A8A8]" />
-        <span className="flex-1 text-[12px] font-heading font-bold uppercase tracking-[0.8px] text-[#A8A8A8]">Gate Pick Order</span>
-        <span className="text-[11px] text-[#A8A8A8]">Best Lap</span>
+        <List size={13} className="text-[#D1D1D1]" />
+        <span className="flex-1 text-[12px] font-heading font-bold uppercase tracking-[0.8px] text-[#D1D1D1]">Gate Pick Order</span>
+        <span className="text-[11px] text-[#D1D1D1]">Best Lap</span>
       </div>
       {entries.map((e, i) => (
         <div key={i} className={`flex items-center gap-2.5 px-3.5 py-2.5 border-b border-[#3A3A3A] last:border-b-0 ${e.isMe ? "bg-[#B30000]/10" : ""}`}>
-          <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[12px] font-bold ${e.rank === 1 ? "bg-[#B30000] text-white" : e.isMe ? "bg-[#B30000]/40 text-white" : "bg-[#2E2E2E] text-[#A8A8A8]"}`}>{e.rank}</span>
+          <span className={`w-7 h-7 shrink-0 rounded-full flex items-center justify-center text-[12px] font-bold ${e.rank === 1 ? "bg-[#B30000] text-white" : e.isMe ? "bg-[#B30000]/40 text-white" : "bg-black text-[#D1D1D1]"}`}>{e.rank}</span>
           <span className="flex-1 min-w-0">
             <span className={`block truncate text-[14px] text-[#FAFAFA] ${e.isMe ? "font-bold" : ""}`}>{e.riderName}{e.isMe ? "  ★" : ""}</span>
-            {e.bibNumber && <span className="block text-[12px] text-[#A8A8A8]">#{e.bibNumber}</span>}
+            {e.bibNumber && <span className="block text-[12px] text-[#D1D1D1]">#{e.bibNumber}</span>}
           </span>
           <span className="text-right">
             <span className={`block text-[14px] tabular-nums text-[#FAFAFA] ${e.isMe ? "font-bold" : "font-semibold"}`}>{fmtLap(e.bestLapMs)}</span>
-            <span className="block text-[11px] text-[#A8A8A8]">{e.lapCount} lap{e.lapCount !== 1 ? "s" : ""}</span>
+            <span className="block text-[11px] text-[#D1D1D1]">{e.lapCount} lap{e.lapCount !== 1 ? "s" : ""}</span>
           </span>
         </div>
       ))}
@@ -286,7 +286,7 @@ function GatePickBoard({ entries }: { entries: EventPracticeLeaderboardEntry[] }
 }
 
 function SectionTitle({ children }: { children: React.ReactNode }) {
-  return <h2 className="font-heading font-bold uppercase tracking-[0.8px] text-[14px] text-[#A8A8A8] mb-2">{children}</h2>;
+  return <h2 className="font-heading font-bold uppercase tracking-[0.8px] text-[14px] text-[#D1D1D1] mb-2">{children}</h2>;
 }
 
 function TrackMode({ onWantPlan }: { onWantPlan: () => void }) {
@@ -373,7 +373,7 @@ function TrackMode({ onWantPlan }: { onWantPlan: () => void }) {
       </div>
 
       {tracksQuery.isLoading ? (
-        <div className="flex justify-center py-16" role="status" aria-label="Loading"><Loader2 size={24} className="animate-spin text-[#A8A8A8]" /></div>
+        <div className="flex justify-center py-16" role="status" aria-label="Loading"><Loader2 size={24} className="animate-spin text-[#D1D1D1]" /></div>
       ) : tracksQuery.isError ? (
         <EmptyState icon={AlertCircle} title="Couldn't load practice data" message="Check your connection and try again.">
           <button type="button" onClick={() => void tracksQuery.refetch()} className="mt-2 rounded-full bg-[#B30000] px-6 min-h-[44px] font-bold text-white hover:bg-[#990000]">Try again</button>
@@ -382,19 +382,19 @@ function TrackMode({ onWantPlan }: { onWantPlan: () => void }) {
         <EmptyState icon={Activity} title="Get on the clock" message="Lap times from practice at events and timed practice days show up here, with your best laps highlighted.">
           <div className="flex flex-wrap justify-center gap-2 mt-2">
             <button type="button" onClick={onWantPlan} className="rounded-full bg-[#B30000] px-6 min-h-[44px] inline-flex items-center gap-2 font-bold text-white hover:bg-[#990000]"><Cpu size={16} />Get a training plan</button>
-            <Link href="/rider/races" className="rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-6 min-h-[44px] inline-flex items-center font-bold text-[#FAFAFA] hover:border-[#A8A8A8]">Find a race</Link>
+            <Link href="/rider/races" className="rounded-full border border-[#3A3A3A] bg-black px-6 min-h-[44px] inline-flex items-center font-bold text-[#FAFAFA] hover:border-[#A8A8A8]">Find a race</Link>
           </div>
         </EmptyState>
       ) : !currentSession ? (
-        <p className="text-center text-[14px] text-[#A8A8A8] py-12">Select a session above</p>
+        <p className="text-center text-[14px] text-[#D1D1D1] py-12">Select a session above</p>
       ) : (
         <>
-          <div className={`rounded-xl bg-[#242424] p-4 transition-all ${pbFlash ? "border-2 border-[#eab308] shadow-[0_0_24px_rgba(234,179,8,0.35)]" : "border border-[#3A3A3A]"}`}>
+          <div className={`rounded-xl glass p-4 transition-all ${pbFlash ? "border-2 border-[#eab308] shadow-[0_0_24px_rgba(234,179,8,0.35)]" : "border border-[#3A3A3A]"}`}>
             <div className="flex items-center justify-between gap-3">
               <div className="min-w-0">
                 <div className="text-[17px] font-extrabold text-[#FAFAFA]">{currentSession.label}</div>
                 {currentTrack && (
-                  <div className="text-[13px] text-[#A8A8A8] mt-0.5">
+                  <div className="text-[13px] text-[#D1D1D1] mt-0.5">
                     {currentTrack.label}{currentDate && currentTrack.dates.length > 1 ? `  ·  ${currentDate.label}` : currentTrack.sublabel ? `  ·  ${currentTrack.sublabel}` : ""}
                   </div>
                 )}
@@ -413,8 +413,8 @@ function TrackMode({ onWantPlan }: { onWantPlan: () => void }) {
               </div>
               <div className="text-right shrink-0">
                 <div className={`text-[26px] font-extrabold tabular-nums ${pbFlash ? "text-[#facc15]" : "text-white"}`}>{fmtLap(bestOf(currentSession.myLaps, currentSession.raceStyle))}</div>
-                <div className="text-[11px] uppercase tracking-[0.5px] text-[#A8A8A8]">Best Lap</div>
-                <div className="text-[12px] text-[#A8A8A8]">{currentSession.myLaps.filter(l => (l.lapTimeMs ?? 0) > 0).length} laps</div>
+                <div className="text-[11px] uppercase tracking-[0.5px] text-[#D1D1D1]">Best Lap</div>
+                <div className="text-[12px] text-[#D1D1D1]">{currentSession.myLaps.filter(l => (l.lapTimeMs ?? 0) > 0).length} laps</div>
               </div>
             </div>
           </div>
@@ -573,7 +573,7 @@ function InputPanel({ onGenerate }: { onGenerate: (goal: string, duration: numbe
       <div className="flex flex-col items-center text-center gap-2 pt-2">
         <span className="w-16 h-16 rounded-full bg-[#B30000]/20 flex items-center justify-center"><Bike size={34} className="text-white" /></span>
         <h2 className="font-heading font-extrabold uppercase text-[24px] text-[#FAFAFA]">MX Training Coach</h2>
-        <p className="text-[15px] text-[#A8A8A8] leading-snug">AI-powered workouts built exclusively for<br />Supercross and Motocross racers</p>
+        <p className="text-[15px] text-[#D1D1D1] leading-snug">AI-powered workouts built exclusively for<br />Supercross and Motocross racers</p>
       </div>
 
       <div className="space-y-2.5">
@@ -585,13 +585,13 @@ function InputPanel({ onGenerate }: { onGenerate: (goal: string, duration: numbe
           rows={4}
           maxLength={1000}
           placeholder="e.g. I get bad arm pump in the last 10 minutes of a moto and my grip strength falls apart in rutted corners…"
-          className={`w-full rounded-xl bg-[#242424] p-3.5 text-[#FAFAFA] placeholder:text-[#A8A8A8]/70 leading-relaxed min-h-[110px] outline-none border-[1.5px] focus:border-[#FAFAFA] ${trimmed ? "border-[#B30000]" : "border-[#3A3A3A]"}`}
+          className={`w-full rounded-xl glass p-3.5 text-[#FAFAFA] placeholder:text-[#D1D1D1]/70 leading-relaxed min-h-[110px] outline-none border-[1.5px] focus:border-[#FAFAFA] ${trimmed ? "border-[#B30000]" : "border-[#3A3A3A]"}`}
         />
         <div className="space-y-1.5">
-          <div className="text-[13px] text-[#A8A8A8]">{type ? `Quick picks for ${WORKOUT_TYPES.find(w => w.key === type)!.label.toLowerCase()}:` : "Quick picks:"}</div>
+          <div className="text-[13px] text-[#D1D1D1]">{type ? `Quick picks for ${WORKOUT_TYPES.find(w => w.key === type)!.label.toLowerCase()}:` : "Quick picks:"}</div>
           <div className="flex flex-wrap gap-1.5">
             {(type ? SUGGESTIONS[type] : SUGGESTIONS.default).map(s => (
-              <button key={s} type="button" onClick={() => setGoal(s)} className="rounded-full bg-[#2E2E2E] border border-[#3A3A3A] px-3 py-1.5 text-[13px] text-[#A8A8A8] hover:text-white hover:border-[#A8A8A8]">{s}</button>
+              <button key={s} type="button" onClick={() => setGoal(s)} className="rounded-full bg-black border border-[#3A3A3A] px-3 py-1.5 text-[13px] text-[#D1D1D1] hover:text-white hover:border-[#A8A8A8]">{s}</button>
             ))}
           </div>
         </div>
@@ -604,7 +604,7 @@ function InputPanel({ onGenerate }: { onGenerate: (goal: string, duration: numbe
             const active = type === key;
             return (
               <button key={key} type="button" aria-pressed={active} onClick={() => pickType(key)}
-                className={`flex-1 flex flex-col items-center gap-1 rounded-xl py-3 px-2 transition-colors ${active ? "bg-[#B30000] text-white" : "bg-[#2E2E2E] border border-[#3A3A3A] text-[#FAFAFA] hover:border-[#A8A8A8]"}`}>
+                className={`flex-1 flex flex-col items-center gap-1 rounded-xl py-3 px-2 transition-colors ${active ? "bg-[#B30000] text-white" : "bg-black/45 border border-[#3A3A3A] text-[#FAFAFA] hover:border-[#A8A8A8]"}`}>
                 <Icon size={20} />
                 <span className="text-[13px] font-bold">{label}</span>
               </button>
@@ -620,9 +620,9 @@ function InputPanel({ onGenerate }: { onGenerate: (goal: string, duration: numbe
             const active = duration === d;
             return (
               <button key={d} type="button" aria-pressed={active} onClick={() => setDuration(d)}
-                className={`flex flex-col items-center rounded-[10px] py-3 transition-colors ${active ? "bg-[#B30000] text-white" : "bg-[#2E2E2E] border border-[#3A3A3A] text-[#FAFAFA] hover:border-[#A8A8A8]"}`}>
+                className={`flex flex-col items-center rounded-[10px] py-3 transition-colors ${active ? "bg-[#B30000] text-white" : "bg-black/45 border border-[#3A3A3A] text-[#FAFAFA] hover:border-[#A8A8A8]"}`}>
                 <span className="text-[16px] font-extrabold">{d}</span>
-                <span className={`text-[10px] uppercase tracking-[0.3px] ${active ? "text-white" : "text-[#A8A8A8]"}`}>min</span>
+                <span className={`text-[10px] uppercase tracking-[0.3px] ${active ? "text-white" : "text-[#D1D1D1]"}`}>min</span>
               </button>
             );
           })}
@@ -631,16 +631,16 @@ function InputPanel({ onGenerate }: { onGenerate: (goal: string, duration: numbe
 
       <div>
         <button type="submit" disabled={!canGenerate}
-          className={`w-full rounded-full py-4 flex flex-col items-center font-heading font-extrabold uppercase tracking-[1px] text-[17px] transition-colors ${canGenerate ? "bg-[#B30000] text-white hover:bg-[#990000]" : "bg-[#2E2E2E] text-[#A8A8A8] cursor-not-allowed"}`}>
+          className={`w-full rounded-full py-4 flex flex-col items-center font-heading font-extrabold uppercase tracking-[1px] text-[17px] transition-colors ${canGenerate ? "bg-[#B30000] text-white hover:bg-[#990000]" : "bg-black text-[#D1D1D1] cursor-not-allowed"}`}>
           Generate My Plan
           {!canGenerate && <span className="font-sans normal-case tracking-normal font-normal text-[12px] mt-0.5">{hint}</span>}
         </button>
-        <p className="text-center text-[12px] text-[#A8A8A8] mt-3">Powered by Claude AI · Trained on professional MX/SX conditioning programs</p>
+        <p className="text-center text-[12px] text-[#D1D1D1] mt-3">Powered by Claude AI · Trained on professional MX/SX conditioning programs</p>
       </div>
 
-      <div className="flex items-start gap-2 rounded-[10px] bg-[#2E2E2E] shadow-[0_3px_6px_rgba(0,0,0,0.4)] p-3">
-        <Info size={13} className="shrink-0 mt-0.5 text-[#A8A8A8]" />
-        <p className="text-[12px] text-[#A8A8A8] leading-relaxed">
+      <div className="flex items-start gap-2 rounded-[10px] bg-black/45 shadow-[0_3px_6px_rgba(0,0,0,0.4)] p-3">
+        <Info size={13} className="shrink-0 mt-0.5 text-[#D1D1D1]" />
+        <p className="text-[12px] text-[#D1D1D1] leading-relaxed">
           <strong className="text-[#FAFAFA]">For informational purposes only.</strong>{" "}
           AI-generated training plans are suggestions and may not be suitable for your fitness level or health condition. Consult a certified personal trainer before starting any new gym program, and always ride within your ability level under the guidance of a qualified coach.
         </p>
@@ -670,18 +670,18 @@ function LoadingPanel({ startedAt }: { startedAt: number }) {
       </span>
       <div className="space-y-1.5">
         <h2 className="font-heading font-extrabold uppercase text-[22px] text-[#FAFAFA]">Building Your Plan</h2>
-        <p className="text-[15px] text-[#A8A8A8]">{msg}</p>
+        <p className="text-[15px] text-[#D1D1D1]">{msg}</p>
       </div>
       <div className="w-full max-w-sm space-y-1.5">
-        <div className="h-2 rounded-full bg-[#2E2E2E] overflow-hidden" aria-hidden="true">
+        <div className="h-2 rounded-full bg-black overflow-hidden" aria-hidden="true">
           <div className="h-full rounded-full bg-[#B30000] transition-[width] duration-500" style={{ width: `${pct}%` }} />
         </div>
-        <div className="flex justify-between text-[12px] text-[#A8A8A8] tabular-nums">
+        <div className="flex justify-between text-[12px] text-[#D1D1D1] tabular-nums">
           <span>{mm}:{ss} elapsed</span>
           <span>usually 40–50 s</span>
         </div>
       </div>
-      <p className="text-[13px] text-[#A8A8A8] max-w-sm leading-relaxed">
+      <p className="text-[13px] text-[#D1D1D1] max-w-sm leading-relaxed">
         {elapsed < 60
           ? "Your coach is writing a full session just for you, so this takes about a minute. Keep this tab open; your plan is saved as soon as it's ready."
           : "Taking a little longer than usual. Hang tight, it's still working."}
@@ -709,15 +709,15 @@ function ExerciseCard({ ex, color }: { ex: WorkoutExercise; color: string }) {
   const tips = Array.isArray(ex.formTips) ? ex.formTips : [];
   const muscles = Array.isArray(ex.muscleGroups) ? ex.muscleGroups : [];
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
       {ex.imageUrl && !imgError && <img src={ex.imageUrl} loading="lazy" decoding="async" alt="" className="w-full aspect-video object-cover" onError={() => setImgError(true)} />}
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="w-full flex items-center gap-3 p-3.5 pb-2.5 text-left">
         <span className="w-10 h-10 shrink-0 rounded-[10px] flex items-center justify-center" style={{ backgroundColor: `${color}33` }}><Dumbbell size={18} className="text-white" /></span>
         <span className="flex-1 min-w-0">
           <span className="block text-[16px] font-bold text-[#FAFAFA]">{ex.name}</span>
-          <span className="block text-[12px] text-[#A8A8A8]">{ex.equipment}</span>
+          <span className="block text-[12px] text-[#D1D1D1]">{ex.equipment}</span>
         </span>
-        {open ? <ChevronUp size={16} className="text-[#A8A8A8]" /> : <ChevronDown size={16} className="text-[#A8A8A8]" />}
+        {open ? <ChevronUp size={16} className="text-[#D1D1D1]" /> : <ChevronDown size={16} className="text-[#D1D1D1]" />}
       </button>
       <div className="flex flex-wrap items-center gap-2 px-3.5 pb-3">
         {metrics && <Pill color={color}>{metrics}</Pill>}
@@ -729,15 +729,15 @@ function ExerciseCard({ ex, color }: { ex: WorkoutExercise; color: string }) {
         <div className="px-3.5 pb-3.5 space-y-2.5">
           {tips.length > 0 && (
             <div>
-              <div className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#A8A8A8] mb-1">Form Cues</div>
+              <div className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#D1D1D1] mb-1">Form Cues</div>
               <ul className="space-y-0.5">{tips.map((t, i) => <li key={i} className="flex gap-2 text-[14px] text-[#FAFAFA] leading-snug"><span style={{ color }}>•</span>{t}</li>)}</ul>
             </div>
           )}
           {muscles.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">{muscles.map((m, i) => <span key={i} className="rounded-md bg-[#2E2E2E] border border-[#3A3A3A] px-2 py-0.5 text-[12px] text-[#A8A8A8]">{m}</span>)}</div>
+            <div className="flex flex-wrap gap-1.5">{muscles.map((m, i) => <span key={i} className="rounded-md bg-[#2E2E2E] border border-[#3A3A3A] px-2 py-0.5 text-[12px] text-[#D1D1D1]">{m}</span>)}</div>
           )}
           {note && (
-            <p className="flex gap-1.5 text-[13px] text-[#A8A8A8] leading-snug"><Info size={12} className="shrink-0 mt-0.5" /><span><strong className="text-[#FAFAFA]">Note: </strong>{note}</span></p>
+            <p className="flex gap-1.5 text-[13px] text-[#D1D1D1] leading-snug"><Info size={12} className="shrink-0 mt-0.5" /><span><strong className="text-[#FAFAFA]">Note: </strong>{note}</span></p>
           )}
         </div>
       )}
@@ -749,14 +749,14 @@ function DrillCard({ drill, color }: { drill: DrillBlock; color: string }) {
   const [open, setOpen] = useState(false);
   const cues = Array.isArray(drill.cues) ? drill.cues : [];
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="w-full flex items-center gap-3 p-3.5 pb-2.5 text-left">
         <span className="w-10 h-10 shrink-0 rounded-[10px] flex items-center justify-center" style={{ backgroundColor: `${color}33` }}><Flag size={18} className="text-white" /></span>
         <span className="flex-1 min-w-0">
           <span className="block text-[16px] font-bold text-[#FAFAFA]">{drill.name}</span>
-          <span className="block text-[12px] text-[#A8A8A8]">{drill.trackSection}</span>
+          <span className="block text-[12px] text-[#D1D1D1]">{drill.trackSection}</span>
         </span>
-        {open ? <ChevronUp size={16} className="text-[#A8A8A8]" /> : <ChevronDown size={16} className="text-[#A8A8A8]" />}
+        {open ? <ChevronUp size={16} className="text-[#D1D1D1]" /> : <ChevronDown size={16} className="text-[#D1D1D1]" />}
       </button>
       <div className="flex flex-wrap items-center gap-2 px-3.5 pb-3">
         <Pill color={color}>{drill.durationMinutes} min</Pill>
@@ -765,7 +765,7 @@ function DrillCard({ drill, color }: { drill: DrillBlock; color: string }) {
       </div>
       {open && cues.length > 0 && (
         <div className="px-3.5 pb-3.5">
-          <div className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#A8A8A8] mb-1">Technique Cues</div>
+          <div className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#D1D1D1] mb-1">Technique Cues</div>
           <ul className="space-y-0.5">{cues.map((c, i) => <li key={i} className="flex gap-2 text-[14px] text-[#FAFAFA] leading-snug"><span style={{ color }}>•</span>{c}</li>)}</ul>
         </div>
       )}
@@ -785,7 +785,7 @@ function splitTipSentences(text: string): string[] {
 function TipCard({ Icon, label, color, text }: { Icon: typeof Trophy; label: string; color: string; text: string }) {
   const bullets = splitTipSentences(text);
   return (
-    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3.5 flex gap-3">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-3.5 flex gap-3">
       <span className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center" style={{ backgroundColor: `${color}33` }}><Icon size={17} className="text-white" /></span>
       <div className="flex-1">
         <div className="text-[14px] font-heading font-bold uppercase tracking-[0.5px] text-[#FAFAFA] mb-1">{label}</div>
@@ -821,8 +821,8 @@ function PlanPanel({ plan, workoutType, onReset }: { plan: WorkoutPlan; workoutT
             {phases.map((ph, i) => (
               <div key={i} className="flex-1 p-2 flex flex-col items-center text-center border-r border-[#3A3A3A]/60 last:border-r-0">
                 <span className="w-2 h-2 rounded-full mb-1" style={{ backgroundColor: safeColor(ph.phaseColor) }} />
-                <span className="text-[11px] font-heading font-bold uppercase text-[#A8A8A8]">{ph.name}</span>
-                <span className="text-[11px] text-[#A8A8A8]">{ph.duration}m</span>
+                <span className="text-[11px] font-heading font-bold uppercase text-[#D1D1D1]">{ph.name}</span>
+                <span className="text-[11px] text-[#D1D1D1]">{ph.duration}m</span>
               </div>
             ))}
           </div>
@@ -915,7 +915,7 @@ function CoachMode() {
       <div className="flex flex-col items-center text-center gap-4 py-14 px-4" role="alert">
         <AlertCircle size={40} className="text-[#f87171]" />
         <h2 className="font-heading font-extrabold uppercase text-[20px] text-[#FAFAFA]">Couldn't Generate Plan</h2>
-        <p className="text-[15px] text-[#A8A8A8] max-w-sm">{state.message}</p>
+        <p className="text-[15px] text-[#D1D1D1] max-w-sm">{state.message}</p>
         <button type="button" onClick={() => setState({ kind: "input" })} className="rounded-full bg-[#B30000] px-7 min-h-[44px] font-bold text-white hover:bg-[#990000]">Try Again</button>
       </div>
     );

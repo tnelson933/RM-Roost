@@ -86,25 +86,25 @@ function SeriesCard({ series, onOpen }: { series: PublicSeries; onOpen: () => vo
     <button
       type="button"
       onClick={onOpen}
-      className="w-full text-left flex items-start gap-3 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3.5 hover:bg-[#2A2A2A] transition-colors"
+      className="w-full text-left flex items-start gap-3 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-3.5 hover:bg-[#2A2A2A] transition-colors"
     >
       <span className="shrink-0 w-11 h-11 rounded-[10px] bg-[#B30000]/20 flex items-center justify-center">
         <Award size={18} className="text-white" />
       </span>
       <span className="flex-1 min-w-0">
         <span className="block text-[16px] font-bold text-[#FAFAFA] line-clamp-2">{series.name}</span>
-        {series.season != null && series.season !== "" && <span className="block text-[13px] text-[#A8A8A8] mt-0.5">{series.season}</span>}
-        <span className="block text-[13px] text-[#A8A8A8]">{series.clubName}{series.state ? ` · ${series.state}` : ""}</span>
+        {series.season != null && series.season !== "" && <span className="block text-[13px] text-[#D1D1D1] mt-0.5">{series.season}</span>}
+        <span className="block text-[13px] text-[#D1D1D1]">{series.clubName}{series.state ? ` · ${series.state}` : ""}</span>
         {classes.length > 0 && (
           <span className="flex flex-wrap gap-1 mt-1.5">
             {classes.slice(0, 5).map(c => (
-              <span key={c} className="rounded-md bg-[#2E2E2E] px-2 py-0.5 text-[11px] font-medium text-[#A8A8A8]">{c}</span>
+              <span key={c} className="rounded-md bg-[#2E2E2E] px-2 py-0.5 text-[11px] font-medium text-[#D1D1D1]">{c}</span>
             ))}
-            {classes.length > 5 && <span className="rounded-md bg-[#2E2E2E] px-2 py-0.5 text-[11px] font-medium text-[#A8A8A8]">+{classes.length - 5} more</span>}
+            {classes.length > 5 && <span className="rounded-md bg-[#2E2E2E] px-2 py-0.5 text-[11px] font-medium text-[#D1D1D1]">+{classes.length - 5} more</span>}
           </span>
         )}
       </span>
-      <ChevronRight size={18} className="shrink-0 mt-0.5 text-[#A8A8A8]" />
+      <ChevronRight size={18} className="shrink-0 mt-0.5 text-[#D1D1D1]" />
     </button>
   );
 }
@@ -135,12 +135,12 @@ function SeriesStandings({ series, onBack }: { series: PublicSeries; onBack: () 
 
   return (
     <div className="max-w-3xl">
-      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 min-h-[44px] text-[15px] font-medium text-[#A8A8A8] hover:text-white">
+      <button type="button" onClick={onBack} className="inline-flex items-center gap-1 min-h-[44px] text-[15px] font-medium text-[#D1D1D1] hover:text-white">
         <ChevronLeft size={18} /> All series
       </button>
       <div className="mb-4">
         <h2 className="font-heading font-extrabold uppercase text-[24px] leading-tight text-[#FAFAFA]">{series.name}</h2>
-        <p className="text-[14px] text-[#A8A8A8] mt-1">{[series.season, series.clubName, series.state].filter(Boolean).join(" · ")}</p>
+        <p className="text-[14px] text-[#D1D1D1] mt-1">{[series.season, series.clubName, series.state].filter(Boolean).join(" · ")}</p>
       </div>
 
       {isLoading ? <Spinner /> : isError ? (
@@ -155,10 +155,10 @@ function SeriesStandings({ series, onBack }: { series: PublicSeries; onBack: () 
             const open = expanded.has(cls);
             const shown = open ? classRows : classRows.slice(0, 10);
             return (
-              <section key={cls} className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden">
+              <section key={cls} className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass overflow-hidden">
                 <header className="flex items-center justify-between gap-2 px-4 py-3 bg-[#2E2E2E]/60 border-b border-[#3A3A3A]">
                   <h3 className="font-heading font-bold uppercase tracking-[0.8px] text-[15px] text-[#FAFAFA]">{cls}</h3>
-                  <span className="text-[12px] text-[#A8A8A8]">{classRows.length} rider{classRows.length === 1 ? "" : "s"}</span>
+                  <span className="text-[12px] text-[#D1D1D1]">{classRows.length} rider{classRows.length === 1 ? "" : "s"}</span>
                 </header>
                 <ol>
                   {shown.map((r, i) => (
@@ -172,20 +172,20 @@ function SeriesStandings({ series, onBack }: { series: PublicSeries; onBack: () 
                         </span>
                         <span className="flex-1 min-w-0">
                           <span className="block truncate text-[15px] font-semibold text-[#FAFAFA]">{r.riderName}</span>
-                          <span className="block truncate text-[12px] text-[#A8A8A8]">
+                          <span className="block truncate text-[12px] text-[#D1D1D1]">
                             {[r.amaNumber ? `#${r.amaNumber}` : null, r.bikeBrand, `${r.eventsEntered} event${r.eventsEntered === 1 ? "" : "s"}`].filter(Boolean).join(" · ")}
                           </span>
                         </span>
                         <span className="text-right">
                           <span className="block font-heading font-extrabold italic text-[20px] leading-none text-[#FAFAFA]">{r.totalScore}</span>
-                          <span className="block text-[10px] font-bold tracking-[1px] text-[#A8A8A8]">PTS</span>
+                          <span className="block text-[10px] font-bold tracking-[1px] text-[#D1D1D1]">PTS</span>
                         </span>
                       </Link>
                     </li>
                   ))}
                 </ol>
                 {classRows.length > 10 && (
-                  <button type="button" onClick={() => toggle(cls)} className="w-full flex items-center justify-center gap-1 min-h-[44px] text-[14px] font-semibold text-[#A8A8A8] hover:text-white border-t border-[#3A3A3A]">
+                  <button type="button" onClick={() => toggle(cls)} className="w-full flex items-center justify-center gap-1 min-h-[44px] text-[14px] font-semibold text-[#D1D1D1] hover:text-white border-t border-[#3A3A3A]">
                     {open ? "Show top 10" : `Show all ${classRows.length}`}
                     <ChevronDown size={15} className={open ? "rotate-180" : ""} />
                   </button>
@@ -269,8 +269,8 @@ export default function RiderResults() {
             options={[{ key: "races", label: "Race Events", icon: Flag }, { key: "series", label: "Series", icon: Award }]}
           />
 
-          <label className="autofill-dark flex items-center gap-2 rounded-full border border-[#3A3A3A] bg-[#2E2E2E] px-4 focus-within:border-[#A8A8A8]">
-            <Search size={16} className="shrink-0 text-[#A8A8A8]" />
+          <label className="flex items-center gap-2 rounded-full bg-white px-4 focus-within:outline focus-within:outline-2 focus-within:outline-white focus-within:outline-offset-2">
+            <Search size={16} className="shrink-0 text-[#707070]" />
             <span className="sr-only">{tab === "races" ? "Search races" : "Search series"}</span>
             <input
               ref={searchRef}
@@ -279,10 +279,10 @@ export default function RiderResults() {
               onChange={e => (tab === "races" ? setRacesQuery(e.target.value) : setSeriesQuery(e.target.value))}
               placeholder={tab === "races" ? "Search by state, city, race or track name…" : "Search by series name, club, state…"}
               autoComplete="off"
-              className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[#FAFAFA] placeholder:text-[#A8A8A8] [&::-webkit-search-cancel-button]:hidden"
+              className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[#FAFAFA] placeholder:text-[#D1D1D1] [&::-webkit-search-cancel-button]:hidden"
             />
             {query.length > 0 && (
-              <button type="button" onClick={clearSearch} aria-label="Clear search" className="shrink-0 w-9 h-9 flex items-center justify-center text-[#A8A8A8] hover:text-white">
+              <button type="button" onClick={clearSearch} aria-label="Clear search" className="shrink-0 w-9 h-9 flex items-center justify-center text-[#D1D1D1] hover:text-white">
                 <XCircle size={16} />
               </button>
             )}
@@ -322,7 +322,7 @@ export default function RiderResults() {
           ) : shown.length > 0 ? (
             <>
               <SectionLabel
-                icon={side === "live" ? <span className="w-[7px] h-[7px] rounded-full bg-[#ef4444]" /> : <Flag size={13} className="text-[#A8A8A8]" />}
+                icon={side === "live" ? <span className="w-[7px] h-[7px] rounded-full bg-[#ef4444]" /> : <Flag size={13} className="text-[#D1D1D1]" />}
                 count={`${shown.length} ${shown.length === 1 ? "event" : "events"}`}
               >
                 {side === "live" ? "Live Now" : "Past Races"}
@@ -340,7 +340,7 @@ export default function RiderResults() {
               />
               {!racesQ && comingUp.length > 0 && (
                 <>
-                  <SectionLabel icon={<Calendar size={13} className="text-[#A8A8A8]" />}>Coming up</SectionLabel>
+                  <SectionLabel icon={<Calendar size={13} className="text-[#D1D1D1]" />}>Coming up</SectionLabel>
                   <div className="space-y-2.5">
                     {comingUp.map(e => <RaceEventCard key={e.eventId} event={e} href={`/register/${e.eventId}`} />)}
                   </div>
@@ -369,7 +369,7 @@ export default function RiderResults() {
             />
           ) : (
             <>
-              <SectionLabel icon={<Award size={13} className="text-[#A8A8A8]" />} count={`${filteredSeries.length} series`}>Championship Series</SectionLabel>
+              <SectionLabel icon={<Award size={13} className="text-[#D1D1D1]" />} count={`${filteredSeries.length} series`}>Championship Series</SectionLabel>
               <div className="space-y-2.5">
                 {filteredSeries.map(s => <SeriesCard key={s.id} series={s} onOpen={() => { setSelectedSeries(s); window.scrollTo(0, 0); }} />)}
               </div>

@@ -42,15 +42,15 @@ export default function StoreCredit() {
   return (
     <RiderLayout showBack backTo="/rider/portal" backLabel="My Profiles" title="Store credit" subtitle="Race, and Rocky Mountain ATV/MC gives you credit to spend.">
       <div className="mx-auto flex max-w-xl flex-col gap-5">
-        {isLoading ? <Loader2 className="mx-auto my-10 animate-spin text-[#A8A8A8]" aria-label="Loading" />
+        {isLoading ? <Loader2 className="mx-auto my-10 animate-spin text-[#D1D1D1]" aria-label="Loading" />
           : isError ? (
-            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">
+            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-6 text-center text-[15px] text-[#D1D1D1]">
               Your credits couldn't be loaded. <button type="button" className="font-semibold text-white underline" onClick={() => void refetch()}>Try again</button>
             </p>
           ) : !data?.enabled ? (
-            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">Store credits aren't available right now.</p>
+            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-6 text-center text-[15px] text-[#D1D1D1]">Store credits aren't available right now.</p>
           ) : data.riders.length === 0 ? (
-            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">
+            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass p-6 text-center text-[15px] text-[#D1D1D1]">
               Every event you race earns {formatMoney(data.amount)}. <Link href="/events" className="font-semibold text-white underline">Find a race</Link>
             </p>
           ) : data.riders.map((r) => <RiderCard key={r.riderId} rider={r} amount={data.amount} />)}
@@ -91,7 +91,7 @@ function RiderCard({ rider, amount }: { rider: RiderCredits; amount: number }) {
   };
 
   return (
-    <section aria-label={rider.name} className="overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
+    <section aria-label={rider.name} className="overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] glass">
       <h2 className="m-0 flex items-center gap-2 px-5 pt-5 font-heading text-[20px] font-bold text-white"><Gift size={18} aria-hidden /> {rider.name}</h2>
 
       {rider.consent !== "yes" && (
@@ -122,7 +122,7 @@ function RiderCard({ rider, amount }: { rider: RiderCredits; amount: number }) {
             <li key={c.eventId} className="flex items-center gap-3 px-5 py-3">
               <span className="min-w-0 flex-1">
                 <span className="block text-[15px] font-semibold text-white">{c.eventName}</span>
-                <span className="text-[13px] text-[#A8A8A8]">{day(c.eventDate)}</span>
+                <span className="text-[13px] text-[#D1D1D1]">{day(c.eventDate)}</span>
               </span>
               <span className="text-right">
                 <span className="block text-[15px] font-bold tabular-nums text-white">{formatMoney(c.amount)}</span>
@@ -131,10 +131,10 @@ function RiderCard({ rider, amount }: { rider: RiderCredits; amount: number }) {
             </li>
           ))}
         </ul>
-      ) : rider.consent === "yes" ? <p className="px-5 py-4 text-[15px] text-[#A8A8A8]">No credits yet. They show up here after each race.</p> : null}
+      ) : rider.consent === "yes" ? <p className="px-5 py-4 text-[15px] text-[#D1D1D1]">No credits yet. They show up here after each race.</p> : null}
 
       {rider.consent === "yes" && (
-        <div className="border-t border-[#3A3A3A] px-5 py-3 text-[13px] text-[#A8A8A8]">
+        <div className="border-t border-[#3A3A3A] px-5 py-3 text-[13px] text-[#D1D1D1]">
           You agreed to share these details with the store. <button type="button" disabled={busy} onClick={() => void answer("no")} className="min-h-6 font-semibold text-white underline">Stop sharing</button>
         </div>
       )}
