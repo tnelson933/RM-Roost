@@ -1323,7 +1323,7 @@ function NearbyEventCard({ event, riderEmail }: { event: UpcomingEvent; riderEma
               )}
               <span className="flex items-center gap-1">
                 <MapPin size={12} />
-                {event.location ?? event.state}
+                {event.location || event.state}
                 {event.location && event.state && <span className="text-muted-foreground/60">, {event.state}</span>}
               </span>
             </div>
@@ -2031,7 +2031,7 @@ function ScheduleEventSection({ event }: { event: ScheduleEvent }) {
             {(event.eventLocation || event.eventState) && (
               <span className="flex items-center gap-1">
                 <MapPin size={12} />
-                {event.eventLocation ?? event.eventState}
+                {event.eventLocation || event.eventState}
               </span>
             )}
           </div>
@@ -2644,7 +2644,7 @@ export default function RiderHistory({ riderId: riderIdProp, riderSwitcher }: { 
                               {(event.eventLocation || event.eventState) && (
                                 <span className="flex items-center gap-1">
                                   <MapPin size={13} />
-                                  {event.eventLocation ?? event.eventState}
+                                  {event.eventLocation || event.eventState}
                                   {event.eventLocation && event.eventState && `, ${event.eventState}`}
                                 </span>
                               )}

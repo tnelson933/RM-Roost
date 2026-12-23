@@ -699,11 +699,11 @@ export default function EventResults() {
                   <Calendar size={18} className="text-white/70" />
                   <span className="font-medium">{formatEventDatesFull(event.date, (event as any).endDate)}</span>
                 </div>
-                {event.location && (
+                {(event.location || event.trackName) && (
                   <div className="flex items-center gap-2">
                     <MapPin size={18} className="text-white/70" />
                     <span className="font-medium">
-                      {event.trackName ? `${event.trackName}, ${event.location}` : event.location}
+                      {[event.trackName, event.location || event.state].filter(Boolean).join(", ")}
                     </span>
                   </div>
                 )}

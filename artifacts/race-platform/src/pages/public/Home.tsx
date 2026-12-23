@@ -92,7 +92,7 @@ function TodayCard({ event }: { event: UpcomingEventItem }) {
               {(event.location || event.trackName) && (
                 <div className="flex items-center gap-1.5">
                   <MapPin size={13} className="flex-shrink-0 text-muted-foreground/60" />
-                  {event.trackName ? `${event.trackName}, ${event.location}` : event.location}
+                  {[event.trackName, event.location].filter(Boolean).join(", ")}
                 </div>
               )}
               {event.clubName && (
@@ -146,7 +146,7 @@ function UpcomingCard({ event, distanceMi }: { event: UpcomingEventItem; distanc
             {(event.location || event.trackName) && (
               <div className="flex items-center gap-1.5">
                 <MapPin size={13} className="flex-shrink-0 text-muted-foreground/60" />
-                {event.trackName ? `${event.trackName}, ${event.location}` : event.location}
+                {[event.trackName, event.location].filter(Boolean).join(", ")}
               </div>
             )}
             {event.clubName && (
