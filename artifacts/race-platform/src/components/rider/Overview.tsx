@@ -59,7 +59,7 @@ export function RecentForm({ history, onOpen }: { history: EventHistory[]; onOpe
   const recent = [...history].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(-5);
   if (recent.length === 0) return null;
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-4">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">Recent form</h2>
         <span className="text-[12px] text-[#A8A8A8]">Latest on the right</span>

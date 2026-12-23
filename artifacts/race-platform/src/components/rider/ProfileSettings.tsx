@@ -50,7 +50,7 @@ export function RacerProfileSettings({ riderId }: { riderId: number }) {
   const plate = detail.plateColor ?? "white";
 
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-5">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-5 space-y-5">
       <div className="flex items-center justify-between">
         <h3 className={sectionTitle}>Racer profile</h3>
         <Link href={`/rider/racer/${riderId}`} className="inline-flex items-center gap-1 text-[15px] font-semibold text-white hover:underline">
@@ -134,7 +134,7 @@ export function ProfileManagers({ riderId }: { riderId: number }) {
   if (!data) return null;
 
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-5 space-y-3">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-5 space-y-3">
       <h3 className={sectionTitle}>Who can manage this profile</h3>
       <p className="text-[14px] text-[#A8A8A8]">
         {data.isOwner

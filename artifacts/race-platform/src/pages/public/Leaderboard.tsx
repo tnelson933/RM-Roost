@@ -96,7 +96,7 @@ export default function Leaderboard() {
           <p className="text-sm text-muted-foreground">No series available yet.</p>
         ) : (
           <Select value={selectedState} onValueChange={handleStateChange}>
-            <SelectTrigger className="w-full sm:w-72 h-[52px] rounded-full border-2 border-[#8C8C8C] bg-white px-5 text-base font-medium">
+            <SelectTrigger className="w-full sm:w-72 h-[52px] rounded-full border-2 border-input bg-white px-5 text-base font-medium">
               <SelectValue placeholder="Choose a state…" />
             </SelectTrigger>
             <SelectContent>
@@ -130,7 +130,7 @@ export default function Leaderboard() {
             <p className="text-sm text-muted-foreground">No series found in {stateName(selectedState)}.</p>
           ) : (
             <Select value={selectedSeriesId} onValueChange={setSelectedSeriesId}>
-              <SelectTrigger className="w-full sm:w-96 h-[52px] rounded-full border-2 border-[#8C8C8C] bg-white px-5 font-heading font-bold uppercase tracking-[0.5px]">
+              <SelectTrigger className="w-full sm:w-96 h-[52px] rounded-full border-2 border-input bg-white px-5 font-heading font-bold uppercase tracking-[0.5px]">
                 <SelectValue placeholder="Choose a series…" />
               </SelectTrigger>
               <SelectContent>

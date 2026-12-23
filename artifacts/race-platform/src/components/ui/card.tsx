@@ -2,6 +2,14 @@ import * as React from "react"
 
 import { cn } from "@/lib/utils"
 
+// The soft drop shadow already draws a card's edge, so a card has no border.
+// A border stays only where it carries meaning or is the only edge: a flat card
+// (shadow-none), or one outlined in a status color, dashed, or with its own width.
+const BORDER_KEPT = /(?:^|\s)shadow-none(?:\s|$)|(?:^|\s)border-(?:primary|destructive|secondary|amber|green|red|orange|yellow|blue|dashed|2|4)(?=[\s\/]|$)/;
+function cardKeepsBorder(className?: string) {
+  return !!className && BORDER_KEPT.test(className);
+}
+
 const Card = React.forwardRef<
   HTMLDivElement,
   React.HTMLAttributes<HTMLDivElement>
@@ -9,7 +17,8 @@ const Card = React.forwardRef<
   <div
     ref={ref}
     className={cn(
-      "rounded-[14px] border bg-card text-card-foreground shadow-[0_3px_6px_rgba(0,0,0,0.16)]",
+      "rounded-[14px] bg-card text-card-foreground shadow-[0_3px_6px_rgba(0,0,0,0.16)]",
+      cardKeepsBorder(className) && "border",
       className
     )}
     {...props}
@@ -35,7 +44,7 @@ const CardTitle = React.forwardRef<
 >(({ className, ...props }, ref) => (
   <div
     ref={ref}
-    className={cn("font-semibold leading-none tracking-tight", className)}
+    className={cn("font-bold leading-none tracking-tight", className)}
     {...props}
   />
 ))

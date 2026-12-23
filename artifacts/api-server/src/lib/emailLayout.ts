@@ -59,7 +59,7 @@ export function brandedEmailHtml(e: BrandedEmail): string {
   <tr><td align="center" style="padding:32px 12px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="max-width:560px;background:#ffffff;border-radius:10px;overflow:hidden;">
       <tr><td align="center" style="background:${CHARCOAL};padding:22px 24px 18px;">
-        <a href="${site}" style="text-decoration:none;"><img src="${assets}/brand/rm-roost-banner-640.png" width="240" height="75" alt="RM Roost" style="display:block;border:0;width:240px;height:auto;"></a>
+        <a href="${site}" style="text-decoration:none;"><img src="${assets}/brand/rm-roost-banner-640.png" width="120" height="84" alt="RM Roost" style="display:block;border:0;width:120px;height:auto;"></a>
       </td></tr>
       <tr><td style="background:${RED};height:4px;line-height:4px;font-size:4px;">&nbsp;</td></tr>
       <tr><td style="padding:36px 36px 8px;font-family:${font};">

@@ -5,7 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/hooks/use-toast";
-import { Bell, Send, Smartphone, ShieldCheck } from "lucide-react";
+import { Bell, Send, Smartphone, ShieldCheck, AlertTriangle } from "lucide-react";
 
 export default function AdminNotifications() {
   const [title, setTitle] = useState("");
@@ -99,12 +99,15 @@ export default function AdminNotifications() {
         </div>
       )}
 
-      <div className="mb-5 p-4 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg text-sm text-amber-800 dark:text-amber-300">
-        <p className="font-semibold mb-1">No restrictions</p>
-        <p>
-          As a super admin you can broadcast to all riders at any time with no
-          timing window or rate limits. Use this sparingly.
-        </p>
+      <div className="mb-5 flex items-start gap-3 rounded-md bg-muted p-4 text-sm text-foreground">
+        <AlertTriangle size={20} className="mt-0.5 shrink-0 text-primary" aria-hidden="true" />
+        <div>
+          <p className="font-bold mb-1">No restrictions</p>
+          <p className="text-[#333333]">
+            As a super admin you can broadcast to all riders at any time with no
+            timing window or rate limits. Use this sparingly.
+          </p>
+        </div>
       </div>
 
       <div className="bg-card border rounded-lg p-6 space-y-5">
@@ -129,7 +132,7 @@ export default function AdminNotifications() {
             value={body}
             onChange={(e) => setBody(e.target.value)}
             placeholder="Important update for all riders…"
-            rows={3}
+            rows={6}
             maxLength={500}
           />
           <p className="text-xs text-muted-foreground text-right">

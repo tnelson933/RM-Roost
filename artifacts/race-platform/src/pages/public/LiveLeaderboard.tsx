@@ -753,7 +753,7 @@ export function LiveRaceViews({
           {data.status === "completed" && (
             <span className="reveal-mask flex items-center gap-1.5 text-sm text-white/65">
               <Flag size={13} /> Race finished
-              <OfficialResultsBadge compact className="ml-1 bg-white/90" official={!!(data as any).resultsOfficial} />
+              <OfficialResultsBadge compact className="ml-1" official={!!(data as any).resultsOfficial} />
             </span>
           )}
         </div>
@@ -1013,7 +1013,7 @@ function LegacyLiveLeaderboard() {
               {data.status === "completed" && (
                 <span className="reveal-mask text-white/65 text-sm flex items-center gap-1.5">
                   <Flag size={13} /> Race finished
-                  <OfficialResultsBadge compact className="ml-1 bg-white/90" official={!!(data as any).resultsOfficial} />
+                  <OfficialResultsBadge compact className="ml-1" official={!!(data as any).resultsOfficial} />
                 </span>
               )}
             </div>

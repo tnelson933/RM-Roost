@@ -34,7 +34,7 @@ export function PositionBadge({ position, dnf, dns, size = "md" }: {
   const dims = { sm: "h-6 px-[9px] min-w-6 text-[12px]", md: "h-[30px] px-[11px] min-w-[30px] text-[15px]", lg: "h-[52px] px-[14px] min-w-[52px] text-[26px]" }[size];
   if (dnf || dns) {
     return (
-      <span className={`inline-flex items-center justify-center rounded-lg border border-[#3A3A3A] bg-[#2E2E2E] font-bold tracking-[0.5px] text-[#A8A8A8] ${dims}`}>
+      <span className={`inline-flex items-center justify-center rounded-lg shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#2E2E2E] font-bold tracking-[0.5px] text-[#A8A8A8] ${dims}`}>
         <span className="text-[0.85em]">{dnf ? "DNF" : "DNS"}</span>
       </span>
     );
@@ -159,7 +159,7 @@ export function FormStrip({ history, hrefFor }: { history: HomeResult[]; hrefFor
   const recent = [...history].sort((a, b) => a.eventDate.localeCompare(b.eventDate)).slice(-5);
   if (recent.length === 0) return null;
   return (
-    <section className="flex flex-col gap-2.5 rounded-2xl border border-[#3A3A3A] bg-[#242424] p-4">
+    <section className="flex flex-col gap-2.5 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
       <div className="flex items-center justify-between">
         <h2 className="font-heading font-bold uppercase tracking-[1.2px] text-[13px] text-[#A8A8A8]">Recent form</h2>
         <span className="text-[12px] font-medium text-[#A8A8A8]">Latest on the right</span>
@@ -247,7 +247,7 @@ export function EventCard({ title, dateIso, place, classes, status, registered, 
   return (
     <Link
       href={href}
-      className={`flex items-center gap-3 rounded-2xl bg-[#242424] p-3 hover:bg-[#2A2A2A] transition-colors ${live ? "border-[1.5px] border-[#ef4444]" : registered ? "border-[1.5px] border-[#B30000]" : "border border-[#3A3A3A]"}`}
+      className={`flex items-center gap-3 rounded-2xl bg-[#242424] p-3 transition-[translate,box-shadow] duration-[120ms] hover:-translate-y-0.5 hover:shadow-lg motion-reduce:hover:translate-y-0 ${live ? "border-[1.5px] border-[#ef4444]" : registered ? "border-[1.5px] border-[#B30000]" : "shadow-[0_3px_6px_rgba(0,0,0,0.4)]"}`}
     >
       <DateBlock iso={dateIso} />
       <div className="flex min-w-0 flex-1 flex-col gap-[5px]">
@@ -295,7 +295,7 @@ export function ResultCard({
 }) {
   const edge = podiumColor(position) ?? (position != null ? DARK.red : DARK.border);
   return (
-    <div className="relative overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424]">
+    <div className="relative overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
       <span aria-hidden className="absolute inset-y-0 left-0 w-1" style={{ background: edge }} />
       <Link href={href} className="flex items-center gap-3 p-3.5 pl-4 hover:bg-[#2A2A2A] transition-colors">
         <div className="flex min-w-14 justify-center">
@@ -354,7 +354,7 @@ export function RockyRow() {
     <Link
       href="/rider/mechanic"
       aria-label="Ask Rocky, your AI mechanic and riding coach"
-      className="flex items-center gap-3 rounded-2xl border border-[#3A3A3A] bg-[#242424] p-3 hover:bg-[#2A2A2A] transition-colors"
+      className="flex items-center gap-3 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3 hover:bg-[#2A2A2A] transition-colors"
     >
       <span className="flex h-[34px] w-[34px] shrink-0 items-center justify-center rounded-full bg-[#B30000] text-white">
         <Wrench size={17} aria-hidden />
@@ -373,7 +373,7 @@ export function EmptyCard({ icon: Icon, title, message, action }: {
   icon: LucideIcon; title: string; message: string; action?: { label: string; href: string };
 }) {
   return (
-    <div className="flex flex-col items-center gap-2 rounded-2xl border border-[#3A3A3A] bg-[#242424] px-5 py-6 text-center">
+    <div className="flex flex-col items-center gap-2 rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-5 py-6 text-center">
       <span className="flex h-11 w-11 items-center justify-center rounded-full bg-[#2E2E2E]">
         <Icon size={20} className="text-[#A8A8A8]" aria-hidden />
       </span>

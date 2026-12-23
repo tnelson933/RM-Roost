@@ -55,7 +55,7 @@ export default function RacerProfile() {
       {isLoading ? (
         <div className="h-64 skeleton-shimmer rounded-2xl bg-muted" />
       ) : error || !data ? (
-        <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-12 text-center">
+        <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-12 text-center">
           <AlertTriangle size={36} className="mx-auto mb-3 text-[#A8A8A8]" />
           <p className="text-[#A8A8A8]">{error ? (error as Error).message : "This rider has no results yet."}</p>
         </div>
@@ -67,7 +67,7 @@ export default function RacerProfile() {
 }
 
 const H3 = "font-heading font-bold uppercase tracking-[1.4px] text-[14px] text-[#A8A8A8]";
-const CARD = "rounded-xl border border-[#3A3A3A] bg-[#242424]";
+const CARD = "rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]";
 const shortDate = (iso: string) => new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
 
 /** Share the public profile link: the phone's share sheet, or copy the link. */
@@ -118,7 +118,7 @@ function FullHistory({ riderId, publicPage }: { riderId: number; publicPage: boo
     <label className="flex flex-col gap-1 text-[12px] text-[#A8A8A8]">
       {label}
       <select value={filter[key] ?? ""} onChange={e => setFilter(f => ({ ...f, [key]: e.target.value || null }))}
-        className="h-10 rounded-lg border border-[#3A3A3A] bg-[#242424] px-3 text-[14px] text-white">
+        className="h-10 rounded-lg shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] px-3 text-[14px] text-white">
         <option value="">All</option>
         {options.map(o => <option key={o} value={o}>{o}</option>)}
       </select>
@@ -226,14 +226,14 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
       )}
 
       {resume?.headline ? (
-        <p className="flex items-start gap-2 rounded-xl border border-[#3A3A3A] bg-[#242424] p-4 text-[17px] font-medium text-white">
+        <p className="flex items-start gap-2 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4 text-[17px] font-medium text-white">
           <span aria-hidden className="mt-1 inline-block h-5 w-1 shrink-0 -skew-x-[18deg] bg-[#B30000]" />{resume.headline}
         </p>
       ) : null}
 
       <div className="grid grid-cols-3 gap-3">
         {[{ v: st.starts, l: st.starts === 1 ? "Moto" : "Motos" }, { v: st.wins, l: st.wins === 1 ? "Win" : "Wins" }, { v: st.podiums, l: st.podiums === 1 ? "Podium" : "Podiums" }].map(t => (
-          <div key={t.l} className="rounded-xl border border-[#3A3A3A] bg-[#242424] py-3 text-center">
+          <div key={t.l} className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] py-3 text-center">
             <div className="font-heading font-extrabold italic text-3xl text-white">{t.v}</div>
             <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">{t.l}</div>
           </div>
@@ -301,21 +301,21 @@ export function RacerBody({ data, riderId, onToggle, pending, publicPage = false
           <h2 className={H3}>Highlights</h2>
           <div className="grid gap-3 sm:grid-cols-3">
             {resume?.highlights.bestFinish && (
-              <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-4">
+              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
                 <PosBadge position={resume.highlights.bestFinish.position} />
                 <div className="mt-2 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Best finish</div>
                 <div className="text-[14px] text-white">{resume.highlights.bestFinish.eventName}</div>
               </div>
             )}
             {st.bestLap && (
-              <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-4">
+              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
                 <div className="font-heading font-extrabold italic text-2xl text-white">{fmtLapShort(st.bestLap.ms)}</div>
                 <div className="mt-1 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Fastest lap</div>
                 <div className="text-[14px] text-white">{st.bestLap.eventName}</div>
               </div>
             )}
             {resume?.highlights.bestComeback && (
-              <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-4">
+              <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4">
                 <div className="font-heading font-extrabold italic text-2xl text-white">+{resume.highlights.bestComeback.gained}</div>
                 <div className="mt-1 font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">Best comeback</div>
                 <div className="text-[14px] text-white">{resume.highlights.bestComeback.eventName}</div>

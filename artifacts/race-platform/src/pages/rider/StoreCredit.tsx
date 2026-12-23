@@ -44,13 +44,13 @@ export default function StoreCredit() {
       <div className="mx-auto flex max-w-xl flex-col gap-5">
         {isLoading ? <Loader2 className="mx-auto my-10 animate-spin text-[#A8A8A8]" aria-label="Loading" />
           : isError ? (
-            <p className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">
+            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">
               Your credits couldn't be loaded. <button type="button" className="font-semibold text-white underline" onClick={() => void refetch()}>Try again</button>
             </p>
           ) : !data?.enabled ? (
-            <p className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">Store credits aren't available right now.</p>
+            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">Store credits aren't available right now.</p>
           ) : data.riders.length === 0 ? (
-            <p className="rounded-2xl border border-[#3A3A3A] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">
+            <p className="rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 text-center text-[15px] text-[#A8A8A8]">
               Every event you race earns {formatMoney(data.amount)}. <Link href="/events" className="font-semibold text-white underline">Find a race</Link>
             </p>
           ) : data.riders.map((r) => <RiderCard key={r.riderId} rider={r} amount={data.amount} />)}
@@ -91,7 +91,7 @@ function RiderCard({ rider, amount }: { rider: RiderCredits; amount: number }) {
   };
 
   return (
-    <section aria-label={rider.name} className="overflow-hidden rounded-2xl border border-[#3A3A3A] bg-[#242424]">
+    <section aria-label={rider.name} className="overflow-hidden rounded-2xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424]">
       <h2 className="m-0 flex items-center gap-2 px-5 pt-5 font-heading text-[20px] font-bold text-white"><Gift size={18} aria-hidden /> {rider.name}</h2>
 
       {rider.consent !== "yes" && (

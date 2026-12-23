@@ -36,7 +36,7 @@ export function ChartCard({ title, right, takeaway, children, level = 4 }: {
 }) {
   const Heading = `h${level}` as "h2" | "h3" | "h4";
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-4 space-y-3">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-4 space-y-3">
       <div className="flex items-center justify-between gap-3">
         <Heading className="font-heading font-bold text-[14px] uppercase tracking-[1px] text-[#A8A8A8]">{title}</Heading>
         {right}

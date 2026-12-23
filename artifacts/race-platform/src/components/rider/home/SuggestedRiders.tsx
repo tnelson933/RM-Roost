@@ -40,7 +40,7 @@ export function SuggestedRiders() {
         {riders.map(r => {
           const isFollowing = followed.has(r.id);
           return (
-            <div key={r.id} className="flex w-[160px] shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl border border-[#3A3A3A] bg-[#242424] p-3 text-center">
+            <div key={r.id} className="flex w-[160px] shrink-0 snap-start flex-col items-center gap-1.5 rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3 text-center">
               <Link href={`/rider/racer/${r.id}`} className="flex flex-col items-center gap-1.5 hover:underline">
                 <RiderAvatar url={r.avatarUrl} name={r.name} size={56} />
                 <span className="w-full truncate text-[14px] font-semibold text-white">{r.number ? `#${r.number} ` : ""}{r.name}</span>

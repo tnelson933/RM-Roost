@@ -220,7 +220,7 @@ function LapTable({ laps, raceStyle }: { laps: PracticeLap[]; raceStyle?: string
   const valid = laps.filter(l => (l.lapTimeMs ?? 0) > 0);
   if (valid.length === 0) {
     return (
-      <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-6 flex flex-col items-center gap-1.5 text-center">
+      <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-6 flex flex-col items-center gap-1.5 text-center">
         <Clock size={28} className="text-[#A8A8A8]" />
         <p className="text-[14px] text-[#A8A8A8]">No lap times recorded yet.</p>
       </div>
@@ -228,7 +228,7 @@ function LapTable({ laps, raceStyle }: { laps: PracticeLap[]; raceStyle?: string
   }
   const best = bestOf(valid, raceStyle);
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] overflow-x-auto">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-x-auto">
       <table className="w-full text-left">
         <thead className="bg-[#2E2E2E]/60 border-b border-[#3A3A3A]">
           <tr className="text-[12px] font-heading font-bold uppercase tracking-[0.5px] text-[#A8A8A8]">
@@ -262,7 +262,7 @@ function LapTable({ laps, raceStyle }: { laps: PracticeLap[]; raceStyle?: string
 
 function GatePickBoard({ entries }: { entries: EventPracticeLeaderboardEntry[] }) {
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] overflow-hidden">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden">
       <div className="flex items-center gap-1.5 px-3.5 py-2.5 bg-[#2E2E2E]/60 border-b border-[#3A3A3A]">
         <List size={13} className="text-[#A8A8A8]" />
         <span className="flex-1 text-[12px] font-heading font-bold uppercase tracking-[0.8px] text-[#A8A8A8]">Gate Pick Order</span>
@@ -638,7 +638,7 @@ function InputPanel({ onGenerate }: { onGenerate: (goal: string, duration: numbe
         <p className="text-center text-[12px] text-[#A8A8A8] mt-3">Powered by Claude AI · Trained on professional MX/SX conditioning programs</p>
       </div>
 
-      <div className="flex items-start gap-2 rounded-[10px] bg-[#2E2E2E] border border-[#3A3A3A] p-3">
+      <div className="flex items-start gap-2 rounded-[10px] bg-[#2E2E2E] shadow-[0_3px_6px_rgba(0,0,0,0.4)] p-3">
         <Info size={13} className="shrink-0 mt-0.5 text-[#A8A8A8]" />
         <p className="text-[12px] text-[#A8A8A8] leading-relaxed">
           <strong className="text-[#FAFAFA]">For informational purposes only.</strong>{" "}
@@ -709,7 +709,7 @@ function ExerciseCard({ ex, color }: { ex: WorkoutExercise; color: string }) {
   const tips = Array.isArray(ex.formTips) ? ex.formTips : [];
   const muscles = Array.isArray(ex.muscleGroups) ? ex.muscleGroups : [];
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
       {ex.imageUrl && !imgError && <img src={ex.imageUrl} loading="lazy" decoding="async" alt="" className="w-full aspect-video object-cover" onError={() => setImgError(true)} />}
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="w-full flex items-center gap-3 p-3.5 pb-2.5 text-left">
         <span className="w-10 h-10 shrink-0 rounded-[10px] flex items-center justify-center" style={{ backgroundColor: `${color}33` }}><Dumbbell size={18} className="text-white" /></span>
@@ -749,7 +749,7 @@ function DrillCard({ drill, color }: { drill: DrillBlock; color: string }) {
   const [open, setOpen] = useState(false);
   const cues = Array.isArray(drill.cues) ? drill.cues : [];
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] overflow-hidden" style={{ borderLeft: `3px solid ${color}` }}>
       <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open} className="w-full flex items-center gap-3 p-3.5 pb-2.5 text-left">
         <span className="w-10 h-10 shrink-0 rounded-[10px] flex items-center justify-center" style={{ backgroundColor: `${color}33` }}><Flag size={18} className="text-white" /></span>
         <span className="flex-1 min-w-0">
@@ -785,7 +785,7 @@ function splitTipSentences(text: string): string[] {
 function TipCard({ Icon, label, color, text }: { Icon: typeof Trophy; label: string; color: string; text: string }) {
   const bullets = splitTipSentences(text);
   return (
-    <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-3.5 flex gap-3">
+    <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-3.5 flex gap-3">
       <span className="w-9 h-9 shrink-0 rounded-full flex items-center justify-center" style={{ backgroundColor: `${color}33` }}><Icon size={17} className="text-white" /></span>
       <div className="flex-1">
         <div className="text-[14px] font-heading font-bold uppercase tracking-[0.5px] text-[#FAFAFA] mb-1">{label}</div>

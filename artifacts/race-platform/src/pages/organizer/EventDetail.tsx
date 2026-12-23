@@ -1768,7 +1768,7 @@ export default function EventDetail() {
 
                     {/* Purchase Options */}
                     <div className="space-y-2 pt-1">
-                      <div className="flex items-center justify-between">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium text-foreground">Purchase Options</p>
                         <div className="flex gap-2">
                           <Button
@@ -2200,7 +2200,7 @@ export default function EventDetail() {
               <p className="text-xs text-muted-foreground">Create codes to give riders a complimentary or discounted entry.</p>
 
               {/* Auto vs Custom mode */}
-              <div className="flex rounded-md border overflow-hidden text-xs">
+              <div className="segmented-pill flex rounded-full border overflow-hidden text-xs">
                 <button
                   type="button"
                   className={`flex-1 py-1.5 font-medium transition-colors ${compCodeMode === "auto" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:bg-muted"}`}
@@ -2233,7 +2233,7 @@ export default function EventDetail() {
               )}
 
               {/* Discount type toggle */}
-              <div className="flex rounded-md border overflow-hidden text-xs">
+              <div className="segmented-pill flex rounded-full border overflow-hidden text-xs">
                 <button
                   type="button"
                   className={`flex-1 py-1.5 font-medium transition-colors ${compDiscountType === "fixed" ? "bg-primary text-primary-foreground" : "bg-transparent text-muted-foreground hover:bg-muted"}`}

@@ -20,7 +20,7 @@ export function CareerStatsPanel({ riderId }: { riderId: number }) {
   if (error) return <p className="text-sm text-destructive">{(error as Error).message}</p>;
   const stats = data?.stats;
   if (!stats || stats.starts === 0) {
-    return <div className="rounded-xl border border-[#3A3A3A] bg-[#242424] p-10 text-center text-sm text-[#A8A8A8]">No races yet. Stats appear after your first timed moto.</div>;
+    return <div className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] p-10 text-center text-sm text-[#A8A8A8]">No races yet. Stats appear after your first timed moto.</div>;
   }
   const spread = finishSpread(stats);
   return (
@@ -38,7 +38,7 @@ export function CareerStatsPanel({ riderId }: { riderId: number }) {
           { v: stats.avgFinish != null ? `P${stats.avgFinish.toFixed(1)}` : "—", l: "Avg finish" },
           { v: stats.bestLap ? fmtLapShort(stats.bestLap.ms) : "—", l: "Best lap" },
         ].map(t => (
-          <div key={t.l} className="rounded-xl border border-[#3A3A3A] bg-[#242424] py-3 text-center">
+          <div key={t.l} className="rounded-xl shadow-[0_3px_6px_rgba(0,0,0,0.4)] bg-[#242424] py-3 text-center">
             <div className="font-heading font-extrabold italic text-3xl text-white">{t.v}</div>
             <div className="font-heading font-bold uppercase tracking-[1px] text-[12px] text-[#A8A8A8]">{t.l}</div>
           </div>
