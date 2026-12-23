@@ -31,6 +31,6 @@ export async function postJson(url: string, body: unknown, fallback: string): Pr
     // A captive portal or network filter answered instead of RM Roost.
     throw new Error(res.ok ? NETWORK_ERROR_MESSAGE : `${fallback} (error ${res.status}).`);
   }
-  if (!res.ok) throw new Error(data?.error ?? `${fallback} (error ${res.status}).`);
+  if (!res.ok) throw Object.assign(new Error(data?.error ?? `${fallback} (error ${res.status}).`), { code: data?.code as string | undefined });
   return data;
 }

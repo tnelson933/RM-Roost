@@ -26,6 +26,8 @@ import { useRiderAuth } from "@/context/AuthContext";
 import { RoostLogo } from "@/components/RoostLogo";
 import { useColors } from "@/hooks/useColors";
 import { postJson } from "@/lib/friendlyErrors";
+import { useSignupRefusal } from "@/lib/signupAge";
+import { birthDateToStored, maskBirthDate } from "@/utils/birthDate";
 import { suggestEmailFix } from "@/lib/emailTypos";
 import { webUrl } from "@/lib/apiBase";
 import { openInApp } from "@/lib/inAppBrowser";
@@ -46,6 +48,8 @@ export default function LoginScreen() {
   const { login, register, logout, loginWithBiometric, biometricEnabled, account, needsVerification, verifyEmail, resendVerification } = useRiderAuth();
 
   const [mode, setMode] = useState<"login" | "register" | "forgot">("login");
+  const [birthDate, setBirthDate] = useState("");
+  const { refused, noteRefusal } = useSignupRefusal();
   // Android's back button leaves "Forgot password" for Sign In, like a page would.
   useEffect(() => {
     if (mode !== "forgot") return;
@@ -57,6 +61,7 @@ export default function LoginScreen() {
   }, [mode]);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const cantSubmit = !email.trim() || !password || (mode === "register" && (birthDate.length < 10 || !!refused));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -118,7 +123,7 @@ export default function LoginScreen() {
       return;
     }
 
-    if (!email.trim() || !password) return;
+    if (cantSubmit) return;
     setError(null);
 
     // A mistyped email signs in to nothing, or worse, creates a second empty
@@ -152,7 +157,7 @@ export default function LoginScreen() {
         // Not confirmed yet: the code step shows next (a code was just emailed).
         if (!verified) { setPassword(""); setCode(""); setCodeNotice(null); return; }
       } else {
-        const { linkedProfiles: linked, emailVerified } = await register(target, password);
+        const { linkedProfiles: linked, emailVerified } = await register(target, password, birthDateToStored(birthDate));
         if (!emailVerified) { setPassword(""); setCode(""); setCodeNotice(null); return; }
         if (linked === 0) {
           setLoading(false);
@@ -175,6 +180,7 @@ export default function LoginScreen() {
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
       router.replace("/(tabs)" as any);
     } catch (e: any) {
+      noteRefusal(e);
       setError(e.message ?? "Sign-in failed. Please try again.");
       await Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -522,7 +528,7 @@ export default function LoginScreen() {
         </PressableScale>
       </View>
 
-      {error && <Text style={s.error}>{error}</Text>}
+      {(error || (mode === "register" && refused)) && <Text style={s.error}>{error ?? refused}</Text>}
 
       {/* Email */}
       <View style={s.inputWrapper}>
@@ -560,6 +566,22 @@ export default function LoginScreen() {
         </PressableDim>
       </View>
 
+      {mode === "register" && (
+        <>
+          <View style={s.inputWrapper}>
+            <Feather name="calendar" size={16} color={colors.fieldHint} style={{ marginRight: 10 }} />
+            <TextInput accessibilityLabel="Your date of birth, month day year"
+              style={s.input} placeholder="Your date of birth (MM/DD/YYYY)" placeholderTextColor={colors.fieldHint}
+              value={birthDate} onChangeText={v => { setBirthDate(maskBirthDate(v)); setError(null); }}
+              keyboardType="number-pad" maxLength={10}
+            />
+          </View>
+          <Text style={[s.footerText, { marginTop: -8, marginBottom: 8 }]}>
+            Enter your own birth date, not your child's. We only use it to check your age and don't save it.
+          </Text>
+        </>
+      )}
+
       {/* Forgot password — login mode only */}
       {mode === "login" && (
         <PressableDim style={s.forgotLink} onPress={() => { setMode("forgot"); setError(null); setForgotSent(false); }}>
@@ -578,9 +600,9 @@ export default function LoginScreen() {
       )}
 
       <PressableScale
-        style={[s.btn, (loading || !email.trim() || !password) && s.btnDisabled]}
+        style={[s.btn, (loading || cantSubmit) && s.btnDisabled]}
         onPress={handleSubmit}
-        disabled={loading || !email.trim() || !password}
+        disabled={loading || cantSubmit}
       >
         {loading
           ? <ActivityIndicator color="#fff" />

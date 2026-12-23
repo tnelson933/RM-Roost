@@ -98,7 +98,7 @@ test("organizer setup link: an expired link is refused", async () => {
 
 async function riderWithResetLink(tag: string) {
   const email = `${tag}-${Date.now()}${RIDER_DOMAIN}`;
-  assert.equal((await post("/rider/auth/register", { email, password: "Synthetic-pass-1", firstName: "Replay", lastName: "Rider" })).status, 200);
+  assert.equal((await post("/rider/auth/register", { email, password: "Synthetic-pass-1", birthDate: "1990-04-30", firstName: "Replay", lastName: "Rider" })).status, 200);
   assert.equal((await post("/rider/auth/forgot-password", { email })).status, 200);
   const token = resetTokenFor(email);
   assert.ok(token, "reset email captured");
@@ -127,4 +127,29 @@ test("rider reset link: a link from before a password change stops working", asy
   });
   assert.equal(change.status, 200);
   assert.equal((await post("/rider/auth/reset-password", { token, password: "Stale-link-pw" })).status, 400);
+});
+
+test("sign-up: under 13 or no birth date makes no account, and the date isn't saved", async () => {
+  const signUp = async (tag: string, extra: Record<string, unknown>) => {
+    const email = `${tag}-${Date.now()}${RIDER_DOMAIN}`;
+    const r = await post("/rider/auth/register", { email, password: "Synthetic-pass-1", ...extra });
+    const { rows } = await pool.query("SELECT * FROM rider_accounts WHERE email = $1", [email]);
+    return { status: r.status, body: await r.json() as Record<string, unknown>, cookie: r.headers.get("set-cookie"), row: rows[0] };
+  };
+  const child = await signUp("child", { birthDate: `${new Date().getFullYear() - 8}-01-15` });
+  assert.equal(child.status, 403);
+  assert.equal(child.body.code, "UNDER_AGE");
+  assert.equal(child.row, undefined);
+  assert.equal(child.body.mobileToken, undefined);
+  assert.equal(child.cookie, null, "not signed in");
+
+  const old = await signUp("oldapp", {});
+  assert.equal(old.status, 400);
+  assert.match(String(old.body.error), /update the RM Roost app/);
+  assert.equal(old.row, undefined);
+
+  const adult = await signUp("adult", { birthDate: "1984-02-29" });
+  assert.equal(adult.status, 200);
+  assert.ok(adult.row);
+  assert.doesNotMatch(JSON.stringify({ row: adult.row, body: adult.body }), /1984/);
 });
