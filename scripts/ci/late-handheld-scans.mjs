@@ -163,6 +163,11 @@ try {
   assert.equal((await jotted())[0][4], "R2 T");
   assert.equal((await web("POST", "/rfid", { riderId: RIDER + 2, rfidNumber: tag(2), eventId: EVENT })).status, 201);
   assert.deepEqual([(await jot({ note: "x" }, fixedToken)).status, (await jot({ note: "x", eventId: ENDURO })).status, (await post("GET", `/events/${EVENT}/tag-notes`)).status], [404, 403, 401]);
+  const offeredRiders = async () => (await web("GET", `/events/${EVENT}/tag-notes/riders`)).body.map((r) => [r.name, r.bib, r.scanned]);
+  assert.deepEqual(await offeredRiders(), [["R1 T", "45", true], ["R2 T", null, true]]);
+  await pg.query("INSERT INTO riders (id, first_name, last_name) VALUES ($1, 'R3', 'T')", [RIDER + 3]);
+  await pg.query("INSERT INTO registrations (event_id, rider_id, race_class, status, payment_status) VALUES ($1, $2, 'Open', 'confirmed', 'paid')", [EVENT, RIDER + 3]);
+  assert.deepEqual((await offeredRiders()).at(-1), ["R3 T", null, false]);
   assert.equal((await jot({})).status, 200);
   assert.deepEqual(await jotted(), []);
   console.log("ok - a note about a tag nobody has reaches the organizer, and only from a reader on that race");
@@ -240,6 +245,23 @@ try {
   assert.deepEqual([await runs(7), await waits(7)], [[10], 0]);
   console.log("ok - enduro: works when both arrive at once, and with a fixed reader at the start");
 
+  // The rider's tag was given to them while they kept riding: the scan after it arrives first.
+  await pg.query("UPDATE motos SET lap_count = 4 WHERE id = $1", [T2]);
+  await send("both", 6, 90, /started on Test 2/);
+  await send("both", 6, 20, /finish scan on Test 2/); await send("both", 6, 29, /Waiting/);
+  assert.deepEqual([await runs(6, T2), await waits(6)], [[], 2], "not while they're out on the test");
+  await send("both", 6, 97, /finished on Test 2/);
+  assert.deepEqual([await runs(6, T2), await waits(6)], [[7, 9], 0]);
+  await send("both", 6, 40); await send("both", 6, 51);
+  assert.deepEqual((await pg.query("SELECT crossing_time FROM lap_crossings WHERE moto_id = $1 AND rider_id = $2 ORDER BY id", [T2, RIDER + 6])).rows.map((r) => (new Date(r.crossing_time) - zero) / 60_000), [90, 97, 20, 29, 40, 51], "each at its own time");
+  assert.deepEqual([await runs(6, T2), await waits(6)], [[7, 9, 11], 0]);
+  await send("both", 6, 93, /start or finish scan on Test 2/); await send("both", 6, 95, /Waiting/);
+  assert.deepEqual([await runs(6, T2), await waits(6)], [[7, 9, 11], 2], "nothing inside a run they have");
+  await send("finish", 6, 40, /Waiting/); await send("start", 6, 30);
+  assert.deepEqual(await runs(6), [8, 10]);
+  await pg.query("UPDATE motos SET lap_count = 2 WHERE id = $1", [T2]);
+  console.log("ok - enduro: runs from before a rider's tag was known count, even when they've been scanned since");
+
   await pg.query("INSERT INTO practice_sessions (club_id, name, status, started_at) VALUES ($1, 'Practice', 'active', now())", [CLUB]);
   await send("both", 8, 5, /started on Test 2/); await send("both", 8, 5, /Duplicate/); await send("both", 8, 13, /finished on Test 2/);
   assert.deepEqual(await runs(8, T2), [8]);
@@ -253,6 +275,15 @@ try {
   assert.equal((await pg.query("SELECT position FROM race_results WHERE moto_id = $1 AND rider_id = $2", [T1, RIDER + 9])).rows[0].position > 0, true);
   await send("start", 9, 105, /^No:.*finished/);
   console.log("ok - enduro: runs ridden before a test was finished count when they arrive after; later ones don't");
+
+  // One handheld for both tests. The rider never got a finish on Test 1, which has closed: Test 2 still takes them.
+  const { rows: [{ id: bothId }] } = await pg.query("SELECT id FROM readers WHERE token = $1", [gate.both]);
+  for (const role of ["start", "finish"]) await pg.query("INSERT INTO event_reader_assignments (event_id, reader_id, role, moto_id) VALUES ($1, $2, $3, $4)", [ENDURO, bothId, role, T1]);
+  await pg.query("INSERT INTO lap_crossings (event_id, moto_id, rider_id, rfid_number, crossing_time, lap_number, lap_time_ms) VALUES ($1, $2, $3, $4, $5, 2, 0)", [ENDURO, T1, RIDER + 1, tag(1), t(60)]);
+  await send("both", 1, 110, /started on Test 2/); await send("both", 1, 116, /finished on Test 2/);
+  assert.deepEqual([await runs(1), await runs(1, T2)], [[7], [6]]);
+  await pg.query("DELETE FROM lap_crossings WHERE moto_id = $1 AND rider_id = $2 AND crossing_time = $3", [T1, RIDER + 1, t(60)]);
+  console.log("ok - enduro: a missed finish on a closed test doesn't keep the rider off the next one");
 
   assert.equal((await web("POST", `/motos/${T1}/finalize`)).status, 200);
   await send("start", 1, 60, /^No:.*official/);

@@ -6,11 +6,12 @@
  *
  *   Handheld:  POST /timing/readers/:token/tag-notes   { eventId, tag, scannedAt, riderNumber?, note? }
  *   Organizer: GET  /events/:eventId/tag-notes
+ *              GET  /events/:eventId/tag-notes/riders  (who has been scanned, and who hasn't)
  *              POST /events/:eventId/tag-notes/:id     { handled }
  */
 import { Router, type Response } from "express";
 import { and, desc, eq, sql } from "drizzle-orm";
-import { db, eventReaderAssignmentsTable, eventsTable, tagNotesTable } from "@workspace/db";
+import { db, enduroCheckpointArrivalsTable, eventReaderAssignmentsTable, eventsTable, lapCrossingsTable, splitCrossingsTable, tagNotesTable } from "@workspace/db";
 import { normalizeTag } from "@workspace/race-day-engine/crossings";
 import { handheldRiders } from "../lib/handheldRiders";
 import { findReaderByToken } from "../lib/ingestAuth";
@@ -69,6 +70,18 @@ router.get("/events/:eventId/tag-notes", async (req, res) => {
     id: n.id, tag: n.tag.toUpperCase(), riderNumber: n.riderNumber, note: n.note, readerName: n.readerName,
     scannedAt: n.scannedAt.toISOString(), handled: n.handledAt !== null, rider: owner.get(n.tag) ?? null,
   })));
+});
+
+// A rider whose scans already count has a working tag, so the page offers the others.
+router.get("/events/:eventId/tag-notes/riders", async (req, res) => {
+  const eventId = Number(req.params.eventId);
+  if (!(await mayManage(eventId, res))) return;
+  const [riders, ...counted] = await Promise.all([
+    handheldRiders(eventId),
+    ...[lapCrossingsTable, splitCrossingsTable, enduroCheckpointArrivalsTable].map(t => db.selectDistinct({ riderId: t.riderId }).from(t).where(eq(t.eventId, eventId))),
+  ]);
+  const scanned = new Set(counted.flat().map(r => r.riderId));
+  return res.json(riders.map(r => ({ id: r.id, name: r.name, bib: r.bib, scanned: scanned.has(r.id) })));
 });
 
 router.post("/events/:eventId/tag-notes/:id", async (req, res) => {

@@ -57,13 +57,18 @@ async function tryScan(scan: GateScan): Promise<Outcome> {
     status: late(m) ? "in_progress" : m.status, crossings: timesOn(m.id).length,
   }));
   // A scan only follows what the rider did before it: never closes a later start, or opens a run in the past.
-  const follows = tests.filter((t) => { const last = timesOn(t.motoId).at(-1); return !last || last.getTime() < at; });
-  const picked = pickEnduroGate(gates.filter((g) => follows.some((t) => t.motoId === g.motoId)), follows);
+  const follows = tests.filter((t) => { return timesOn(t.motoId).every((time) => time.getTime() < at); });
+  // A run left open on a test that has closed can't be finished any more, and mustn't keep the rider off the next test.
+  const running = follows.filter((t) => t.status !== "completed");
+  const among = running.length > 0 ? running : follows;
+  const picked = pickEnduroGate(gates.filter((g) => among.some((t) => t.motoId === g.motoId)), among);
   if ("error" in picked) {
     const unfinished = tests.filter((t) => t.status !== "completed" && t.crossings < t.requiredRuns * 2);
     if (unfinished.length === 0) return { kind: "refused", message: picked.error };
     const onCourse = unfinished.find((t) => t.crossings % 2 === 1 && gates.some((g) => g.motoId === t.motoId && g.role === "start"));
-    return { kind: "waits", reason: onCourse ? `Waiting for this rider's finish scan on ${onCourse.name}` : `Waiting for this rider's start scan on ${unfinished.map((t) => t.name).join(", ")}` };
+    // At both ends of a test, nobody can tell which of the two is missing.
+    const bothEnds = unfinished.every((t) => ["start", "finish"].every((role) => gates.some((g) => g.motoId === t.motoId && g.role === role)));
+    return { kind: "waits", reason: onCourse ? `Waiting for this rider's finish scan on ${onCourse.name}` : `Waiting for this rider's ${bothEnds ? "start or finish" : "start"} scan on ${unfinished.map((t) => t.name).join(", ")}` };
   }
   const moto = motos.find((m) => m.id === picked.motoId)!;
   if (isBurstDuplicate(scan.at, timesOn(moto.id))) return { kind: "repeat" };
@@ -100,6 +105,50 @@ async function recordWaiting(eventId: number, riderId: number, finishedTests: Se
     theirs.splice(i, 1);
     if (done.kind === "recorded") i = 0; // it may be what an earlier one was waiting for
   }
+  while (await recordEarlierRun(eventId, riderId, theirs, finishedTests));
+}
+
+/**
+ * A whole run from before the rider's last scan. Their tag wasn't known then, or
+ * both handhelds had no service, and they have been scanned again since. Runs pair
+ * in the order they are stored, so the start and finish go in together, and only
+ * while the rider isn't out on that test.
+ */
+async function recordEarlierRun(eventId: number, riderId: number, waiting: Array<typeof refusedReadsTable.$inferSelect>, finishedTests: Set<number>): Promise<boolean> {
+  const scans = [];
+  for (const row of waiting) scans.push({ row, at: new Date(row.crossingTime), gates: await gatesOf(eventId, row.readerId!) });
+  scans.sort((a, b) => a.at.getTime() - b.at.getTime() || a.row.id - b.row.id);
+  const motoIds = [...new Set(scans.flatMap((s) => s.gates.map((g) => g.motoId)))];
+  if (motoIds.length === 0) return false;
+  const motos = await db.select().from(motosTable).where(inArray(motosTable.id, motoIds)).orderBy(asc(motosTable.motoNumber), asc(motosTable.id));
+  for (const moto of motos) {
+    const stored = await db.select().from(lapCrossingsTable).where(and(eq(lapCrossingsTable.motoId, moto.id), eq(lapCrossingsTable.riderId, riderId))).orderBy(asc(lapCrossingsTable.id));
+    if (stored.length === 0 || stored.length % 2 === 1 || stored.length >= Math.max(1, moto.lapCount ?? 1) * 2) continue;
+    const times = stored.map((c) => effectiveCrossingTime(c).getTime());
+    const here = scans.filter((s) => s.gates.some((g) => g.motoId === moto.id));
+    for (let i = 0; i + 1 < here.length; i++) {
+      const [start, finish] = [here[i], here[i + 1]];
+      const has = (s: (typeof here)[number], role: Gate["role"]) => s.gates.some((g) => g.motoId === moto.id && g.role === role);
+      const [from, to] = [start.at.getTime(), finish.at.getTime()];
+      if (!has(start, "start") || !has(finish, "finish") || isBurstDuplicate(finish.at, [start.at])) continue;
+      if ([start.at, finish.at].some((at) => isBurstDuplicate(at, times.map((t) => new Date(t))))) continue;
+      // Not across, or inside, a run they already have.
+      if (times.some((t) => t >= from && t <= to)) continue;
+      if (times.some((t, k) => k % 2 === 0 && t < from && times[k + 1] > to)) continue;
+      const finished = moto.status === "completed";
+      if (finished && (moto.resultsFinalizedAt || !moto.completedAt || to > moto.completedAt.getTime())) continue;
+      for (const [scan, enduroRole] of [[start, "start"], [finish, "finish"]] as const) {
+        // Repeats are ruled out above. The usual check calls anything before the last scan a repeat.
+        const { crossing } = await processCrossing({ rfidNumber: scan.row.tag, motoId: moto.id, crossingTime: scan.at, readerId: `reader:${scan.row.readerId}`, enduroRole, scannedWhileOpen: true, bypassDebounce: true });
+        if (!crossing) return false;
+        await db.update(refusedReadsTable).set({ status: "added", motoId: moto.id, handledAt: new Date() }).where(eq(refusedReadsTable.id, scan.row.id));
+        waiting.splice(waiting.indexOf(scan.row), 1);
+      }
+      if (finished) finishedTests.add(moto.id);
+      return true;
+    }
+  }
+  return false;
 }
 
 async function rescorePoints(finishedTests: Set<number>) {
@@ -117,12 +166,11 @@ export function recordHandheldGateScan(scan: GateScan): Promise<{ ok: boolean; m
       if (!isBurstDuplicate(scan.at, same.map((r) => new Date(r.at)))) {
         await db.insert(refusedReadsTable).values({ clubId: scan.clubId, tag: scan.rfidNumber, crossingTime: scan.at, reason: done.reason, kind: "other", readerName: scan.readerName, eventId: scan.eventId, readerId: scan.readerId });
       }
-      return { ok: true, message: done.reason };
     }
-    const finishedTests = new Set(done.late ? [done.motoId] : []);
+    const finishedTests = new Set(done.kind === "recorded" && done.late ? [done.motoId] : []);
     await recordWaiting(scan.eventId, scan.riderId, finishedTests);
     await rescorePoints(finishedTests);
-    return { ok: true, message: done.message };
+    return { ok: true, message: done.kind === "waits" ? done.reason : done.message };
   });
 }
 
