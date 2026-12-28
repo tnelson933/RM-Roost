@@ -16,6 +16,7 @@ import { EnduroCrossingRejected, processCrossing, resolveCrossingRider } from ".
  */
 export type GateScan = { eventId: number; clubId: number; readerId: number; readerName: string | null; rfidNumber: string; riderId: number; at: Date };
 type Gate = { motoId: number; role: "start" | "finish" };
+type Test = typeof motosTable.$inferSelect;
 type Outcome =
   | { kind: "recorded"; message: string; motoId: number; late: boolean }
   | { kind: "waits"; reason: string }
@@ -40,11 +41,27 @@ async function gatesOf(eventId: number, readerId: number): Promise<Gate[]> {
   return rows.filter((r): r is Gate => r.motoId != null && (r.role === "start" || r.role === "finish"));
 }
 
+/** A handheld out of service can bring starts from a little before the first one RM Roost got. */
+const BEFORE_START_MS = 30 * 60_000;
+
+/**
+ * Was this scan made for an earlier test, or before this one was on at all (tags
+ * tried out in the morning)? One handheld often works several tests in a row, and
+ * scans of a tag that gets its rider later all arrive at once.
+ */
+function beforeTest(test: Test, at: number, tests: Test[]): boolean {
+  if (!test.startedAt || at >= test.startedAt.getTime()) return false;
+  if (at < test.startedAt.getTime() - BEFORE_START_MS) return true;
+  return tests.some((t) => t.id !== test.id && t.startedAt && t.startedAt.getTime() <= at && (!t.completedAt || at <= t.completedAt.getTime()));
+}
+
 async function tryScan(scan: GateScan): Promise<Outcome> {
   const gates = await gatesOf(scan.eventId, scan.readerId);
   if (gates.length === 0) return { kind: "refused", message: "This scanner isn't at a test's start or finish any more." };
   const ids = [...new Set(gates.map((g) => g.motoId))];
-  const motos = await db.select().from(motosTable).where(inArray(motosTable.id, ids));
+  const all = await db.select().from(motosTable).where(inArray(motosTable.id, ids));
+  const motos = all.filter((m) => !beforeTest(m, scan.at.getTime(), all));
+  if (motos.length === 0) return { kind: "refused", message: "This scan is from before the test started." };
   const crossings = await db.select().from(lapCrossingsTable).where(and(inArray(lapCrossingsTable.motoId, ids), eq(lapCrossingsTable.riderId, scan.riderId))).orderBy(asc(lapCrossingsTable.id));
   const at = scan.at.getTime();
   const timesOn = (motoId: number) => crossings.filter((c) => c.motoId === motoId).map((c) => effectiveCrossingTime(c));
@@ -135,6 +152,7 @@ async function recordEarlierRun(eventId: number, riderId: number, waiting: Array
       // Not across, or inside, a run they already have.
       if (times.some((t) => t >= from && t <= to)) continue;
       if (times.some((t, k) => k % 2 === 0 && t < from && times[k + 1] > to)) continue;
+      if (beforeTest(moto, from, motos)) continue;
       const finished = moto.status === "completed";
       if (finished && (moto.resultsFinalizedAt || !moto.completedAt || to > moto.completedAt.getTime())) continue;
       for (const [scan, enduroRole] of [[start, "start"], [finish, "finish"]] as const) {

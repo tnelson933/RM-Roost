@@ -285,6 +285,18 @@ try {
   await pg.query("DELETE FROM lap_crossings WHERE moto_id = $1 AND rider_id = $2 AND crossing_time = $3", [T1, RIDER + 1, t(60)]);
   console.log("ok - enduro: a missed finish on a closed test doesn't keep the rider off the next one");
 
+  // The same handheld at both tests: scans made during Test 1, or long before, are never runs of Test 2.
+  const [{ started_at: wasStarted }] = (await pg.query("SELECT started_at FROM motos WHERE id = $1", [T2])).rows;
+  await pg.query("UPDATE motos SET started_at = $2 WHERE id = $1", [T2, t(105)]);
+  await send("both", 5, 120, /started on Test 2/); await send("both", 5, 127, /finished on Test 2/);
+  await send("both", 5, 80, /started on Test 1/); await send("both", 5, 99, /finished on Test 1/);
+  assert.deepEqual([await runs(5), await runs(5, T2)], [[8, 19], [7]]);
+  await pg.query("UPDATE motos SET started_at = $2 WHERE id = $1", [T1, t(95)]);
+  await send("both", 8, 60, /^No:.*before the test started/); await send("both", 8, 64, /^No:.*before the test started/);
+  assert.deepEqual(await runs(8, T2), [8]);
+  await pg.query("UPDATE motos SET started_at = $2 WHERE id = ANY($1)", [[T1, T2], wasStarted]);
+  console.log("ok - enduro: scans from an earlier test, or from before any test, aren't runs of a later one");
+
   assert.equal((await web("POST", `/motos/${T1}/finalize`)).status, 200);
   await send("start", 1, 60, /^No:.*official/);
   assert.deepEqual(await runs(1), [7]);
