@@ -49,7 +49,8 @@ export const PUBLIC_RULES: PublicRule[] = [
   { pattern: /^\/events\/\d+\/quick-checkin$/, methods: ["POST"], reason: "rider quick check-in (rider session checked in handler)" },
 
   // Read-only race data shown on public pages, gate pages, widgets and the rider app.
-  { pattern: /^\/config\/(desktop|connector)-release$/, methods: READ, reason: "download links" },
+  { pattern: /^\/config\/(desktop|connector|handheld)-release$/, methods: READ, reason: "download links" },
+  { pattern: /^\/handheld-app$/, methods: READ, reason: "RM Handheld app download: redirects to the public release file" },
   { pattern: /^\/config\/rider-app-version$/, methods: READ, reason: "rider app's update prompt: public store version numbers only" },
   { pattern: /^\/updates\/(desktop|connector)\/(latest\.yml|mac)$/, methods: READ, reason: "installed apps' update check: public release info from GitHub only" },
   { pattern: /^\/connector\/pair$/, methods: ["POST"], reason: "RM Connect pairing (code-authenticated, rate limited)" },

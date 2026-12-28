@@ -946,16 +946,20 @@ Optional — the defaults of channel 0, power 100 and both loops on suit most tr
 - **RM TrackR diagnostic** (desktop app only; a separate collapsible near the top of Reader Setup, shown after choosing **RM TrackR** under "Choose your timing system", not under Advanced): connect directly, see the machine ID, last heartbeat, power/battery, Loop 1 / Loop 2 status and read count, then run **Start System Test** and walk an RM TrackR Transponder over the loop.
 - **USB / Serial Reader** (desktop app only) — for an RFID reader plugged into the laptop by USB or serial port. Click **Open Serial Port Settings** (also in the desktop menu as **Serial / RFID Settings…**).
 
-### Hand scanners (cellular or Wi-Fi)
-For checkpoints out on the course (enduro sections, time checks) where no laptop sits. On Reader Setup open **Add a cellular or Wi-Fi hand scanner**:
-1. Name the scanner after where it will be (e.g. "Section 4 check") → **Add scanner**. A connect panel opens with a QR code and a 6-digit code (15 minutes).
-2. On the handheld: **with a camera**, scan the QR code; **without a camera**, open `rmroost.com/scan` in its browser and type the code. The RM Roost scanner page opens with the scanner's name and Course Map spot.
-3. Scan any tag. The scanner turns green on Reader Setup ("… is sending reads").
-4. Place each scanner on the event's **Course Map** so its reads count at the right spot. Until then the scanner page warns "Not on a Course Map yet".
-- Most handhelds type each tag into the page's field and end it with Enter or Tab (keyboard output; either works); typing a tag by hand works too. Each scan is timed on the scanner the moment it's read, on RM Roost's clock, and is held on the scanner while there's no signal, then sent in order.
-- Scanners whose own app can upload: enter the scanner's upload address from the connect panel (POST; tag as `epc`, `tag` or `rfidNumber`; JSON, form or plain text; include the scan time if the app uploads later).
-- Use **Connect** again for a new code (e.g. a replacement handheld); the trash icon removes a scanner. Hand scanners need signal to reach the cloud; they don't use RM Connect or the desktop app.
-- Scanner rows show **Sending reads · last …** (green), **Last read …** (amber) or **No reads yet**. On the scanner: "Not timed: nothing is running on RM Roost right now" = no moto or test was running (start it first; that read doesn't count); "Not on a Course Map yet" = place the scanner on the event's Course Map; "No signal: scans are saved and send when it's back" = nothing to do; the same tag within 3 seconds counts once. "This scanner was removed or reconnected elsewhere" → **Connect** on Reader Setup for a new code, then **Enter a code** on the scanner. **Disconnect this scanner** loses scans not yet sent. Pairing codes last 15 minutes ("That code didn't work", "Too many wrong codes…", "That code was just used" → get a new code).
+### Handheld scanners
+For a checkpoint, time check or finish line worked by a person, with no laptop. On Reader Setup choose **Handheld scanner** at the top:
+1. **Add a handheld** → pick **Which race?** and **Where will it be?** (motocross: the finish line, or a split; enduro: a time check, or a test's start, finish, or both). The name is optional. → **Next: get the code**.
+2. On the scanner open the **RM Handheld** app → **Connection**, type the 6-digit code, tap **Connect**. Reader Setup turns green: "… is connected".
+3. On the scanner tap **Start Reader**, then **Simulate Scan** to check it (this never counts as a lap).
+- No app on the scanner yet: open "The scanner doesn't have the RM Handheld app yet" under the code for its download link and QR code.
+- Each handheld shows **Ready**, "Not connected yet: get a code", or "Connected, but not on a race yet". **Change or add a race** puts it on another race or spot; the X takes it off a race. The same placement shows on the event's **Course Map**. If the spot already has a reader, it asks before replacing it.
+- A handheld belongs to the club that made its code and can't send to anyone else's race. If it is on more than one race, the app asks the volunteer which one they're working and holds scans until they choose.
+- **Reader Settings** in the app: reader power (turn it down if riders who are only nearby get scanned), ignore weak tags, how long to ignore the same rider, hold or press-on/press-off trigger, beep and buzz, and radio region (United States in the US). Changes apply right away.
+- With service, scans send as they're read. With no service they're saved on the scanner with their original times and send by themselves later. They must arrive while the race is still open; scans more than 12 hours old wait for someone to tap **Send again** on the scanner.
+- "Not counted" on the scanner: nothing was running on RM Roost, the tag doesn't belong to a rider in this event, or the handheld isn't on this race.
+- Codes last 15 minutes and work once ("That code didn't work", "That code was just used" → **New code**). **New code** also moves a handheld's setup to a replacement scanner.
+- Other scanners: open `rmroost.com/scan` in the browser and type the same code (works with scanners that type tags like a keyboard), or use the upload address under "A different kind of scanner" (POST; tag as `epc`, `tag` or `rfidNumber`; include the scan time).
+- Handhelds need to reach the RM Roost website; they don't use RM Connect or the desktop app.
 
 ### Course Map tab (several readers per event)
 

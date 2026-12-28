@@ -103,7 +103,7 @@ function PairScreen({ initialCode, onPaired }: { initialCode: string; onPaired: 
       <div className="flex-1 flex flex-col justify-center gap-4">
         <h1 className="font-heading text-2xl font-bold uppercase">Connect this scanner</h1>
         <p className="text-white/60 text-sm">
-          On Reader Setup, open <strong className="text-white">Add a cellular or Wi-Fi hand scanner</strong>, click Connect next to this
+          On Reader Setup, choose <strong className="text-white">Handheld scanner</strong>, click Get a code next to this
           scanner, and type the 6-digit code here.
         </p>
         <input
@@ -286,7 +286,7 @@ function ScanScreen({ paired, onUnpair }: { paired: Paired; onUnpair: () => void
           ))
         ) : (
           <p className="text-sm text-amber-300 flex items-center gap-1.5">
-            <MapPin size={13} className="shrink-0" /> Not on a Course Map yet: reads only count once the organizer places this scanner.
+            <MapPin size={13} className="shrink-0" /> Not on a race yet: the organizer picks its race on Reader Setup.
           </p>
         ))}
         <p className={`text-xs flex items-center gap-1.5 ${online ? "text-green-400" : "text-amber-300"}`}>
