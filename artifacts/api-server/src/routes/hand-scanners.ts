@@ -20,6 +20,7 @@
  *                       (remove with DELETE /readers/:id)
  * Public:               POST /scanner/pair                    { code }
  *                       GET  /timing/readers/:token/scanner   (token = credential)
+ *                       GET  /timing/readers/:token/riders?eventId=
  */
 import { Router, type Request } from "express";
 import { clientAddress } from "../lib/clientAddress";
@@ -37,6 +38,7 @@ import {
 import { and, desc, eq, gt, gte, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { findReaderByToken } from "../lib/ingestAuth";
 import { logger } from "../lib/logger";
+import { handheldRiders } from "../lib/handheldRiders";
 import { nameForSpot, placeOnSpot, spotsFor } from "../lib/handheldSpots";
 import { isLive, isOver, raceDays, type RaceDays } from "../lib/raceDays";
 
@@ -366,6 +368,17 @@ router.get("/timing/readers/:token/scanner", async (req, res) => {
     races: placements.map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p), from: p.days.from.toISOString(), through: p.days.through.toISOString() })),
     serverTime: new Date().toISOString(),
   });
+});
+
+// The riders and tags in the race a handheld is working, so it can show who it
+// scanned. Only for a race this reader is on, and only while its dates are live.
+router.get("/timing/readers/:token/riders", async (req, res) => {
+  const reader = await findReaderByToken(req.params.token);
+  if (!reader || reader.connection !== HAND_SCANNER) return res.status(404).json({ error: "This scanner isn't connected any more. Pair it again from Reader Setup." });
+  const eventId = Number(req.query.eventId);
+  const placements = (await placementsFor([reader.id])).get(reader.id) ?? [];
+  if (!placements.some(p => p.eventId === eventId && isLive(p.days))) return res.status(403).json({ error: "This scanner isn't on that race today." });
+  return res.json({ eventId, riders: await handheldRiders(eventId) });
 });
 
 export default router;

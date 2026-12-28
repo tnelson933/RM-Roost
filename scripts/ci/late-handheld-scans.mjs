@@ -142,6 +142,18 @@ try {
   // A reader works a race only while the event's dates are live, whether or not anyone closes it.
   const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Denver" });
   const setDates = (from, to) => pg.query("UPDATE events SET date = $2, end_date = $3 WHERE id = $1", [EVENT, from, to]);
+  // The handheld's rider list: who each tag is, for the race it's on and no other.
+  await pg.query("UPDATE registrations SET bib_number = '45' WHERE event_id = $1 AND rider_id = $2", [EVENT, RIDER + 1]);
+  const riders = (t, e) => fetch(`${base}/api/timing/readers/${t}/riders?eventId=${e}`);
+  const riderList = await riders(token, EVENT);
+  assert.deepEqual((await riderList.json()).riders, [
+    { id: RIDER + 1, name: "R1 T", bib: "45", raceClass: "Open", tags: [tag(1)] },
+    { id: RIDER + 2, name: "R2 T", bib: null, raceClass: "Open", tags: [tag(2)] },
+  ]);
+  assert.equal((await fetch(riderList.url, { headers: { "if-none-match": riderList.headers.get("etag"), "cache-control": "max-age=0" } })).status, 304);
+  assert.deepEqual([(await riders(token, ENDURO)).status, (await riders(fixedToken, EVENT)).status, (await riders("nope", EVENT)).status], [403, 404, 404]);
+  console.log("ok - a handheld gets the riders and tags of its own live race only");
+
   const shown = async () => { const { body } = await post("GET", `/timing/readers/${token}/scanner`); return [body.placements.length, body.races.length]; };
   const offered = async () => [(await web("GET", "/readers/hand-scanners")).body[0].placements.length, (await web("GET", "/readers/hand-scanners/races")).body.length];
   assert.deepEqual([await shown(), await offered()], [[1, 1], [1, 1]], "today");
