@@ -138,6 +138,21 @@ try {
   assert.equal((await laps(M1)).filter(([r]) => r === 1).length, 4);
   console.log("ok - official results don't change by themselves; the scan waits for the organizer");
 
+  // A reader works a race only while the event's dates are live, whether or not anyone closes it.
+  const day = (n) => new Date(Date.now() + n * 86_400_000).toLocaleDateString("en-CA", { timeZone: "America/Denver" });
+  const setDates = (from, to) => pg.query("UPDATE events SET date = $2, end_date = $3 WHERE id = $1", [EVENT, from, to]);
+  const shown = async () => { const { body } = await post("GET", `/timing/readers/${token}/scanner`); return [body.placements.length, body.races.length]; };
+  const offered = async () => [(await web("GET", "/readers/hand-scanners")).body[0].placements.length, (await web("GET", "/readers/hand-scanners/races")).body.length];
+  assert.deepEqual([await shown(), await offered()], [[1, 1], [1, 1]], "today");
+  await setDates(day(-2), day(0));
+  assert.deepEqual([await shown(), await offered()], [[1, 1], [1, 1]], "last day of three");
+  await setDates(day(5), null);
+  assert.deepEqual([await shown(), await offered()], [[0, 1], [1, 1]], "next week: listed with its date, not worked yet");
+  await setDates(day(-1), null);
+  assert.deepEqual([await shown(), await offered()], [[0, 0], [0, 0]], "yesterday, never closed");
+  await setDates(day(0), null);
+  console.log("ok - a race shows on the reader only while its dates are live");
+
   // 6. A scan from before the race, and readers run by RM Connect, are handled as before.
   assert.equal((await scan(1, minutesAgo(30))).status, 422);
   assert.equal((await scan(1, minutesAgo(16), fixedToken)).status, 422);
