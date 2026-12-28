@@ -34,10 +34,11 @@ import {
   readersTable,
   usersTable,
 } from "@workspace/db/schema";
-import { and, desc, eq, gt, gte, inArray, isNull, notInArray, or } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
 import { findReaderByToken } from "../lib/ingestAuth";
 import { logger } from "../lib/logger";
 import { nameForSpot, placeOnSpot, spotsFor } from "../lib/handheldSpots";
+import { isLive, isOver, raceDays, type RaceDays } from "../lib/raceDays";
 
 const router = Router();
 
@@ -77,7 +78,7 @@ async function newScannerCode(clubId: number, readerId: number, userId: number) 
   return null;
 }
 
-type Placement = { eventId: number; eventName: string; eventDate: string; role: string; label: string | null; sequence: number | null; place?: string | null };
+type Placement = { days: RaceDays; eventId: number; eventName: string; eventDate: string; role: string; label: string | null; sequence: number | null; place?: string | null };
 
 const ROLE_NAMES: Record<string, string> = {
   start: "Start",
@@ -94,20 +95,26 @@ export function describePlacement(p: Pick<Placement, "role" | "label" | "sequenc
   return p.role === "split" && p.sequence ? `Split ${p.sequence}` : role;
 }
 
-/** Yesterday in UTC, so an evening race in the US isn't dropped while it is still running. */
-const firstRaceDate = () => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+/** Events that may still be on somewhere in the US: a rough cut, before raceDays() decides. */
+const mayBeOn = () => gte(sql`coalesce(${eventsTable.endDate}, ${eventsTable.date})`, new Date(Date.now() - 86_400_000).toISOString().slice(0, 10));
 
-/** Where each reader sits on the Course Map of current and upcoming events. */
+/** Events with a moto on the track now. */
+async function eventsRunning(eventIds: number[]): Promise<Set<number>> {
+  if (eventIds.length === 0) return new Set();
+  const rows = await db.select({ id: motosTable.eventId }).from(motosTable).where(and(inArray(motosTable.eventId, eventIds), eq(motosTable.status, "in_progress")));
+  return new Set(rows.map(r => r.id));
+}
+
+/** Where each reader sits on the Course Map of current and upcoming events. Events whose dates have passed are left out. */
 async function placementsFor(readerIds: number[]): Promise<Map<number, Placement[]>> {
   const map = new Map<number, Placement[]>();
   if (readerIds.length === 0) return map;
-  const today = firstRaceDate();
   const rows = await db
     .select({
       readerId: eventReaderAssignmentsTable.readerId,
       eventId: eventReaderAssignmentsTable.eventId,
       eventName: eventsTable.name,
-      eventDate: eventsTable.date,
+      event: eventsTable,
       testName: motosTable.name,
       checkName: enduroTimeChecksTable.name,
       role: eventReaderAssignmentsTable.role,
@@ -120,15 +127,19 @@ async function placementsFor(readerIds: number[]): Promise<Map<number, Placement
     .leftJoin(enduroTimeChecksTable, eq(eventReaderAssignmentsTable.timeCheckId, enduroTimeChecksTable.id))
     .where(and(
       inArray(eventReaderAssignmentsTable.readerId, readerIds),
-      or(gte(eventsTable.date, today), eq(eventsTable.status, "race_day")),
+      mayBeOn(),
+      ne(eventsTable.status, "cancelled"),
     ))
     .orderBy(eventsTable.date);
+  const running = await eventsRunning([...new Set(rows.map(r => r.eventId))]);
   for (const r of rows) {
     if (r.readerId == null) continue;
+    const days = raceDays(r.event, running.has(r.eventId));
+    if (isOver(days)) continue;
     const list = map.get(r.readerId) ?? [];
     const place = r.testName ?? r.checkName ?? null;
     if (!list.some(p => p.eventId === r.eventId && p.role === r.role && p.label === r.label && p.place === place)) {
-      list.push({ eventId: r.eventId, eventName: r.eventName, eventDate: r.eventDate, role: r.role, label: r.label, sequence: r.sequence, place });
+      list.push({ days, eventId: r.eventId, eventName: r.eventName, eventDate: r.event.date, role: r.role, label: r.label, sequence: r.sequence, place });
     }
     map.set(r.readerId, list);
   }
@@ -247,14 +258,16 @@ router.post("/readers/hand-scanners", async (req, res) => {
 router.get("/readers/hand-scanners/races", async (req, res) => {
   const caller = await callerClub(req);
   if (!caller) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
-  const events = await db.select({ id: eventsTable.id }).from(eventsTable)
+  const found = await db.select().from(eventsTable)
     .where(and(
       eq(eventsTable.clubId, caller.clubId),
       notInArray(eventsTable.status, ["completed", "cancelled"]),
-      or(gte(eventsTable.date, firstRaceDate()), eq(eventsTable.status, "race_day")),
+      mayBeOn(),
     ))
     .orderBy(eventsTable.date)
     .limit(30);
+  const running = await eventsRunning(found.map(e => e.id));
+  const events = found.filter(e => !isOver(raceDays(e, running.has(e.id))));
   const forReader = Number(req.query.readerId) || null;
   const races = await Promise.all(events.map(e => clubRace(caller.clubId, e.id)));
   return res.json(races.filter(r => r !== null).map(r => ({
@@ -347,7 +360,10 @@ router.get("/timing/readers/:token/scanner", async (req, res) => {
   const placements = (await placementsFor([reader.id])).get(reader.id) ?? [];
   return res.json({
     name: reader.name,
-    placements: placements.map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p) })),
+    // Only races whose dates are live: a reader works those and no others.
+    placements: placements.filter(p => isLive(p.days)).map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p) })),
+    // Upcoming ones too, with their dates, so the app changes races by itself with no service.
+    races: placements.map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p), from: p.days.from.toISOString(), through: p.days.through.toISOString() })),
     serverTime: new Date().toISOString(),
   });
 });
