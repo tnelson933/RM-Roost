@@ -17,7 +17,7 @@ interface TagNote {
   /** Who has this tag in the race now. */
   rider: { id: number; name: string; bib: string | null } | null;
 }
-interface Entry { riderId: number; riderName: string; bibNumber: string | null; status?: string }
+interface Rider { id: number; name: string; bib: string | null; scanned: boolean }
 
 const when = (iso: string) => new Date(iso).toLocaleString([], { weekday: "short", hour: "numeric", minute: "2-digit" });
 const number = (value: string | null | undefined) => (value ?? "").trim().replace(/^#/, "").toLowerCase();
@@ -43,10 +43,12 @@ export function TagNotes({ eventId }: { eventId: number }) {
   const [busy, setBusy] = useState<number | null>(null);
   const { data } = useQuery<TagNote[]>({ queryKey, queryFn: () => api(`/api/events/${eventId}/tag-notes`), enabled: !!eventId, refetchInterval: 30_000, retry: false });
   const notes = Array.isArray(data) ? data : [];
-  const { data: entries } = useQuery<Entry[]>({ queryKey: ["tag-notes-riders", eventId], queryFn: () => api(`/api/events/${eventId}/registrations`), enabled: notes.length > 0, retry: false });
+  const { data: entered } = useQuery<Rider[]>({ queryKey: ["tag-notes-riders", eventId], queryFn: () => api(`/api/events/${eventId}/tag-notes/riders`), enabled: notes.some(n => !n.handled && !n.rider), refetchInterval: 30_000, retry: false });
   if (notes.length === 0) return null;
 
-  const riders = [...new Map((Array.isArray(entries) ? entries : []).filter(e => e.status !== "void").map(e => [e.riderId, { id: e.riderId, name: e.riderName, bib: e.bibNumber }])).values()]
+  const everyone = Array.isArray(entered) ? entered : [];
+  // Only riders with no scans yet (owner, 2026-12-28): the others have a tag that works.
+  const riders = everyone.filter(r => !r.scanned)
     .sort((a, b) => (Number(number(a.bib)) || Infinity) - (Number(number(b.bib)) || Infinity) || a.name.localeCompare(b.name));
   const isDone = (n: TagNote) => n.handled || n.rider !== null;
   const open = notes.filter(n => !isDone(n));
@@ -57,11 +59,14 @@ export function TagNotes({ eventId }: { eventId: number }) {
     return same.length === 1 ? same[0].id : 0;
   };
 
+  const alreadyScanned = (n: TagNote) => everyone.find(r => r.scanned && number(r.bib) !== "" && number(r.bib) === number(n.riderNumber));
+
   const run = async (n: TagNote, title: string, work: () => Promise<unknown>) => {
     setBusy(n.id);
     try { await work(); } catch (err) { toast({ title, description: errorText(err), variant: "destructive" }); } finally {
       setBusy(null);
       void queryClient.invalidateQueries({ queryKey });
+      void queryClient.invalidateQueries({ queryKey: ["tag-notes-riders", eventId] });
       void queryClient.invalidateQueries({ queryKey: ["refused-reads"] });
     }
   };
@@ -91,23 +96,29 @@ export function TagNotes({ eventId }: { eventId: number }) {
     <section className="rounded-xl border bg-card" aria-labelledby="tag-notes-title">
       <div className="p-4">
         <h2 id="tag-notes-title" className="flex items-center gap-2 font-heading text-lg font-bold"><Tag size={18} aria-hidden className="text-primary" /> Tags not found ({open.length})</h2>
-        <p className="mt-1 text-sm text-muted-foreground">{open.length > 0 ? "A handheld read these tags, but no rider in this race has them. Pick the rider to give them the tag." : "Every tag with a note has been sorted out."}</p>
+        <p className="mt-1 text-sm text-muted-foreground">{open.length > 0 ? "A handheld read these tags, but no rider in this race has them. Pick the rider to give them the tag. Only riders who haven't been scanned yet are listed." : "Every tag with a note has been sorted out."}</p>
       </div>
       {open.length > 0 && (
         <ul className="divide-y border-t" aria-label="Tags not found">
           {open.map(n => {
-            const riderId = picked[n.id] ?? suggested(n);
+            const choice = picked[n.id] ?? suggested(n);
+            const riderId = riders.some(r => r.id === choice) ? choice : 0;
+            const taken = alreadyScanned(n);
             return (
               <li key={n.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                {said(n)}
+                <div className="min-w-0 flex-1 basis-64">
+                  {said(n)}
+                  {taken && <p className="mt-1 text-sm font-medium text-amber-800 dark:text-amber-300">{label(taken)} has already been scanned. Check the number.</p>}
+                </div>
                 <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto sm:flex-nowrap">
                   <select
                     aria-label={`Rider for the tag ending ${n.tag.slice(-6)}`}
                     className="h-11 min-w-0 flex-1 basis-52 rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                     value={riderId}
+                    disabled={riders.length === 0}
                     onChange={e => setPicked(p => ({ ...p, [n.id]: Number(e.target.value) }))}
                   >
-                    <option value={0}>Choose the rider</option>
+                    <option value={0}>{entered && riders.length === 0 ? "Every rider has been scanned" : "Choose the rider"}</option>
                     {riders.map(r => <option key={r.id} value={r.id}>{label(r)}</option>)}
                   </select>
                   <Button className="h-11" disabled={!riderId || busy !== null} onClick={() => void give(n, riderId)}>

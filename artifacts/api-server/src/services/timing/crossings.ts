@@ -427,7 +427,8 @@ export async function _processCrossing(opts: {
         ? last.createdAt
         : last.crossingTime;
       const gapMs = crossingTime.getTime() - lastTime.getTime();
-      if (gapMs < debounceMs) {
+      // An earlier run may have been stored after a later one, so the last stored isn't always the latest.
+      if (gapMs < debounceMs || isBurstDuplicate(crossingTime, riderCrossings.map(effectiveCrossingTime))) {
         return { debounced: true, crossing: null, lapNumber: null, lapTimeMs: null };
       }
     }
