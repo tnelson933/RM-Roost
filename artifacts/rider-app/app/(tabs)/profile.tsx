@@ -359,7 +359,7 @@ function ProfileList() {
     ]);
   }
 
-  const RACE_TYPES = ["Motocross", "Supercross", "Desert", "Cross Country", "Flat / Dirt Track"] as const;
+  const RACE_TYPES = ["Motocross", "Supercross", "Enduro", "Desert", "Cross Country", "Flat / Dirt Track"] as const;
 
   async function handleRefresh() {
     setRefreshing(true);
@@ -781,7 +781,8 @@ function ProfileList() {
                             >
                               <View style={{
                                 width: 20, height: 20, borderRadius: 6,
-                                borderWidth: 2, borderColor: isChecked ? ACCENT : colors.outline,
+                                // Not colors.outline: it's transparent, so an empty box couldn't be seen.
+                                borderWidth: 2, borderColor: isChecked ? ACCENT : colors.mutedForeground,
                                 backgroundColor: isChecked ? ACCENT : "transparent",
                                 alignItems: "center", justifyContent: "center",
                               }}>
