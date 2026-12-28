@@ -87,6 +87,28 @@ function releaseEndpoint(prefix: string, fallbackTag: string, fallbackStem: stri
 }
 
 router.get("/config/connector-release", releaseEndpoint("connector-v", "connector-v1.0.29", "RM-Connect"));
+/** The RM Handheld app (Android, for handheld RFID scanners). Null until a "handheld-v" release is published. */
+async function handheldRelease(): Promise<{ version: string; url: string } | null> {
+  const isApk = (name: string) => name.toLowerCase().endsWith(".apk");
+  const release = pickRelease(await listReleases(), "handheld-v", { kind: "newest" }, isApk);
+  const asset = release?.assets.find(a => isApk(a.name));
+  return release && asset ? { version: versionFromTag(release.tag_name, "handheld-v"), url: asset.browser_download_url } : null;
+}
+
+router.get("/config/handheld-release", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  const release = await handheldRelease().catch(() => null);
+  return res.json(release ?? { version: null, url: null });
+});
+
+/** One short link that always gives the newest app: rmroost.com/api/handheld-app */
+router.get("/handheld-app", async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  const release = await handheldRelease().catch(() => null);
+  if (!release) return res.status(404).type("text/plain").send("The RM Handheld app isn't available to download yet.");
+  return res.redirect(302, release.url);
+});
+
 router.get("/config/desktop-release", releaseEndpoint("desktop-v", "desktop-v1.0.142", "RM-Roost"));
 
 // ── Update feeds (see lib/releaseFeed.ts) ─────────────────────────────────────

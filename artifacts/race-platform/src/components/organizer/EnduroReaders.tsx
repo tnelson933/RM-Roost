@@ -34,7 +34,7 @@ const STATE_LABEL: Record<RaceReader["state"], string> = {
   reading: "Reading",
   connected: "Connected, not reading",
   offline: "Offline",
-  hand_scanner: "Hand scanner",
+  hand_scanner: "Handheld",
 };
 
 const STATE_DOT: Record<RaceReader["state"], string> = {

@@ -5,15 +5,18 @@
  * appears on the Course Map and its reads are routed like any reader's.
  *
  * A scanner either
- *  - opens the RM Roost scanner page (/scan) and pairs with a 6-digit code
- *    (camera: scan the QR; no camera: type the code). The page timestamps each
- *    scan on the device, corrected to RM Roost's clock, and queues scans while
- *    offline; or
+ *  - runs the RM Handheld app and pairs with a 6-digit code (the normal way); or
+ *  - opens the RM Roost scanner page (/scan) in its browser and pairs with the
+ *    same kind of code. Both time each scan on the device, corrected to RM
+ *    Roost's clock, and queue scans while offline; or
  *  - posts reads itself from its own app to the scanner's upload URL.
  *
  * Organizer (session):  GET  /readers/hand-scanners
- *                       POST /readers/hand-scanners           { name }
+ *                       GET  /readers/hand-scanners/races     (races and the spots in each)
+ *                       POST /readers/hand-scanners           { name?, eventId?, spot? }
  *                       POST /readers/hand-scanners/:id/code
+ *                       POST /readers/hand-scanners/:id/places { eventId, spot }
+ *                       DELETE /readers/hand-scanners/:id/places/:eventId
  *                       (remove with DELETE /readers/:id)
  * Public:               POST /scanner/pair                    { code }
  *                       GET  /timing/readers/:token/scanner   (token = credential)
@@ -24,14 +27,17 @@ import { randomInt, randomUUID } from "crypto";
 import { db } from "@workspace/db";
 import {
   connectorPairingCodesTable,
+  enduroTimeChecksTable,
   eventReaderAssignmentsTable,
   eventsTable,
+  motosTable,
   readersTable,
   usersTable,
 } from "@workspace/db/schema";
-import { and, eq, gt, gte, inArray, isNull, or } from "drizzle-orm";
+import { and, desc, eq, gt, gte, inArray, isNull, notInArray, or } from "drizzle-orm";
 import { findReaderByToken } from "../lib/ingestAuth";
 import { logger } from "../lib/logger";
+import { nameForSpot, placeOnSpot, spotsFor } from "../lib/handheldSpots";
 
 const router = Router();
 
@@ -71,7 +77,7 @@ async function newScannerCode(clubId: number, readerId: number, userId: number) 
   return null;
 }
 
-type Placement = { eventId: number; eventName: string; role: string; label: string | null; sequence: number | null };
+type Placement = { eventId: number; eventName: string; eventDate: string; role: string; label: string | null; sequence: number | null; place?: string | null };
 
 const ROLE_NAMES: Record<string, string> = {
   start: "Start",
@@ -80,28 +86,38 @@ const ROLE_NAMES: Record<string, string> = {
   time_check: "Time check",
 };
 
-export function describePlacement(p: Pick<Placement, "role" | "label" | "sequence">): string {
+export function describePlacement(p: Pick<Placement, "role" | "label" | "sequence" | "place">): string {
   const role = ROLE_NAMES[p.role] ?? p.role;
+  // The time check's or test's own name: "Section 4 (time check)", "Test 1 (start)".
+  if (p.place) return `${p.place} (${role.toLowerCase()})`;
   if (p.label) return `${p.label} (${role.toLowerCase()})`;
   return p.role === "split" && p.sequence ? `Split ${p.sequence}` : role;
 }
+
+/** Yesterday in UTC, so an evening race in the US isn't dropped while it is still running. */
+const firstRaceDate = () => new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
 
 /** Where each reader sits on the Course Map of current and upcoming events. */
 async function placementsFor(readerIds: number[]): Promise<Map<number, Placement[]>> {
   const map = new Map<number, Placement[]>();
   if (readerIds.length === 0) return map;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = firstRaceDate();
   const rows = await db
     .select({
       readerId: eventReaderAssignmentsTable.readerId,
       eventId: eventReaderAssignmentsTable.eventId,
       eventName: eventsTable.name,
+      eventDate: eventsTable.date,
+      testName: motosTable.name,
+      checkName: enduroTimeChecksTable.name,
       role: eventReaderAssignmentsTable.role,
       label: eventReaderAssignmentsTable.label,
       sequence: eventReaderAssignmentsTable.sequence,
     })
     .from(eventReaderAssignmentsTable)
     .innerJoin(eventsTable, eq(eventReaderAssignmentsTable.eventId, eventsTable.id))
+    .leftJoin(motosTable, eq(eventReaderAssignmentsTable.motoId, motosTable.id))
+    .leftJoin(enduroTimeChecksTable, eq(eventReaderAssignmentsTable.timeCheckId, enduroTimeChecksTable.id))
     .where(and(
       inArray(eventReaderAssignmentsTable.readerId, readerIds),
       or(gte(eventsTable.date, today), eq(eventsTable.status, "race_day")),
@@ -110,12 +126,71 @@ async function placementsFor(readerIds: number[]): Promise<Map<number, Placement
   for (const r of rows) {
     if (r.readerId == null) continue;
     const list = map.get(r.readerId) ?? [];
-    if (!list.some(p => p.eventId === r.eventId && p.role === r.role && p.label === r.label)) {
-      list.push({ eventId: r.eventId, eventName: r.eventName, role: r.role, label: r.label, sequence: r.sequence });
+    const place = r.testName ?? r.checkName ?? null;
+    if (!list.some(p => p.eventId === r.eventId && p.role === r.role && p.label === r.label && p.place === place)) {
+      list.push({ eventId: r.eventId, eventName: r.eventName, eventDate: r.eventDate, role: r.role, label: r.label, sequence: r.sequence, place });
     }
     map.set(r.readerId, list);
   }
   return map;
+}
+
+// ── Races and spots ──────────────────────────────────────────────────────────
+
+const RACE_GONE = "That race couldn't be found. Refresh Reader Setup and pick it again.";
+const SPOT_GONE = "That spot isn't in this race any more. Pick the spot again.";
+
+type Db = Pick<typeof db, "select">;
+
+/** One of the club's races with everything needed to work out its spots. */
+async function clubRace(clubId: number, eventId: number, tx: Db = db) {
+  const [event] = await tx.select({ id: eventsTable.id, name: eventsTable.name, date: eventsTable.date, raceStyle: eventsTable.raceStyle })
+    .from(eventsTable).where(and(eq(eventsTable.id, eventId), eq(eventsTable.clubId, clubId)));
+  if (!event) return null;
+  const [tests, checks, assignments, readers] = await Promise.all([
+    tx.select({ id: motosTable.id, name: motosTable.name, motoNumber: motosTable.motoNumber }).from(motosTable)
+      .where(and(eq(motosTable.eventId, eventId), eq(motosTable.type, "enduro_test"))),
+    tx.select({ id: enduroTimeChecksTable.id, name: enduroTimeChecksTable.name, checkNumber: enduroTimeChecksTable.checkNumber })
+      .from(enduroTimeChecksTable).where(eq(enduroTimeChecksTable.eventId, eventId)),
+    tx.select().from(eventReaderAssignmentsTable).where(eq(eventReaderAssignmentsTable.eventId, eventId)),
+    tx.select({ id: readersTable.id, name: readersTable.name }).from(readersTable).where(eq(readersTable.clubId, clubId)),
+  ]);
+  return { ...event, tests, checks, assignments, readerNames: new Map(readers.map(r => [r.id, r.name])) };
+}
+
+/** Renumber splits 1..N after one was added or taken away. */
+async function renumberSplits(tx: Parameters<Parameters<typeof db.transaction>[0]>[0], eventId: number) {
+  const splits = (await tx.select().from(eventReaderAssignmentsTable)
+    .where(and(eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.role, "split"))))
+    .sort((a, b) => (a.sequence ?? 999) - (b.sequence ?? 999) || a.id - b.id);
+  for (const [i, s] of splits.entries()) {
+    if (s.sequence === i + 1) continue;
+    await tx.update(eventReaderAssignmentsTable)
+      .set({ sequence: i + 1, ...(s.label === `Split ${s.sequence}` ? { label: `Split ${i + 1}` } : {}) })
+      .where(eq(eventReaderAssignmentsTable.id, s.id));
+  }
+}
+
+/** Put a handheld on a spot. False when the spot is gone. The event row is locked so two saves can't cross. */
+async function savePlace(eventId: number, spot: string, readerId: number): Promise<boolean> {
+  return db.transaction(async tx => {
+    const [event] = await tx.select({ clubId: eventsTable.clubId }).from(eventsTable).where(eq(eventsTable.id, eventId)).for("update");
+    const race = event && await clubRace(event.clubId, eventId, tx);
+    const change = race && placeOnSpot(spot, race.raceStyle, race.tests, race.checks, race.assignments, readerId);
+    if (!change) return false;
+    if (change.removeIds.length) await tx.delete(eventReaderAssignmentsTable).where(inArray(eventReaderAssignmentsTable.id, change.removeIds));
+    await tx.insert(eventReaderAssignmentsTable).values(change.add.map(a => ({ ...a, eventId, readerId, role: a.role as "start" | "finish" | "split" | "time_check" })));
+    if (change.courseChanged) await renumberSplits(tx, eventId);
+    // Same bookkeeping as saving the Course Map: a laptop's older copy doesn't replace this.
+    await tx.update(eventsTable).set({ enduroSetupSavedAt: new Date(), ...(change.courseChanged ? { courseSource: "custom" as const } : {}) }).where(eq(eventsTable.id, eventId));
+    return true;
+  });
+}
+
+async function ownScanner(clubId: number, id: unknown) {
+  const [reader] = await db.select().from(readersTable)
+    .where(and(eq(readersTable.id, Number(id) || 0), eq(readersTable.clubId, clubId), eq(readersTable.connection, HAND_SCANNER)));
+  return reader ?? null;
 }
 
 // ── Organizer ────────────────────────────────────────────────────────────────
@@ -127,27 +202,92 @@ router.get("/readers/hand-scanners", async (req, res) => {
     .where(and(eq(readersTable.clubId, caller.clubId), eq(readersTable.connection, HAND_SCANNER)))
     .orderBy(readersTable.name);
   const placements = await placementsFor(scanners.map(s => s.id));
+  // Connected = its newest code was used. (Making a new code retires the older ones.)
+  const codes = scanners.length ? await db
+    .select({ readerId: connectorPairingCodesTable.readerId, usedAt: connectorPairingCodesTable.usedAt })
+    .from(connectorPairingCodesTable)
+    .where(inArray(connectorPairingCodesTable.readerId, scanners.map(s => s.id)))
+    .orderBy(desc(connectorPairingCodesTable.id)) : [];
   return res.json(scanners.map(s => ({
     id: s.id,
+    connectedAt: codes.find(c => c.readerId === s.id)?.usedAt ?? null,
     name: s.name,
     token: s.token,
     lastSeenAt: s.lastSeenAt,
     createdAt: s.createdAt,
-    placements: (placements.get(s.id) ?? []).map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p) })),
+    placements: (placements.get(s.id) ?? []).map(p => ({ eventId: p.eventId, eventName: p.eventName, eventDate: p.eventDate, where: describePlacement(p) })),
   })));
 });
 
 router.post("/readers/hand-scanners", async (req, res) => {
   const caller = await callerClub(req);
   if (!caller) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
-  const name = typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 60) : "";
+  // With a race and a spot, the handheld is ready as soon as its code is typed in.
+  const eventId = Number(req.body?.eventId) || null;
+  const spot = typeof req.body?.spot === "string" ? req.body.spot : null;
+  const race = eventId ? await clubRace(caller.clubId, eventId) : null;
+  if (eventId && !race) return res.status(404).json({ error: RACE_GONE });
+  const spotLabel = race && spot ? spotsFor(race.raceStyle, race.tests, race.checks, race.assignments, race.readerNames).find(s => s.key === spot)?.label : undefined;
+  if (race && !spotLabel) return res.status(400).json({ error: SPOT_GONE });
+  const name = (typeof req.body?.name === "string" ? req.body.name.trim().slice(0, 60) : "") || nameForSpot(spotLabel);
   if (!name) return res.status(400).json({ error: "Give the scanner a name, like \"Section 4 check\"." });
   const [reader] = await db.insert(readersTable)
     .values({ clubId: caller.clubId, name, type: "rfid", token: randomUUID(), connection: HAND_SCANNER })
     .returning();
+  if (race && spot && !(await savePlace(race.id, spot, reader.id))) {
+    await db.delete(readersTable).where(eq(readersTable.id, reader.id));
+    return res.status(400).json({ error: SPOT_GONE });
+  }
   const code = await newScannerCode(caller.clubId, reader.id, caller.userId);
   logger.info({ clubId: caller.clubId, readerId: reader.id }, "Hand scanner added");
   return res.status(201).json({ id: reader.id, name: reader.name, token: reader.token, code });
+});
+
+// Today's and upcoming races, nearest first, with the spots a handheld can work.
+router.get("/readers/hand-scanners/races", async (req, res) => {
+  const caller = await callerClub(req);
+  if (!caller) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  const events = await db.select({ id: eventsTable.id }).from(eventsTable)
+    .where(and(
+      eq(eventsTable.clubId, caller.clubId),
+      notInArray(eventsTable.status, ["completed", "cancelled"]),
+      or(gte(eventsTable.date, firstRaceDate()), eq(eventsTable.status, "race_day")),
+    ))
+    .orderBy(eventsTable.date)
+    .limit(30);
+  const forReader = Number(req.query.readerId) || null;
+  const races = await Promise.all(events.map(e => clubRace(caller.clubId, e.id)));
+  return res.json(races.filter(r => r !== null).map(r => ({
+    id: r.id, name: r.name, date: r.date, enduro: r.raceStyle === "enduro",
+    spots: spotsFor(r.raceStyle, r.tests, r.checks, r.assignments, r.readerNames, forReader),
+  })));
+});
+
+router.post("/readers/hand-scanners/:id/places", async (req, res) => {
+  const caller = await callerClub(req);
+  if (!caller) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  const reader = await ownScanner(caller.clubId, req.params.id);
+  if (!reader) return res.status(404).json({ error: "This scanner couldn't be found. It may have been deleted. Refresh Reader Setup." });
+  const race = await clubRace(caller.clubId, Number(req.body?.eventId) || 0);
+  if (!race) return res.status(404).json({ error: RACE_GONE });
+  if (!(await savePlace(race.id, String(req.body?.spot ?? ""), reader.id))) return res.status(400).json({ error: SPOT_GONE });
+  return res.json({ ok: true });
+});
+
+router.delete("/readers/hand-scanners/:id/places/:eventId", async (req, res) => {
+  const caller = await callerClub(req);
+  if (!caller) return res.status(401).json({ error: "You're signed out. Sign in again, then try once more." });
+  const reader = await ownScanner(caller.clubId, req.params.id);
+  const race = reader && await clubRace(caller.clubId, Number(req.params.eventId) || 0);
+  if (!race) return res.status(404).json({ error: RACE_GONE });
+  await db.transaction(async tx => {
+    await tx.delete(eventReaderAssignmentsTable)
+      .where(and(eq(eventReaderAssignmentsTable.eventId, race.id), eq(eventReaderAssignmentsTable.readerId, reader.id)));
+    const course = race.raceStyle !== "enduro";
+    if (course) await renumberSplits(tx, race.id);
+    await tx.update(eventsTable).set({ enduroSetupSavedAt: new Date(), ...(course ? { courseSource: "custom" as const } : {}) }).where(eq(eventsTable.id, race.id));
+  });
+  return res.json({ ok: true });
 });
 
 router.post("/readers/hand-scanners/:id/code", async (req, res) => {

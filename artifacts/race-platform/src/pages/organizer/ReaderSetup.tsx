@@ -614,8 +614,16 @@ export default function ReaderSetup() {
   const { data: allReaders = [] } = useListReaders({
     query: { refetchInterval: identifying ? 1500 : 10_000 } as any,
   });
-  // Hand scanners have their own section (HandScanners); everything here runs through RM Connect.
+  // Handhelds have their own tab (HandScanners); everything else here runs through RM Connect.
   const readers = (allReaders as any[]).filter(r => r.connection !== "hand_scanner");
+  // Two different jobs, so two tabs. The desktop app only does the second.
+  const [tabChoice, setTabChoice] = useState<"handheld" | "laptop" | null>(() => {
+    if (window.location.hash === "#handhelds") return "handheld";
+    try { const v = localStorage.getItem("readerSetup.tab"); return v === "handheld" || v === "laptop" ? v : null; } catch { return null; }
+  });
+  const onlyHandhelds = (allReaders as any[]).length > 0 && readers.length === 0;
+  const tab = isDesktop ? "laptop" : tabChoice ?? (onlyHandhelds ? "handheld" : "laptop");
+  const chooseTab = (t: "handheld" | "laptop") => { setTabChoice(t); try { localStorage.setItem("readerSetup.tab", t); } catch { /* storage blocked */ } };
   // The timing URL card shows the URL of one RFID reader (the first by default).
   const rfidReaders = (readers as any[]).filter(r => r.type === "rfid");
   const [urlReaderId, setUrlReaderId] = useState<number | null>(null);
@@ -1077,9 +1085,28 @@ export default function ReaderSetup() {
         <p className="text-muted-foreground mt-1">
           {isDesktop
             ? "Connect your RFID readers and RM TrackR readers straight to this computer. Find each one on the network, give it a name, and it stays connected."
-            : "RM Connect finds your RFID readers and RM TrackR readers at the track, adds them here, and keeps them connected."}
+            : "What are you setting up?"}
         </p>
       </div>
+
+      {!isDesktop && (
+        <div role="tablist" aria-label="Kind of reader" className="grid grid-cols-1 sm:grid-cols-2 gap-3 !mt-4">
+          {([
+            ["handheld", ScanLine, "Handheld scanner", "A person scans riders at a checkpoint or finish. No laptop."],
+            ["laptop", MonitorDown, "Fixed reader", "RM TrackR or RFID readers at the track, run from a laptop."],
+          ] as const).map(([key, Icon, title, text]) => (
+            <button
+              key={key} type="button" role="tab" aria-selected={tab === key} onClick={() => chooseTab(key)}
+              className={`flex items-center gap-3 rounded-xl border-2 p-4 text-left transition-all ${tab === key ? "border-primary bg-primary/5 shadow-sm" : "border-border hover:border-primary/40"}`}
+            >
+              <Icon size={24} className={`shrink-0 ${tab === key ? "text-primary" : "text-muted-foreground"}`} />
+              <span><span className="block font-semibold">{title}</span><span className="block text-xs text-muted-foreground mt-0.5">{text}</span></span>
+            </button>
+          ))}
+        </div>
+      )}
+
+      {tab === "handheld" && <HandScanners />}
 
       {/* The desktop app can also time with no internet; that path picks the system first. */}
       {isDesktop && (
@@ -1137,7 +1164,7 @@ export default function ReaderSetup() {
       )}
 
       {/* ── RM Connect: how readers reach the website. The desktop app connects to readers itself, so it isn't shown there. ── */}
-      {!isDesktop && (<section className="rounded-xl border-2 border-primary/25 bg-card p-5 space-y-4">
+      {!isDesktop && tab === "laptop" && (<section className="rounded-xl border-2 border-primary/25 bg-card p-5 space-y-4">
         <div className="flex items-center gap-2">
           <MonitorDown size={18} className="text-primary" />
           <h2 className="font-heading font-bold uppercase tracking-tight text-lg">Set up with RM Connect</h2>
@@ -1178,7 +1205,7 @@ export default function ReaderSetup() {
       </section>)}
 
       {/* ── Readers ── */}
-      <div className="space-y-3">
+      {tab === "laptop" && <div className="space-y-3">
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <div>
             <h2 className="font-heading font-bold uppercase tracking-tight text-lg">Your readers</h2>
@@ -1355,7 +1382,7 @@ export default function ReaderSetup() {
             })}
           </div>
         )}
-      </div>
+      </div>}
 
       {/* ── Live Tag Scanner ── */}
       <div className="rounded-xl border-2 p-5 space-y-4">
@@ -1410,7 +1437,7 @@ export default function ReaderSetup() {
           ) : (
             <div className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground flex items-center gap-2">
               <Loader2 size={14} className="animate-spin shrink-0" />
-              Waiting for tag reads… make sure RM Connect (or your reader) is connected, then hold a tag near an antenna.
+              Waiting for tag reads… {tab === "handheld" ? "start the handheld, then scan a tag." : "make sure RM Connect (or your reader) is connected, then hold a tag near an antenna."}
             </div>
           )
         )}
@@ -1423,11 +1450,8 @@ export default function ReaderSetup() {
         )}
       </div>
 
-      {/* Hand scanners post over their own cellular or Wi-Fi, to the cloud */}
-      {!isDesktop && <HandScanners />}
-
       {/* ── Advanced: what most clubs never need ── */}
-      <details className="rounded-xl border bg-card overflow-hidden">
+      <details hidden={tab !== "laptop"} className="rounded-xl border bg-card overflow-hidden">
         <summary className="cursor-pointer list-none px-5 py-4 flex items-center gap-3 hover:bg-muted/30 transition-colors">
           <Settings size={18} className="text-muted-foreground shrink-0" />
           <div className="min-w-0">
