@@ -192,7 +192,7 @@ export function HandScanners() {
               <div role="status" className="rounded-lg border border-green-600/40 bg-green-50 dark:bg-green-950/40 p-4 space-y-2 text-green-900 dark:text-green-200">
                 <p className="font-bold flex items-center gap-2"><CheckCircle2 size={20} /> {s.name} is connected</p>
                 <p className="text-sm">{placed
-                  ? "It's ready. On the handheld tap Start Reader, then Simulate Scan to check it. Its scans count once the race is running."
+                  ? "It's ready. On the handheld tap Start Reader. To check it, tap the settings icon, then Simulate Scan. Its scans count once the race is running."
                   : "Last step: choose the race it will work."}</p>
                 <Button size="sm" onClick={() => setPanel(placed ? null : { id: s.id, kind: "place" })}>{placed ? "Done" : "Choose the race"}</Button>
               </div>
@@ -325,7 +325,7 @@ function ConnectPanel({ firstTime, code, appUrl, now, onNewCode, onClose }: {
       )}
       <div className="space-y-1">
         <p className="font-semibold">{firstTime && "2. "}Type this code into the app</p>
-        <p className="text-sm text-muted-foreground">Open <strong>RM Handheld</strong>, tap <strong>Connection</strong>, type the code and tap <strong>Connect</strong>. This turns green.</p>
+        <p className="text-sm text-muted-foreground">Open <strong>RM Handheld</strong>, tap the settings icon at the top right, then <strong>Connection</strong>. Type the code and tap <strong>Connect</strong>. This turns green.</p>
       </div>
       <div className="text-center space-y-1">
         {!code ? <Loader2 className="animate-spin text-muted-foreground mx-auto my-4" />
