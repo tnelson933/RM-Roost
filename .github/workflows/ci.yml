@@ -162,6 +162,8 @@ jobs:
         run: node build.mjs
       - name: Push two class entries for one rider through desktop-push
         run: node scripts/ci/desktop-sync-class-entries.mjs
+      - name: Scans a handheld sends late count in the race they were scanned in
+        run: node scripts/ci/late-handheld-scans.mjs
       # The desktop side runs on Electron's Node 20 (better-sqlite3 is built for it);
       # the API keeps running on the Node it was built with.
       - run: echo "API_NODE=$(which node)" >> "$GITHUB_ENV"
