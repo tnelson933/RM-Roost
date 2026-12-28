@@ -350,6 +350,8 @@ export async function _processCrossing(opts: {
   readerReceivedAt?: string;
   /** Enduro gate role of a dedicated reader; checked inside the moto lock. */
   enduroRole?: "start" | "finish";
+  /** A handheld's late scan: a test finished since still takes it if it was open at that moment. */
+  scannedWhileOpen?: boolean;
 }) {
   const ingestStartedAt = new Date().toISOString();
   const { rfidNumber, motoId, readerId, antennaId, bypassDebounce, overrideRiderId, readerReceivedAt, enduroRole } = opts;
@@ -377,7 +379,9 @@ export async function _processCrossing(opts: {
     moto.status = "in_progress";
     moto.startedAt = startedAt;
   }
-  if (moto.status !== "in_progress") {
+  const openThen = opts.scannedWhileOpen === true && moto.type === "enduro_test" && moto.status === "completed"
+    && !moto.resultsFinalizedAt && !!moto.completedAt && crossingTime <= moto.completedAt;
+  if (moto.status !== "in_progress" && !openThen) {
     if (moto.type === "enduro_test") throw new EnduroCrossingRejected(`${moto.name} is finished — reopen it to record more runs`);
     throw new Error("This moto isn't running. Start it on the Motos page first.");
   }

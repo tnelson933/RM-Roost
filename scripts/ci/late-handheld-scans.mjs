@@ -27,6 +27,7 @@ const freePort = () => new Promise((resolve) => { const s = createServer(); s.li
 // Reserved ids, clear of the other CI tests.
 const CLUB = 987_001, EVENT = 987_100, RIDER = 987_000, HANDHELD = 987_010, FIXED = 987_011;
 const M1 = EVENT + 1, M2 = EVENT + 2;
+const ENDURO = EVENT + 50, T1 = ENDURO + 1, T2 = ENDURO + 2;
 const tag = (n) => `e20098700000000000000${String(n).padStart(3, "0")}`;
 const token = randomBytes(12).toString("hex"), fixedToken = randomBytes(12).toString("hex"), password = randomBytes(9).toString("hex");
 const minutesAgo = (m) => new Date(Date.now() - m * 60_000);
@@ -36,7 +37,7 @@ await pg.connect();
 const cleanup = async () => {
   await pg.query("DELETE FROM practice_crossings WHERE session_id IN (SELECT id FROM practice_sessions WHERE club_id = $1)", [CLUB]);
   await pg.query("DELETE FROM practice_sessions WHERE club_id = $1", [CLUB]);
-  for (const t of ["event_reader_assignments", "race_gas_credits", "split_crossings", "lap_crossings", "race_results", "checkins", "motos", "registrations", "rfid_assignments", "event_publication"]) await pg.query(`DELETE FROM ${t} WHERE event_id = $1`, [EVENT]);
+  for (const t of ["event_reader_assignments", "race_gas_credits", "split_crossings", "lap_crossings", "race_results", "checkins", "motos", "registrations", "rfid_assignments", "event_publication"]) await pg.query(`DELETE FROM ${t} WHERE event_id = ANY($1)`, [[EVENT, ENDURO]]);
   for (const t of ["refused_reads", "readers", "users", "events"]) await pg.query(`DELETE FROM ${t} WHERE club_id = $1`, [CLUB]);
   await pg.query("DELETE FROM riders WHERE id BETWEEN $1 AND $2", [RIDER, RIDER + 9]);
   await pg.query("DELETE FROM clubs WHERE id = $1", [CLUB]);
@@ -157,6 +158,81 @@ try {
   assert.equal((await scan(1, minutesAgo(30))).status, 422);
   assert.equal((await scan(1, minutesAgo(16), fixedToken)).status, 422);
   console.log("ok - other scans and readers are handled as before");
+
+  // ── Enduro tests: a handheld at the start, another at the finish ──
+  await pg.query("INSERT INTO events (id, club_id, name, date, state, status, race_style) VALUES ($1, $2, 'Enduro', $3, 'UT', 'race_day', 'enduro')", [ENDURO, CLUB, day(0)]);
+  for (const [id, n] of [[T1, 1], [T2, 2]]) await pg.query("INSERT INTO motos (id, event_id, name, type, race_class, moto_number, lap_count, status, started_at) VALUES ($1, $2, $3, 'enduro_test', 'All Classes', $4, 2, 'in_progress', $5)", [id, ENDURO, `Test ${n}`, n, minutesAgo(300)]);
+  for (let n = 1; n <= 9; n++) {
+    await pg.query("INSERT INTO riders (id, first_name, last_name) VALUES ($1, $2, 'T') ON CONFLICT DO NOTHING", [RIDER + n, `R${n}`]);
+    await pg.query("INSERT INTO registrations (event_id, rider_id, race_class, status, payment_status) VALUES ($1, $2, 'Open', 'confirmed', 'paid')", [ENDURO, RIDER + n]);
+    await pg.query("INSERT INTO rfid_assignments (event_id, rider_id, rfid_number) VALUES ($1, $2, $3)", [ENDURO, RIDER + n, tag(n)]);
+  }
+  const gate = {};
+  for (const [name, connection, places] of [["start", "hand_scanner", [[T1, "start"]]], ["finish", "hand_scanner", [[T1, "finish"]]], ["both", "hand_scanner", [[T2, "start"], [T2, "finish"]]], ["fixedStart", null, [[T1, "start"]]]]) {
+    gate[name] = randomBytes(12).toString("hex");
+    const { rows: [{ id }] } = await pg.query("INSERT INTO readers (club_id, name, type, token, connection) VALUES ($1, $2, 'rfid', $3, $4) RETURNING id", [CLUB, name, gate[name], connection]);
+    for (const [moto, role] of places) await pg.query("INSERT INTO event_reader_assignments (event_id, reader_id, role, moto_id) VALUES ($1, $2, $3, $4)", [ENDURO, id, role, moto]);
+  }
+  const zero = minutesAgo(200).getTime(), t = (m) => new Date(zero + m * 60_000);
+  const send = async (where, n, m, expect) => {
+    const { status, body } = await post("POST", `/timing/readers/${gate[where]}/crossing`, { rfidNumber: tag(n), crossingTime: t(m).toISOString(), eventId: ENDURO });
+    assert.deepEqual([status, body.ok], [200, !(expect instanceof RegExp && expect.source.startsWith("^No:"))], JSON.stringify(body));
+    if (expect) assert.match(`${body.ok ? "" : "No:"}${body.message}`, expect);
+  };
+  const runs = async (n, test = T1) => (await pg.query("SELECT lap_times, position FROM race_results WHERE moto_id = $1 AND rider_id = $2", [test, RIDER + n])).rows.flatMap((r) => (typeof r.lap_times === "string" ? JSON.parse(r.lap_times) : r.lap_times).map((ms) => ms / 60_000));
+  const waits = async (n) => (await pg.query("SELECT count(*)::int AS n FROM refused_reads WHERE event_id = $1 AND status = 'new' AND tag = $2", [ENDURO, tag(n)])).rows[0].n;
+
+  await send("start", 1, 0, /started on Test 1/); await send("finish", 1, 7, /finished on Test 1/);
+  assert.deepEqual(await runs(1), [7]);
+  console.log("ok - enduro: a start and a finish in order make a run");
+
+  await send("finish", 2, 9, /Waiting for this rider's start/); await send("finish", 2, 9, /Waiting/);
+  assert.deepEqual([await runs(2), await waits(2)], [[], 1]);
+  await send("start", 2, 1, /started on Test 1/);
+  assert.deepEqual([await runs(2), await waits(2)], [[8], 0]);
+  await send("start", 2, 1, /Duplicate/); await send("finish", 2, 9, /Duplicate/);
+  assert.deepEqual(await runs(2), [8]);
+  console.log("ok - enduro: a finish that arrives before its start waits for it, and sending again changes nothing");
+
+  await send("finish", 3, 10); await send("finish", 3, 35); await send("start", 3, 2); await send("start", 3, 30);
+  assert.deepEqual([await runs(3), await waits(3)], [[8, 5], 0]);
+  console.log("ok - enduro: both runs of a test pair up when the start handheld was offline for all of them");
+
+  await send("start", 4, 0); await send("start", 4, 40, /Waiting for this rider's finish/); await send("finish", 4, 6); await send("finish", 4, 49);
+  assert.deepEqual([await runs(4), await waits(4)], [[6, 9], 0]);
+  console.log("ok - enduro: the next run's start waits for a late finish");
+
+  await send("finish", 5, 12); await send("start", 5, 50);
+  assert.deepEqual([await runs(5), await waits(5)], [[], 1], "the first start was never scanned");
+  await send("finish", 5, 58);
+  assert.deepEqual([await runs(5), await waits(5)], [[8], 1]);
+  console.log("ok - enduro: a finish is never paired with a later start");
+
+  await Promise.all([send("finish", 6, 11), send("start", 6, 3)]);
+  assert.deepEqual([await runs(6), await waits(6)], [[8], 0]);
+  await send("finish", 7, 14); await send("fixedStart", 7, 4, /started/);
+  for (let i = 0; i < 20 && (await waits(7)); i++) await new Promise((r) => setTimeout(r, 50));
+  assert.deepEqual([await runs(7), await waits(7)], [[10], 0]);
+  console.log("ok - enduro: works when both arrive at once, and with a fixed reader at the start");
+
+  await pg.query("INSERT INTO practice_sessions (club_id, name, status, started_at) VALUES ($1, 'Practice', 'active', now())", [CLUB]);
+  await send("both", 8, 5, /started on Test 2/); await send("both", 8, 5, /Duplicate/); await send("both", 8, 13, /finished on Test 2/);
+  assert.deepEqual(await runs(8, T2), [8]);
+  assert.equal((await pg.query("SELECT count(*)::int AS n FROM practice_crossings WHERE session_id IN (SELECT id FROM practice_sessions WHERE club_id = $1)", [CLUB])).rows[0].n, 0);
+  await pg.query("DELETE FROM practice_sessions WHERE club_id = $1", [CLUB]);
+  console.log("ok - enduro: one handheld at both ends, with a practice running when it sends");
+
+  await pg.query("UPDATE motos SET status = 'completed', completed_at = $2 WHERE id = $1", [T1, t(100)]);
+  await send("finish", 9, 99); await send("start", 9, 95);
+  assert.deepEqual([await runs(9), await waits(9)], [[4], 0]);
+  assert.equal((await pg.query("SELECT position FROM race_results WHERE moto_id = $1 AND rider_id = $2", [T1, RIDER + 9])).rows[0].position > 0, true);
+  await send("start", 9, 105, /^No:.*finished/);
+  console.log("ok - enduro: runs ridden before a test was finished count when they arrive after; later ones don't");
+
+  assert.equal((await web("POST", `/motos/${T1}/finalize`)).status, 200);
+  await send("start", 1, 60, /^No:.*official/);
+  assert.deepEqual(await runs(1), [7]);
+  console.log("ok - enduro: official results don't change by themselves");
 } catch (err) {
   failed = true;
   console.error("not ok -", err, "\n--- API log ---\n", log);

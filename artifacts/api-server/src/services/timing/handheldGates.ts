@@ -1,0 +1,136 @@
+import { and, asc, eq, inArray, isNotNull } from "drizzle-orm";
+import { pickEnduroGate } from "@workspace/api-zod";
+import { isBurstDuplicate } from "@workspace/race-day-engine/crossings";
+import { db, eventReaderAssignmentsTable, lapCrossingsTable, motosTable, refusedReadsTable } from "@workspace/db";
+import { effectiveCrossingTime } from "../../lib/crossingTimestamp";
+import { scoreMotoPoints } from "../scoring/points";
+import { EnduroCrossingRejected, processCrossing, resolveCrossingRider } from "./crossings";
+
+/**
+ * Handhelds at an enduro test's start and finish. Runs pair up in the order they
+ * are stored, but a handheld with no service sends late: a finish can arrive before
+ * its start, or after the test was finished. A scan whose partner isn't here yet
+ * waits (refused_reads with event_id and reader_id) and is recorded, at its own
+ * time, as soon as the partner arrives. Until then the organizer sees it on the
+ * test's card. Official results never change by themselves.
+ */
+export type GateScan = { eventId: number; clubId: number; readerId: number; readerName: string | null; rfidNumber: string; riderId: number; at: Date };
+type Gate = { motoId: number; role: "start" | "finish" };
+type Outcome =
+  | { kind: "recorded"; message: string; motoId: number; late: boolean }
+  | { kind: "waits"; reason: string }
+  | { kind: "repeat" }
+  | { kind: "refused"; message: string };
+
+const SAME_SCAN_MS = 1_000;
+
+// One rider's scans are handled one at a time: a start and a finish from two
+// handhelds coming back into service together must see each other.
+const riderLocks = new Map<string, Promise<unknown>>();
+async function inTurn<T>(eventId: number, riderId: number, fn: () => Promise<T>): Promise<T> {
+  const key = `${eventId}:${riderId}`;
+  const run = (riderLocks.get(key) ?? Promise.resolve()).catch(() => {}).then(fn);
+  riderLocks.set(key, run);
+  try { return await run; } finally { if (riderLocks.get(key) === run) riderLocks.delete(key); }
+}
+
+async function gatesOf(eventId: number, readerId: number): Promise<Gate[]> {
+  const rows = await db.select({ motoId: eventReaderAssignmentsTable.motoId, role: eventReaderAssignmentsTable.role }).from(eventReaderAssignmentsTable)
+    .where(and(eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.readerId, readerId), isNotNull(eventReaderAssignmentsTable.motoId)));
+  return rows.filter((r): r is Gate => r.motoId != null && (r.role === "start" || r.role === "finish"));
+}
+
+async function tryScan(scan: GateScan): Promise<Outcome> {
+  const gates = await gatesOf(scan.eventId, scan.readerId);
+  if (gates.length === 0) return { kind: "refused", message: "This scanner isn't at a test's start or finish any more." };
+  const ids = [...new Set(gates.map((g) => g.motoId))];
+  const motos = await db.select().from(motosTable).where(inArray(motosTable.id, ids));
+  const crossings = await db.select().from(lapCrossingsTable).where(and(inArray(lapCrossingsTable.motoId, ids), eq(lapCrossingsTable.riderId, scan.riderId))).orderBy(asc(lapCrossingsTable.id));
+  const at = scan.at.getTime();
+  const timesOn = (motoId: number) => crossings.filter((c) => c.motoId === motoId).map((c) => effectiveCrossingTime(c));
+  if (crossings.some((c) => Math.abs(effectiveCrossingTime(c).getTime() - at) < SAME_SCAN_MS)) return { kind: "repeat" };
+
+  // A test finished since still takes scans made while it was open.
+  const late = (m: (typeof motos)[number]) => m.status === "completed" && !!m.completedAt && at <= m.completedAt.getTime();
+  const tests = motos.map((m) => ({
+    motoId: m.id, name: m.name, motoNumber: m.motoNumber ?? 0, requiredRuns: Math.max(1, m.lapCount ?? 1),
+    status: late(m) ? "in_progress" : m.status, crossings: timesOn(m.id).length,
+  }));
+  // A scan only follows what the rider did before it: never closes a later start, or opens a run in the past.
+  const follows = tests.filter((t) => { const last = timesOn(t.motoId).at(-1); return !last || last.getTime() < at; });
+  const picked = pickEnduroGate(gates.filter((g) => follows.some((t) => t.motoId === g.motoId)), follows);
+  if ("error" in picked) {
+    const unfinished = tests.filter((t) => t.status !== "completed" && t.crossings < t.requiredRuns * 2);
+    if (unfinished.length === 0) return { kind: "refused", message: picked.error };
+    const onCourse = unfinished.find((t) => t.crossings % 2 === 1 && gates.some((g) => g.motoId === t.motoId && g.role === "start"));
+    return { kind: "waits", reason: onCourse ? `Waiting for this rider's finish scan on ${onCourse.name}` : `Waiting for this rider's start scan on ${unfinished.map((t) => t.name).join(", ")}` };
+  }
+  const moto = motos.find((m) => m.id === picked.motoId)!;
+  if (isBurstDuplicate(scan.at, timesOn(moto.id))) return { kind: "repeat" };
+  if (late(moto) && moto.resultsFinalizedAt) return { kind: "refused", message: `${moto.name} results are official. The organizer can reopen them and enter this run by hand.` };
+  try {
+    const result = await processCrossing({
+      rfidNumber: scan.rfidNumber, motoId: moto.id, crossingTime: scan.at, readerId: `reader:${scan.readerId}`, enduroRole: picked.role, scannedWhileOpen: true,
+    });
+    if (result.debounced) return { kind: "repeat" };
+    return { kind: "recorded", message: `Rider ${picked.role === "start" ? "started" : "finished"} on ${moto.name}`, motoId: moto.id, late: late(moto) };
+  } catch (err) {
+    if (err instanceof EnduroCrossingRejected) return { kind: "refused", message: err.message };
+    throw err;
+  }
+}
+
+const waitingFor = (eventId: number) => and(eq(refusedReadsTable.eventId, eventId), eq(refusedReadsTable.status, "new"), isNotNull(refusedReadsTable.readerId));
+
+/** Records the rider's waiting scans that now have their partner, oldest first. */
+async function recordWaiting(eventId: number, riderId: number, finishedTests: Set<number>): Promise<void> {
+  const rows = await db.select().from(refusedReadsTable).where(waitingFor(eventId)).orderBy(asc(refusedReadsTable.crossingTime), asc(refusedReadsTable.id));
+  const theirs: typeof rows = [];
+  const riderOf = new Map<string, number | null>();
+  for (const row of rows) {
+    if (!riderOf.has(row.tag)) riderOf.set(row.tag, await resolveCrossingRider(row.tag, eventId, "enduro_test"));
+    if (riderOf.get(row.tag) === riderId) theirs.push(row);
+  }
+  for (let i = 0; i < theirs.length;) {
+    const row = theirs[i];
+    const done = await tryScan({ eventId, clubId: row.clubId, readerId: row.readerId!, readerName: row.readerName, rfidNumber: row.tag, riderId, at: new Date(row.crossingTime) });
+    if (done.kind === "waits" || done.kind === "refused") { i++; continue; }
+    await db.update(refusedReadsTable).set({ status: done.kind === "recorded" ? "added" : "dismissed", motoId: done.kind === "recorded" ? done.motoId : null, handledAt: new Date() }).where(eq(refusedReadsTable.id, row.id));
+    if (done.kind === "recorded" && done.late) finishedTests.add(done.motoId);
+    theirs.splice(i, 1);
+    if (done.kind === "recorded") i = 0; // it may be what an earlier one was waiting for
+  }
+}
+
+async function rescorePoints(finishedTests: Set<number>) {
+  for (const id of finishedTests) await scoreMotoPoints(id).catch(() => {});
+}
+
+export function recordHandheldGateScan(scan: GateScan): Promise<{ ok: boolean; message: string }> {
+  return inTurn(scan.eventId, scan.riderId, async () => {
+    const done = await tryScan(scan);
+    if (done.kind === "repeat") return { ok: true, message: "Duplicate read ignored" };
+    if (done.kind === "refused") return { ok: false, message: done.message };
+    if (done.kind === "waits") {
+      const same = await db.select({ at: refusedReadsTable.crossingTime }).from(refusedReadsTable)
+        .where(and(waitingFor(scan.eventId), eq(refusedReadsTable.readerId, scan.readerId), eq(refusedReadsTable.tag, scan.rfidNumber)));
+      if (!isBurstDuplicate(scan.at, same.map((r) => new Date(r.at)))) {
+        await db.insert(refusedReadsTable).values({ clubId: scan.clubId, tag: scan.rfidNumber, crossingTime: scan.at, reason: done.reason, kind: "other", readerName: scan.readerName, eventId: scan.eventId, readerId: scan.readerId });
+      }
+      return { ok: true, message: done.reason };
+    }
+    const finishedTests = new Set(done.late ? [done.motoId] : []);
+    await recordWaiting(scan.eventId, scan.riderId, finishedTests);
+    await rescorePoints(finishedTests);
+    return { ok: true, message: done.message };
+  });
+}
+
+/** Another kind of reader recorded this rider's start or finish: a handheld scan may have been waiting for it. */
+export function recordWaitingHandheldScans(eventId: number, riderId: number): Promise<void> {
+  return inTurn(eventId, riderId, async () => {
+    const finishedTests = new Set<number>();
+    await recordWaiting(eventId, riderId, finishedTests);
+    await rescorePoints(finishedTests);
+  });
+}
