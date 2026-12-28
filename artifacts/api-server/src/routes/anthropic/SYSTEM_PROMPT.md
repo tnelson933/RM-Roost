@@ -949,11 +949,12 @@ Optional — the defaults of channel 0, power 100 and both loops on suit most tr
 ### Handheld scanners
 For a checkpoint, time check or finish line worked by a person, with no laptop. On Reader Setup choose **Handheld scanner** at the top:
 1. **Add a handheld** → pick **Which race?** and **Where will it be?** (motocross: the finish line, or a split; enduro: a time check, or a test's start, finish, or both). The name is optional. → **Next: get the code**.
-2. On the scanner open the **RM Handheld** app → **Settings**, type the 6-digit code, tap **Connect**. Reader Setup turns green: "… is connected".
+2. On the scanner open the **RM Handheld** app → **Connection**, type the 6-digit code, tap **Connect**. Reader Setup turns green: "… is connected".
 3. On the scanner tap **Start Reader**, then **Simulate Scan** to check it (this never counts as a lap).
 - No app on the scanner yet: open "The scanner doesn't have the RM Handheld app yet" under the code for its download link and QR code.
 - Each handheld shows **Ready**, "Not connected yet: get a code", or "Connected, but not on a race yet". **Change or add a race** puts it on another race or spot; the X takes it off a race. The same placement shows on the event's **Course Map**. If the spot already has a reader, it asks before replacing it.
 - A handheld belongs to the club that made its code and can't send to anyone else's race. If it is on more than one race, the app asks the volunteer which one they're working and holds scans until they choose.
+- **Reader Settings** in the app: reader power (turn it down if riders who are only nearby get scanned), ignore weak tags, how long to ignore the same rider, hold or press-on/press-off trigger, beep and buzz, and radio region (United States in the US). Changes apply right away.
 - With service, scans send as they're read. With no service they're saved on the scanner with their original times and send by themselves later. They must arrive while the race is still open; scans more than 12 hours old wait for someone to tap **Send again** on the scanner.
 - "Not counted" on the scanner: nothing was running on RM Roost, the tag doesn't belong to a rider in this event, or the handheld isn't on this race.
 - Codes last 15 minutes and work once ("That code didn't work", "That code was just used" → **New code**). **New code** also moves a handheld's setup to a replacement scanner.

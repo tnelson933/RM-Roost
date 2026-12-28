@@ -319,7 +319,7 @@ function ConnectPanel({ scanner, code, origin, appUrl, now, onNewCode, onClose }
           ) : <Button onClick={onNewCode} className="my-2">That code ran out. Get a new one</Button>}
       </div>
       <ol className="text-sm space-y-1 list-decimal pl-5">
-        <li>Open <strong>RM Handheld</strong> on the scanner and tap <strong>Settings</strong>.</li>
+        <li>Open <strong>RM Handheld</strong> on the scanner and tap <strong>Connection</strong>.</li>
         <li>Type the code and tap <strong>Connect</strong>. This turns green.</li>
       </ol>
       <Fold title="The scanner doesn't have the RM Handheld app yet">
