@@ -16,6 +16,9 @@ export const refusedReadsTable = pgTable("refused_reads", {
   motoId: integer("moto_id"),
   handledBy: integer("handled_by"),
   handledAt: timestamp("handled_at", { withTimezone: true }),
+  /** Set on a handheld's enduro start or finish scan waiting for its partner (deploy/migrations/0067). */
+  eventId: integer("event_id"),
+  readerId: integer("reader_id"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => [index("refused_reads_club_time_idx").on(table.clubId, table.crossingTime)]);
 

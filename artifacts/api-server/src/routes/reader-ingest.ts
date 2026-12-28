@@ -49,6 +49,7 @@ import { activePracticeForClub, liveMotoForClub } from "../lib/liveSession";
 import { finishedRaceFor } from "../lib/lateScan";
 import { addPastCrossing, resolveCrossingRider } from "../services/timing/crossings";
 import { scoreMotoPoints } from "../services/scoring/points";
+import { recordHandheldGateScan, recordWaitingHandheldScans } from "../services/timing/handheldGates";
 
 const router = Router();
 
@@ -175,6 +176,16 @@ async function recordLateScan({ eventId, reader, rfidNumber, at }: {
   } catch (err) {
     return { status: ingestErrorStatus(err), ok: false, message: publicIngestError(err) };
   }
+}
+
+/** A handheld at an enduro's test or time check: its scans are never practice laps, whatever runs when they arrive. */
+async function worksEnduro(reader: typeof readersTable.$inferSelect, eventId: number): Promise<boolean> {
+  if (reader.connection !== "hand_scanner") return false;
+  const [place] = await db.select({ id: eventReaderAssignmentsTable.id }).from(eventReaderAssignmentsTable).where(and(
+    eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.readerId, reader.id),
+    or(isNotNull(eventReaderAssignmentsTable.motoId), eq(eventReaderAssignmentsTable.role, "time_check")),
+  )).limit(1);
+  return !!place;
 }
 
 /** True when the reader is a split on any course: its reads must never become laps. */
@@ -387,7 +398,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
   // RM Connect tags reads with the event of the last start_moto it heard. If
   // that moto isn't live any more and a practice is running, the read is a
   // practice lap.
-  if (eventId) {
+  if (eventId && !(await worksEnduro(reader, Number(eventId)))) {
     const live = await liveMotoForClub(reader.clubId);
     if (live?.eventId !== Number(eventId) && (await activePracticeForClub(reader.clubId))) eventId = null;
   }
@@ -560,6 +571,9 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
     if (!riderId) {
       return res.json({ ok: false, message: `Tag ${rfidNumber} not assigned to any rider in this event` });
     }
+    if (reader.connection === "hand_scanner") {
+      return res.json(await recordHandheldGateScan({ eventId: Number(eventId), clubId: reader.clubId, readerId: reader.id, readerName: reader.name, rfidNumber: String(rfidNumber), riderId, at: crossingTime }));
+    }
     const gateMotoIds = [...new Set(gates.map((g) => g.motoId!))];
     const tests = await db
       .select({ id: motosTable.id, name: motosTable.name, motoNumber: motosTable.motoNumber, lapCount: motosTable.lapCount, status: motosTable.status })
@@ -594,6 +608,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
         enduroRole: picked.role,
       });
       if (result.debounced) return res.json({ ok: true, message: "Duplicate read ignored" });
+      void recordWaitingHandheldScans(Number(eventId), riderId).catch((err) => req.log?.warn({ err: err?.message }, "waiting handheld scans not checked"));
       const action = (result as any)?.enduroAction ?? (picked.role === "start" ? "started" : "finished");
       return res.json({ ok: true, message: `Rider ${action} on ${picked.name}` });
     } catch (err: any) {
