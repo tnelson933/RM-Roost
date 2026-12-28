@@ -52,12 +52,14 @@ export function HandScanners() {
   const [adding, setAdding] = useState(false);
   const [panel, setPanel] = useState<Panel | null>(null);
   const [appUrl, setAppUrl] = useState<string | null>(null);
+  const [appVersion, setAppVersion] = useState<string | null>(null);
   const [now, setNow] = useState(Date.now());
 
   const load = useCallback(() => api<Scanner[]>(API).then(s => { setScanners(s); setFailed(false); }).catch(() => setFailed(true)), []);
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    api<{ url: string | null }>("/api/config/handheld-release").then(r => setAppUrl(r.url ? `${origin}/api/handheld-app` : null)).catch(() => {});
+    api<{ url: string | null; version?: string | null }>("/api/config/handheld-release")
+      .then(r => { setAppUrl(r.url ? `${origin}/api/handheld-app` : null); setAppVersion(r.version ?? null); }).catch(() => {});
   }, [origin]);
 
   // Refresh quickly while a code is showing, so it turns green as soon as it's typed in.
@@ -113,6 +115,15 @@ export function HandScanners() {
         {!adding && <Button onClick={() => { setAdding(true); setPanel(null); }} className="gap-1.5"><Plus size={16} /> Add a handheld</Button>}
       </div>
 
+      {/* Always open (owner, 2026-12-28): every handheld needs it, and scanning it again updates one. */}
+      <div className="rounded-lg border bg-muted/40 p-4 space-y-3" role="region" aria-labelledby="handheld-app-title">
+        <div>
+          <h3 id="handheld-app-title" className="font-semibold">RM Handheld app</h3>
+          <p className="text-sm text-muted-foreground">Every handheld uses this app. Scan the code again any time to update.{appVersion && ` Newest version: ${appVersion}.`}</p>
+        </div>
+        <GetApp appUrl={appUrl} />
+      </div>
+
       {adding && (
         <PlacePicker
           mode="add"
@@ -129,7 +140,7 @@ export function HandScanners() {
       {scanners.length === 0 && !adding && (
         <ol className="rounded-lg bg-muted/40 p-4 text-sm space-y-1.5 list-decimal pl-9">
           <li>Pick the race and where the handheld will be.</li>
-          <li>Scan the QR code with the handheld to install the RM Handheld app.</li>
+          <li>Scan the QR code above with the handheld to install the app.</li>
           <li>Type the 6-digit code into the app. That's it.</li>
         </ol>
       )}
@@ -197,18 +208,12 @@ export function HandScanners() {
                 <Button size="sm" onClick={() => setPanel(placed ? null : { id: s.id, kind: "place" })}>{placed ? "Done" : "Choose the race"}</Button>
               </div>
             ) : (
-              <ConnectPanel firstTime={!connected} code={code.code} appUrl={appUrl} now={now} onNewCode={() => showCode(s.id)} onClose={() => setPanel(null)} />
+              <ConnectPanel firstTime={!connected} code={code.code} now={now} onNewCode={() => showCode(s.id)} onClose={() => setPanel(null)} />
             ))}
           </div>
         );
       })}
 
-      {scanners.length > 0 && (
-        <details className="text-sm border-t pt-3">
-          <summary className="cursor-pointer font-medium">Install or update the RM Handheld app</summary>
-          <div className="mt-3"><GetApp appUrl={appUrl} /></div>
-        </details>
-      )}
     </section>
   );
 }
@@ -308,19 +313,16 @@ function PlacePicker({ mode, readerId, onSave, onCancel }: {
   );
 }
 
-function ConnectPanel({ firstTime, code, appUrl, now, onNewCode, onClose }: {
-  firstTime: boolean; code: Code | null; appUrl: string | null; now: number; onNewCode: () => void; onClose: () => void;
+function ConnectPanel({ firstTime, code, now, onNewCode, onClose }: {
+  firstTime: boolean; code: Code | null; now: number; onNewCode: () => void; onClose: () => void;
 }) {
   const secondsLeft = code ? Math.max(0, Math.round((new Date(code.expiresAt).getTime() - now) / 1000)) : 0;
   return (
     <div className="rounded-lg bg-muted/40 border p-4 space-y-4">
       {firstTime && (
-        <div className="space-y-3 border-b pb-4">
-          <div>
-            <p className="font-semibold">1. Put the RM Handheld app on the scanner</p>
-            <p className="text-sm text-muted-foreground">Already on it? Go to step 2.</p>
-          </div>
-          <GetApp appUrl={appUrl} />
+        <div className="border-b pb-4">
+          <p className="font-semibold">1. Put the RM Handheld app on the scanner</p>
+          <p className="text-sm text-muted-foreground">Scan the QR code under <a href="#handheld-app-title" className="font-medium underline">RM Handheld app</a> at the top. Already on it? Go to step 2.</p>
         </div>
       )}
       <div className="space-y-1">

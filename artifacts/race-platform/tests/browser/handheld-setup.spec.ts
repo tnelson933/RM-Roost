@@ -42,7 +42,8 @@ test("a new handheld gets the app's QR code, then the 6-digit code, then turns g
   const state = await openSetup(page);
   await addHandheld(page);
   await expect(page.getByText("1. Put the RM Handheld app on the scanner")).toBeVisible();
-  await expect(qr(page).first()).toBeVisible();
+  await expect(qr(page)).toHaveCount(1);
+  await expect(qr(page)).toBeVisible();
   await expect(page.getByText("/api/handheld-app").first()).toBeVisible();
   await expect(page.getByText("2. Type this code into the app")).toBeVisible();
   await expect(page.getByTestId("handheld-code")).toHaveText("016 657");
@@ -53,9 +54,12 @@ test("a new handheld gets the app's QR code, then the 6-digit code, then turns g
   await expect(page.getByText("Section 4 is connected")).toBeVisible();
 });
 
-test("the app can be installed or updated any time from the list", async ({ page }) => {
-  await openSetup(page, { handhelds: 1 });
-  await page.getByText("Install or update the RM Handheld app").click();
+for (const handhelds of [0, 1]) test(`the app is always in view, with ${handhelds} handhelds`, async ({ page }, info) => {
+  await openSetup(page, { handhelds });
+  const box = page.getByRole("region", { name: "RM Handheld app" });
+  await expect(box).toContainText("Newest version: 1.2.1.");
+  await expect(qr(page)).toBeVisible();
+  await page.screenshot({ path: info.outputPath("app-box.png"), fullPage: true });
   await expect(page.getByText("No camera? Type this into the scanner's browser:")).toBeVisible();
 });
 

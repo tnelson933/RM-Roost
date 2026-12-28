@@ -5,6 +5,7 @@ import { startRaceEndingPractice } from "@/lib/timingConflict";
 import { activateOnKey } from "@/lib/activateOnKey";
 import { plural } from "@/lib/plural";
 import { confirmAction } from "@/components/ConfirmHost";
+import { TagNotes } from "@/components/organizer/TagNotes";
 import { RunElsewhereNotice } from "@/components/organizer/RunElsewhereNotice";
 import { MissedLapsNotice, RefusedReads } from "@/components/organizer/RefusedReads";
 import { ListSkeleton } from "@/components/PageSkeleton";
@@ -2907,6 +2908,8 @@ export default function Motos() {
 
       {/* Enduro: every reader on at once for the whole event (no start/stop per test). */}
       {isEnduro && <EnduroReaders eventId={eventId} eventStatus={(event as any)?.status} />}
+
+      <TagNotes eventId={eventId} />
 
       {/* Per-moto regenerate lineup dialog */}
       <Dialog open={perMotoDialog.open} onOpenChange={(open) => {
