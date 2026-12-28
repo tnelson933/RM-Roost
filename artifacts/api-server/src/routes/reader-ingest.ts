@@ -33,7 +33,7 @@ import {
   motosTable,
   registrationsTable,
 } from "@workspace/db/schema";
-import { eq, and, count, ilike, or, desc, isNotNull, inArray } from "drizzle-orm";
+import { eq, and, count, ilike, or, desc, isNotNull, isNull, inArray } from "drizzle-orm";
 import { pickEnduroGate } from "@workspace/api-zod";
 import { processCrossing, handleFacilityCrossing, handlePing, buildLeaderboard, sseBroadcast, motoForRider, publicIngestError, RiderMotoFinishedError, EnduroCrossingRejected } from "./timing";
 import { withMotoLock } from "../services/timing/motoLock";
@@ -46,6 +46,9 @@ import { recordTagSeen } from "../lib/recentTags";
 import { canonicalizeCrossingTimestamp, parseTrustworthyReceivedAt } from "../lib/crossingTimestamp";
 import { findReaderByToken } from "../lib/ingestAuth";
 import { activePracticeForClub, liveMotoForClub } from "../lib/liveSession";
+import { finishedRaceFor } from "../lib/lateScan";
+import { addPastCrossing, resolveCrossingRider } from "../services/timing/crossings";
+import { scoreMotoPoints } from "../services/scoring/points";
 
 const router = Router();
 
@@ -126,6 +129,52 @@ async function recordSplitLocked(routed: Parameters<typeof recordSplitCrossing>[
     }
     return result;
   });
+}
+
+/**
+ * A handheld's scan from a race that has finished since (it had no service).
+ * Counts in that race at the time it was scanned. Null = not one of those: handle
+ * it as a live scan. Official results are never changed: the scan is refused, which
+ * puts it on the race's card for the organizer to add (lib/refusedReads.ts).
+ */
+async function recordLateScan({ eventId, reader, rfidNumber, at }: {
+  eventId: number; reader: typeof readersTable.$inferSelect; rfidNumber: string; at: Date;
+}): Promise<{ status: number; ok: boolean; message: string } | null> {
+  const motos = await db.select().from(motosTable).where(and(eq(motosTable.eventId, eventId), inArray(motosTable.status, ["in_progress", "completed"])));
+  if (!motos.some((m) => m.status === "completed" && m.completedAt && at.getTime() <= m.completedAt.getTime())) return null;
+  const [place] = await db.select({ role: eventReaderAssignmentsTable.role }).from(eventReaderAssignmentsTable).where(and(
+    eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.readerId, reader.id),
+    isNull(eventReaderAssignmentsTable.motoId), inArray(eventReaderAssignmentsTable.role, ["finish", "split"]),
+  )).limit(1);
+  if (!place) return null;
+
+  const riderId = await resolveCrossingRider(rfidNumber, eventId, "moto");
+  const motoId = finishedRaceFor(at, riderId, motos.map((m) => ({
+    id: m.id, type: m.type, status: m.status, startedAt: m.startedAt, completedAt: m.completedAt,
+    lineup: (Array.isArray(m.lineup) ? (m.lineup as Array<{ riderId?: number }>) : []).map((e) => e?.riderId).filter((id): id is number => typeof id === "number"),
+  })));
+  const moto = motos.find((m) => m.id === motoId);
+  if (!moto) return null;
+
+  if (place.role === "split") {
+    const split = await splitForReader(eventId, reader.id);
+    if (!split) return null;
+    const { recorded } = await withMotoLock(moto.id, () => recordSplitCrossing({ eventId, motoId: moto.id, split, readerId: reader.id, rfidNumber, riderId, crossingTime: at }));
+    return { status: 200, ok: true, message: recorded ? `${split.label} recorded in ${moto.name}` : "Duplicate read ignored" };
+  }
+  if (moto.resultsFinalizedAt) {
+    return { status: 409, ok: false, message: `${moto.name} results are official. The organizer can add this lap on the race's card.` };
+  }
+  try {
+    const lap = await addPastCrossing({ motoId: moto.id, rfidNumber, riderId, at, readerName: `reader:${reader.id}` });
+    if (!lap) return { status: 200, ok: true, message: "Duplicate read ignored" };
+    await scoreMotoPoints(moto.id).catch(() => {});
+    const snapshot = await buildLeaderboard(moto.id).catch(() => null);
+    if (snapshot) sseBroadcast(moto.id, { ...snapshot, correction: true });
+    return { status: 200, ok: true, message: `Lap ${lap.lapNumber} recorded in ${moto.name}` };
+  } catch (err) {
+    return { status: ingestErrorStatus(err), ok: false, message: publicIngestError(err) };
+  }
 }
 
 /** True when the reader is a split on any course: its reads must never become laps. */
@@ -327,6 +376,11 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
     if (requestedEvent && requestedEvent.clubId !== reader.clubId) {
       return res.status(403).json({ ok: false, message: "Event does not belong to this reader's club" });
     }
+  }
+
+  if (reader.connection === "hand_scanner" && Number.isInteger(requestedEventId) && requestedEventId > 0) {
+    const late = await recordLateScan({ eventId: requestedEventId, reader, rfidNumber: String(body.rfidNumber), at: crossingTime });
+    if (late) return res.status(late.status).json({ ok: late.ok, message: late.message });
   }
 
   let eventId = body.eventId ?? null;
