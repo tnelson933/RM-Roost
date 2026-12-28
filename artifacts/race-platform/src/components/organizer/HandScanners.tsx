@@ -367,7 +367,7 @@ function CopyLine({ text }: { text: string }) {
   const copy = () => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   return (
     <div className="flex items-center gap-1.5">
-      <code className="flex-1 min-w-0 truncate rounded bg-background border px-2 py-1.5 font-mono text-xs text-foreground">{text}</code>
+      <code className="flex-1 min-w-0 break-all rounded bg-background border px-2 py-1.5 font-mono text-xs text-foreground">{text}</code>
       <button type="button" onClick={copy} className="p-2 rounded hover:text-foreground" aria-label="Copy address"><IconSwap swapKey={copied}>{copied ? <Check size={15} className="text-green-600" /> : <Copy size={15} />}</IconSwap></button>
     </div>
   );
