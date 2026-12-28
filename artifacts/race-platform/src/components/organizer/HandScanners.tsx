@@ -12,7 +12,7 @@ import { IconSwap } from "@/components/IconSwap";
 
 // Handheld scanners send reads straight to RM Roost over cell signal or Wi-Fi,
 // no laptop. Setting one up is two answers and a code: which race, where on the
-// course, then type the 6-digit code into the RM Handheld app. The spot is saved
+// course, then install the RM Handheld app and type the 6-digit code into it. The spot is saved
 // as the race's reader assignment, so it shows on the Course Map too.
 
 type Placement = { eventId: number; eventName: string; eventDate: string; where: string };
@@ -129,8 +129,8 @@ export function HandScanners() {
       {scanners.length === 0 && !adding && (
         <ol className="rounded-lg bg-muted/40 p-4 text-sm space-y-1.5 list-decimal pl-9">
           <li>Pick the race and where the handheld will be.</li>
-          <li>Type the 6-digit code into the RM Handheld app.</li>
-          <li>Hand it to your volunteer. That's it.</li>
+          <li>Scan the QR code with the handheld to install the RM Handheld app.</li>
+          <li>Type the 6-digit code into the app. That's it.</li>
         </ol>
       )}
 
@@ -197,11 +197,18 @@ export function HandScanners() {
                 <Button size="sm" onClick={() => setPanel(placed ? null : { id: s.id, kind: "place" })}>{placed ? "Done" : "Choose the race"}</Button>
               </div>
             ) : (
-              <ConnectPanel scanner={s} code={code.code} origin={origin} appUrl={appUrl} now={now} onNewCode={() => showCode(s.id)} onClose={() => setPanel(null)} />
+              <ConnectPanel firstTime={!connected} code={code.code} appUrl={appUrl} now={now} onNewCode={() => showCode(s.id)} onClose={() => setPanel(null)} />
             ))}
           </div>
         );
       })}
+
+      {scanners.length > 0 && (
+        <details className="text-sm border-t pt-3">
+          <summary className="cursor-pointer font-medium">Install or update the RM Handheld app</summary>
+          <div className="mt-3"><GetApp appUrl={appUrl} /></div>
+        </details>
+      )}
     </section>
   );
 }
@@ -301,15 +308,26 @@ function PlacePicker({ mode, readerId, onSave, onCancel }: {
   );
 }
 
-function ConnectPanel({ scanner, code, origin, appUrl, now, onNewCode, onClose }: {
-  scanner: Scanner; code: Code | null; origin: string; appUrl: string | null; now: number; onNewCode: () => void; onClose: () => void;
+function ConnectPanel({ firstTime, code, appUrl, now, onNewCode, onClose }: {
+  firstTime: boolean; code: Code | null; appUrl: string | null; now: number; onNewCode: () => void; onClose: () => void;
 }) {
   const secondsLeft = code ? Math.max(0, Math.round((new Date(code.expiresAt).getTime() - now) / 1000)) : 0;
-  const host = origin.replace(/^https?:\/\//, "");
   return (
     <div className="rounded-lg bg-muted/40 border p-4 space-y-4">
+      {firstTime && (
+        <div className="space-y-3 border-b pb-4">
+          <div>
+            <p className="font-semibold">1. Put the RM Handheld app on the scanner</p>
+            <p className="text-sm text-muted-foreground">Already on it? Go to step 2.</p>
+          </div>
+          <GetApp appUrl={appUrl} />
+        </div>
+      )}
+      <div className="space-y-1">
+        <p className="font-semibold">{firstTime && "2. "}Type this code into the app</p>
+        <p className="text-sm text-muted-foreground">Open <strong>RM Handheld</strong>, tap <strong>Connection</strong>, type the code and tap <strong>Connect</strong>. This turns green.</p>
+      </div>
       <div className="text-center space-y-1">
-        <p className="text-sm font-semibold">Type this code into the RM Handheld app</p>
         {!code ? <Loader2 className="animate-spin text-muted-foreground mx-auto my-4" />
           : secondsLeft > 0 ? (
             <>
@@ -318,37 +336,29 @@ function ConnectPanel({ scanner, code, origin, appUrl, now, onNewCode, onClose }
             </>
           ) : <Button onClick={onNewCode} className="my-2">That code ran out. Get a new one</Button>}
       </div>
-      <ol className="text-sm space-y-1 list-decimal pl-5">
-        <li>Open <strong>RM Handheld</strong> on the scanner and tap <strong>Connection</strong>.</li>
-        <li>Type the code and tap <strong>Connect</strong>. This turns green.</li>
-      </ol>
-      <Fold title="The scanner doesn't have the RM Handheld app yet">
-        {appUrl ? (
-          <div className="flex gap-4 items-center flex-wrap">
-            <div className="bg-white p-2 rounded-md"><QRCodeSVG value={appUrl} size={112} /></div>
-            <div className="space-y-2 min-w-0 flex-1">
-              <p>Scan this with the handheld's camera, or open this address in its browser. Then tap the file to install it.</p>
-              <CopyLine text={appUrl} />
-            </div>
-          </div>
-        ) : <p>The app isn't ready to download here yet. Ask RM Roost support for it.</p>}
-      </Fold>
-      <Fold title="A different kind of scanner">
-        <p>Open <span className="font-mono">{host}/scan</span> in its browser and type the same code. It works with scanners that type each tag like a keyboard.</p>
-        <p>If its own app can upload scans, use this address (POST; tag as <span className="font-mono">epc</span>, time as <span className="font-mono">timestamp</span>). Treat it like a password.</p>
-        <CopyLine text={`${origin}/api/timing/readers/${scanner.token}/crossing`} />
-      </Fold>
       <Button variant="ghost" size="sm" onClick={onClose}>Close</Button>
     </div>
   );
 }
 
-function Fold({ title, children }: { title: string; children: React.ReactNode }) {
+/** The QR code always gives the newest app, so it also updates a scanner that has an old one. */
+function GetApp({ appUrl }: { appUrl: string | null }) {
+  if (!appUrl) return <p className="text-sm text-muted-foreground">The app isn't ready to download here yet. Ask RM Roost support for it.</p>;
   return (
-    <details className="text-sm border-t pt-3">
-      <summary className="cursor-pointer font-medium">{title}</summary>
-      <div className="mt-3 space-y-2 text-muted-foreground">{children}</div>
-    </details>
+    <div className="flex gap-5 items-center flex-wrap">
+      <div className="bg-white p-3 rounded-md border"><QRCodeSVG value={appUrl} size={168} level="M" title="QR code: get the RM Handheld app" /></div>
+      <div className="flex-1 min-w-[14rem] space-y-3">
+        <ol className="text-sm space-y-1 list-decimal pl-5">
+          <li>Scan this with the scanner's camera and open the link.</li>
+          <li>When it has downloaded, tap <strong>Open</strong>, then <strong>Install</strong>.</li>
+          <li>If Android asks, allow installing from this source.</li>
+        </ol>
+        <div className="space-y-1">
+          <p className="text-xs text-muted-foreground">No camera? Type this into the scanner's browser:</p>
+          <CopyLine text={appUrl.replace(/^https?:\/\//, "")} />
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -357,7 +367,7 @@ function CopyLine({ text }: { text: string }) {
   const copy = () => navigator.clipboard?.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1500); }).catch(() => {});
   return (
     <div className="flex items-center gap-1.5">
-      <code className="flex-1 min-w-0 truncate rounded bg-background border px-2 py-1.5 font-mono text-xs text-foreground">{text}</code>
+      <code className="flex-1 min-w-0 break-all rounded bg-background border px-2 py-1.5 font-mono text-xs text-foreground">{text}</code>
       <button type="button" onClick={copy} className="p-2 rounded hover:text-foreground" aria-label="Copy address"><IconSwap swapKey={copied}>{copied ? <Check size={15} className="text-green-600" /> : <Copy size={15} />}</IconSwap></button>
     </div>
   );
