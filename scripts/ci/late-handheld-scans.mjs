@@ -154,6 +154,19 @@ try {
   assert.deepEqual([(await riders(token, ENDURO)).status, (await riders(fixedToken, EVENT)).status, (await riders("nope", EVENT)).status], [403, 404, 404]);
   console.log("ok - a handheld gets the riders and tags of its own live race only");
 
+  // A tag nobody has: the volunteer's note reaches the organizer, who gives the tag to a rider.
+  const jot = (body, t = token) => post("POST", `/timing/readers/${t}/tag-notes`, { eventId: EVENT, tag: tag(77).toUpperCase(), scannedAt: minutesAgo(3).toISOString(), ...body });
+  const jotted = async () => (await web("GET", `/events/${EVENT}/tag-notes`)).body.map((n) => [n.tag, n.riderNumber, n.note, n.handled, n.rider?.name ?? null]);
+  assert.deepEqual([(await jot({ riderNumber: "2" })).status, (await jot({ riderNumber: "2", note: " Blue bike, orange helmet " })).status], [200, 200]);
+  assert.deepEqual(await jotted(), [[tag(77).toUpperCase(), "2", "Blue bike, orange helmet", false, null]]);
+  assert.equal((await web("POST", "/rfid", { riderId: RIDER + 2, rfidNumber: tag(77).toUpperCase(), eventId: EVENT })).status, 201);
+  assert.equal((await jotted())[0][4], "R2 T");
+  assert.equal((await web("POST", "/rfid", { riderId: RIDER + 2, rfidNumber: tag(2), eventId: EVENT })).status, 201);
+  assert.deepEqual([(await jot({ note: "x" }, fixedToken)).status, (await jot({ note: "x", eventId: ENDURO })).status, (await post("GET", `/events/${EVENT}/tag-notes`)).status], [404, 403, 401]);
+  assert.equal((await jot({})).status, 200);
+  assert.deepEqual(await jotted(), []);
+  console.log("ok - a note about a tag nobody has reaches the organizer, and only from a reader on that race");
+
   const shown = async () => { const { body } = await post("GET", `/timing/readers/${token}/scanner`); return [body.placements.length, body.races.length]; };
   const offered = async () => [(await web("GET", "/readers/hand-scanners")).body[0].placements.length, (await web("GET", "/readers/hand-scanners/races")).body.length];
   assert.deepEqual([await shown(), await offered()], [[1, 1], [1, 1]], "today");

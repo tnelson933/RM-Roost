@@ -11,6 +11,7 @@ export * from "./motos";
 export * from "./results";
 export * from "./lap_crossings";
 export * from "./refused_reads";
+export * from "./tag_notes";
 export * from "./store_credit";
 export * from "./club_computers";
 export * from "./series";
