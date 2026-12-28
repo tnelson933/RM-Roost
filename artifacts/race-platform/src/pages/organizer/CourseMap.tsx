@@ -124,7 +124,7 @@ function toAssignments(state: CourseState, isEnduro: boolean) {
 
 // ── Readers (draggable chips) ────────────────────────────────────────────────
 
-type ReaderInfo = { id: number; name: string; type: string; ready: boolean; online: boolean };
+type ReaderInfo = { id: number; name: string; type: string; ready: boolean; online: boolean; handheld: boolean };
 
 function statusDot(r: ReaderInfo | undefined) {
   if (!r) return "bg-muted-foreground/40";
@@ -136,7 +136,7 @@ function ReaderChip({ reader, dragging }: { reader: ReaderInfo; dragging?: boole
     <div className={`inline-flex items-center gap-2 rounded-full border bg-background px-3 py-1.5 text-sm shadow-sm ${dragging ? "ring-2 ring-primary" : ""}`}>
       <span className={`w-2 h-2 rounded-full ${statusDot(reader)}`} />
       <span className="font-medium truncate max-w-[10rem]">{reader.name}</span>
-      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{reader.type === "active_transponder" ? "RM TrackR" : "RFID"}</span>
+      <span className="text-[10px] uppercase tracking-wider text-muted-foreground">{reader.handheld ? "Handheld" : reader.type === "active_transponder" ? "RM TrackR" : "RFID"}</span>
     </div>
   );
 }
@@ -272,7 +272,7 @@ function CourseMapEditor({ eventId, track, onSaved }: { eventId: number; track?:
 
   const readers: ReaderInfo[] = useMemo(() => (clubReaders as any[]).map(r => {
     const c = (connectorStatuses as any[]).find(s => s.readerId === r.id);
-    return { id: r.id, name: r.name, type: r.type, online: !!c?.hardware?.connected, ready: !!c?.hardware?.connected && (c.hardware.ready ?? r.type !== "active_transponder") };
+    return { id: r.id, name: r.name, type: r.type, handheld: r.connection === "hand_scanner", online: !!c?.hardware?.connected, ready: !!c?.hardware?.connected && (c.hardware.ready ?? r.type !== "active_transponder") };
   }), [clubReaders, connectorStatuses]);
 
   const testMotos = useMemo(() => (motos as any[]).filter(m => m.type === "enduro_test").sort((a, b) => (a.motoNumber ?? 0) - (b.motoNumber ?? 0)), [motos]);
@@ -396,7 +396,8 @@ function CourseMapEditor({ eventId, track, onSaved }: { eventId: number; track?:
   const placedIds = isEnduro
     ? [...Object.values(state.gates).flatMap(g => [g.start, g.sameGate ? null : g.end]), ...Object.values(state.timeChecks)]
     : [state.finish, ...state.splits.map(s => s.readerId)];
-  const offline = readers.filter(r => placedIds.includes(r.id) && !r.online);
+  // Handhelds connect by themselves, never through RM Connect.
+  const offline = readers.filter(r => placedIds.includes(r.id) && !r.online && !r.handheld);
   if (offline.length) warnings.push(`Not connected right now: ${offline.map(r => r.name).join(", ")}. Start RM Connect on the laptop for ${offline.length === 1 ? "that reader" : "those readers"}.`);
 
   const sectorNames = useMemo(() => {
