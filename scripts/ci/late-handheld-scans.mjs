@@ -37,7 +37,7 @@ await pg.connect();
 const cleanup = async () => {
   await pg.query("DELETE FROM practice_crossings WHERE session_id IN (SELECT id FROM practice_sessions WHERE club_id = $1)", [CLUB]);
   await pg.query("DELETE FROM practice_sessions WHERE club_id = $1", [CLUB]);
-  for (const t of ["event_reader_assignments", "race_gas_credits", "split_crossings", "lap_crossings", "race_results", "checkins", "motos", "registrations", "rfid_assignments", "event_publication"]) await pg.query(`DELETE FROM ${t} WHERE event_id = ANY($1)`, [[EVENT, ENDURO]]);
+  for (const t of ["event_reader_assignments", "enduro_checkpoint_arrivals", "enduro_time_checks", "team_members", "race_gas_credits", "split_crossings", "lap_crossings", "race_results", "checkins", "motos", "registrations", "rfid_assignments", "event_publication"]) await pg.query(`DELETE FROM ${t} WHERE event_id = ANY($1)`, [[EVENT, ENDURO]]);
   for (const t of ["refused_reads", "readers", "users", "events"]) await pg.query(`DELETE FROM ${t} WHERE club_id = $1`, [CLUB]);
   await pg.query("DELETE FROM riders WHERE id BETWEEN $1 AND $2", [RIDER, RIDER + 9]);
   await pg.query("DELETE FROM clubs WHERE id = $1", [CLUB]);
@@ -168,6 +168,11 @@ try {
   await pg.query("INSERT INTO riders (id, first_name, last_name) VALUES ($1, 'R3', 'T')", [RIDER + 3]);
   await pg.query("INSERT INTO registrations (event_id, rider_id, race_class, status, payment_status) VALUES ($1, $2, 'Open', 'confirmed', 'paid')", [EVENT, RIDER + 3]);
   assert.deepEqual((await offeredRiders()).at(-1), ["R3 T", null, false]);
+  // A group race: every member's tag shows the team's name on the handheld.
+  const { rows: [{ id: teamEntry }] } = await pg.query("UPDATE registrations SET team_name = 'Mud Hens', bib_number = '9' WHERE event_id = $1 AND rider_id = $2 RETURNING id", [EVENT, RIDER + 3]);
+  await pg.query("INSERT INTO team_members (event_id, registration_id, position, first_name, last_name, rfid_number) VALUES ($1, $2, 1, 'A', 'A', $3), ($1, $2, 2, 'B', 'B', $4)", [EVENT, teamEntry, tag(55).toUpperCase(), tag(56)]);
+  assert.deepEqual((await (await riders(token, EVENT)).json()).riders.at(-1), { id: RIDER + 3, name: "Mud Hens", bib: "9", raceClass: "Open", tags: [tag(55), tag(56)] });
+  await pg.query("DELETE FROM team_members WHERE event_id = $1", [EVENT]);
   assert.equal((await jot({})).status, 200);
   assert.deepEqual(await jotted(), []);
   console.log("ok - a note about a tag nobody has reaches the organizer, and only from a reader on that race");
@@ -284,6 +289,31 @@ try {
   assert.deepEqual([await runs(1), await runs(1, T2)], [[7], [6]]);
   await pg.query("DELETE FROM lap_crossings WHERE moto_id = $1 AND rider_id = $2 AND crossing_time = $3", [T1, RIDER + 1, t(60)]);
   console.log("ok - enduro: a missed finish on a closed test doesn't keep the rider off the next one");
+
+  // Each scan says where the handheld was. It has been moved to Test 1 only since; its scans still count at Test 2.
+  const CHECK = (await pg.query("INSERT INTO enduro_time_checks (event_id, check_number, name) VALUES ($1, 1, 'Check') RETURNING id", [ENDURO])).rows[0].id;
+  const at = async (spots, n, m, expect, where = "start") => {
+    const { body } = await post("POST", `/timing/readers/${gate[where]}/crossing`, { rfidNumber: tag(n), crossingTime: t(m).toISOString(), eventId: ENDURO, spots });
+    assert.match(`${body.ok ? "" : "No:"}${body.message}`, expect);
+  };
+  const T2_BOTH = `test:${T2}:start,test:${T2}:finish`;
+  await at(T2_BOTH, 9, 121, /started on Test 2/); await at(T2_BOTH, 9, 129, /finished on Test 2/);
+  assert.deepEqual([await runs(9), await runs(9, T2)], [[4], [8]]);
+  await at(`test:${T2}:finish`, 7, 130, /Waiting for this rider's start scan on Test 2/);
+  assert.equal((await pg.query("SELECT spots FROM refused_reads WHERE tag = $1 AND status = 'new' AND event_id = $2", [tag(7), ENDURO])).rows[0].spots, `test:${T2}:finish`);
+  await at(`test:${T1}:start`, 7, 90, /started on Test 1/); await at(`test:${T1}:finish`, 7, 98, /finished on Test 1/);
+  assert.deepEqual([await runs(7), await runs(7, T2)], [[10, 8], []], "the waiting scan stays with Test 2");
+  await at(`test:${EVENT + 1}:start`, 7, 131, /^No:.*isn't in the race any more/);
+  await at(`check:${CHECK}`, 7, 60, /arrival recorded/); await at(`check:${CHECK}`, 7, 61, /Already arrived/); await at(`check:${CHECK}`, 7, 59, /arrival recorded/);
+  await at(`check:${CHECK}`, 66, 60, /^No:.*not assigned to any rider/);
+  const arrived = async () => (await pg.query("SELECT arrival_time AT TIME ZONE 'UTC' AS arrival_time FROM enduro_checkpoint_arrivals WHERE time_check_id = $1", [CHECK])).rows.map((r) => (new Date(r.arrival_time) - zero) / 60_000);
+  assert.deepEqual(await arrived(), [59]);
+  await pg.query("UPDATE enduro_checkpoint_arrivals SET recorded_by = 'manual', arrival_time = $2::timestamptz AT TIME ZONE 'UTC' WHERE time_check_id = $1", [CHECK, t(65)]);
+  await at(`check:${CHECK}`, 7, 58, /Already arrived/);
+  assert.deepEqual(await arrived(), [65], "a typed time stays");
+  await pg.query("DELETE FROM enduro_checkpoint_arrivals WHERE time_check_id = $1", [CHECK]); await pg.query("DELETE FROM enduro_time_checks WHERE id = $1", [CHECK]);
+  await pg.query("DELETE FROM lap_crossings WHERE rider_id = $1 AND moto_id = $2", [RIDER + 9, T2]);
+  console.log("ok - enduro: a scan counts where it was made, and the first scan at a time check is the arrival");
 
   // The same handheld at both tests: scans made during Test 1, or long before, are never runs of Test 2.
   const [{ started_at: wasStarted }] = (await pg.query("SELECT started_at FROM motos WHERE id = $1", [T2])).rows;

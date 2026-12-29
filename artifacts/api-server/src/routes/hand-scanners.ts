@@ -40,6 +40,7 @@ import { findReaderByToken } from "../lib/ingestAuth";
 import { logger } from "../lib/logger";
 import { handheldRiders } from "../lib/handheldRiders";
 import { nameForSpot, placeOnSpot, spotsFor } from "../lib/handheldSpots";
+import { spotKey } from "../lib/scanSpots";
 import { isLive, isOver, raceDays, type RaceDays } from "../lib/raceDays";
 
 const router = Router();
@@ -80,7 +81,7 @@ async function newScannerCode(clubId: number, readerId: number, userId: number) 
   return null;
 }
 
-type Placement = { days: RaceDays; eventId: number; eventName: string; eventDate: string; role: string; label: string | null; sequence: number | null; place?: string | null };
+type Placement = { days: RaceDays; eventId: number; eventName: string; eventDate: string; role: string; label: string | null; sequence: number | null; place?: string | null; spot: string };
 
 const ROLE_NAMES: Record<string, string> = {
   start: "Start",
@@ -122,6 +123,8 @@ async function placementsFor(readerIds: number[]): Promise<Map<number, Placement
       role: eventReaderAssignmentsTable.role,
       label: eventReaderAssignmentsTable.label,
       sequence: eventReaderAssignmentsTable.sequence,
+      motoId: eventReaderAssignmentsTable.motoId,
+      timeCheckId: eventReaderAssignmentsTable.timeCheckId,
     })
     .from(eventReaderAssignmentsTable)
     .innerJoin(eventsTable, eq(eventReaderAssignmentsTable.eventId, eventsTable.id))
@@ -140,8 +143,8 @@ async function placementsFor(readerIds: number[]): Promise<Map<number, Placement
     if (isOver(days)) continue;
     const list = map.get(r.readerId) ?? [];
     const place = r.testName ?? r.checkName ?? null;
-    if (!list.some(p => p.eventId === r.eventId && p.role === r.role && p.label === r.label && p.place === place)) {
-      list.push({ days, eventId: r.eventId, eventName: r.eventName, eventDate: r.event.date, role: r.role, label: r.label, sequence: r.sequence, place });
+    if (!list.some(p => p.eventId === r.eventId && p.spot === spotKey(r) && p.label === r.label)) {
+      list.push({ days, eventId: r.eventId, eventName: r.eventName, eventDate: r.event.date, role: r.role, label: r.label, sequence: r.sequence, place, spot: spotKey(r) });
     }
     map.set(r.readerId, list);
   }
@@ -365,7 +368,7 @@ router.get("/timing/readers/:token/scanner", async (req, res) => {
     // Only races whose dates are live: a reader works those and no others.
     placements: placements.filter(p => isLive(p.days)).map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p) })),
     // Upcoming ones too, with their dates, so the app changes races by itself with no service.
-    races: placements.map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p), from: p.days.from.toISOString(), through: p.days.through.toISOString() })),
+    races: placements.map(p => ({ eventId: p.eventId, eventName: p.eventName, where: describePlacement(p), spot: p.spot, from: p.days.from.toISOString(), through: p.days.through.toISOString() })),
     serverTime: new Date().toISOString(),
   });
 });
