@@ -3,6 +3,7 @@ import { pickEnduroGate } from "@workspace/api-zod";
 import { isBurstDuplicate } from "@workspace/race-day-engine/crossings";
 import { db, eventReaderAssignmentsTable, lapCrossingsTable, motosTable, refusedReadsTable } from "@workspace/db";
 import { effectiveCrossingTime } from "../../lib/crossingTimestamp";
+import { parseSpots, spotsInEvent } from "../../lib/scanSpots";
 import { scoreMotoPoints } from "../scoring/points";
 import { EnduroCrossingRejected, processCrossing, resolveCrossingRider } from "./crossings";
 
@@ -14,7 +15,7 @@ import { EnduroCrossingRejected, processCrossing, resolveCrossingRider } from ".
  * time, as soon as the partner arrives. Until then the organizer sees it on the
  * test's card. Official results never change by themselves.
  */
-export type GateScan = { eventId: number; clubId: number; readerId: number; readerName: string | null; rfidNumber: string; riderId: number; at: Date };
+export type GateScan = { eventId: number; clubId: number; readerId: number; readerName: string | null; rfidNumber: string; riderId: number; at: Date; /** Where the handheld was then, when its app says (lib/scanSpots.ts). */ spots?: string | null };
 type Gate = { motoId: number; role: "start" | "finish" };
 type Test = typeof motosTable.$inferSelect;
 type Outcome =
@@ -35,7 +36,10 @@ async function inTurn<T>(eventId: number, riderId: number, fn: () => Promise<T>)
   try { return await run; } finally { if (riderLocks.get(key) === run) riderLocks.delete(key); }
 }
 
-async function gatesOf(eventId: number, readerId: number): Promise<Gate[]> {
+/** The test ends this scan was made at. Without that (an older app), where the handheld is now. */
+async function gatesOf(eventId: number, readerId: number, spots: string | null | undefined): Promise<Gate[]> {
+  const then = parseSpots(spots);
+  if (then.length > 0) return (await spotsInEvent(then, eventId)).flatMap((s) => (s.motoId != null ? [{ motoId: s.motoId, role: s.role }] : []));
   const rows = await db.select({ motoId: eventReaderAssignmentsTable.motoId, role: eventReaderAssignmentsTable.role }).from(eventReaderAssignmentsTable)
     .where(and(eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.readerId, readerId), isNotNull(eventReaderAssignmentsTable.motoId)));
   return rows.filter((r): r is Gate => r.motoId != null && (r.role === "start" || r.role === "finish"));
@@ -56,7 +60,7 @@ function beforeTest(test: Test, at: number, tests: Test[]): boolean {
 }
 
 async function tryScan(scan: GateScan): Promise<Outcome> {
-  const gates = await gatesOf(scan.eventId, scan.readerId);
+  const gates = await gatesOf(scan.eventId, scan.readerId, scan.spots);
   if (gates.length === 0) return { kind: "refused", message: "This scanner isn't at a test's start or finish any more." };
   const ids = [...new Set(gates.map((g) => g.motoId))];
   const all = await db.select().from(motosTable).where(inArray(motosTable.id, ids));
@@ -115,7 +119,7 @@ async function recordWaiting(eventId: number, riderId: number, finishedTests: Se
   }
   for (let i = 0; i < theirs.length;) {
     const row = theirs[i];
-    const done = await tryScan({ eventId, clubId: row.clubId, readerId: row.readerId!, readerName: row.readerName, rfidNumber: row.tag, riderId, at: new Date(row.crossingTime) });
+    const done = await tryScan({ eventId, clubId: row.clubId, readerId: row.readerId!, readerName: row.readerName, rfidNumber: row.tag, riderId, at: new Date(row.crossingTime), spots: row.spots });
     if (done.kind === "waits" || done.kind === "refused") { i++; continue; }
     await db.update(refusedReadsTable).set({ status: done.kind === "recorded" ? "added" : "dismissed", motoId: done.kind === "recorded" ? done.motoId : null, handledAt: new Date() }).where(eq(refusedReadsTable.id, row.id));
     if (done.kind === "recorded" && done.late) finishedTests.add(done.motoId);
@@ -133,7 +137,7 @@ async function recordWaiting(eventId: number, riderId: number, finishedTests: Se
  */
 async function recordEarlierRun(eventId: number, riderId: number, waiting: Array<typeof refusedReadsTable.$inferSelect>, finishedTests: Set<number>): Promise<boolean> {
   const scans = [];
-  for (const row of waiting) scans.push({ row, at: new Date(row.crossingTime), gates: await gatesOf(eventId, row.readerId!) });
+  for (const row of waiting) scans.push({ row, at: new Date(row.crossingTime), gates: await gatesOf(eventId, row.readerId!, row.spots) });
   scans.sort((a, b) => a.at.getTime() - b.at.getTime() || a.row.id - b.row.id);
   const motoIds = [...new Set(scans.flatMap((s) => s.gates.map((g) => g.motoId)))];
   if (motoIds.length === 0) return false;
@@ -182,7 +186,7 @@ export function recordHandheldGateScan(scan: GateScan): Promise<{ ok: boolean; m
       const same = await db.select({ at: refusedReadsTable.crossingTime }).from(refusedReadsTable)
         .where(and(waitingFor(scan.eventId), eq(refusedReadsTable.readerId, scan.readerId), eq(refusedReadsTable.tag, scan.rfidNumber)));
       if (!isBurstDuplicate(scan.at, same.map((r) => new Date(r.at)))) {
-        await db.insert(refusedReadsTable).values({ clubId: scan.clubId, tag: scan.rfidNumber, crossingTime: scan.at, reason: done.reason, kind: "other", readerName: scan.readerName, eventId: scan.eventId, readerId: scan.readerId });
+        await db.insert(refusedReadsTable).values({ clubId: scan.clubId, tag: scan.rfidNumber, crossingTime: scan.at, reason: done.reason, kind: "other", readerName: scan.readerName, eventId: scan.eventId, readerId: scan.readerId, spots: scan.spots ?? null });
       }
     }
     const finishedTests = new Set(done.kind === "recorded" && done.late ? [done.motoId] : []);

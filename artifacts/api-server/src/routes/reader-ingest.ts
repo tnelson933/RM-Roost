@@ -49,6 +49,7 @@ import { activePracticeForClub, liveMotoForClub } from "../lib/liveSession";
 import { finishedRaceFor } from "../lib/lateScan";
 import { addPastCrossing, resolveCrossingRider } from "../services/timing/crossings";
 import { scoreMotoPoints } from "../services/scoring/points";
+import { parseSpots, recordHandheldArrival, spotKey, spotsInEvent } from "../lib/scanSpots";
 import { recordHandheldGateScan, recordWaitingHandheldScans } from "../services/timing/handheldGates";
 
 const router = Router();
@@ -330,6 +331,8 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
     timeSource?: string;
     source?: string;
     readerReceivedAt?: string;
+    /** RM Handheld app: where it was when it made this scan. */
+    spots?: string;
   };
 
   if (!body.rfidNumber) return res.status(400).json({ ok: false, message: "rfidNumber is required" });
@@ -394,11 +397,12 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
     if (late) return res.status(late.status).json({ ok: late.ok, message: late.message });
   }
 
+  const scannedAt = reader.connection === "hand_scanner" && requestedEventId > 0 ? parseSpots(body.spots) : [];
   let eventId = body.eventId ?? null;
   // RM Connect tags reads with the event of the last start_moto it heard. If
   // that moto isn't live any more and a practice is running, the read is a
   // practice lap.
-  if (eventId && !(await worksEnduro(reader, Number(eventId)))) {
+  if (eventId && scannedAt.length === 0 && !(await worksEnduro(reader, Number(eventId)))) {
     const live = await liveMotoForClub(reader.clubId);
     if (live?.eventId !== Number(eventId) && (await activePracticeForClub(reader.clubId))) eventId = null;
   }
@@ -467,10 +471,15 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
 
   // 4. Find all checkpoint assignments for this reader + event
   const incomingAntenna = body.antennaId != null ? Number(body.antennaId) : null;
-  const assignments = await db
-    .select()
-    .from(eventReaderAssignmentsTable)
-    .where(and(eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.readerId, reader.id)));
+  // A handheld's scan counts where it was made, even if the handheld has been moved since.
+  const spots = scannedAt.length > 0 ? await spotsInEvent(scannedAt, eventId) : [];
+  if (scannedAt.length > 0 && spots.length === 0) return res.json({ ok: false, message: "The test or time check this was scanned at isn't in the race any more." });
+  const assignments: Array<Pick<typeof eventReaderAssignmentsTable.$inferSelect, "role" | "motoId" | "timeCheckId" | "antennaId">> = spots.length > 0
+    ? spots.map((s) => ({ ...s, antennaId: null }))
+    : await db
+      .select()
+      .from(eventReaderAssignmentsTable)
+      .where(and(eq(eventReaderAssignmentsTable.eventId, eventId), eq(eventReaderAssignmentsTable.readerId, reader.id)));
 
   // 4b. Course map (motocross / supercross): the event-wide finish reader scores
   //     laps as usual; split readers only add sector times. Enduro tests keep
@@ -530,7 +539,17 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
 
   const rfidNumber = body.rfidNumber!;
 
-  // 5. Handle time_check role — persist arrival and return
+  // 5. A handheld at a time check: an unknown tag is refused, so the app can send it again once it has a rider.
+  const check = assignments.find((a) => a.role === "time_check" && a.timeCheckId != null);
+  if (reader.connection === "hand_scanner" && check && !assignments.some((a) => a.motoId != null)) {
+    const riderId = await resolveRider(rfidNumber, eventId, isActiveTransponderReader);
+    if (!riderId) return res.json({ ok: false, message: `Tag ${rfidNumber} not assigned to any rider in this event` });
+    const first = await recordHandheldArrival({ eventId: Number(eventId), timeCheckId: check.timeCheckId!, riderId, at: crossingTime });
+    if (first) recomputeEnduroPositionsForEvent(Number(eventId)).catch(() => {});
+    return res.json({ ok: true, message: first ? "Time check arrival recorded" : "Already arrived at this time check" });
+  }
+
+  // 5b. Handle time_check role — persist arrival and return
   const timeCheckAssignment = assignments.find((a) => a.role === "time_check");
   if (timeCheckAssignment && assignments.length === 1) {
     if (timeCheckAssignment.timeCheckId) {
@@ -572,7 +591,7 @@ router.post("/timing/readers/:token/crossing", express.text({ type: "text/*" }),
       return res.json({ ok: false, message: `Tag ${rfidNumber} not assigned to any rider in this event` });
     }
     if (reader.connection === "hand_scanner") {
-      return res.json(await recordHandheldGateScan({ eventId: Number(eventId), clubId: reader.clubId, readerId: reader.id, readerName: reader.name, rfidNumber: String(rfidNumber), riderId, at: crossingTime }));
+      return res.json(await recordHandheldGateScan({ eventId: Number(eventId), clubId: reader.clubId, readerId: reader.id, readerName: reader.name, rfidNumber: String(rfidNumber), riderId, at: crossingTime, spots: spots.length > 0 ? spots.map(spotKey).join(",") : null }));
     }
     const gateMotoIds = [...new Set(gates.map((g) => g.motoId!))];
     const tests = await db
