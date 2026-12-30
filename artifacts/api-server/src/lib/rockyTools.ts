@@ -1,7 +1,7 @@
 import type Anthropic from "@anthropic-ai/sdk";
 import {
-  db, addonPaymentsTable, checkinsTable, clubsTable, connectorLaptopsTable, eventReaderAssignmentsTable, eventsTable, lapCrossingsTable,
-  liabilityWaiverSignaturesTable, motosTable, readersTable, registrationsTable, rfidAssignmentsTable, ridersTable,
+  db, addonPaymentsTable, checkinsTable, clubsTable, connectorLaptopsTable, connectorPairingCodesTable, enduroTimeChecksTable, eventReaderAssignmentsTable, eventsTable, lapCrossingsTable,
+  liabilityWaiverSignaturesTable, motosTable, readersTable, refusedReadsTable, registrationsTable, rfidAssignmentsTable, ridersTable, tagNotesTable,
 } from "@workspace/db";
 import { and, desc, eq, gt, gte, ilike, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { getConnectorStatus } from "./connectorRelay";
@@ -9,6 +9,8 @@ import { eventTimingTags, splitRegistrationTag, timingTagsLabel } from "./eventT
 import { getStripePublishableKey, getUncachableStripeClient } from "./payments/stripeClient";
 import { stripeNeeds } from "./stripeRequirements";
 import { onClub } from "./stripePayments";
+import { describePlacement, placementsFor } from "./handheldPlacements";
+import { isLive } from "./raceDays";
 
 /**
  * Rocky's read-only diagnostic tools. Every lookup is limited to the asking
@@ -26,13 +28,13 @@ export const ROCKY_DIAGNOSTIC_TOOLS: Anthropic.Tool[] = [
   {
     name: "get_reader_status",
     description:
-      "Live status of the club's timing hardware: every registered reader (RFID or RM TrackR), whether RM Connect is connected for it right now, whether the hardware is connected and ready, its last read, and the club's paired RM Connect laptops with when each was last seen. Use for any reader, RM Connect, loop or 'no reads' question.",
+      "Live status of the club's timing hardware: every registered reader (RFID or RM TrackR), whether RM Connect is connected for it right now, whether the hardware is connected and ready, its last read, and the club's paired RM Connect laptops with when each was last seen. Handheld scanners (RM Handheld app) are listed separately: whether each is linked to the app, its last scan that arrived, and its races and spots; plus the club's reads from the last 24 hours that weren't counted, by reason. Use for any reader, handheld, RM Connect, loop or 'no reads' question.",
     input_schema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
     name: "get_event_timing_status",
     description:
-      "Timing state of one event: its status, the moto in progress and the next scheduled one, crossings recorded in the last 15 minutes, the readers placed on its course map, and which tag kinds riders need. Use when timing isn't recording or a race won't start or score. Defaults to the event the organizer has open.",
+      "Timing state of one event: its status, the moto in progress and the next scheduled one, crossings recorded in the last 15 minutes, the readers and handhelds placed on its course map, handheld start or finish scans waiting for their other half, open notes about tags no rider has, and which tag kinds riders need. Use when timing isn't recording or a race won't start or score. Defaults to the event the organizer has open.",
     input_schema: {
       type: "object",
       properties: { event_id: { type: "integer", description: "Event id; omit for the event the organizer has open." } },
@@ -86,12 +88,35 @@ async function ownedEventId(ctx: RockyToolContext, requested: unknown): Promise<
   return e?.id ?? null;
 }
 
+/** One line per reader and reason: every stray tag has its own reason text, so those are counted together. */
+export function groupRefused(rows: Array<{ reason: string; reader: string | null; reads: number; tags: number }>) {
+  const groups = new Map<string, { reader: string | null; reason: string; reads: number; tags: number }>();
+  for (const r of rows) {
+    const reason = r.reason.replace(/^Tag \S+ not assigned/i, "Tag not assigned");
+    const key = `${r.reader}|${reason}`;
+    const g = groups.get(key) ?? { reader: r.reader, reason, reads: 0, tags: 0 };
+    g.reads += r.reads;
+    g.tags += r.tags;
+    groups.set(key, g);
+  }
+  return [...groups.values()].sort((a, b) => b.reads - a.reads).slice(0, 12);
+}
+
 async function readerStatus(ctx: RockyToolContext) {
-  const [readers, laptops] = await Promise.all([
+  const [all, laptops, codes, refused] = await Promise.all([
     db.select().from(readersTable).where(eq(readersTable.clubId, ctx.clubId)).orderBy(readersTable.name),
     db.select().from(connectorLaptopsTable)
       .where(and(eq(connectorLaptopsTable.clubId, ctx.clubId), isNull(connectorLaptopsTable.revokedAt))),
+    db.select({ readerId: connectorPairingCodesTable.readerId, usedAt: connectorPairingCodesTable.usedAt }).from(connectorPairingCodesTable)
+      .where(and(eq(connectorPairingCodesTable.clubId, ctx.clubId), isNotNull(connectorPairingCodesTable.readerId))).orderBy(desc(connectorPairingCodesTable.id)),
+    db.select({ reason: refusedReadsTable.reason, reader: refusedReadsTable.readerName, reads: sql<number>`count(*)::int`, tags: sql<number>`count(distinct ${refusedReadsTable.tag})::int` })
+      .from(refusedReadsTable)
+      .where(and(eq(refusedReadsTable.clubId, ctx.clubId), eq(refusedReadsTable.status, "new"), gte(refusedReadsTable.crossingTime, new Date(Date.now() - 86_400_000))))
+      .groupBy(refusedReadsTable.reason, refusedReadsTable.readerName),
   ]);
+  const handhelds = all.filter(r => r.connection === "hand_scanner");
+  const readers = all.filter(r => r.connection !== "hand_scanner");
+  const placements = await placementsFor(handhelds.map(h => h.id));
   const live = getConnectorStatus(ctx.clubId);
   return {
     readers: readers.map(r => {
@@ -99,7 +124,6 @@ async function readerStatus(ctx: RockyToolContext) {
       return {
         name: r.name,
         type: r.type === "active_transponder" ? "RM TrackR" : "RFID",
-        connection: r.connection === "hand_scanner" ? "hand scanner" : "RM Connect",
         lastSeenMinutesAgo: minutesAgo(r.lastSeenAt),
         rmConnectConnectedNow: !!conn,
         rmConnectVersion: conn?.connectorVersion ?? null,
@@ -110,8 +134,18 @@ async function readerStatus(ctx: RockyToolContext) {
         readsThisSession: conn?.hardware.readCount ?? null,
       };
     }),
+    handhelds: handhelds.map(h => ({
+      name: h.name,
+      // Same rule as Reader Setup: its newest code was typed in, or it has sent something.
+      linkedToApp: !!codes.find(c => c.readerId === h.id)?.usedAt || !!h.lastSeenAt,
+      lastScanArrivedMinutesAgo: minutesAgo(h.lastSeenAt),
+      races: (placements.get(h.id) ?? []).map(p => ({ event: p.eventName, date: p.eventDate.slice(0, 10), where: describePlacement(p), raceDatesAreOnNow: isLive(p.days) })),
+    })),
+    handheldsNote: handhelds.length > 0
+      ? "Handhelds never use RM Connect. RM Roost only hears from one when a scan or test scan arrives, so no recent scan doesn't mean it's off or broken. Scans still waiting on the scanner can't be seen from here: ask what its Waiting number says." : undefined,
+    readsNotCountedLast24Hours: groupRefused(refused),
     rmConnectLaptops: laptops.map(l => ({ name: l.name, lastSeenMinutesAgo: minutesAgo(l.lastSeenAt) })),
-    note: readers.length === 0 ? "No readers are registered for this club. Readers are added from RM Connect (Reader Setup)." : undefined,
+    note: all.length === 0 ? "No readers or handhelds are registered for this club. Both are added on Reader Setup: fixed readers with RM Connect, handhelds with a 6-digit code." : undefined,
   };
 }
 
@@ -121,15 +155,20 @@ async function eventTimingStatus(ctx: RockyToolContext, input: Record<string, un
   const [event] = await db.select({ name: eventsTable.name, date: eventsTable.date, status: eventsTable.status, raceStyle: eventsTable.raceStyle })
     .from(eventsTable).where(eq(eventsTable.id, eventId));
   const since = new Date(Date.now() - 15 * 60_000);
-  const [motos, recent, assignments, tags] = await Promise.all([
+  const [motos, recent, assignments, waiting, notes, tags] = await Promise.all([
     db.select({ id: motosTable.id, name: motosTable.name, raceClass: motosTable.raceClass, status: motosTable.status, motoNumber: motosTable.motoNumber, startedAt: motosTable.startedAt })
       .from(motosTable).where(and(eq(motosTable.eventId, eventId), inArray(motosTable.status, ["in_progress", "scheduled"])))
       .orderBy(motosTable.motoNumber),
     db.select({ n: sql<number>`count(*)::int`, last: sql<string | null>`max(${lapCrossingsTable.crossingTime})` })
       .from(lapCrossingsTable).where(and(eq(lapCrossingsTable.eventId, eventId), gte(lapCrossingsTable.crossingTime, since))),
-    db.select({ role: eventReaderAssignmentsTable.role, label: eventReaderAssignmentsTable.label, motoId: eventReaderAssignmentsTable.motoId, reader: readersTable.name, type: readersTable.type })
+    db.select({ role: eventReaderAssignmentsTable.role, label: eventReaderAssignmentsTable.label, motoId: eventReaderAssignmentsTable.motoId, reader: readersTable.name, type: readersTable.type, connection: readersTable.connection, test: motosTable.name, check: enduroTimeChecksTable.name })
       .from(eventReaderAssignmentsTable).innerJoin(readersTable, eq(eventReaderAssignmentsTable.readerId, readersTable.id))
+      .leftJoin(motosTable, eq(eventReaderAssignmentsTable.motoId, motosTable.id))
+      .leftJoin(enduroTimeChecksTable, eq(eventReaderAssignmentsTable.timeCheckId, enduroTimeChecksTable.id))
       .where(eq(eventReaderAssignmentsTable.eventId, eventId)),
+    db.select({ n: sql<number>`count(*)::int` }).from(refusedReadsTable)
+      .where(and(eq(refusedReadsTable.eventId, eventId), eq(refusedReadsTable.status, "new"), isNotNull(refusedReadsTable.readerId))),
+    db.select({ n: sql<number>`count(*)::int` }).from(tagNotesTable).where(and(eq(tagNotesTable.eventId, eventId), isNull(tagNotesTable.handledAt))),
     eventTimingTags(eventId),
   ]);
   const running = motos.find(m => m.status === "in_progress");
@@ -140,7 +179,9 @@ async function eventTimingStatus(ctx: RockyToolContext, input: Record<string, un
     nextScheduled: next ? { name: next.name, class: next.raceClass } : null,
     crossingsLast15Minutes: recent[0]?.n ?? 0,
     lastCrossingMinutesAgo: minutesAgo(recent[0]?.last),
-    courseMap: assignments.map(a => ({ reader: a.reader, type: a.type === "active_transponder" ? "RM TrackR" : "RFID", role: a.role, label: a.label, enduroTest: a.motoId != null })),
+    courseMap: assignments.map(a => ({ reader: a.reader, type: a.connection === "hand_scanner" ? "handheld scanner" : a.type === "active_transponder" ? "RM TrackR" : "RFID", role: a.role, label: a.label, enduroTest: a.motoId != null, place: a.test ?? a.check ?? null })),
+    handheldScansWaitingForTheirStartOrFinish: waiting[0]?.n ?? 0,
+    openTagNotes: notes[0]?.n ?? 0,
     tagsRidersNeed: tags.fromReaders ? timingTagsLabel(tags) : "either an RM TrackR transponder or an RFID sticker (timing technology: Both)",
   };
 }
